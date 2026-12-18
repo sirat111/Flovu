@@ -1,6 +1,11 @@
 import { tenantScope, type TenantScope } from '@fluvo/core';
 import { sql, type Tx } from '@fluvo/db';
-import type { SyncVoiceAgentResult, VoiceAgentSyncStatus, VoiceAutoPublish } from '@fluvo/schemas';
+import type {
+  SyncVoiceAgentResult,
+  VoiceAgentRole,
+  VoiceAgentSyncStatus,
+  VoiceAutoPublish,
+} from '@fluvo/schemas';
 import type { VoiceAgentAdminFailure, VoiceAgentRef } from './agent-admin.js';
 import {
   at,
@@ -34,8 +39,7 @@ import {
 // Zugang zum Restaurant: beim Befehl `withTenant`, im Takt der Zugang, den der Durchlauf hereinreicht.
 //
 // Je Rolle ein eigener Abgleich über eine `AgentRoleBinding`: Der Befehl gleicht beide Rollen unabhängig ab (scheitert
-// einer, nennt das Ergebnis die Rolle); der Takt gleicht nur den Bestell-Agenten ab, solange die zweite Nummer noch
-// nicht über eine Naht des Kerns hereinkommt.
+// einer, nennt das Ergebnis die Rolle); jeder Takt gleicht genau seine Rolle ab (eigener Takt je Rolle).
 
 export interface AutoPublishInput {
   readonly mode: VoiceAutoPublish;
@@ -138,29 +142,32 @@ export async function syncVoiceAgent(
   return combineSyncResults(order, fallbackResult);
 }
 
-// Zwei Rollen-Ergebnisse zu einem (ADR 0068): Scheitert der Bestell-Agent, ist das Ergebnis seiner mit `role`, und
-// scheitert auch der Notfall-Agent, hängt dessen Ergebnis als `fallback` daran, damit sein Fehler nicht verlorengeht;
-// scheitert nur der Notfall-Agent, ist das Ergebnis seiner; gelingen beide, trägt der Bestell-Agent den Notfall-Teil.
+// Zwei Rollen-Ergebnisse zu einem (ADR 0068): Scheitert der Bestell-Agent, ist das Ergebnis seiner mit `role` und trägt
+// das Ergebnis des Notfall-Agenten als `fallback` — ob dieser abgeglichen wurde oder scheiterte —, damit keines von
+// beiden verlorengeht; scheitert nur der Notfall-Agent, ist das Ergebnis seiner; gelingen beide, trägt der
+// Bestell-Agent den Notfall-Teil.
 export function combineSyncResults(
   order: SyncVoiceAgentResult,
   fallback: SyncVoiceAgentResult,
 ): SyncVoiceAgentResult {
-  if (!order.ok) {
-    return fallback.ok ? { ...order, role: 'order' } : { ...order, role: 'order', fallback };
-  }
+  if (!order.ok) return { ...order, role: 'order', fallback };
   if (!fallback.ok) return { ...fallback, role: 'fallback' };
   return { ...order, fallback };
 }
 
-// Der Abgleich des Bestell-Agenten über einen hereingereichten Zugang und mit hereingereichter Zeit, für den Takt. Der
-// Takt gleicht vorerst nur den Bestell-Agenten ab.
+// Der Abgleich einer Rolle über einen hereingereichten Zugang und mit hereingereichter Zeit, für den Takt dieser Rolle.
+// Die Bindung des Notfall-Agenten muss gesetzt sein, wenn `role` `fallback` ist; der Notfall-Takt läuft nur mit ihr.
 export function syncInScope(
   scope: TenantScope,
   deps: VoiceAgentSyncDeps,
+  role: VoiceAgentRole,
   options: SyncVoiceAgentOptions,
   now: Date,
 ): Promise<SyncRun> {
-  return syncRoleInScope(scope, deps, orderBinding(deps), options, now);
+  if (role === 'order') return syncRoleInScope(scope, deps, orderBinding(deps), options, now);
+  const fallback = fallbackBinding(deps);
+  if (fallback === undefined) throw new Error('syncInScope: fallback role without fallback deps');
+  return syncRoleInScope(scope, deps, fallback, options, now);
 }
 
 // Der Abgleich einer Rolle: die drei Teile aus `sync-state.ts`.

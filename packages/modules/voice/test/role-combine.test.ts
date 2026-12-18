@@ -1,11 +1,10 @@
-import { combinePublishResults, combineSyncResults, mergeDriftResults } from '@fluvo/module-voice';
+import { combinePublishResults, combineSyncResults } from '@fluvo/module-voice';
 import {
   PublishVoiceAgentResultSchema,
   SyncVoiceAgentResultSchema,
   type PublishVoiceAgentResult,
   type SyncVoiceAgentResult,
 } from '@fluvo/schemas';
-import type { TimerTenantResult } from '@fluvo/core';
 import { describe, expect, it } from 'vitest';
 
 // Beide Rollen zu einem Ergebnis zusammenfassen (ADR 0068): Scheitert der Bestell-Agent, ist das Ergebnis seiner mit
@@ -55,10 +54,10 @@ describe('combineSyncResults', () => {
     expect(SyncVoiceAgentResultSchema.safeParse(result).success).toBe(true);
   });
 
-  it('only the order failed: the result is the order error with its role and no fallback', () => {
-    const result = combineSyncResults(syncFail, syncOk);
-    expect(result).toEqual({ ...syncFail, role: 'order' });
-    expect(result).not.toHaveProperty('fallback');
+  it('only the order failed: the order error carries the synced fallback so it is not lost', () => {
+    const result = combineSyncResults(syncFail, syncOk2);
+    expect(result).toEqual({ ...syncFail, role: 'order', fallback: syncOk2 });
+    expect(SyncVoiceAgentResultSchema.safeParse(result).success).toBe(true);
   });
 
   it('both failed: the order error carries the failed fallback so its error is not lost', () => {
@@ -81,44 +80,15 @@ describe('combinePublishResults', () => {
     expect(PublishVoiceAgentResultSchema.safeParse(result).success).toBe(true);
   });
 
+  it('only the order failed: the order error carries the published fallback so it is not lost', () => {
+    const result = combinePublishResults(pubFail, pubOk2);
+    expect(result).toEqual({ ...pubFail, role: 'order', fallback: pubOk2 });
+    expect(PublishVoiceAgentResultSchema.safeParse(result).success).toBe(true);
+  });
+
   it('both failed: the order error carries the failed fallback so its error is not lost', () => {
     const result = combinePublishResults(pubFail, pubProvider);
     expect(result).toEqual({ ...pubFail, role: 'order', fallback: pubProvider });
     expect(PublishVoiceAgentResultSchema.safeParse(result).success).toBe(true);
-  });
-});
-
-describe('mergeDriftResults: both after-notices run', () => {
-  it('runs both in order when neither throws', async () => {
-    const calls: string[] = [];
-    const a: TimerTenantResult = {
-      afterNotices: async () => {
-        calls.push('a');
-      },
-    };
-    const b: TimerTenantResult = {
-      afterNotices: async () => {
-        calls.push('b');
-      },
-    };
-    await mergeDriftResults(a, b).afterNotices?.();
-    expect(calls).toEqual(['a', 'b']);
-  });
-
-  it('runs the second even if the first throws, and still surfaces the failure', async () => {
-    let second = false;
-    const a: TimerTenantResult = {
-      afterNotices: async () => {
-        throw new Error('die erste Buchung scheitert');
-      },
-    };
-    const b: TimerTenantResult = {
-      afterNotices: async () => {
-        second = true;
-      },
-    };
-    const merged = mergeDriftResults(a, b);
-    await expect(merged.afterNotices?.()).rejects.toThrow();
-    expect(second).toBe(true);
   });
 });

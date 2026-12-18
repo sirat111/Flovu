@@ -67,12 +67,16 @@ const ProviderErrorSchema = z
   })
   .strict();
 
-// Kennungen und Abgleich-Status eines Agenten für die Zusammenfassung beim Anlegen beider Rollen.
+// Kennungen und Abgleich-Status eines Agenten für die Zusammenfassung beim Anlegen beider Rollen; dazu, wie oben beim
+// Bestell-Agenten, eine gescheiterte Gegenprobe mit Code und HTTP-Status, damit der Fehler des Notfall-Agenten nicht
+// verlorengeht.
 const AgentSummarySchema = z
   .object({
     voice_agent_id: z.uuid(),
     provider_agent_id: ProviderAgentIdSchema,
     status: z.enum(['synced', 'pending', 'failed']),
+    read_back_error: VoiceAgentAdminErrorSchema.optional(),
+    read_back_http_status: z.number().int().min(100).max(599).optional(),
   })
   .strict();
 
@@ -97,6 +101,14 @@ export type VoiceAgentOrphans = z.infer<typeof VoiceAgentOrphansSchema>;
 // Angelegte ist verwaist. `agent_taken`: Die Kennung des Anbieters ist hier schon vergeben. `not_registered`: beim
 // Anbieter angelegt, aber hier nicht eingetragen (ein unerwarteter Fehler danach); mit `uncertain` ist offen, ob der
 // Eintrag doch gelang. `error_class` und `sqlstate` sagen, welcher Art der Fehler war, nie seinen Text.
+// Legt ein Lauf beide Rollen an und wird der Bestell-Agent neu angelegt, kann seine Gegenprobe scheitern, ohne dass das
+// Anlegen scheitert; schlägt danach der Notfall-Agent fehl, trägt das gescheiterte Gesamtergebnis diese Felder, damit
+// die Gegenprobe-Warnung des Bestell-Agenten nicht verlorengeht.
+const ORDER_READ_BACK_ON_FAILURE = {
+  order_read_back_error: VoiceAgentAdminErrorSchema.optional(),
+  order_read_back_http_status: z.number().int().min(100).max(599).optional(),
+} as const;
+
 export const CreateVoiceAgentResultSchema = z.union([
   z
     .object({
@@ -117,6 +129,7 @@ export const CreateVoiceAgentResultSchema = z.union([
       orphaned: VoiceAgentOrphansSchema.optional(),
       // Die Rolle des Agenten, an dem es scheiterte, wenn beide Rollen angelegt werden.
       role: VoiceAgentRoleSchema.optional(),
+      ...ORDER_READ_BACK_ON_FAILURE,
     })
     .strict(),
   z
@@ -131,9 +144,13 @@ export const CreateVoiceAgentResultSchema = z.union([
         .regex(/^[0-9A-Z]{5}$/)
         .optional(),
       role: VoiceAgentRoleSchema.optional(),
+      ...ORDER_READ_BACK_ON_FAILURE,
     })
     .strict(),
-  ProviderErrorSchema.extend({ orphaned: VoiceAgentOrphansSchema.optional() }).strict(),
+  ProviderErrorSchema.extend({
+    orphaned: VoiceAgentOrphansSchema.optional(),
+    ...ORDER_READ_BACK_ON_FAILURE,
+  }).strict(),
 ]);
 export type CreateVoiceAgentResult = z.infer<typeof CreateVoiceAgentResultSchema>;
 
@@ -185,23 +202,25 @@ const syncProvider = ProviderErrorSchema.extend({
 }).strict();
 
 // Ein gelungener Abgleich einer einzelnen Rolle: die Form, die als `fallback` eines gelungenen Gesamtergebnisses steht.
-// Nie ein Fehler — den `fallback` trägt ein gelungenes Ergebnis nur, wenn auch die zweite Rolle gelang.
 const SyncRoleOkSchema = z.union([syncOkUnchanged, syncOkPublished, syncOkWritten]);
-// Ein gescheiterter Abgleich einer Rolle: die Form, die an einem gescheiterten Gesamtergebnis als `fallback` hängt,
-// wenn beide Rollen scheitern, damit der Fehler des Notfall-Agenten nicht verlorengeht.
+// Ein gescheiterter Abgleich einer Rolle.
 const SyncRoleFailureSchema = z.union([syncFailure, syncProvider]);
+// Das vollständige Ergebnis einer Rolle, an `ok` klar unterscheidbar: Es hängt als `fallback` am gescheiterten Ergebnis
+// des Bestell-Agenten, damit der Notfall-Agent — ob abgeglichen oder gescheitert — nie verlorengeht.
+const SyncRoleResultSchema = z.union([SyncRoleOkSchema, SyncRoleFailureSchema]);
 
 // Das Gesamtergebnis: Beim Befehl gleicht ein Lauf beide Rollen ab. Gelingen beide, trägt das Ergebnis des
-// Bestell-Agenten den des Notfall-Agenten als `fallback`; scheitert einer, ist das Ergebnis seines mit `role`, und
-// scheitern beide, hängt der Fehler des Notfall-Agenten als `fallback` am Fehler des Bestell-Agenten.
-// Keine `z.discriminatedUnion`: Die gelungenen Zweige teilen `ok: true` und unterscheiden sich erst an `outcome`, die
-// gescheiterten teilen `ok: false` — ein einzelner Schlüssel trennt sie nicht ohne geschachtelte Umstellung.
+// Bestell-Agenten den des Notfall-Agenten als `fallback`; scheitert nur der Notfall-Agent, ist das Ergebnis seines mit
+// `role`; scheitert der Bestell-Agent, trägt sein Ergebnis das des Notfall-Agenten als `fallback`, gleich ob dieser
+// gelang oder scheiterte. Keine `z.discriminatedUnion`: Die gelungenen Zweige teilen `ok: true` und unterscheiden sich
+// erst an `outcome`, die gescheiterten teilen `ok: false` — ein einzelner Schlüssel trennt sie nicht ohne geschachtelte
+// Umstellung.
 export const SyncVoiceAgentResultSchema = z.union([
   syncOkUnchanged.extend({ fallback: SyncRoleOkSchema.optional() }),
   syncOkPublished.extend({ fallback: SyncRoleOkSchema.optional() }),
   syncOkWritten.extend({ fallback: SyncRoleOkSchema.optional() }),
-  syncFailure.extend({ fallback: SyncRoleFailureSchema.optional() }),
-  syncProvider.extend({ fallback: SyncRoleFailureSchema.optional() }),
+  syncFailure.extend({ fallback: SyncRoleResultSchema.optional() }),
+  syncProvider.extend({ fallback: SyncRoleResultSchema.optional() }),
 ]);
 export type SyncVoiceAgentResult = z.infer<typeof SyncVoiceAgentResultSchema>;
 
@@ -227,13 +246,16 @@ const publishFailure = z
   .strict();
 const publishProvider = ProviderErrorSchema.extend({ step: PublishStepSchema }).strict();
 
-// Ein gescheitertes Veröffentlichen einer Rolle: die Form, die bei doppeltem Fehler als `fallback` hängt.
+// Ein gescheitertes Veröffentlichen einer Rolle.
 const PublishRoleFailureSchema = z.union([publishFailure, publishProvider]);
+// Das vollständige Ergebnis einer Rolle, an `ok` klar unterscheidbar: Es hängt als `fallback` am gescheiterten Ergebnis
+// des Bestell-Agenten, damit der Notfall-Agent — ob live geschaltet oder gescheitert — nie verlorengeht.
+const PublishRoleResultSchema = z.union([publishOk, PublishRoleFailureSchema]);
 
 export const PublishVoiceAgentResultSchema = z.union([
   // Der eingebettete `fallback` eines gelungenen Veröffentlichens ist stets selbst gelungen (siehe oben).
   publishOk.extend({ fallback: publishOk.optional() }),
-  publishFailure.extend({ fallback: PublishRoleFailureSchema.optional() }),
-  publishProvider.extend({ fallback: PublishRoleFailureSchema.optional() }),
+  publishFailure.extend({ fallback: PublishRoleResultSchema.optional() }),
+  publishProvider.extend({ fallback: PublishRoleResultSchema.optional() }),
 ]);
 export type PublishVoiceAgentResult = z.infer<typeof PublishVoiceAgentResultSchema>;

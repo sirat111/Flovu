@@ -1442,8 +1442,10 @@ function registerDispatchLoop(
 const TIMER_REPORT_KINDS: Readonly<Partial<Record<string, ServerErrorKind>>> = {
   print_timeout: 'server.print_unacknowledged_skipped',
   voice_sync: 'server.voice_sync_failed',
+  voice_fallback_sync: 'server.voice_sync_failed',
   voice_call_audit: 'server.voice_metering_gap',
   voice_drift: 'server.voice_config_drift',
+  voice_fallback_drift: 'server.voice_config_drift',
 };
 
 // Je Takt eine Schleife in seinem eigenen Abstand; startet mit `ready` und endet mit `close` wie der Verteiler, die Uhr

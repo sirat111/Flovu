@@ -49,15 +49,13 @@ export async function publishVoiceAgent(
   return combinePublishResults(order, fallbackResult);
 }
 
-// Wie `combineSyncResults`, aber fürs Veröffentlichen: Scheitern beide Rollen, hängt der Fehler des Notfall-Agenten als
-// `fallback` am Fehler des Bestell-Agenten, damit er nicht verlorengeht.
+// Wie `combineSyncResults`, aber fürs Veröffentlichen: Scheitert der Bestell-Agent, trägt sein Fehler das Ergebnis des
+// Notfall-Agenten als `fallback` — ob live geschaltet oder gescheitert —, damit keines von beiden verlorengeht.
 export function combinePublishResults(
   order: PublishVoiceAgentResult,
   fallback: PublishVoiceAgentResult,
 ): PublishVoiceAgentResult {
-  if (!order.ok) {
-    return fallback.ok ? { ...order, role: 'order' } : { ...order, role: 'order', fallback };
-  }
+  if (!order.ok) return { ...order, role: 'order', fallback };
   if (!fallback.ok) return { ...fallback, role: 'fallback' };
   return { ...order, fallback };
 }

@@ -1,11 +1,36 @@
 import { randomUUID } from 'node:crypto';
-import { runAsTenant, seedOpeningHours, seedTenant, seedVoiceAgent } from '@fluvo/db/testing';
+import {
+  createEventRegistry,
+  readTenantTransferPhone,
+  runDispatchPass,
+  runTimerPass,
+  setTenantTransferPhone,
+  type TimerPassSummary,
+} from '@fluvo/core';
+import { listTenantsWithDueVoiceSync, withTenant } from '@fluvo/db';
+import {
+  runAsTenant,
+  seedCategory,
+  seedItem,
+  seedMenu,
+  seedOpeningHours,
+  seedTenant,
+  seedVariant,
+  seedVoiceAgent,
+} from '@fluvo/db/testing';
 import {
   buildFallbackSetup,
   checkFallbackSetup,
+  createVoiceAgent,
   fallbackAgentSpecOf,
+  publishVoiceAgent,
+  registerVoiceModule,
   RETELL_FALLBACK_TEMPLATE_VERSION,
+  setAiIntake,
+  VOICE_MODULE_KEY,
+  type VoiceAgentSyncDeps,
 } from '@fluvo/module-voice';
+import { createFakeAgentAdmin, createFakeFallbackAgentAdmin } from '@fluvo/module-voice/testing';
 import {
   RETELL_FALLBACK_GREETING_PREFIX,
   RETELL_FALLBACK_GREETING_SUFFIX,
@@ -13,8 +38,10 @@ import {
   type RetellSetup,
 } from '@fluvo/schemas';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import type { VoiceInboundOptions } from '../src/routes/voice-retell-inbound.js';
 import { buildApp } from '../src/app.js';
+import { parseServerEnv } from '../src/server-env.js';
+import { voiceInputsOf } from '../src/voice-env.js';
+import { voiceInboundPorts } from '../src/voice-inbound-ports.js';
 import {
   clockAt,
   postRetellSigned,
@@ -26,9 +53,9 @@ import {
 // Abschnitt „Telefon-KI: Entscheidung vor dem Abheben“ der Vorführung (K28), ohne Retell-Konto: Jede Frage vor dem
 // Abheben ist ein selbst signierter Aufruf an den Eingang von flovu, die Antwort kommt aus dem echten Code. Der Server
 // wählt in fester Reihenfolge zwischen Bestell-Agent, Notfall-Agent, Ablehnen und leer; die Rufnummer des Anrufers geht
-// nie in Antwort, Datenbank oder Log, nur „bekannt ja/nein“. Die Nähte zu KI-Schalter, zweiter Nummer und Tablet werden
-// hier gestellt (V6 bindet sie echt an). Alles erfunden; Nummern aus `+49 30 23125 0xx`, der Server unter
-// `.invalid`.
+// nie in Antwort, Datenbank oder Log, nur „bekannt ja/nein“. Der Eingang ist wie beim Start verdrahtet
+// (`voiceInputsOf`): KI-Schalter und zweite Nummer kommen aus dem echten Befehl und der Datenbank, die Öffnungszeit aus
+// der echten Uhr. Alles erfunden; Nummern aus `+49 30 23125 0xx`, der Server unter `.invalid`.
 
 const SERVER = 'https://flovu-demo.invalid';
 const INBOUND_URL = '/api/voice/retell/call-inbound';
@@ -43,32 +70,24 @@ const KEY_FALSCH = 'key_demo_falsch_000000000000000000';
 const T0 = new Date('2026-12-01T10:00:00.000Z');
 const AFTER_CLOSING = new Date('2026-12-01T22:30:00.000Z');
 
+// Ein erfundener Inhaber als Akteur der Befehle (KI-Schalter, zweite Nummer).
+const OWNER = { role: 'owner', actor: 'user:0a11ce00-0000-4000-8000-0000000000f6' } as const;
+
 // Eine erfundene Rufnummer für den übermittelten Anrufer; eine unterdrückte Nummer meldet Retell als „anonymous“ (kein
-// Wert, nur „nein“). ZWEITE_NUMMER ist die zweite Nummer des Restaurants für das Durchstellen.
+// Wert, nur „nein“). ZWEITE_NUMMER ist die zweite Nummer des Restaurants A fürs Durchstellen; NUMMER_C_ALT und
+// NUMMER_C_NEU sind die der Zweitnummer-Änderung in Schritt 9.
 const BEKANNT = '+493023125042';
 const VERBORGEN = 'anonymous';
 const ZWEITE_NUMMER = '+493023125077';
+const NUMMER_C_ALT = '+493023125078';
+const NUMMER_C_NEU = '+493023125079';
 
 const PAYMENT_TEXT = 'Bezahlt wird bar beim Fahrer.';
 const ORDER_TYPES = 'pickup,delivery';
 const EMPTY = '{"call_inbound":{}}';
-
-// Der Zustand der Nähte eines Restaurants: KI-Schalter, Tablet, zweite Nummer. In der Vorführung gestellt und von Hand
-// umgelegt; V6 liest diese Werte später aus dem Kern.
-interface ShopState {
-  aiActive: boolean;
-  deviceReachable: boolean;
-  transferPhone: string | null;
-}
-
-function portsFor(state: ShopState): VoiceInboundOptions {
-  return {
-    isAiIntakeActive: async () => state.aiActive,
-    readTransferPhone: async () => state.transferPhone,
-    isIntakeDeviceReachable: async () => state.deviceReachable,
-    readCallDetails: async () => ({ payment_text: PAYMENT_TEXT, order_types_now: ORDER_TYPES }),
-  };
-}
+const FALLBACK_TIMER = 'voice_fallback_sync';
+const ORDER_TIMER = 'voice_sync';
+const minutes = (n: number): number => n * 60_000;
 
 // Eine `sleep`-Naht, die nur beim Abbruch der Frist auflöst, nie von selbst: Die Frist gewinnt in der Vorführung nie, die
 // Entscheidung hängt nicht von der Laufzeit ab.
@@ -86,14 +105,27 @@ interface Collected {
   readonly reports: unknown[];
 }
 
-function buildDemoApp(at: Date, state: ShopState, collected: Collected): FastifyInstance {
+// Baut den Server wie beim Start (`voiceInputsOf`): Die KI-Frage und die zweite Nummer liest der echte Eingang aus der
+// Datenbank. Von Hand gestellt bleibt nur, ob das Annahme-Tablet gerade erreichbar ist (`isIntakeDeviceReachable`), und
+// die Angaben zu Zahlung und Bestellart (`readCallDetails`), weil es dafür noch keine Quelle gibt.
+function buildDemoApp(
+  at: Date,
+  deviceReachable: () => boolean,
+  collected: Collected,
+): FastifyInstance {
+  const base = voiceInputsOf(
+    { retellApiKeys: [KEY], retellSourceIps: ['127.0.0.1'] },
+    parseServerEnv({}),
+  );
   return buildApp({
     deps: clockAt(at),
-    // `inject` schickt von Loopback; nur diese Quelle steht in der Liste der Absender.
     voice: {
-      retellApiKeys: [KEY],
-      retellSourceIps: ['127.0.0.1'],
-      inbound: portsFor(state),
+      ...base,
+      inbound: {
+        ...voiceInboundPorts,
+        isIntakeDeviceReachable: () => Promise.resolve(deviceReachable()),
+        readCallDetails: async () => ({ payment_text: PAYMENT_TEXT, order_types_now: ORDER_TYPES }),
+      },
       sleep: holdUntilAborted,
     },
     log: {
@@ -243,6 +275,20 @@ function makeTally(ui: DemoUi): Tally {
   };
 }
 
+// Der KI-Schalter über den echten Befehl.
+async function switchAi(tenantId: string, enabled: boolean): Promise<void> {
+  const result = await withTenant(tenantId, (tx) => setAiIntake(tx, { ...OWNER, enabled }));
+  if (!result.ok) throw new Error(`Vorführung: KI-Schalter scheiterte (${result.error})`);
+}
+
+// Die zweite Nummer über den echten Befehl; dabei entsteht das Ereignis `tenant.transfer_phone_changed`.
+async function changeSecondNumber(tenantId: string, transferPhone: string): Promise<void> {
+  const result = await withTenant(tenantId, (tx) =>
+    setTenantTransferPhone(tx, { ...OWNER, transfer_phone: transferPhone }),
+  );
+  if (!result.ok) throw new Error(`Vorführung: zweite Nummer scheiterte (${result.error})`);
+}
+
 async function newRestaurant(
   migrator: Migrator,
   name: string,
@@ -254,6 +300,44 @@ async function newRestaurant(
   const order = (await seedVoiceAgent(migrator, tenantId)).providerAgentId;
   const fallback = (await seedVoiceAgent(migrator, tenantId, { role: 'fallback' })).providerAgentId;
   return { tenantId, agents: { order, fallback } };
+}
+
+// Ein Restaurant mit Karte, dessen zweite Nummer ohne Ereignis gesetzt ist — damit in Schritt 9 erst die Änderung durch
+// den Inhaber den Notfall-Takt auslöst.
+async function newManagedRestaurant(
+  migrator: Migrator,
+  name: string,
+  initialNumber: string,
+): Promise<string> {
+  const t = (await seedTenant(migrator, { name })).id;
+  const menu = await seedMenu(migrator, t);
+  const category = await seedCategory(migrator, t, menu, { name: 'Pizza (erfunden)' });
+  const item = await seedItem(migrator, t, category, {
+    name: 'Pizza Probe (erfunden)',
+    sortOrder: 0,
+  });
+  await seedVariant(migrator, t, item, { name: 'klein', priceCents: 750 });
+  await runAsTenant(migrator, t, async () => {
+    await migrator.query('update tenants set transfer_phone = $1 where id = $2', [
+      initialNumber,
+      t,
+    ]);
+  });
+  return t;
+}
+
+async function lastTransferEventAt(migrator: Migrator, tenantId: string): Promise<Date> {
+  return runAsTenant(migrator, tenantId, async () => {
+    const res = await migrator.query<{ occurred_at: Date }>(
+      `select occurred_at from order_events
+        where tenant_id = $1 and type = 'tenant.transfer_phone_changed'
+        order by occurred_at desc, id desc limit 1`,
+      [tenantId],
+    );
+    const at = res.rows[0]?.occurred_at;
+    if (!(at instanceof Date)) throw new Error('Vorführung: kein Nummern-Ereignis');
+    return at;
+  });
 }
 
 function fallbackSpecOf(name: string): FallbackAgentSpec {
@@ -288,15 +372,21 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
     'Noch bevor eine Telefon-KI abhebt, fragt Retell flovu: „Wer nimmt diesen Anruf?“ flovu entscheidet in fester Reihenfolge — gesperrt, KI aus, geschlossen, Tablet nicht erreichbar, zu viele Anrufe gleichzeitig; sonst der Bestell-Agent. Bei KI aus, geschlossen oder stummem Tablet stellt der Notfall-Agent an die zweite Nummer durch. Die Rufnummer des Anrufers geht nie weiter, nur „bekannt ja/nein“.',
   );
   ui.print(
-    '\n   Hinweis: KI-Schalter und Tablet-Zustand hier simuliert; echte Anbindung kommt mit V6.',
+    '\n   Hinweis: KI-Schalter und zweite Nummer kommen aus dem echten Befehl und der Datenbank, die Öffnungszeit aus der echten Uhr; von Hand gestellt ist nur, ob das Annahme-Tablet gerade erreichbar ist, und die Angaben zu Zahlung und Bestellart.',
   );
 
   const tally = makeTally(ui);
   const collected: Collected = { logs: [], reports: [] };
+  // Was der Notfall-Takt in Schritt 9 meldet, wird für die Schlussprüfung mitgesammelt.
+  const timerSummaries: TimerPassSummary[] = [];
+  // Von Hand gestellt: ob das Annahme-Tablet gerade erreichbar ist. Jede App liest den Wert bei jedem Anruf frisch.
+  let deviceReachable = true;
 
   const nameA = 'Test-Pizzeria Abheben A (erfunden)';
   const a = await newRestaurant(migrator, nameA);
   const b = await newRestaurant(migrator, 'Test-Imbiss Abheben B (erfunden)');
+  await changeSecondNumber(a.tenantId, ZWEITE_NUMMER);
+  await switchAi(a.tenantId, true);
 
   // 1) Notfall-Agent: S16 wörtlich mit Namen, Durchstell-Knoten, Prüfliste grün, dann Kontaktgedächtnis.
   ui.print(
@@ -335,8 +425,7 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
   );
 
   // Eine App bei 11:00 (geöffnet) für die Schritte 2, 4, 6, 7, 8.
-  const stateA: ShopState = { aiActive: true, deviceReachable: true, transferPhone: ZWEITE_NUMMER };
-  const openApp = buildDemoApp(T0, stateA, collected);
+  const openApp = buildDemoApp(T0, () => deviceReachable, collected);
   const ts = T0.getTime();
   try {
     // 2) KI an, geöffnet, Tablet erreichbar → Bestell-Agent, mit Variablen; Rufnummer bekannt/nicht.
@@ -362,7 +451,7 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
 
     // 3) KI aus → Notfall; geschlossen → Notfall; Tablet stumm → Notfall.
     ui.print('\n   3. Jede Störung stellt über den Notfall-Agenten durch:');
-    stateA.aiActive = false;
+    await switchAi(a.tenantId, false);
     const r3a = await signedPost(
       openApp,
       INBOUND_URL,
@@ -370,9 +459,9 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
       ts,
     );
     tally.note('KI ausgeschaltet → Notfall-Agent', 'Notfall-Agent', routeLabel(r3a, a.agents));
-    stateA.aiActive = true;
+    await switchAi(a.tenantId, true);
 
-    stateA.deviceReachable = false;
+    deviceReachable = false;
     const r3c = await signedPost(
       openApp,
       INBOUND_URL,
@@ -384,10 +473,10 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
       'Notfall-Agent',
       routeLabel(r3c, a.agents),
     );
-    stateA.deviceReachable = true;
+    deviceReachable = true;
 
     // Geschlossen braucht eine eigene App mit einer Uhr nach Feierabend.
-    const closedApp = buildDemoApp(AFTER_CLOSING, stateA, collected);
+    const closedApp = buildDemoApp(AFTER_CLOSING, () => deviceReachable, collected);
     try {
       const r3b = await signedPost(
         closedApp,
@@ -423,7 +512,7 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
 
     // 5) Fünf gleichzeitige Anrufe → Bestell-Agent, der sechste → Notfall; endet einer, geht der nächste wieder durch.
     ui.print('\n   5. Fünf gleichzeitige Anrufe → Bestell-Agent, der sechste → Notfall-Agent.');
-    const floodApp = buildDemoApp(T0, stateA, collected);
+    const floodApp = buildDemoApp(T0, () => deviceReachable, collected);
     try {
       const fiveIds = Array.from({ length: 5 }, () => nextCall());
       const five = await Promise.all(
@@ -493,9 +582,9 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
     tally.note('Genau eine Meldung voice_webhook_fallback', '1', String(fallbackReports.length));
     // Hat der Server den Notfall-Agenten selbst gewählt, kommt für dessen Ende keine zusätzliche Meldung.
     const c7 = nextCall();
-    stateA.aiActive = false;
+    await switchAi(a.tenantId, false);
     await signedPost(openApp, INBOUND_URL, inboundBody(c7, a.agents.order, BEKANNT), ts);
-    stateA.aiActive = true;
+    await switchAi(a.tenantId, true);
     await signedPost(openApp, EVENTS_URL, endedBody(c7, a.agents.fallback, ts), ts);
     const fallbackReportsAfter = collected.reports.filter(
       (r) =>
@@ -553,23 +642,137 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
       '0',
       String(await orderCountOf(migrator, a.tenantId)),
     );
-
-    // 9) Keine Rufnummer in Log oder Datenbank.
-    ui.print('\n   9. Zum Schluss: keine Rufnummer in Log oder Datenbank.');
-    const haystack = [
-      collected.logs.join('\n'),
-      JSON.stringify(collected.reports),
-      JSON.stringify(await voiceCallsText(migrator, [a.tenantId, b.tenantId])),
-    ].join('\n');
-    const leaked = phoneSpellings(BEKANNT).filter((s) => haystack.includes(s));
-    tally.note(
-      'Keine Schreibweise einer Rufnummer in Log, Meldungen und Datenbank',
-      '(keine)',
-      leaked.join(', ') || '(keine)',
-    );
   } finally {
     await openApp.close();
   }
+
+  // 9) Inhaber ändert die zweite Nummer → der Verteiler markiert, nach der Ruhezeit schreibt der Notfall-Takt den neuen
+  //    Entwurf, veröffentlicht nicht und meldet fallback_publish_pending; der Bestell-Agent bekommt keinen Aufruf.
+  ui.print(
+    '\n   9. Der Inhaber ändert die zweite Nummer → der Notfall-Takt schreibt den neuen Entwurf, geht aber nie von selbst live.',
+  );
+  const orderAdmin = createFakeAgentAdmin();
+  const fallbackAdmin = createFakeFallbackAgentAdmin();
+  let timerClock = T0;
+  const timerDeps: VoiceAgentSyncDeps = {
+    admin: orderAdmin,
+    serverBaseUrl: SERVER,
+    autoPublish: 'data_only',
+    now: () => timerClock,
+    newLeaseToken: () => randomUUID(),
+    fallback: { admin: fallbackAdmin, readTransferNumber: (tx) => readTenantTransferPhone(tx) },
+  };
+  const c = await newManagedRestaurant(
+    migrator,
+    'Test-Pizzeria Zweitnummer C (erfunden)',
+    NUMMER_C_ALT,
+  );
+  const createdC = await createVoiceAgent(timerDeps, c);
+  if (!createdC.ok || createdC.fallback === undefined) {
+    throw new Error('Vorführung: Anlegen beider Agenten von C scheiterte');
+  }
+  const fallbackAgentIdC = createdC.fallback.provider_agent_id;
+  const publishedC = await publishVoiceAgent(timerDeps, c);
+  if (!publishedC.ok)
+    throw new Error(`Vorführung: Veröffentlichen von C scheiterte (${publishedC.error})`);
+
+  const registry = createEventRegistry();
+  registry.module(VOICE_MODULE_KEY, (ctx) => {
+    registerVoiceModule(ctx, {
+      sync: {
+        deps: timerDeps,
+        listDueTenants: async (now, role, templateVersion, limit) =>
+          (await listTenantsWithDueVoiceSync(now, role, templateVersion, 100_000))
+            .filter((t) => t === c)
+            .slice(0, limit),
+      },
+    });
+  });
+
+  const orderCallsBefore = orderAdmin.calls.length;
+  const fallbackCallsBefore = fallbackAdmin.calls.length;
+
+  await changeSecondNumber(c, NUMMER_C_NEU);
+  const occurred = await lastTransferEventAt(migrator, c);
+  const dispatched = await runDispatchPass(registry, {
+    now: () => new Date(),
+    listTenants: () => Promise.resolve([c]),
+  });
+  tally.note(
+    'Der Verteiler markiert den Notfall-Stand',
+    'ja',
+    dispatched.dispatched >= 1 ? 'ja' : 'nein',
+  );
+
+  timerClock = new Date(occurred.getTime() + minutes(1));
+  const early = await runTimerPass(registry, {
+    now: () => timerClock,
+    names: [ORDER_TIMER, FALLBACK_TIMER],
+  });
+  timerSummaries.push(early);
+  const fallbackAfterEarly = fallbackAdmin.calls.length;
+  tally.note(
+    'Vor der Ruhezeit schreibt der Notfall-Takt nichts',
+    'ja',
+    fallbackAfterEarly === fallbackCallsBefore ? 'ja' : 'nein',
+  );
+
+  timerClock = new Date(occurred.getTime() + minutes(2) + 1_000);
+  const written = await runTimerPass(registry, {
+    now: () => timerClock,
+    names: [ORDER_TIMER, FALLBACK_TIMER],
+  });
+  timerSummaries.push(written);
+
+  const fallbackMethods = fallbackAdmin.calls.slice(fallbackCallsBefore).map((x) => x.method);
+  tally.note(
+    'Nach der Ruhezeit schreibt der Notfall-Takt den neuen Entwurf und liest zurück',
+    'writeDraft, readBack',
+    fallbackMethods.join(', ') || '(nichts)',
+  );
+  tally.note(
+    'Der neue Entwurf trägt die geänderte zweite Nummer',
+    NUMMER_C_NEU,
+    String(fallbackAdmin.calls[fallbackCallsBefore]?.spec?.transfer_number ?? '(fehlt)'),
+  );
+  tally.note(
+    'Der Notfall-Takt meldet fallback_publish_pending',
+    'fallback_publish_pending',
+    written.notices.map((n) => n.code).join(', ') || '(keine)',
+  );
+  tally.note(
+    'Nicht veröffentlicht: die Live-Version bleibt Version 0',
+    '0',
+    (fallbackAdmin.agent(fallbackAgentIdC)?.publishedVersions ?? []).join(', '),
+  );
+  tally.note(
+    'Der Bestell-Agent bekommt keinen Aufruf',
+    '(keiner)',
+    orderAdmin.calls
+      .slice(orderCallsBefore)
+      .map((x) => x.method)
+      .join(', ') || '(keiner)',
+  );
+
+  // 10) Keine Rufnummer in Log, Meldungen oder Datenbank — weder die des Anrufers noch die alte oder neue zweite Nummer.
+  ui.print(
+    '\n   10. Zum Schluss: keine Rufnummer in Log, Meldungen oder Datenbank — auch nicht die alte oder neue zweite Nummer.',
+  );
+  const haystack = [
+    collected.logs.join('\n'),
+    JSON.stringify(collected.reports),
+    JSON.stringify(timerSummaries),
+    JSON.stringify(await voiceCallsText(migrator, [a.tenantId, b.tenantId, c])),
+  ].join('\n');
+  const suspects = [BEKANNT, ZWEITE_NUMMER, NUMMER_C_ALT, NUMMER_C_NEU];
+  const leaked = suspects
+    .flatMap((phone) => phoneSpellings(phone))
+    .filter((s) => haystack.includes(s));
+  tally.note(
+    'Keine Schreibweise einer Rufnummer in Log, Meldungen und Datenbank',
+    '(keine)',
+    leaked.join(', ') || '(keine)',
+  );
 
   // Zusammenfassung und Exit-Code.
   const passed = tally.passed();

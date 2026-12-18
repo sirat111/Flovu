@@ -131,6 +131,7 @@ export {
   markedMenuEventTypes,
   marksMenuEvent,
   markVoiceSyncForMenuChange,
+  markVoiceSyncForTransferPhoneChange,
   menuEventEffect,
   type MenuEventEffect,
   type MenuEventType,
@@ -144,8 +145,8 @@ export {
 } from './call-audit.js';
 export {
   checkDriftInScope,
-  mergeDriftResults,
   DRIFT_TIMER,
+  FALLBACK_DRIFT_TIMER,
   type ListDueVoiceDriftTenants,
   type VoiceDriftTimerOptions,
 } from './drift-check.js';

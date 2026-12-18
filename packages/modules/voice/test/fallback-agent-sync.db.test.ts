@@ -25,7 +25,7 @@ import {
   type FakeFallbackAgentAdmin,
   type FakeFallbackAgentAdminCall,
 } from '@fluvo/module-voice/testing';
-import type { FallbackAgentSpec } from '@fluvo/schemas';
+import { CreateVoiceAgentResultSchema, type FallbackAgentSpec } from '@fluvo/schemas';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   renameDish,
@@ -252,6 +252,76 @@ describe('createVoiceAgent with a fallback agent', () => {
     expect((await rowsOf(t)).roles).toEqual(['fallback', 'order']);
   });
 
+  // Ein Agent im Ergebnis des Anlegens, ohne Gegenprobe-Fehler, wenn nicht anders angegeben.
+  const summary = (status: 'synced' | 'pending' | 'failed', readBack: object = {}) => ({
+    voice_agent_id: expect.any(String),
+    provider_agent_id: expect.any(String),
+    status,
+    ...readBack,
+  });
+
+  it('a failed read-back of the order agent stays in the result next to a sound fallback agent', async () => {
+    const r = rig();
+    const t = await restaurant();
+    r.order.failNext('readBack', 'server_error', { httpStatus: 503 });
+    const result = await createVoiceAgent(r.deps, t);
+    expect(result).toEqual({
+      ok: true,
+      ...summary('pending', { read_back_error: 'server_error', read_back_http_status: 503 }),
+      fallback: summary('synced'),
+    });
+    expect((await rowsOf(t)).order).toMatchObject({ last_error_code: 'server_error' });
+  });
+
+  it('a failed read-back of the fallback agent is named at that agent, not at the order agent', async () => {
+    const r = rig();
+    const t = await restaurant();
+    r.fallback.failNext('readBack', 'unauthorized', { httpStatus: 401 });
+    const result = await createVoiceAgent(r.deps, t);
+    expect(result).toEqual({
+      ok: true,
+      ...summary('synced'),
+      fallback: summary('failed', { read_back_error: 'unauthorized', read_back_http_status: 401 }),
+    });
+    expect((await rowsOf(t)).fallback).toMatchObject({
+      status: 'failed',
+      last_error_code: 'unauthorized',
+    });
+  });
+
+  it('a failed read-back of both agents keeps both codes, in the shape of the result schema', async () => {
+    const r = rig();
+    const t = await restaurant();
+    r.order.failNext('readBack', 'timeout');
+    r.fallback.failNext('readBack', 'network');
+    const result = await createVoiceAgent(r.deps, t);
+    expect(result).toEqual({
+      ok: true,
+      ...summary('pending', { read_back_error: 'timeout' }),
+      fallback: summary('pending', { read_back_error: 'network' }),
+    });
+    expect(CreateVoiceAgentResultSchema.parse(result)).toEqual(result);
+  });
+
+  it('keeps the newly created order agents failed read-back in the result when the fallback create then fails', async () => {
+    const r = rig();
+    const t = await restaurant();
+    r.order.failNext('readBack', 'server_error', { httpStatus: 503 });
+    r.fallback.failNext('createAgent', 'unauthorized', { httpStatus: 401 });
+    const result = await createVoiceAgent(r.deps, t);
+    expect(result).toMatchObject({
+      ok: false,
+      role: 'fallback',
+      error: 'provider_error',
+      code: 'unauthorized',
+      order_read_back_error: 'server_error',
+      order_read_back_http_status: 503,
+    });
+    expect(CreateVoiceAgentResultSchema.parse(result)).toEqual(result);
+    // Der Bestell-Agent ist angelegt und eingetragen; sein Stand trägt den Fehler der Gegenprobe.
+    expect((await rowsOf(t)).order).toMatchObject({ last_error_code: 'server_error' });
+  });
+
   it('with both agents in place, a second create reports agent_exists and calls no provider port', async () => {
     const c = await created();
     const orderMark = c.r.order.calls.length;
@@ -432,7 +502,8 @@ describe('registerVoiceAgent with a role', () => {
 });
 
 describe('the drift check with both agents', () => {
-  const TIMER = 'voice_drift';
+  // Je Rolle ein eigener Takt; hier laufen beide.
+  const TIMERS = ['voice_drift', 'voice_fallback_drift'];
 
   async function publishedRig(): Promise<
     Created & { readonly registry: ReturnType<typeof createEventRegistry> }
@@ -446,8 +517,8 @@ describe('the drift check with both agents', () => {
       registerVoiceModule(ctx, {
         drift: {
           deps: c.r.deps,
-          listDueTenants: async (now, limit) => {
-            const all = await listTenantsWithDueVoiceDrift(now, 100_000);
+          listDueTenants: async (now, role, limit) => {
+            const all = await listTenantsWithDueVoiceDrift(now, role, 100_000);
             return all.filter((t) => t === c.t).slice(0, limit);
           },
         },
@@ -457,7 +528,7 @@ describe('the drift check with both agents', () => {
   }
 
   const pass = (registry: ReturnType<typeof createEventRegistry>): Promise<TimerPassSummary> =>
-    runTimerPass(registry, { now: () => clock, names: [TIMER] });
+    runTimerPass(registry, { now: () => clock, names: TIMERS });
 
   const codesOf = (summary: TimerPassSummary, t: string): string[] =>
     summary.notices.filter((n) => n.tenantId === t).map((n) => n.code);

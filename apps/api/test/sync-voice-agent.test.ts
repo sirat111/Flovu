@@ -538,3 +538,264 @@ describe('runSyncVoiceAgent', () => {
     expect(r.out).toBe('');
   });
 });
+
+// Laufen beide Agenten, sagt die Ausgabe, welcher gemeint ist: Ein Fehler trägt `role`, scheitern beide, hängt der des
+// Notfall-Agenten als `fallback` daran. Ergebnisse ohne beides geben die Texte von oben aus.
+describe('runSyncVoiceAgent with a fallback agent', () => {
+  const FALLBACK_VOICE_AGENT_ID = '7e57e57e-0000-4000-8000-0000000000c3';
+  const FALLBACK_AGENT_ID = 'agent_unecht_notfall_0123456789ab';
+
+  const linesOf = (text: string, prefix: string): readonly string[] =>
+    text.split('\n').filter((line) => line.startsWith(prefix));
+  const createAnswer =
+    (result: CreateVoiceAgentResult): SyncVoiceAgentPorts['create'] =>
+    async () =>
+      result;
+
+  it('a missing fallback agent is named as such: create it with --create, the order agent is synced', async () => {
+    const r = await run(ARGS, {
+      sync: syncAnswer({ ok: false, error: 'no_agent', role: 'fallback' }),
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/^Notfall-Agent: /);
+    expect(r.err).toContain('no_agent');
+    expect(r.err).toContain('--create');
+    expect(r.err).not.toContain('keinen aktiven Bestell-Agenten');
+    expect(`${r.out}\n${r.err}`).toMatch(/Bestell-Agent[^\n]*abgeglichen/);
+  });
+
+  it.each([
+    ['sync', ARGS],
+    ['create', [...ARGS, '--create']],
+  ] as const)(
+    'a fallback setup that cannot be built (%s) points to the second number and the name, not to the menu',
+    async (_name, argv) => {
+      const failure = { ok: false, error: 'spec_invalid', role: 'fallback' } as const;
+      const r = await run(argv, { sync: syncAnswer(failure), create: createAnswer(failure) });
+      expect(r.code).toBe(1);
+      expect(r.err).toMatch(/^Notfall-Agent: /);
+      expect(r.err).toContain('spec_invalid');
+      expect(r.err).toContain('zweite Nummer');
+      expect(r.err).toMatch(/Restaurantname|Name des Restaurants/);
+      expect(r.err).not.toContain('Karte');
+    },
+  );
+
+  it('a --create without a usable fallback setup never claims that the order agent was created', async () => {
+    const r = await run([...ARGS, '--create'], {
+      create: createAnswer({ ok: false, error: 'spec_invalid', role: 'fallback' }),
+    });
+    const text = `${r.out}\n${r.err}`;
+    expect(text).toMatch(/Notfall-Agent[^\n]*nichts angelegt/i);
+    expect(text).toMatch(/Bestell-Agent[^\n]*unverändert/);
+    expect(text).not.toMatch(/Bestell-Agent[^\n.;]*(angelegt|schon da)/);
+  });
+
+  it('an error of the provider at the fallback agent keeps code, HTTP status and state', async () => {
+    const r = await run(ARGS, {
+      sync: syncAnswer({
+        ok: false,
+        error: 'provider_error',
+        code: 'server_error',
+        http_status: 503,
+        status: 'pending',
+        role: 'fallback',
+      }),
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/^Notfall-Agent: /);
+    for (const part of ['server_error', 'HTTP 503', 'pending']) expect(r.err).toContain(part);
+    expect(`${r.out}\n${r.err}`).toMatch(/Bestell-Agent[^\n]*abgeglichen/);
+  });
+
+  it('an error of the order agent alone is named as that of the order agent', async () => {
+    const r = await run(ARGS, { sync: syncAnswer({ ok: false, error: 'busy', role: 'order' }) });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/^Bestell-Agent: /);
+    expect(r.err).toContain('busy');
+  });
+
+  it('when both fail, each has its own line with its own code', async () => {
+    const r = await run(ARGS, {
+      sync: syncAnswer({
+        ok: false,
+        error: 'provider_error',
+        code: 'unauthorized',
+        http_status: 401,
+        status: 'failed',
+        role: 'order',
+        fallback: { ok: false, error: 'spec_invalid' },
+      }),
+    });
+    expect(r.code).toBe(1);
+    expect(linesOf(r.err, 'Bestell-Agent: ').join('\n')).toContain('unauthorized');
+    const fallback = linesOf(r.err, 'Notfall-Agent: ');
+    expect(fallback).toHaveLength(1);
+    expect(fallback[0]).toContain('spec_invalid');
+    expect(fallback[0]).toContain('zweite Nummer');
+    expect(`${r.out}\n${r.err}`).not.toMatch(/Bestell-Agent[^\n]*ist abgeglichen/);
+  });
+
+  it('when only the order fails, the synced fallback agent still gets its own line', async () => {
+    const r = await run(ARGS, {
+      sync: syncAnswer({
+        ok: false,
+        error: 'provider_error',
+        code: 'unauthorized',
+        http_status: 401,
+        status: 'failed',
+        role: 'order',
+        fallback: { ok: true, outcome: 'written', status: 'synced', published: false },
+      }),
+    });
+    expect(r.code).toBe(1);
+    expect(linesOf(r.err, 'Bestell-Agent: ').join('\n')).toContain('unauthorized');
+    // Der abgeglichene Notfall-Agent steht trotz des Fehlers beim Bestell-Agenten in der Ausgabe.
+    expect(linesOf(r.out, 'Notfall-Agent').join('\n')).toContain('written');
+    expect(r.out).toContain('pnpm voice:publish-agent');
+  });
+
+  it('when both succeed, the fallback agent has its own line', async () => {
+    const r = await run(ARGS, {
+      sync: syncAnswer({
+        ok: true,
+        outcome: 'unchanged',
+        fallback: { ok: true, outcome: 'written', status: 'synced', published: false },
+      }),
+    });
+    expect(r.code).toBe(0);
+    expect(r.err).toBe('');
+    expect(r.out).toContain('unchanged');
+    expect(linesOf(r.out, 'Notfall-Agent').join('\n')).toContain('written');
+    // Veröffentlicht wird der Notfall-Agent nur per Befehl; die Ausgabe darf ihn nicht als fertig erscheinen lassen.
+    expect(r.out).toContain('pnpm voice:publish-agent');
+  });
+
+  // Ein gelungenes Anlegen beider Agenten; je Agent lässt sich ergänzen, was dabei auffiel.
+  type Created = Extract<CreateVoiceAgentResult, { ok: true }>;
+  const createdBoth = (
+    order: Partial<Omit<Created, 'fallback'>> = {},
+    fallback: Partial<NonNullable<Created['fallback']>> = {},
+  ): Partial<SyncVoiceAgentPorts> => ({
+    create: createAnswer({
+      ok: true,
+      voice_agent_id: VOICE_AGENT_ID,
+      provider_agent_id: AGENT_ID,
+      status: 'synced',
+      ...order,
+      fallback: {
+        voice_agent_id: FALLBACK_VOICE_AGENT_ID,
+        provider_agent_id: FALLBACK_AGENT_ID,
+        status: 'synced',
+        ...fallback,
+      },
+    }),
+  });
+  const CREATE_ARGS = [...ARGS, '--create'];
+
+  it('with --create both agents are named with their ids and states; a pending one says what to do', async () => {
+    const r = await run(CREATE_ARGS, createdBoth({}, { status: 'pending' }));
+    expect(r.code).toBe(0);
+    expect(r.err).toBe('');
+    expect(r.out).toContain(AGENT_ID);
+    const fallback = linesOf(r.out, 'Notfall-Agent').join('\n');
+    expect(fallback).toContain(FALLBACK_AGENT_ID);
+    expect(fallback).toContain('pending');
+    expect(r.out).toContain('noch nicht abgeglichen');
+    expect(r.out).toContain('erneut aufrufen');
+  });
+
+  it('a --create whose read-back failed at the fallback agent warns for that agent alone, exit code 1', async () => {
+    const r = await run(
+      CREATE_ARGS,
+      createdBoth(
+        {},
+        { status: 'failed', read_back_error: 'unauthorized', read_back_http_status: 401 },
+      ),
+    );
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(AGENT_ID);
+    expect(r.out).toContain(FALLBACK_AGENT_ID);
+    const warning = linesOf(r.err, 'Notfall-Agent: ').join('\n');
+    for (const part of ['Gegenprobe', 'unauthorized', 'HTTP 401']) expect(warning).toContain(part);
+    expect(linesOf(r.err, 'Bestell-Agent: ')).toEqual([]);
+  });
+
+  it('a --create whose read-back failed at the order agent warns for that agent alone, exit code 1', async () => {
+    const r = await run(
+      CREATE_ARGS,
+      createdBoth({ status: 'pending', read_back_error: 'timeout' }),
+    );
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(FALLBACK_AGENT_ID);
+    const warning = linesOf(r.err, 'Bestell-Agent: ').join('\n');
+    for (const part of ['Gegenprobe', 'timeout']) expect(warning).toContain(part);
+    expect(linesOf(r.err, 'Notfall-Agent: ')).toEqual([]);
+  });
+
+  it('a --create whose read-back failed at both agents warns for each with its own code', async () => {
+    const r = await run(
+      CREATE_ARGS,
+      createdBoth(
+        { status: 'pending', read_back_error: 'timeout' },
+        { status: 'failed', read_back_error: 'verify_mismatch' },
+      ),
+    );
+    expect(r.code).toBe(1);
+    const order = linesOf(r.err, 'Bestell-Agent: ').join('\n');
+    const fallback = linesOf(r.err, 'Notfall-Agent: ').join('\n');
+    expect(order).toContain('timeout');
+    expect(order).not.toContain('verify_mismatch');
+    expect(fallback).toContain('verify_mismatch');
+    expect(fallback).not.toContain('timeout');
+  });
+
+  // Der andere Agent war schon da und sein Abgleich ist aufgegeben: Das Anlegen ist kein glatter Erfolg.
+  it.each([
+    ['Bestell-Agent: ', 'Notfall-Agent: ', createdBoth({ status: 'failed' })],
+    ['Notfall-Agent: ', 'Bestell-Agent: ', createdBoth({}, { status: 'failed' })],
+  ])(
+    'a --create that finds an agent given up warns how to bring it back, exit code 1 (%s)',
+    async (prefix, other, ports) => {
+      const r = await run(CREATE_ARGS, ports);
+      expect(r.code).toBe(1);
+      const warning = linesOf(r.err, prefix).join('\n');
+      expect(warning).toContain('failed');
+      expect(warning).toContain('pnpm voice:sync-agent');
+      expect(linesOf(r.err, other)).toEqual([]);
+    },
+  );
+
+  it('a --create that fails at the provider for the fallback agent says the order agent is there, and names the rest', async () => {
+    const r = await run([...ARGS, '--create'], {
+      create: createAnswer({
+        ok: false,
+        error: 'provider_error',
+        code: 'timeout',
+        uncertain: true,
+        orphaned: { provider_flow_id: FLOW_ID },
+        role: 'fallback',
+      }),
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/^Notfall-Agent: /);
+    expect(r.err).toContain('timeout');
+    expect(r.err).toContain(FLOW_ID);
+    expect(`${r.out}\n${r.err}`).toMatch(/Bestell-Agent[^\n]*(angelegt|da\b)/);
+  });
+
+  it('a --create that fails for the order agent names the order agent', async () => {
+    const r = await run([...ARGS, '--create'], {
+      create: createAnswer({
+        ok: false,
+        error: 'provider_error',
+        code: 'invalid_request',
+        http_status: 422,
+        role: 'order',
+      }),
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/^Bestell-Agent: /);
+    expect(r.err).toContain('HTTP 422');
+  });
+});

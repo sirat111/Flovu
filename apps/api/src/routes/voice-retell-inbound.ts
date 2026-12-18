@@ -52,7 +52,7 @@ export interface InboundPortContext {
 
 // Ohne diese Naehte gibt es den Eingang nicht. Eine Vorgabe „eingeschaltet“ gibt es nur in Tests.
 export interface VoiceInboundOptions {
-  // Ist die KI des Restaurants eingeschaltet und gebucht (V6, nur `active`)?
+  // Ist die KI des Restaurants eingeschaltet und gebucht (nur `active`)?
   readonly isAiIntakeActive: (tx: Tx, ctx: InboundPortContext) => Promise<boolean>;
   // Die zweite Nummer des Restaurants fuers Durchstellen; `null`, wenn keine gepflegt ist.
   readonly readTransferPhone: (tx: Tx, ctx: InboundPortContext) => Promise<string | null>;

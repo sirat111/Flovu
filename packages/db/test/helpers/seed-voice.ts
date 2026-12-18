@@ -174,6 +174,9 @@ export interface SeedDueVoiceSyncOptions {
   readonly lastErrorCode?: string | null;
   // Nur gesetzt, wenn angegeben: Die Spalte gibt es erst ab Migration 0054.
   readonly reportedAt?: Date | null;
+  // Rolle und Widerruf des Agenten; ohne Angabe ein aktiver Bestell-Agent.
+  readonly role?: 'order' | 'fallback';
+  readonly revokedAt?: Date;
 }
 
 // Ein Agent mit Abgleich-Stand, dessen Zeiten der Test vollständig bestimmt, als Eigentümer unter dem Tenant der Zeile.
@@ -183,7 +186,10 @@ export async function seedDueVoiceSync(
   tenantId: string,
   opts: SeedDueVoiceSyncOptions = {},
 ): Promise<{ readonly id: string; readonly voiceAgentId: string }> {
-  const agent = await seedVoiceAgent(migrator, tenantId);
+  const agent = await seedVoiceAgent(migrator, tenantId, {
+    ...(opts.role === undefined ? {} : { role: opts.role }),
+    ...(opts.revokedAt === undefined ? {} : { revokedAt: opts.revokedAt }),
+  });
   const id = randomUUID();
   const columns: [string, unknown][] = [
     ['id', id],

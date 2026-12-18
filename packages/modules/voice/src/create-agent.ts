@@ -2,6 +2,7 @@ import { classifyHandlerError, findTenantIdentity } from '@fluvo/core';
 import { sql, withTenant, type Tx } from '@fluvo/db';
 import type {
   CreateVoiceAgentResult,
+  VoiceAgentAdminError,
   VoiceAgentOrphans,
   VoiceAgentRole,
   VoiceAgentSyncStatus,
@@ -44,11 +45,14 @@ export async function createVoiceAgent(
   return createBoth(deps, order, fallback, tenantId);
 }
 
-// Eine kurze Zusammenfassung eines schon vorhandenen Agenten: seine Kennungen und der Status seines Abgleich-Stands.
+// Eine kurze Zusammenfassung eines Agenten: seine Kennungen, der Status seines Abgleich-Stands und, wenn beim Anlegen
+// die Gegenprobe scheiterte, deren Code und HTTP-Status — damit der Fehler des Notfall-Agenten nicht verlorengeht.
 interface AgentSummary {
   readonly voice_agent_id: string;
   readonly provider_agent_id: string;
   readonly status: 'synced' | 'pending' | 'failed';
+  readonly read_back_error?: VoiceAgentAdminError;
+  readonly read_back_http_status?: number;
 }
 
 // Anlegen beider Agenten: Erst prüft ein Lauf ohne den Anbieter, ob überhaupt etwas anzulegen ist und ob sich beide
@@ -90,14 +94,49 @@ async function createBoth(
   if (!orderAgent.ok) return { ...orderAgent.failure, role: 'order' };
 
   const fallbackAgent = await ensureAgent(deps, fallback, tenantId, prepared.fallbackExists);
-  if (!fallbackAgent.ok) return { ...fallbackAgent.failure, role: 'fallback' };
+  if (!fallbackAgent.ok) {
+    // Scheitert der Notfall-Agent, ist der neu angelegte Bestell-Agent eingetragen; war seine Gegenprobe gescheitert,
+    // muss ihr Fehler überleben, damit der Befehl ihn trotzdem ausgibt.
+    return { ...fallbackAgent.failure, role: 'fallback', ...orderReadBackOf(orderAgent.summary) };
+  }
 
   return {
     ok: true,
     voice_agent_id: orderAgent.summary.voice_agent_id,
     provider_agent_id: orderAgent.summary.provider_agent_id,
     status: orderAgent.summary.status,
+    ...readBackOf(orderAgent.summary),
     fallback: fallbackAgent.summary,
+  };
+}
+
+// Die Gegenprobe-Felder einer Zusammenfassung, nur wenn gesetzt: So steht beim Bestell-Agenten oben im Ergebnis, was
+// seine Gegenprobe meldete; der Notfall-Agent trägt seine in `fallback`.
+function readBackOf(summary: AgentSummary): {
+  read_back_error?: VoiceAgentAdminError;
+  read_back_http_status?: number;
+} {
+  return {
+    ...(summary.read_back_error === undefined ? {} : { read_back_error: summary.read_back_error }),
+    ...(summary.read_back_http_status === undefined
+      ? {}
+      : { read_back_http_status: summary.read_back_http_status }),
+  };
+}
+
+// Dieselben Gegenprobe-Felder des Bestell-Agenten, aber als `order_read_back_*` an einem gescheiterten Gesamtergebnis:
+// So steht die Warnung zum neu angelegten Bestell-Agenten auch dann im Ergebnis, wenn der Notfall-Agent scheiterte.
+function orderReadBackOf(summary: AgentSummary): {
+  order_read_back_error?: VoiceAgentAdminError;
+  order_read_back_http_status?: number;
+} {
+  return {
+    ...(summary.read_back_error === undefined
+      ? {}
+      : { order_read_back_error: summary.read_back_error }),
+    ...(summary.read_back_http_status === undefined
+      ? {}
+      : { order_read_back_http_status: summary.read_back_http_status }),
   };
 }
 
@@ -123,6 +162,10 @@ async function ensureAgent<S>(
       voice_agent_id: result.voice_agent_id,
       provider_agent_id: result.provider_agent_id,
       status: result.status,
+      ...(result.read_back_error === undefined ? {} : { read_back_error: result.read_back_error }),
+      ...(result.read_back_http_status === undefined
+        ? {}
+        : { read_back_http_status: result.read_back_http_status }),
     },
   };
 }

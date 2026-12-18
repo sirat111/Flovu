@@ -88,6 +88,44 @@ describe('fallbackAgentSpecOf', () => {
     expectRejected({ transferNumber });
   });
 
+  // Dieselben Ziele wie beim Setzen der zweiten Nummer (`TransferPhoneSchema`): Das Restaurant zahlt die Weiterleitung.
+  it.each([
+    ['a premium rate number', '+4990023125330'],
+    ['a personal number', '+4970023125330'],
+    ['a freephone number', '+4980023125330'],
+    ['a shared cost number', '+4918023125330'],
+    ['an Austrian number', '+43123125330'],
+    ['a Swiss number', '+41442312533'],
+    ['an international premium rate number', '+97923125330'],
+    ['a trunk 0 after the country code', '+4903023125001'],
+  ])('rejects %s, though it is written as E.164, and names only the field', (_label, number) => {
+    expectRejected({ transferNumber: number });
+    const error = thrownBy(() => fallbackAgentSpecOf(input({ transferNumber: number })));
+    const parsed = FallbackAgentSpecSchema.safeParse({
+      ...fallbackAgentSpecOf(input()),
+      transfer_number: number,
+    });
+    const text = `${String(error)} ${JSON.stringify(parsed.error?.issues ?? [])}`;
+    expect(text).toContain('transfer_number');
+    expect(text).not.toContain('2312');
+  });
+
+  it('accepts a German mobile number unchanged', () => {
+    expect(fallbackAgentSpecOf(input({ transferNumber: '+491712312520' })).transfer_number).toBe(
+      '+491712312520',
+    );
+  });
+
+  // Die Einrichtung nimmt die Nummer roh: Eine Schreibweise, die erst umgeformt werden müsste, gilt nicht.
+  it.each([
+    ['a space in front', ' +493023125001'],
+    ['a space behind', '+493023125001 '],
+    ['brackets', '+49(30)23125001'],
+    ['a slash', '+4930/23125001'],
+  ])('rejects %s instead of cleaning it up', (_label, transferNumber) => {
+    expectRejected({ transferNumber });
+  });
+
   it('rejects the same invalid number in the schema itself', () => {
     const valid = fallbackAgentSpecOf(input());
     expect(FallbackAgentSpecSchema.safeParse(valid).success).toBe(true);
