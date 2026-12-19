@@ -19,6 +19,11 @@ overrides:
   # selbst mindestens glob 14.0.6 verlangt.
   '@fastify/static>glob': '^14.0.6'
   'glob@14>minimatch': '^11.0.10'
+  # Dieselben glob-Lücken, dazu GHSA-c859-jr93-m5j4 (minimatch 10), über vite-plugin-pwa >
+  # workbox-build > glob@11 (nur Bau der Tablet-App). Für glob 11 gibt es keine behobene Fassung;
+  # workbox-build ruft nur globSync auf. Nutzt die minimatch-Regel darüber mit. Entfernen, sobald
+  # workbox-build selbst mindestens glob 14.0.6 verlangt.
+  'workbox-build>glob': '^14.0.6'
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
