@@ -1,7 +1,7 @@
 # AP-243 · Gemeldete Lücke in `semver` schließen
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-18 · **Zuletzt geändert:** 2026-12-18
+- **Angelegt:** 2026-12-18 · **Zuletzt geändert:** 2026-12-19
 - **Herkunft:** Vorschlag Jarvis (Fund beim Verifizieren von AP-242)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-18 (nur `pnpm-lock.yaml`, kein Produktcode)
@@ -82,11 +82,12 @@ Nicht nachgestellt: der Angriff selbst. Die Bewertung beruht auf dem Lesen des C
 
 - Wahl des Wegs und Ansage, die Abhängigkeit zu ändern — angefragt 2026-12-18, Weg A angesagt am 2026-12-18.
 - Ansage für Commit und Pull Request — angefragt und erteilt am 2026-12-18.
-- Vorführung bestätigen und mergen — angefragt 2026-12-18.
+- Mergen — von Sirat am 2026-12-19 angesagt.
+- Vorführung bestätigen — angefragt 2026-12-18.
 
 ## Ergebnis
 
 Stand 2026-12-18, als Pull Request eingereicht:
 
 - `pnpm-lock.yaml`: Fastify zieht `semver` 7.8.6, der Eintrag 7.8.5 ist weg. Erzeugt mit `pnpm --filter @fluvo/api update semver --lockfile-only`; ohne den Filter hebt pnpm auch die 6er-Linie.
-- Offen, nicht Teil dieses Pakets: `semver` 6.3.1 in Bau- und Prüfwerkzeugen (Babel, ESLint-Plugins) fällt unter dieselbe Meldung, behoben ab 6.3.2. Es läuft nicht im Server und nicht in den Laufzeit-Images; `pnpm audit` ohne `--prod` meldet es weiter.
+- `semver` 6 in den Bau- und Prüfwerkzeugen fiel unter dieselbe Meldung; das hat [AP-244](AP-244-werkzeug-luecken.md) behoben. Zusammen melden `pnpm audit --prod` und `pnpm audit` nichts mehr.
