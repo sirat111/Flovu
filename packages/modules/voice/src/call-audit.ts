@@ -434,6 +434,9 @@ function oncePerCode(result: TimerTenantResult): TimerTenantResult {
 // Eigene Anrufe ohne Ende, die im Zeitraum begannen; bei gekuerzter Liste nur die vor ihrem letzten Beginn. Eine Zeile
 // ohne Beginn (ein Funktionsaufruf legte sie an, `call_started` ging verloren) zaehlt mit der Zeit, zu der sie angelegt
 // wurde; das liegt waehrend des Anrufs.
+// Eine vor dem Abheben abgelehnte Zeile (`webhook_decision = 'reject'`) zaehlt nicht: Retell legt dort nie ein
+// Gespraech an, also hat sie kein verlorenes Ende und waere sonst jedes Mal faelschlich `end_unknown` (K28). Eine leere
+// Antwort fuehrt dagegen zu einem Gespraech beim Anbieter und bekommt sein Ende wie jeder andere Anruf.
 async function unendedCallsBetween(
   tx: Tx,
   provider: VoiceCallHistory['provider'],
@@ -446,6 +449,7 @@ async function unendedCallsBetween(
   const res = await tx.execute<{ provider_call_id: string }>(
     sql`select provider_call_id from voice_calls
          where tenant_id = ${TENANT} and provider = ${provider} and ended_at is null
+           and webhook_decision is distinct from 'reject'
            and ${began} >= ${ts(from)} and ${upper}`,
   );
   return res.rows.map((row) => row.provider_call_id);

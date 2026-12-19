@@ -37,6 +37,20 @@ export const RetellWebhookSchema = z.object({
 });
 export type RetellWebhook = z.infer<typeof RetellWebhookSchema>;
 
+// Die Frage vor dem Abheben `{event:'call_inbound', call_inbound:{...}}`. Nur die drei benoetigten Felder; alles
+// andere (agent_version, to_number und vor allem custom_sip_headers) faellt beim Lesen weg und wird nie gelesen,
+// gespeichert oder geloggt. `from_number` nur, um daraus „ja“/„nein“ abzuleiten; der Wert selbst bleibt draussen
+// (Regel 8). Eine Anruf-ID ausserhalb des Anbieter-Formats oder eine ungueltige Agent-ID macht die Frage unbrauchbar.
+export const RetellInboundSchema = z.object({
+  event: z.literal('call_inbound'),
+  call_inbound: z.object({
+    call_id: ProviderCallIdSchema,
+    agent_id: ProviderAgentIdSchema.optional(),
+    from_number: z.unknown(),
+  }),
+});
+export type RetellInbound = z.infer<typeof RetellInboundSchema>;
+
 // Ein Funktionsaufruf `{name, args, call}`. Die Argumente prueft erst der Handler.
 export const RetellFunctionCallSchema = z.object({
   name: z.string().min(1).max(64),

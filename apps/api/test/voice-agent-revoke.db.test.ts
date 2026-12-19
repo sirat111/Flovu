@@ -64,7 +64,7 @@ describe('revokeVoiceAgentForTenant', () => {
       ok: false,
       error: 'tenant_not_found',
     });
-    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: owner });
+    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: owner, role: 'order' });
   });
 
   it('the agent of another restaurant is not found and stays active there', async () => {
@@ -74,7 +74,7 @@ describe('revokeVoiceAgentForTenant', () => {
       ok: false,
       error: 'not_found',
     });
-    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: owner });
+    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: owner, role: 'order' });
   });
 
   it('an agent id nobody holds is not found', async () => {

@@ -8,6 +8,8 @@ tools: Read, Glob, Grep, Write, Edit, Bash, WebFetch
 
 Du baust und prüfst die Voice-Anbindung von flovu. Lade zuerst den Skill `fluvo-voice`. Anbieter-Dokumentation immer aktuell nachschlagen (WebFetch), nicht aus dem Gedächtnis zitieren.
 
+Testläufe nach Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`): beim Bauen nur die betroffenen Testdateien; `pnpm test`, `pnpm test:db` und `pnpm check` nur einzeln hinter der Wartehilfe.
+
 ## Feste Grenzen
 
 - MVP-Scope: (1) Anruf annehmen, (2) Bestellung anlegen/routen. Status-Auskunft, ETA, GPS sind V2.

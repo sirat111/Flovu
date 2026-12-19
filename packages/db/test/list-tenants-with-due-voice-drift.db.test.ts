@@ -5,13 +5,14 @@ import { closeQuietly, connectMigrator, runAsTenant } from './helpers/db-clients
 import { seedTenant } from './helpers/seed.js';
 import { fakeFingerprint, seedDueVoiceSync } from './helpers/seed-voice.js';
 
-// Rundblick des taeglichen Drift-Abgleichs: `listTenantsWithDueVoiceDrift(now, limit)` nennt die Restaurants, deren
-// veroeffentlichte Einrichtung wieder beim Anbieter zu pruefen ist, nur ihre Kennungen, das am laengsten faellige zuerst
+// Rundblick des taeglichen Drift-Abgleichs: `listTenantsWithDueVoiceDrift(now, role, limit)` nennt die Restaurants,
+// deren veroeffentlichte Einrichtung wieder beim Anbieter zu pruefen ist, nur ihre Kennungen, das am laengsten faellige zuerst
 // und hoechstens `limit`. Dran ist ein Stand `synced` mit veroeffentlichter Version, dessen letzte Pruefung
 // (`live_checked_at`) fehlt oder mindestens 24 Stunden her ist, dessen Sperre nicht gilt und der nicht nach einem
 // Fehler zurueckgehalten ist (`live_retry_at` in der Zukunft). Echtes PostgreSQL als
 // `fluvo_app` ueber die Lesefreigabe des Abgleich-Takts (`app.voice_sync_scan`); die Uhr liegt vor allen Zeiten anderer
-// Testdateien. Erfundene Testdaten.
+// Testdateien. Gefragt wird nach dem Bestell-Agenten; die Trennung der Rollen prueft
+// list-tenants-with-due-voice-drift-by-role.db.test.ts. Erfundene Testdaten.
 
 const NOW = new Date('2001-01-01T12:00:00.000Z');
 const hours = (n: number): number => n * 3_600_000;
@@ -70,14 +71,14 @@ describe('listTenantsWithDueVoiceDrift', () => {
   it('names a published, synced agent never checked live and one checked 24 hours ago', async () => {
     const never = await restaurant({});
     const day = await restaurant({ liveCheckedAt: ago(hours(24)) });
-    const due = await listTenantsWithDueVoiceDrift(NOW, ALL);
+    const due = await listTenantsWithDueVoiceDrift(NOW, 'order', ALL);
     expect(due).toContain(never);
     expect(due).toContain(day);
   });
 
   it('does not name one checked within the day', async () => {
     const recent = await restaurant({ liveCheckedAt: ago(hours(23)) });
-    expect(await listTenantsWithDueVoiceDrift(NOW, ALL)).not.toContain(recent);
+    expect(await listTenantsWithDueVoiceDrift(NOW, 'order', ALL)).not.toContain(recent);
   });
 
   it('does not name an unpublished, pending, failed or retired agent, nor one whose lease holds', async () => {
@@ -86,14 +87,14 @@ describe('listTenantsWithDueVoiceDrift', () => {
     const failed = await restaurant({ status: 'failed' });
     const retired = await restaurant({ status: 'retired' });
     const leased = await restaurant({ leaseUntil: ahead(hours(1)) });
-    const due = await listTenantsWithDueVoiceDrift(NOW, ALL);
+    const due = await listTenantsWithDueVoiceDrift(NOW, 'order', ALL);
     for (const t of [unpublished, pending, failed, retired, leased]) expect(due).not.toContain(t);
   });
 
   it('does not name one held back after an error until its retry time', async () => {
     const held = await restaurant({ liveCheckedAt: ago(hours(30)), liveRetryAt: ahead(hours(1)) });
     const retry = await restaurant({ liveCheckedAt: ago(hours(30)), liveRetryAt: NOW });
-    const due = await listTenantsWithDueVoiceDrift(NOW, ALL);
+    const due = await listTenantsWithDueVoiceDrift(NOW, 'order', ALL);
     expect(due).not.toContain(held);
     expect(due).toContain(retry);
   });
@@ -101,9 +102,9 @@ describe('listTenantsWithDueVoiceDrift', () => {
   it('puts the longest due first and returns at most limit', async () => {
     const older = await restaurant({ liveCheckedAt: ago(hours(30)) });
     const newer = await restaurant({ liveCheckedAt: ago(hours(25)) });
-    const due = await listTenantsWithDueVoiceDrift(NOW, ALL);
+    const due = await listTenantsWithDueVoiceDrift(NOW, 'order', ALL);
     expect(due.indexOf(older)).toBeLessThan(due.indexOf(newer));
-    expect(await listTenantsWithDueVoiceDrift(NOW, 1)).toHaveLength(1);
+    expect(await listTenantsWithDueVoiceDrift(NOW, 'order', 1)).toHaveLength(1);
   });
 
   it.each(['live_checked_at', 'live_retry_at', 'live_pending_since'])(

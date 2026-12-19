@@ -1,0 +1,386 @@
+import { checkOpeningState, classifyHandlerError } from '@fluvo/core';
+import { readActiveVoiceAgentIds, withTenant, type Tx } from '@fluvo/db';
+import {
+  decideInbound,
+  inboundVariables,
+  recordWebhookDecision,
+  type InboundState,
+} from '@fluvo/module-voice';
+import type {
+  VoiceInboundDecision,
+  VoiceInboundReading,
+  VoiceUnavailableAction,
+} from '@fluvo/schemas';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { createInboundFloodGate, type InboundFloodGate } from './voice-inbound-flood.js';
+import {
+  DEADLINE,
+  readSignedBody,
+  rejectSignature,
+  routeOf,
+  startDeadline,
+  type CountingGate,
+  type KeyedCountingGate,
+  type VoiceInputs,
+} from './voice-retell-common.js';
+
+// Eingang vor dem Abheben (`call_inbound`): Retell fragt, wer den Anruf annimmt. Quelle (403) und Signatur (401) vor
+// dem Lesen des Inhalts; danach antwortet der Server immer 200, bei Frist, Fehler oder unlesbarem Inhalt leer. Die
+// Entscheidung je Anruf wird einmal festgehalten (K28); ein wiederholter Webhook bekommt dieselbe Entscheidung — dieselbe
+// Art und denselben Agenten. Die Variablen des Bestell-Agenten entstehen dabei neu aus dem aktuellen Zustand.
+
+export const RETELL_CALL_INBOUND_PATH = '/voice/retell/call-inbound';
+
+// Frist der Antwort an Retell: deutlich unter dessen 10-Sekunden-Grenze, damit der Gast nicht wartet.
+export const INBOUND_DEADLINE_MS = 1_000;
+export const DEFAULT_INBOUND_FLOOD_LIMIT = 5;
+export const INBOUND_FLOOD_TTL_MS = 10 * 60_000;
+
+// Zahlweise und Bestellarten, solange die Naht sie noch nicht liefert: ein fester, sprechbarer Vorgabewert.
+const DEFAULT_PAYMENT_TEXT = 'Die Zahlung besprechen Sie bitte direkt mit dem Restaurant.';
+const DEFAULT_ORDER_TYPES_NOW = 'pickup,delivery';
+
+// Die leere Antwort vor dem Abheben: Es nimmt der Agent an der Nummer ab. Auch der Fehler-Handler des Plugins gibt sie
+// zurueck, wenn der Body ueber der Grenze liegt.
+export const INBOUND_EMPTY_RESPONSE = '{"call_inbound":{}}';
+
+// Was jede Naht zu einem Restaurant gefragt wird: unter dessen Tenant, mit der hereingereichten Uhr.
+export interface InboundPortContext {
+  readonly tenantId: string;
+  readonly now: Date;
+}
+
+// Ohne diese Naehte gibt es den Eingang nicht. Eine Vorgabe „eingeschaltet“ gibt es nur in Tests.
+export interface VoiceInboundOptions {
+  // Ist die KI des Restaurants eingeschaltet und gebucht (nur `active`)?
+  readonly isAiIntakeActive: (tx: Tx, ctx: InboundPortContext) => Promise<boolean>;
+  // Die zweite Nummer des Restaurants fuers Durchstellen; `null`, wenn keine gepflegt ist.
+  readonly readTransferPhone: (tx: Tx, ctx: InboundPortContext) => Promise<string | null>;
+  // Hat sich das Annahme-Tablet in den letzten zwei Minuten gemeldet?
+  readonly isIntakeDeviceReachable: (tx: Tx, ctx: InboundPortContext) => Promise<boolean>;
+  // Zahlweise als Satz und Bestellarten von jetzt; ohne Angabe ein fester Vorgabewert.
+  readonly readCallDetails?: (
+    tx: Tx,
+    ctx: InboundPortContext,
+  ) => Promise<{ readonly payment_text: string; readonly order_types_now: string }>;
+  // Bei ausgeschalteter KI und ausserhalb der Oeffnungszeit; ohne Angabe `transfer`.
+  readonly unavailableAction?: VoiceUnavailableAction;
+}
+
+// Was der Eingang je Anfrage braucht, ueber die gemeinsamen Teile hinaus.
+export interface InboundDeps {
+  readonly inputs: VoiceInputs;
+  readonly inbound: VoiceInboundOptions;
+  readonly flood: InboundFloodGate;
+  readonly floodLimit: number;
+  // Die Logzeile „keine zweite Nummer“ hoechstens einmal je Fenster und Restaurant.
+  readonly transferGate: KeyedCountingGate;
+  // Ein unerwarteter Fehler beim Entscheiden wird gemeldet, hoechstens einmal je Fenster (ADR 0060).
+  readonly errorGate: CountingGate;
+  // Eine signierte, aber unbrauchbare Frage (kein JSON, falsche Form) wird gemeldet, hoechstens einmal je Fenster.
+  readonly unusableGate: CountingGate;
+  readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
+  readonly deadlineMs: number;
+}
+
+// Eine prozesslokale Flut-Bremse fuer den Eingang; der Takt zaehlt in ihr die Bestell-Anrufe.
+export function createInboundGate(): InboundFloodGate {
+  return createInboundFloodGate({ ttlMs: INBOUND_FLOOD_TTL_MS });
+}
+
+// Die Zustaende eines Restaurants unter seinem Tenant lesen und zur Entscheidungsform zusammensetzen. Die Flut-Zahl
+// kommt aus dem Speicher (keine Transaktion), alles andere aus den Naehten und der Oeffnungszeit.
+async function gatherState(
+  deps: InboundDeps,
+  tenantId: string,
+  callerNumberKnown: boolean,
+  now: Date,
+): Promise<InboundState> {
+  const { inbound } = deps;
+  const ctx = { tenantId, now };
+  const read = await withTenant(tenantId, async (tx: Tx) => {
+    const aiIntakeActive = await inbound.isAiIntakeActive(tx, ctx);
+    const opening = await checkOpeningState(tx, { now });
+    const intakeDeviceReachable = await inbound.isIntakeDeviceReachable(tx, ctx);
+    const transferPhone = await inbound.readTransferPhone(tx, ctx);
+    const details =
+      inbound.readCallDetails === undefined
+        ? { payment_text: DEFAULT_PAYMENT_TEXT, order_types_now: DEFAULT_ORDER_TYPES_NOW }
+        : await inbound.readCallDetails(tx, ctx);
+    const agents = await readActiveVoiceAgentIds(tx, deps.inputs.provider.name);
+    return { aiIntakeActive, opening, intakeDeviceReachable, transferPhone, details, agents };
+  });
+  return {
+    blocked: false,
+    aiIntakeActive: read.aiIntakeActive,
+    opening: read.opening,
+    intakeDeviceReachable: read.intakeDeviceReachable,
+    activeOrderCalls: deps.flood.active(tenantId, now),
+    floodLimit: deps.floodLimit,
+    unavailableAction: inbound.unavailableAction ?? 'transfer',
+    agents: read.agents,
+    transferPhone: read.transferPhone,
+    callerNumberKnown,
+    paymentText: read.details.payment_text,
+    orderTypesNow: read.details.order_types_now,
+  };
+}
+
+// Aus einem vollen Entscheid die Fallback-Form, wenn kein Flut-Platz mehr frei ist: durchstellen ueber den
+// Notfall-Agenten (Grund `flood_limit`), oder leer, wenn keiner gepflegt ist.
+function downgradeToFallback(state: InboundState): VoiceInboundDecision {
+  return state.agents.fallback === null
+    ? { kind: 'empty', reason: 'agent_missing' }
+    : { kind: 'accept_fallback', reason: 'flood_limit', agent_id: state.agents.fallback };
+}
+
+// Der Entscheid zu einer festgehaltenen Art. Stimmt die festgehaltene Art mit der gerade berechneten ueberein (der
+// Normalfall, auch beim ersten Festhalten), gilt der berechnete Entscheid samt zutreffendem Grund. Nur wenn sich der
+// Zustand seit der ersten Antwort geaendert hat, wird die Art aus dem aktuellen Zustand neu aufgebaut; der Grund dient
+// dann nur noch dem Log und der Anbieter laesst ihn ohnehin weg.
+function decisionFor(
+  stored: VoiceInboundDecision['kind'],
+  fresh: VoiceInboundDecision,
+  state: InboundState,
+): VoiceInboundDecision {
+  if (stored === fresh.kind) return fresh;
+  switch (stored) {
+    case 'accept_order':
+      return state.agents.order === null
+        ? { kind: 'empty', reason: 'agent_missing' }
+        : {
+            kind: 'accept_order',
+            reason: 'open',
+            agent_id: state.agents.order,
+            variables: inboundVariables(state),
+          };
+    case 'accept_fallback':
+      return downgradeToFallback(state);
+    case 'reject':
+      return { kind: 'reject', reason: 'blocked' };
+    case 'empty':
+      return { kind: 'empty', reason: 'agent_missing' };
+  }
+}
+
+// Das Ergebnis einer Entscheidung: die Antwort-Bytes, und — bei bekanntem Restaurant — was in die Logzeile gehoert.
+interface DecisionOutput {
+  readonly body: string;
+  readonly log: {
+    readonly tenantId: string;
+    readonly decision: VoiceInboundDecision['kind'];
+  } | null;
+  // Gesetzt, wenn gerade erst „keine zweite Nummer“ festgehalten wurde: dann eine Logzeile fuer das Restaurant.
+  readonly transferMissingFor: string | null;
+}
+
+const EMPTY_OUTPUT: DecisionOutput = {
+  body: INBOUND_EMPTY_RESPONSE,
+  log: null,
+  transferMissingFor: null,
+};
+
+// Agent → Restaurant → Zustaende → Entscheidung → festhalten. Ein unbekannter oder widerrufener Agent und eine fremde
+// Anruf-ID antworten leer, ohne etwas festzuhalten. Ist die Frist beim Erreichen der Schreibschritte schon verstrichen,
+// wird nichts mehr festgehalten; die leere Antwort ging dann ohnehin hinaus.
+async function decide(
+  deps: InboundDeps,
+  call: VoiceInboundReading,
+  now: Date,
+  isExpired: () => boolean,
+): Promise<DecisionOutput> {
+  if (!call.ok || call.call.provider_agent_id === null) return EMPTY_OUTPUT;
+  const agent = await deps.inputs.resolveAgent(
+    deps.inputs.provider.name,
+    call.call.provider_agent_id,
+  );
+  if (agent === null) return EMPTY_OUTPUT;
+  const tenantId = agent.tenant_id;
+  const callId = call.call.provider_call_id;
+  const state = await gatherState(deps, tenantId, call.call.caller_number_known, now);
+  // Riegel am Beginn der Schreibschritte: Ist die Frist schon verstrichen, belegt und haelt der Server nichts mehr fest.
+  // Ein Schreibvorgang, der danach noch beginnt (das `recordWebhookDecision` unten), kann die Frist zwar ueberlappen —
+  // das ist folgenlos: Das Festhalten ist idempotent, und der Flut-Platz wird beim Anruf-Ende oder per TTL wieder frei.
+  if (isExpired()) return EMPTY_OUTPUT;
+  const fresh = decideInbound(state);
+  // Den Flut-Platz atomar belegen, noch bevor etwas festgehalten wird: Ist kein Platz mehr frei, wird aus accept_order
+  // ein accept_fallback.
+  const held =
+    fresh.kind === 'accept_order' && deps.flood.tryHold(tenantId, callId, deps.floodLimit, now);
+  const intended = fresh.kind === 'accept_order' && !held ? downgradeToFallback(state) : fresh;
+  const record = await recordWebhookDecision(tenantId, {
+    provider: deps.inputs.provider.name,
+    provider_call_id: callId,
+    decision: intended.kind,
+  });
+  if (!record.ok) {
+    if (held) deps.flood.release(tenantId, callId);
+    return EMPTY_OUTPUT;
+  }
+  const decision = decisionFor(record.decision, intended, state);
+  // Der Flut-Platz gehoert genau zu einer festgehaltenen accept_order-Entscheidung; passt die festgehaltene Art nicht,
+  // wird ein gerade belegter Platz wieder frei (idempotent).
+  if (held && decision.kind !== 'accept_order') deps.flood.release(tenantId, callId);
+  return {
+    body: deps.inputs.provider.inboundResponse(decision),
+    log: { tenantId, decision: decision.kind },
+    transferMissingFor:
+      record.status === 'recorded' &&
+      decision.kind === 'empty' &&
+      decision.reason === 'transfer_phone_missing'
+        ? tenantId
+        : null,
+  };
+}
+
+async function sendJson(reply: FastifyReply, body: string): Promise<FastifyReply> {
+  await reply.header('content-type', 'application/json').code(200).send(body);
+  return reply;
+}
+
+// Ein unerwarteter Fehler beim Entscheiden darf nicht stumm verschluckt werden: Er geht an den Meldeweg (ADR 0060),
+// hoechstens einmal je Fenster, mit Fehlerklasse und — bei einem Datenbankfehler — SQLSTATE, nie mit Rufnummer oder
+// Meldung (Regel 8). Der Server antwortet dem Anrufer trotzdem leer.
+function reportInboundFailure(
+  deps: InboundDeps,
+  request: FastifyRequest,
+  error: unknown,
+  now: Date,
+): void {
+  const suppressed = deps.errorGate.pass(now);
+  if (suppressed === undefined) return;
+  const classified = classifyHandlerError(error);
+  request.log.error(
+    {
+      event: 'voice.inbound_failed',
+      route: routeOf(request),
+      error_class: classified.errorClass,
+      suppressed,
+    },
+    'voice: inbound decision failed before pickup',
+  );
+  deps.inputs.report.server('server.voice_inbound_failed', error, { route: routeOf(request) });
+}
+
+// Eine signierte, aber unbrauchbare Frage vor dem Abheben (kein JSON oder falsche Form) geht an den Meldeweg (ADR 0060),
+// hoechstens einmal je Fenster, mit festem Grund und ohne Inhalt. Der Anrufer bekommt trotzdem die leere Antwort.
+function reportInboundUnusable(
+  deps: InboundDeps,
+  request: FastifyRequest,
+  reason: 'unreadable' | 'malformed',
+  now: Date,
+): void {
+  const suppressed = deps.unusableGate.pass(now);
+  if (suppressed === undefined) return;
+  request.log.warn(
+    { event: 'voice.inbound_unusable', route: routeOf(request), reason, suppressed },
+    'voice: signed inbound call cannot be used',
+  );
+  deps.inputs.report.server('server.voice_inbound_unusable', null, {
+    route: routeOf(request),
+    errorType: reason,
+  });
+}
+
+// Was das Entscheiden gegen die Frist zurueckgibt: eine Entscheidung oder ein unerwarteter Fehler. Der Fehler wird nicht
+// hier geworfen, sondern oben gemeldet, damit die Frist unterdessen schon leer antworten kann.
+interface DecideFailure {
+  readonly failed: true;
+  readonly error: unknown;
+}
+
+function isDecideFailure(value: DecisionOutput | DecideFailure): value is DecideFailure {
+  return 'failed' in value;
+}
+
+async function runDecide(
+  deps: InboundDeps,
+  reading: VoiceInboundReading,
+  now: Date,
+  isExpired: () => boolean,
+): Promise<DecisionOutput | DecideFailure> {
+  try {
+    return await decide(deps, reading, now, isExpired);
+  } catch (error) {
+    return { failed: true, error };
+  }
+}
+
+export async function receiveInboundCall(
+  deps: InboundDeps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const now = deps.inputs.deps.now();
+  const signed = readSignedBody(deps.inputs, request, now);
+  if (!signed.ok) {
+    // Falsche oder fehlende Signatur: 401 ohne Echo. Signiert, aber kein JSON: gemeldet und leer mit 200.
+    if (signed.reason === 'signature') return rejectSignature(deps.inputs, request, reply);
+    reportInboundUnusable(deps, request, 'unreadable', now);
+    return sendJson(reply, INBOUND_EMPTY_RESPONSE);
+  }
+  const reading = deps.inputs.provider.readInboundCall(signed.body);
+  if (!reading.ok) {
+    reportInboundUnusable(deps, request, reading.reason, now);
+    return sendJson(reply, INBOUND_EMPTY_RESPONSE);
+  }
+
+  // Ab hier die langsamen Schritte (Datenbank, Naehte): gegen die Frist laufen lassen; jeder Fehler und die Frist
+  // antworten leer. Was nach der Frist noch laeuft, sendet nichts mehr — gewinnt die Frist, bekommt ein spaeter doch
+  // noch auftretender Fehler trotzdem seine Meldung.
+  const deadline = startDeadline(deps.sleep, deps.deadlineMs);
+  const decided = runDecide(deps, reading, now, deadline.hasPassed);
+  try {
+    const output = await Promise.race([deadline.expired, decided]);
+    if (output === DEADLINE) {
+      // Die Frist gewann und hat schon leer geantwortet. Scheitert `decide` erst danach, geht die Meldung trotzdem
+      // hinaus — mit frischer Uhr fuer die Drosselung des spaeteren Fensters. Das `.catch` ist nur eine Rueckfalltuer:
+      // `runDecide` wirft nie, doch sollte das Melden selbst stolpern, bleibt eine feste Logzeile statt einer
+      // unbehandelten Zurueckweisung.
+      void decided
+        .then((late) => {
+          if (isDecideFailure(late)) {
+            reportInboundFailure(deps, request, late.error, deps.inputs.deps.now());
+          }
+        })
+        .catch(() => {
+          request.log.error(
+            { event: 'voice.inbound_late_report_failed', route: routeOf(request) },
+            'voice: reporting a late inbound failure itself failed',
+          );
+        });
+      return sendJson(reply, INBOUND_EMPTY_RESPONSE);
+    }
+    if (isDecideFailure(output)) {
+      reportInboundFailure(deps, request, output.error, now);
+      return sendJson(reply, INBOUND_EMPTY_RESPONSE);
+    }
+    if (output.log !== null) {
+      request.log.info(
+        {
+          event: 'voice.call_inbound',
+          tenant_id: output.log.tenantId,
+          decision: output.log.decision,
+        },
+        'voice: inbound decision before pickup',
+      );
+    }
+    if (output.transferMissingFor !== null) {
+      const suppressed = deps.transferGate.pass(output.transferMissingFor, now);
+      if (suppressed !== undefined) {
+        request.log.warn(
+          {
+            event: 'voice.transfer_phone_missing',
+            tenant_id: output.transferMissingFor,
+            route: routeOf(request),
+            suppressed,
+          },
+          'voice: no second number configured, inbound answered empty',
+        );
+      }
+    }
+    return sendJson(reply, output.body);
+  } finally {
+    deadline.stop.abort();
+  }
+}

@@ -115,9 +115,9 @@ function rig(
     registerVoiceModule(ctx, {
       sync: {
         deps,
-        listDueTenants: async (now, templateVersion, limit) => {
+        listDueTenants: async (now, role, templateVersion, limit) => {
           limits.push(limit);
-          const all = await listTenantsWithDueVoiceSync(now, templateVersion, 100_000);
+          const all = await listTenantsWithDueVoiceSync(now, role, templateVersion, 100_000);
           return all.filter((t) => mine.has(t)).slice(0, limit);
         },
       },

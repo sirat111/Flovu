@@ -64,7 +64,7 @@ afterAll(async () => {
 describe('revokeVoiceAgent', () => {
   it('revokes an active agent of this restaurant at the time passed in', async () => {
     const agent = (await seedVoiceAgent(migrator, a)).providerAgentId;
-    expect(await resolveVoiceAgent('retell', agent)).toEqual({ tenant_id: a });
+    expect(await resolveVoiceAgent('retell', agent)).toEqual({ tenant_id: a, role: 'order' });
 
     expect(await revokeAs(a, agent)).toEqual({ ok: true, status: 'revoked' });
     expect(await revokedAtOf(a, agent)).toEqual(NOW);
@@ -114,7 +114,7 @@ describe('revokeVoiceAgent across two restaurants', () => {
 
     expect(await revokeAs(b, agent)).toEqual({ ok: false, error: 'not_found' });
     expect(await revokedAtOf(owner, agent)).toBeNull();
-    expect(await resolveVoiceAgent('retell', agent)).toEqual({ tenant_id: owner });
+    expect(await resolveVoiceAgent('retell', agent)).toEqual({ tenant_id: owner, role: 'order' });
   });
 
   it('B learns nothing about a revoked agent of A either: the same not found', async () => {
@@ -135,7 +135,7 @@ describe('revokeVoiceAgent across two restaurants', () => {
 
     expect(await revokeAs(ownerA, agentA)).toEqual({ ok: true, status: 'revoked' });
     expect(await revokedAtOf(ownerB, agentB)).toBeNull();
-    expect(await resolveVoiceAgent('retell', agentB)).toEqual({ tenant_id: ownerB });
+    expect(await resolveVoiceAgent('retell', agentB)).toEqual({ tenant_id: ownerB, role: 'order' });
   });
 });
 

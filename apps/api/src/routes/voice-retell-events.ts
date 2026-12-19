@@ -1,10 +1,14 @@
+import type { ResolvedVoiceAgent } from '@fluvo/db';
 import type {
   VoiceCallEnded,
   VoiceCallEndResult,
   VoiceCallRecordResult,
   VoiceCallStarted,
+  VoiceProviderName,
+  VoiceWebhookDecision,
 } from '@fluvo/schemas';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { InboundFloodGate } from './voice-inbound-flood.js';
 import {
   noteUnknownAgent,
   readSignedBody,
@@ -28,6 +32,13 @@ export interface VoiceCallLog {
     event: VoiceCallStarted,
   ) => Promise<VoiceCallRecordResult>;
   readonly recordEnded: (tenantId: string, event: VoiceCallEnded) => Promise<VoiceCallEndResult>;
+  // Die vor dem Abheben festgehaltene Entscheidung; dient der Meldung, wenn der Notfall-Agent abhebt, ohne dass der
+  // Server ihn gewaehlt hat. Ohne Naht (Test ohne Eingang) entfaellt sie.
+  readonly readDecision?: (
+    tenantId: string,
+    provider: VoiceProviderName,
+    callId: string,
+  ) => Promise<VoiceWebhookDecision | null>;
 }
 
 // Der Grund des Endes als fester Code fuer die Logzeile eines Anruf-Endes.
@@ -80,12 +91,90 @@ async function noContent(reply: FastifyReply): Promise<FastifyReply> {
   return reply;
 }
 
+// Hebt der Notfall-Agent ab, ohne dass der Server ihn vor dem Abheben gewaehlt hat, hat unser Server nicht oder leer
+// geantwortet (E20): genau eine Meldung `server.voice_webhook_fallback`, ohne Rufnummer. Beide Agenten melden nur das
+// Ende, also beim ersten festgehaltenen Ende (`recorded`); ein wiederholtes `call_ended` meldet nicht erneut.
+async function reportWebhookFallback(
+  inputs: VoiceInputs,
+  callLog: VoiceCallLog,
+  request: FastifyRequest,
+  tenantId: string,
+  provider: VoiceProviderName,
+  callId: string,
+): Promise<void> {
+  if (callLog.readDecision === undefined) return;
+  // Scheitert das Lesen der Entscheidung, darf das das schon festgehaltene Ende nicht zu 5xx machen: Retell schickte es
+  // sonst erneut, faende es dann als `duplicate` vor und die Meldung ginge verloren. Also im Zweifel melden (E20 zieht
+  // Sichtbarkeit vor), statt den Lesefehler aufsteigen zu lassen.
+  const decision = await callLog
+    .readDecision(tenantId, provider, callId)
+    .catch((): 'read_failed' => 'read_failed');
+  if (decision === 'accept_fallback') return;
+  request.log.warn(
+    { event: 'voice.webhook_fallback', tenant_id: tenantId, route: routeOf(request) },
+    'voice: fallback agent picked up without the server choosing it',
+  );
+  inputs.report.server('server.voice_webhook_fallback', null, {
+    route: routeOf(request),
+    tenantId,
+    errorType: 'webhook_fallback',
+  });
+}
+
+// Nach einem festgehaltenen Ende: Hob der Notfall-Agent ab, ohne dass der Server ihn gewaehlt hat, geht eine Meldung
+// hinaus (nur beim ersten Festhalten). Den Platz in der Flut-Bremse gibt schon `receiveCallEvent` bei jedem Ende frei.
+async function afterRecorded(
+  inputs: VoiceInputs,
+  callLog: VoiceCallLog,
+  request: FastifyRequest,
+  agent: ResolvedVoiceAgent,
+  event: VoiceCallStarted | VoiceCallEnded,
+  status: 'recorded' | 'duplicate',
+): Promise<void> {
+  if (event.kind !== 'call_ended' || status !== 'recorded' || agent.role !== 'fallback') return;
+  await reportWebhookFallback(
+    inputs,
+    callLog,
+    request,
+    agent.tenant_id,
+    inputs.provider.name,
+    event.provider_call_id,
+  );
+}
+
+// Das Ende traf das Gespraech gesperrt: nichts geaendert, 503 `busy`, damit Retell es erneut schickt, wenn das
+// Gespraech frei ist. Bleibt es belegt, bleiben die Angebote des Anrufs liegen; der Meldeweg erfaehrt davon einmal je
+// Fenster und Restaurant, die Logzeile nennt die Zahl der seither unterdrueckten.
+async function answerBusy(
+  inputs: VoiceInputs,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  tenantId: string,
+  fields: Record<string, unknown>,
+): Promise<FastifyReply> {
+  const suppressed = inputs.gates.callBusy.pass(tenantId, inputs.deps.now());
+  request.log.warn(
+    { event: 'voice.call_busy', ...fields, ...(suppressed === undefined ? {} : { suppressed }) },
+    'voice: conversation held, call end refused for a retry',
+  );
+  if (suppressed !== undefined) {
+    inputs.report.server('server.voice_call_busy', null, {
+      route: routeOf(request),
+      tenantId,
+      errorType: 'busy',
+    });
+  }
+  await reply.code(503).send({ error: 'busy' });
+  return reply;
+}
+
 export async function receiveCallEvent(
   inputs: VoiceInputs,
   callLog: VoiceCallLog,
   elapsedMs: () => number,
   request: FastifyRequest,
   reply: FastifyReply,
+  flood?: InboundFloodGate,
 ): Promise<FastifyReply> {
   const { provider, gates } = inputs;
   const signed = readSignedBody(inputs, request, inputs.deps.now());
@@ -141,6 +230,9 @@ export async function receiveCallEvent(
     noteUnknownAgent(inputs, request, event.provider_call_id);
     return reject(reply, 404);
   }
+  // Jedes Ende gibt den Flut-Platz frei (idempotent), auch das mit 503 `busy` abgewiesene und ein wiederholtes: Der
+  // Anruf ist vorbei, der Platz gehoert wieder einem naechsten Anrufer.
+  if (event.kind === 'call_ended') flood?.release(agent.tenant_id, event.provider_call_id);
   const started = elapsedMs();
   // Ein unerwarteter Fehler steigt bis zum Fehler-Handler auf (5xx): Retell schickt das Ereignis dann erneut.
   const result: VoiceCallRecordResult | VoiceCallEndResult =
@@ -153,23 +245,7 @@ export async function receiveCallEvent(
     ms: Math.max(0, Math.round(elapsedMs() - started)),
   };
   if (!result.ok && result.error === 'busy') {
-    // Nichts geaendert; Retell schickt das Ende erneut, wenn das Gespraech frei ist. Bleibt es belegt, bleiben die
-    // Angebote des Anrufs liegen: Der Meldeweg erfaehrt davon, einmal je Fenster und Restaurant; die Zeile, die mit
-    // der Meldung hinausgeht, nennt die Zahl der seither unterdrueckten.
-    const suppressed = gates.callBusy.pass(agent.tenant_id, inputs.deps.now());
-    request.log.warn(
-      { event: 'voice.call_busy', ...fields, ...(suppressed === undefined ? {} : { suppressed }) },
-      'voice: conversation held, call end refused for a retry',
-    );
-    if (suppressed !== undefined) {
-      inputs.report.server('server.voice_call_busy', null, {
-        route: routeOf(request),
-        tenantId: agent.tenant_id,
-        errorType: 'busy',
-      });
-    }
-    await reply.code(503).send({ error: 'busy' });
-    return reply;
+    return answerBusy(inputs, request, reply, agent.tenant_id, fields);
   }
   if (!result.ok) {
     const suppressed = gates.callForeign.pass(inputs.deps.now());
@@ -187,6 +263,7 @@ export async function receiveCallEvent(
     ...('discarded' in result ? { discarded: result.discarded } : {}),
   });
   reportEndReason(inputs, request, agent.tenant_id, event, result.status);
+  await afterRecorded(inputs, callLog, request, agent, event, result.status);
   if ('lost_quotes' in result && result.lost_quotes !== undefined) {
     // Der Anruf endete ohne Bestellung, obwohl noch ein gueltiges Angebot vorlag: Womoeglich ging eine Bestellung
     // verloren. Jedes Mal an den Meldeweg, ungedrosselt; das Ende ist je Anruf nur einmal `recorded`.

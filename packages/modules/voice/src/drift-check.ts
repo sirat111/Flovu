@@ -1,10 +1,21 @@
 import type { ModuleTimer, TenantScope, TimerTenantResult } from '@fluvo/core';
 import { listTenantsWithDueVoiceDrift, sql, type Tx } from '@fluvo/db';
-import type { AgentSpec, VoiceAgentAdminError } from '@fluvo/schemas';
+import type { VoiceAgentAdminError, VoiceAgentRole } from '@fluvo/schemas';
 import type { VoiceAgentRef } from './agent-admin.js';
-import { agentSpecFingerprint } from './agent-spec.js';
 import { reachedNewOverdueStep } from './overdue.js';
-import { activeAgent, at, specOrInvalid, TENANT, type VoiceAgentSyncDeps } from './sync-state.js';
+import {
+  activeAgent,
+  at,
+  fallbackBinding,
+  orderBinding,
+  roleCode,
+  rowsOfRole,
+  specOrInvalid,
+  TENANT,
+  type AgentRoleBinding,
+  type RoleCode,
+  type VoiceAgentSyncDeps,
+} from './sync-state.js';
 
 // Taeglicher Drift-Abgleich (ADR 0068): Ist beim Anbieter noch live, was fluvo veroeffentlicht hat? Handarbeit im
 // Dashboard oder eine fremd veroeffentlichte Version faengt der Abgleich bei Kartenaenderung nicht, weil er nur den
@@ -23,6 +34,7 @@ import { activeAgent, at, specOrInvalid, TENANT, type VoiceAgentSyncDeps } from 
 // `drift_overdue`, danach je weiteren Tag einmal.
 
 export const DRIFT_TIMER = 'voice_drift';
+export const FALLBACK_DRIFT_TIMER = 'voice_fallback_drift';
 
 // Bauwerte (aenderbar): alle 60 Sekunden hoechstens 3 Restaurants; je Restaurant einmal am Tag (Rundblick).
 const DRIFT_INTERVAL_MS = 60_000;
@@ -45,8 +57,12 @@ const OVERDUE_EVERY_MS = 24 * 3_600_000;
 // So lange darf ein Veroeffentlichen ausstehen, bevor der Tageslauf es meldet.
 const PENDING_STALE_MS = 24 * 3_600_000;
 
-// Restaurants mit faelligem Drift-Abgleich, hoechstens `limit`, das am laengsten faellige zuerst.
-export type ListDueVoiceDriftTenants = (now: Date, limit: number) => Promise<readonly string[]>;
+// Restaurants mit faelligem Drift-Abgleich ihres Agenten der Rolle, hoechstens `limit`, das am laengsten faellige zuerst.
+export type ListDueVoiceDriftTenants = (
+  now: Date,
+  role: VoiceAgentRole,
+  limit: number,
+) => Promise<readonly string[]>;
 
 export interface VoiceDriftTimerOptions {
   readonly deps: VoiceAgentSyncDeps;
@@ -54,17 +70,22 @@ export interface VoiceDriftTimerOptions {
   readonly listDueTenants?: ListDueVoiceDriftTenants;
 }
 
-export function driftTimer(options: VoiceDriftTimerOptions): ModuleTimer {
+// Je Rolle ein eigener Drift-Takt (ADR 0068): Bestell-Agent `voice_drift`, Notfall-Agent `voice_fallback_drift`. Jeder
+// fragt nur nach seiner Rolle, prueft nur sie und bucht nur ihren Stand; so beruehren Wurf, voruebergehender Fehler und
+// Drosselung der einen Rolle die andere nicht. Der Notfall-Agent meldet mit dem Praefix `fallback_`.
+export function driftTimer(options: VoiceDriftTimerOptions, role: VoiceAgentRole): ModuleTimer {
   const listDue = options.listDueTenants ?? listTenantsWithDueVoiceDrift;
   return {
-    name: DRIFT_TIMER,
+    name: role === 'fallback' ? FALLBACK_DRIFT_TIMER : DRIFT_TIMER,
     intervalMs: DRIFT_INTERVAL_MS,
-    listTenants: (now) => listDue(now, DRIFT_TENANTS_PER_PASS),
-    runTenant: (scope, now) => checkDriftInScope(scope, options.deps, now),
+    listTenants: (now) => listDue(now, role, DRIFT_TENANTS_PER_PASS),
+    runTenant: (scope, now) => checkDriftInScope(scope, options.deps, role, now),
     // Ein Wurf zaehlt als Pruefung des Tages, damit das Restaurant die uebrigen nicht verdraengt; gemeldet wird er vom
-    // Durchlauf.
+    // Durchlauf. Gebucht wird nur der Stand der eigenen Rolle.
     onRunFailed: async (scope, now) => {
-      await scope.transaction((tx) => bookLiveChecked(tx, undefined, undefined, now));
+      await scope.transaction((tx) =>
+        bookLiveChecked(tx, undefined, undefined, now, undefined, role),
+      );
     },
   };
 }
@@ -82,7 +103,7 @@ type LiveRow = {
   readonly pending_ms: number | null;
 };
 
-type Start =
+type Start<S> =
   | { readonly kind: 'none' }
   | { readonly kind: 'spec_invalid' }
   | {
@@ -96,7 +117,7 @@ type Start =
       readonly rowId: string;
       readonly ref: VoiceAgentRef;
       readonly version: number;
-      readonly spec: AgentSpec;
+      readonly spec: S;
       // Die letzte abgeschlossene Pruefung, ohne eine das Veroeffentlichen.
       readonly lastChecked: Date;
       // Der vorige Lauf nach einem Fehler, den Warten behebt.
@@ -114,11 +135,12 @@ async function bookLiveChecked(
   rowId: string | undefined,
   version: number | undefined,
   now: Date,
-  pending?: boolean,
+  pending: boolean | undefined,
+  role: VoiceAgentRole,
 ): Promise<void> {
   const which =
     rowId === undefined || version === undefined
-      ? sql`status = 'synced'`
+      ? sql`status = 'synced' and ${rowsOfRole(role)}`
       : sql`id = ${rowId} and published_version = ${version}`;
   const pendingSince =
     pending === undefined
@@ -133,7 +155,8 @@ async function bookLiveChecked(
   );
 }
 
-// Nach einem Fehler, den Warten behebt: nichts als geprueft buchen, erst nach `RETRY_AFTER_MS` wieder dran.
+// Nach einem Fehler, den Warten behebt: nichts als geprueft buchen, erst nach `RETRY_AFTER_MS` wieder dran. Der Stand
+// gehoert ueber `id` und `published_version` schon genau einer Rolle.
 async function holdBack(tx: Tx, rowId: string, version: number, now: Date): Promise<void> {
   const retryAt = new Date(now.getTime() + RETRY_AFTER_MS);
   await tx.execute(
@@ -142,8 +165,8 @@ async function holdBack(tx: Tx, rowId: string, version: number, now: Date): Prom
   );
 }
 
-async function readStart(tx: Tx, deps: VoiceAgentSyncDeps, now: Date): Promise<Start> {
-  const agent = await activeAgent(tx, deps);
+async function readStart<S>(tx: Tx, binding: AgentRoleBinding<S>, now: Date): Promise<Start<S>> {
+  const agent = await activeAgent(tx, binding);
   const res =
     agent === undefined
       ? undefined
@@ -162,19 +185,20 @@ async function readStart(tx: Tx, deps: VoiceAgentSyncDeps, now: Date): Promise<S
     row.status !== 'synced' ||
     row.published_version === null
   ) {
-    // Was der Rundblick fand, gehoert keinem aktiven Agenten: Es gilt als geprueft, damit es keinen Platz belegt.
-    await bookLiveChecked(tx, undefined, undefined, now);
+    // Was der Rundblick fand, gehoert keinem aktiven Agenten dieser Rolle: Nur die Zeilen dieser Rolle gelten als
+    // geprueft, damit sie keinen Platz belegen; der Stand der anderen Rolle bleibt unberuehrt.
+    await bookLiveChecked(tx, undefined, undefined, now, undefined, binding.role);
     return { kind: 'none' };
   }
-  const spec = await specOrInvalid(tx, deps);
+  const spec = await specOrInvalid(tx, binding);
   if (spec === 'spec_invalid') {
     // Das meldet der Abgleich; hier zaehlt es als Pruefung des Tages.
-    await bookLiveChecked(tx, row.id, row.published_version, now);
+    await bookLiveChecked(tx, row.id, row.published_version, now, undefined, binding.role);
     return { kind: 'spec_invalid' };
   }
   if (
     row.published_fingerprint !== row.synced_fingerprint ||
-    agentSpecFingerprint(spec) !== row.published_fingerprint
+    binding.fingerprint(spec) !== row.published_fingerprint
   ) {
     return {
       kind: 'pending',
@@ -198,33 +222,57 @@ async function readStart(tx: Tx, deps: VoiceAgentSyncDeps, now: Date): Promise<S
 // Tageslauf meldet so einmal am Tag.
 function pendingPublish(
   scope: TenantScope,
-  start: Extract<Start, { readonly kind: 'pending' }>,
+  start: Extract<Start<unknown>, { readonly kind: 'pending' }>,
   now: Date,
+  role: VoiceAgentRole,
+  code: RoleCode,
 ): TimerTenantResult {
   const stale =
     start.pendingSince !== null && now.getTime() - start.pendingSince.getTime() >= PENDING_STALE_MS;
   return {
-    ...(stale ? { notices: [{ code: 'publish_pending_stale' }] } : {}),
-    logs: [{ level: 'info', code: 'drift_skipped_pending' }],
+    ...(stale ? { notices: [{ code: code('publish_pending_stale') }] } : {}),
+    logs: [{ level: 'info', code: code('drift_skipped_pending') }],
     afterNotices: async () => {
-      await scope.transaction((tx) => bookLiveChecked(tx, start.rowId, start.version, now, true));
+      await scope.transaction((tx) =>
+        bookLiveChecked(tx, start.rowId, start.version, now, true, role),
+      );
     },
   };
 }
 
-// Ein Restaurant im Takt, mit der Zeit seines Laufs und ueber den Zugang des Durchlaufs. An den Meldeweg gehen nur
-// Code und HTTP-Status.
-export async function checkDriftInScope(
+// Ein Restaurant im Takt der Rolle, mit der Zeit seines Laufs und ueber den Zugang des Durchlaufs. Geprueft und gebucht
+// wird nur der Agent dieser Rolle; der Code traegt beim Notfall-Agenten das Praefix `fallback_`. An den Meldeweg gehen
+// nur Code und HTTP-Status.
+export function checkDriftInScope(
   scope: TenantScope,
   deps: VoiceAgentSyncDeps,
+  role: VoiceAgentRole,
   now: Date,
 ): Promise<TimerTenantResult> {
-  const start = await scope.transaction((tx) => readStart(tx, deps, now));
-  if (start.kind === 'none') return { logs: [{ level: 'info', code: 'drift_no_agent' }] };
-  if (start.kind === 'spec_invalid') return { logs: [{ level: 'info', code: 'spec_invalid' }] };
-  if (start.kind === 'pending') return pendingPublish(scope, start, now);
+  if (role === 'order') return checkDriftForRole(scope, deps, orderBinding(deps), now);
+  const fallback = fallbackBinding(deps);
+  if (fallback === undefined) {
+    throw new Error('checkDriftInScope: fallback role without fallback deps');
+  }
+  return checkDriftForRole(scope, deps, fallback, now);
+}
 
-  const checked = await deps.admin.checkLive(start.ref, start.version, start.spec);
+// Der Drift-Abgleich einer Rolle. Der Meldecode folgt der Rolle: der Bestell-Agent meldet unveraendert, der
+// Notfall-Agent mit dem Praefix `fallback_`.
+async function checkDriftForRole<S>(
+  scope: TenantScope,
+  deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<S>,
+  now: Date,
+): Promise<TimerTenantResult> {
+  const code = roleCode(binding.role);
+  const start = await scope.transaction((tx) => readStart(tx, binding, now));
+  if (start.kind === 'none') return { logs: [{ level: 'info', code: code('drift_no_agent') }] };
+  if (start.kind === 'spec_invalid')
+    return { logs: [{ level: 'info', code: code('spec_invalid') }] };
+  if (start.kind === 'pending') return pendingPublish(scope, start, now, binding.role, code);
+
+  const checked = await binding.admin.checkLive(start.ref, start.version, start.spec);
   const status =
     !checked.ok && 'httpStatus' in checked && checked.httpStatus !== undefined
       ? { httpStatus: checked.httpStatus }
@@ -238,8 +286,8 @@ export async function checkDriftInScope(
       OVERDUE_EVERY_MS,
     );
     return {
-      ...(overdue ? { notices: [{ code: 'drift_overdue' }] } : {}),
-      logs: [{ level: 'warn', code: checked.error, ...status }],
+      ...(overdue ? { notices: [{ code: code('drift_overdue') }] } : {}),
+      logs: [{ level: 'warn', code: code(checked.error), ...status }],
       afterNotices: async () => {
         await scope.transaction((tx) => holdBack(tx, start.rowId, start.version, now));
       },
@@ -257,14 +305,16 @@ export async function checkDriftInScope(
     const row = res.rows[0];
     return row !== undefined && row.status === 'synced' && row.published_version === start.version;
   });
-  if (!still) return { logs: [{ level: 'info', code: 'drift_discarded' }] };
+  if (!still) return { logs: [{ level: 'info', code: code('drift_discarded') }] };
 
   const book = async (): Promise<void> => {
-    await scope.transaction((tx) => bookLiveChecked(tx, start.rowId, start.version, now, false));
+    await scope.transaction((tx) =>
+      bookLiveChecked(tx, start.rowId, start.version, now, false, binding.role),
+    );
   };
   if (checked.ok) {
     await book();
     return {};
   }
-  return { notices: [{ code: checked.error, ...status }], afterNotices: book };
+  return { notices: [{ code: code(checked.error), ...status }], afterNotices: book };
 }

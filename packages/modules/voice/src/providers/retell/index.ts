@@ -1,5 +1,6 @@
 import { RETELL_SIGNATURE_HEADER } from '@fluvo/schemas';
 import type { VoiceProvider } from '../../voice-provider.js';
+import { readRetellInboundCall, retellInboundResponse } from './inbound.js';
 import { parseRetellFunctionCall, readRetellCallEvent } from './parse.js';
 import { verifyRetellSignature } from './signature.js';
 
@@ -23,14 +24,21 @@ export function createRetellProvider(config: RetellProviderConfig): VoiceProvide
       verifyRetellSignature({ rawBody, header: headers[RETELL_SIGNATURE_HEADER], keys, now }),
     readCallEvent: readRetellCallEvent,
     parseFunctionCall: parseRetellFunctionCall,
+    readInboundCall: readRetellInboundCall,
+    inboundResponse: retellInboundResponse,
   };
 }
 
 export { computeRetellSignature, verifyRetellSignature } from './signature.js';
 export { callerPhoneOf, parseRetellFunctionCall, readRetellCallEvent } from './parse.js';
+export { readRetellInboundCall, retellInboundResponse } from './inbound.js';
 export {
   buildRetellSetup,
   checkRetellSetup,
   RETELL_MODEL,
   TEMPLATE_VERSION as RETELL_TEMPLATE_VERSION,
+  buildFallbackSetup,
+  checkFallbackSetup,
+  FALLBACK_TEMPLATE_VERSION as RETELL_FALLBACK_TEMPLATE_VERSION,
+  type FallbackSetupExpectation,
 } from './template/index.js';

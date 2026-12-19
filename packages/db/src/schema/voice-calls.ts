@@ -28,6 +28,8 @@ export const voiceCalls = pgTable(
     endedAt: timestamp('ended_at', { withTimezone: true }),
     durationSeconds: integer('duration_seconds'),
     outcome: text('outcome'),
+    // Was der Server vor dem Abheben je Anruf entschied (K28), ohne Rufnummer; leer bei Anrufen ohne Webhook.
+    webhookDecision: text('webhook_decision'),
     // Die Bestellung, die der Anruf angelegt hat (Messvorgabe ADR 0069); nur bei `outcome = 'ordered'`.
     orderId: uuid('order_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -45,10 +47,12 @@ export const voiceCalls = pgTable(
       .on(t.tenantId, t.orderId)
       .where(sql`order_id is not null`),
     unique('voice_calls_tenant_id_id_uq').on(t.tenantId, t.id),
-    // Offene Anrufe je Restaurant nach Beginn (ohne Beginn: Anlage), fuer den Abgleich der Anrufe (Migration 0062).
+    // Offene Anrufe je Restaurant nach Beginn (ohne Beginn: Anlage), fuer den Abgleich der Anrufe (Migration 0062,
+    // Praedikat verschaerft in 0071). Vor dem Abheben abgelehnte Anrufe (`reject`) bekommen nie ein Ende und zaehlen
+    // nicht als offen; sie bleiben aus dem Index und aus dem Abgleich (`unendedCallsBetween`).
     index('voice_calls_tenant_open_idx')
       .on(t.tenantId, sql`coalesce(${t.startedAt}, ${t.createdAt})`)
-      .where(sql`${t.endedAt} is null`),
+      .where(sql`${t.endedAt} is null and ${t.webhookDecision} is distinct from 'reject'`),
     // Bewusst ohne tenant_id: dieselbe Anruf-ID gibt es nur einmal.
     unique('voice_calls_provider_call_uq').on(t.provider, t.providerCallId),
     check('voice_calls_provider_ck', sql`provider in ('retell')`),
@@ -61,6 +65,10 @@ export const voiceCalls = pgTable(
     check(
       'voice_calls_order_outcome_ck',
       sql`order_id is null or (outcome is not null and outcome = 'ordered')`,
+    ),
+    check(
+      'voice_calls_webhook_decision_ck',
+      sql`webhook_decision is null or webhook_decision in ('accept_order', 'accept_fallback', 'reject', 'empty')`,
     ),
   ],
 );

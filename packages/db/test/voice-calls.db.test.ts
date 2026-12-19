@@ -20,6 +20,8 @@ const COLUMNS = [
   'provider_call_id',
   'started_at',
   'tenant_id',
+  // Die Entscheidung vor dem Abheben (K28), ohne Rufnummer.
+  'webhook_decision',
 ];
 
 describe('voice_calls structure and tenant isolation (fluvo_app)', () => {
@@ -153,7 +155,7 @@ describe('voice_calls: index for the open calls of the call audit', () => {
     await closeQuietly(migrator);
   });
 
-  it('indexes open calls by restaurant and begin, only those without end', async () => {
+  it('indexes open calls by restaurant and begin, only those without end and not rejected', async () => {
     const res = await migrator.query<{ indexdef: string }>(
       `select indexdef from pg_indexes
         where schemaname = 'public' and tablename = 'voice_calls'
@@ -161,7 +163,8 @@ describe('voice_calls: index for the open calls of the call audit', () => {
     );
     expect(res.rows.map((row) => row.indexdef)).toEqual([
       'CREATE INDEX voice_calls_tenant_open_idx ON public.voice_calls USING btree ' +
-        '(tenant_id, COALESCE(started_at, created_at)) WHERE (ended_at IS NULL)',
+        '(tenant_id, COALESCE(started_at, created_at)) ' +
+        "WHERE ((ended_at IS NULL) AND (webhook_decision IS DISTINCT FROM 'reject'::text))",
     ]);
   });
 
@@ -172,7 +175,7 @@ describe('voice_calls: index for the open calls of the call audit', () => {
       const res = await migrator.query<{ 'QUERY PLAN': string }>(
         `explain select provider_call_id from voice_calls
           where tenant_id = '00000000-0000-4000-8000-000000000001' and provider = 'retell'
-            and ended_at is null
+            and ended_at is null and webhook_decision is distinct from 'reject'
             and coalesce(started_at, created_at) >= '2026-12-04T08:00:00Z'::timestamptz
             and coalesce(started_at, created_at) <= '2026-12-04T09:00:00Z'::timestamptz`,
       );

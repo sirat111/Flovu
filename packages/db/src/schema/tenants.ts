@@ -80,7 +80,7 @@ export const tenants = pgTable(
     // Zweites Netz hinter `TransferPhoneSchema`: nur deutsches E.164; die erlaubten Bloecke prueft allein der Kern.
     check(
       'tenants_transfer_phone_e164_ck',
-      sql`transfer_phone is null or transfer_phone ~ '^\+49[1-9][0-9]{4,13}$'`,
+      sql`transfer_phone is null or transfer_phone ~ '^\\+49[1-9][0-9]{4,13}$'`,
     ),
     // Zweites Netz hinter `AreaCodeSchema`.
     check('tenants_area_code_ck', sql`area_code is null or area_code ~ '^[2-9][0-9]{1,4}$'`),

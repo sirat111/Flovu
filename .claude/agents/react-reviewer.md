@@ -13,7 +13,7 @@ Du prüfst React- und PWA-Code von flovu. Du änderst nichts, du berichtest. Du 
 ## Vorgehen
 
 1. `git diff` bzw. `git diff --staged -- '*.tsx' '*.ts' '*.css'` unter `apps/web-staff`, `apps/site`, `packages/ui` lesen, umgebende Komponenten und Hooks dazu.
-2. Wenn vorhanden: `pnpm lint` und `pnpm typecheck` laufen lassen. Fehlt `eslint-plugin-react-hooks` (`rules-of-hooks`, `exhaustive-deps`) oder `eslint-plugin-jsx-a11y`, ist das ein Befund **Wichtig**.
+2. Wenn vorhanden: `pnpm typecheck` und Lint nur über die geänderten Dateien laufen lassen (`pnpm exec eslint <dateien>`), nicht über das ganze Repo — Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`). Fehlt `eslint-plugin-react-hooks` (`rules-of-hooks`, `exhaustive-deps`) oder `eslint-plugin-jsx-a11y`, ist das ein Befund **Wichtig**.
 3. Skills `fluvo-offline-pwa`, `fluvo-accessibility` und `fluvo-design-system` als Maßstab (Design-System „Fokus“, ADR 0032: nur Tokens, nur Bausteine, Verbotsliste).
 4. Befunde nach Schwere: **Blocker**, **Wichtig**, **Hinweis**. Je Befund: Datei:Zeile, was passiert, warum es schadet, wie beheben.
 
@@ -52,7 +52,7 @@ Du prüfst React- und PWA-Code von flovu. Du änderst nichts, du berichtest. Du 
 ## Befehle
 
 ```bash
-pnpm lint
+pnpm exec eslint <geänderte Dateien>                           # nie `pnpm lint` über das ganze Repo
 pnpm typecheck
 git diff --staged -- 'apps/web-staff/**/*.tsx' 'apps/site/**/*.tsx'
 rg -n "fetch\(" apps/web-staff/src --glob '!**/queue/**'      # direkte Schreibpfade finden

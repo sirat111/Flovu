@@ -115,7 +115,8 @@ export function useFocusAfterOutcome(
 ): void {
   const { pendingFocusRef, awaitLineFocusRef } = focus;
   const seenOutcomeRef = useRef(outcomeKey);
-  useEffect(() => {
+  // Im Layout-Effekt wie `useFocusDispatcher`, das danach läuft und das Ziel im selben Zeichnen setzt.
+  useLayoutEffect(() => {
     if (outcomeKey === seenOutcomeRef.current) return;
     seenOutcomeRef.current = outcomeKey;
     const { submission } = draft;
@@ -237,9 +238,12 @@ export function isCovered(element: Element | null | undefined): boolean {
 // der Seite darüber zu ist (alle Ziele liegen unter ihrem `.order`, nicht im Kopf der Hülle). Sonst ginge es
 // verloren, wenn die Zurück-Geste das Ziel anmeldet, während noch Effekte eines älteren Zeichnens mit offenem
 // Blatt ausstehen.
+//
+// Im Layout-Effekt: Ein `useEffect` eines früheren Zeichnens kann beim Tipp noch ausstehen. Er liefe vor dem neuen
+// Zeichnen und verbrauchte ein Ziel, das erst durch den Tipp entsteht.
 export function useFocusDispatcher(focus: DraftFocus): void {
   const { pendingFocusRef } = focus;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const target = pendingFocusRef.current;
     if (target === null) return;
     const element =

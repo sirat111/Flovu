@@ -1,0 +1,273 @@
+import { setTenantTransferPhone } from '@fluvo/core';
+import { sql, withTenant } from '@fluvo/db';
+import {
+  closeQuietly,
+  connectMigrator,
+  fakeProviderId,
+  seedOpeningHours,
+  seedTenant,
+  seedVoiceAgent,
+  voiceCallDecisionOf,
+  type DbClient,
+} from '@fluvo/db/testing';
+import { setAiIntake } from '@fluvo/module-voice';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildApp, type BuildAppOptions } from '../src/app.js';
+import { parseServerEnv } from '../src/server-env.js';
+import { voiceInputsOf } from '../src/voice-env.js';
+import { movableClock, type MovableClock } from './helpers/clock.js';
+import {
+  FAKE_PHONE,
+  FAKE_PHONE_OTHER,
+  RETELL_KEYS,
+  RETELL_SOURCE_IPS,
+  collectingLog,
+  logEntries,
+  postRetell,
+} from './helpers/retell.js';
+
+// Der Eingang vor dem Abheben, verdrahtet wie beim Start (`voiceInputsOf`): KI-Schalter, Oeffnungszeiten und zweite
+// Nummer kommen aus der Datenbank, gesetzt ueber die echten Befehle, nichts davon ist gestellt. Gestellt ist nur die Uhr
+// und die Naht der Antwortfrist, damit der Ausgang nicht von der Laufzeit abhaengt. Was die Entscheidung im Einzelnen
+// tut, prueft voice-retell-call-inbound.db.test.ts. Erfundene Daten, Nummern aus `+49 30 23125 xxx`.
+
+const URL = '/api/voice/retell/call-inbound';
+// Dienstag, 11:00 in Berlin; geoeffnet 10:00–22:00 an jedem Tag.
+const OPEN = new Date('2026-12-01T10:00:00.000Z');
+// Dienstag, 23:30 in Berlin.
+const CLOSED = new Date('2026-12-01T22:30:00.000Z');
+const EMPTY = { call_inbound: {} };
+const OWNER = { role: 'owner', actor: 'user:0a11ce00-0000-4000-8000-0000000000f6' } as const;
+const NUMBER_A = '+493023125081';
+const NUMBER_B = '+493023125091';
+
+let migrator: DbClient;
+let label = 0;
+
+interface Shop {
+  readonly tenantId: string;
+  readonly orderAgent: string;
+  readonly fallbackAgent: string;
+}
+
+async function newShop(): Promise<Shop> {
+  label += 1;
+  const tenantId = (
+    await seedTenant(migrator, { name: `Test-Pizzeria Verdrahtung ${label} (erfunden)` })
+  ).id;
+  for (let weekday = 0; weekday <= 6; weekday += 1) {
+    await seedOpeningHours(migrator, tenantId, { weekday, openTime: '10:00', closeTime: '22:00' });
+  }
+  return {
+    tenantId,
+    orderAgent: (await seedVoiceAgent(migrator, tenantId)).providerAgentId,
+    fallbackAgent: (await seedVoiceAgent(migrator, tenantId, { role: 'fallback' })).providerAgentId,
+  };
+}
+
+async function switchAi(shop: Shop, enabled: boolean): Promise<void> {
+  const result = await withTenant(shop.tenantId, (tx) => setAiIntake(tx, { ...OWNER, enabled }));
+  if (!result.ok) throw new Error(`Testaufbau: KI-Schalter scheiterte (${result.error})`);
+}
+
+async function setNumber(shop: Shop, transferPhone: string): Promise<void> {
+  const result = await withTenant(shop.tenantId, (tx) =>
+    setTenantTransferPhone(tx, { ...OWNER, transfer_phone: transferPhone }),
+  );
+  if (!result.ok) throw new Error(`Testaufbau: zweite Nummer scheiterte (${result.error})`);
+}
+
+const wiredInputs = () =>
+  voiceInputsOf(
+    { retellApiKeys: RETELL_KEYS, retellSourceIps: RETELL_SOURCE_IPS },
+    parseServerEnv({}),
+  );
+
+// Loest nur beim Abbruch der Frist auf: So gewinnt die Frist nie.
+function holdUntilAborted(_ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) resolve();
+    else signal.addEventListener('abort', () => resolve(), { once: true });
+  });
+}
+
+function wiredApp(clock: MovableClock, overrides: Partial<BuildAppOptions> = {}): FastifyInstance {
+  return buildApp({
+    deps: clock.deps,
+    voice: { ...wiredInputs(), sleep: holdUntilAborted },
+    ...overrides,
+  });
+}
+
+function ask(
+  app: FastifyInstance,
+  clock: MovableClock,
+  callId: string,
+  agentId: string,
+): Promise<LightMyRequestResponse> {
+  return postRetell(app, URL, {
+    raw: JSON.stringify({
+      event: 'call_inbound',
+      call_inbound: {
+        call_id: callId,
+        agent_id: agentId,
+        agent_version: 1,
+        from_number: FAKE_PHONE,
+        to_number: FAKE_PHONE_OTHER,
+      },
+    }),
+    ts: clock.deps.now().getTime(),
+  });
+}
+
+// Ein Anruf an der Nummer des Restaurants: die Antwort und was dazu festgehalten ist.
+async function callTo(app: FastifyInstance, clock: MovableClock, shop: Shop) {
+  const callId = fakeProviderId('call_wired');
+  const res = await ask(app, clock, callId, shop.fallbackAgent);
+  expect(res.statusCode).toBe(200);
+  const body = res.rawPayload.toString('utf8');
+  expect(body).not.toContain(FAKE_PHONE);
+  const answer: unknown = JSON.parse(body);
+  return { answer, decision: await voiceCallDecisionOf(migrator, shop.tenantId, callId) };
+}
+
+async function atTime<T>(
+  now: Date,
+  run: (app: FastifyInstance, clock: MovableClock) => Promise<T>,
+  overrides: Partial<BuildAppOptions> = {},
+): Promise<T> {
+  const clock = movableClock(now);
+  const app = wiredApp(clock, overrides);
+  try {
+    return await run(app, clock);
+  } finally {
+    await app.close();
+  }
+}
+
+const byOrderAgent = (shop: Shop, transferNumber: string) => ({
+  answer: {
+    call_inbound: {
+      override_agent_id: shop.orderAgent,
+      dynamic_variables: expect.objectContaining({
+        transfer_number: transferNumber,
+        open_until: '22:00',
+        caller_number_known: 'ja',
+      }),
+    },
+  },
+  decision: 'accept_order',
+});
+
+const byFallbackAgent = (shop: Shop) => ({
+  answer: { call_inbound: { override_agent_id: shop.fallbackAgent } },
+  decision: 'accept_fallback',
+});
+
+beforeAll(async () => {
+  migrator = await connectMigrator();
+});
+
+afterAll(async () => {
+  await closeQuietly(migrator);
+});
+
+describe('the inbound call before pickup, wired as at the start of the server', () => {
+  it('switched on and open: the order agent takes the call and knows the second number', async () => {
+    const shop = await newShop();
+    await setNumber(shop, NUMBER_A);
+    await switchAi(shop, true);
+    expect(await atTime(OPEN, (app, clock) => callTo(app, clock, shop))).toEqual(
+      byOrderAgent(shop, NUMBER_A),
+    );
+  });
+
+  it('switched off again: the fallback agent takes the next call, without a restart', async () => {
+    const shop = await newShop();
+    await setNumber(shop, NUMBER_A);
+    await switchAi(shop, true);
+    await atTime(OPEN, async (app, clock) => {
+      expect(await callTo(app, clock, shop)).toEqual(byOrderAgent(shop, NUMBER_A));
+      await switchAi(shop, false);
+      expect(await callTo(app, clock, shop)).toEqual(byFallbackAgent(shop));
+    });
+  });
+
+  it('a restaurant that never set the switch: the fallback agent takes the call', async () => {
+    const shop = await newShop();
+    await setNumber(shop, NUMBER_A);
+    expect(await atTime(OPEN, (app, clock) => callTo(app, clock, shop))).toEqual(
+      byFallbackAgent(shop),
+    );
+  });
+
+  it('switched on but closed: the fallback agent takes the call', async () => {
+    const shop = await newShop();
+    await setNumber(shop, NUMBER_A);
+    await switchAi(shop, true);
+    expect(await atTime(CLOSED, (app, clock) => callTo(app, clock, shop))).toEqual(
+      byFallbackAgent(shop),
+    );
+  });
+
+  it.each([true, false])('without a second number the answer is empty (switch %s)', async (on) => {
+    const shop = await newShop();
+    await switchAi(shop, on);
+    expect(await atTime(OPEN, (app, clock) => callTo(app, clock, shop))).toEqual({
+      answer: EMPTY,
+      decision: 'empty',
+    });
+  });
+
+  it('switch and number of B never act on A, and the other way round', async () => {
+    const a = await newShop();
+    const b = await newShop();
+    await setNumber(a, NUMBER_A);
+    await switchAi(a, true);
+    await atTime(OPEN, async (app, clock) => {
+      // B hat noch nichts gesetzt.
+      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a, NUMBER_A));
+      expect(await callTo(app, clock, b)).toEqual({ answer: EMPTY, decision: 'empty' });
+
+      await setNumber(b, NUMBER_B);
+      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a, NUMBER_A));
+      expect(await callTo(app, clock, b)).toEqual(byFallbackAgent(b));
+
+      await switchAi(b, true);
+      await switchAi(a, false);
+      expect(await callTo(app, clock, a)).toEqual(byFallbackAgent(a));
+      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b, NUMBER_B));
+    });
+  });
+
+  it('logs the decision with the restaurant, never a number', async () => {
+    const shop = await newShop();
+    await setNumber(shop, NUMBER_A);
+    await switchAi(shop, true);
+    const lines: string[] = [];
+    await atTime(OPEN, (app, clock) => callTo(app, clock, shop), { log: collectingLog(lines) });
+
+    expect(logEntries(lines)).toContainEqual(
+      expect.objectContaining({
+        event: 'voice.call_inbound',
+        tenant_id: shop.tenantId,
+        decision: 'accept_order',
+      }),
+    );
+    expect(lines.join('\n')).not.toContain('23125');
+  });
+
+  it('a switch that cannot be read is an error, never read as off or on', async () => {
+    const shop = await newShop();
+    const { inbound } = wiredInputs();
+    expect(inbound).toBeDefined();
+    await withTenant(shop.tenantId, async (tx) => {
+      // Nach einem Fehler nimmt die Transaktion keine Abfrage mehr an: So scheitert das Lesen wirklich.
+      await expect(tx.execute(sql`select 1 / 0`)).rejects.toThrow();
+      await expect(
+        inbound?.isAiIntakeActive(tx, { tenantId: shop.tenantId, now: OPEN }),
+      ).rejects.toThrow();
+    });
+  });
+});

@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { isPublicHostName } from './proxy.js';
 import type { VoiceOptions } from './routes/voice-retell.js';
 import type { ServerConfig } from './server-env.js';
+import { voiceInboundPorts } from './voice-inbound-ports.js';
 
 // Einstellungen der Telefon-KI, einmal beim Start geprueft. `FLOVU_RETELL_API_KEYS` ist eine Liste von API-Schluesseln
 // von Retell, durch Komma getrennt; mehrere waehrend eines Schluesselwechsels. Fehlt sie oder ist sie leer, sind die
@@ -95,16 +96,19 @@ export function parseVoiceEnv(
   return { retellApiKeys: keys, retellSourceIps: checked.data };
 }
 
-// Was die Eingaenge von Retell beim Start bekommen: Schluessel und Absender aus dieser Datei, dazu eine abweichende Frist
-// von `create_order` aus der Server-Umgebung (`FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS`). Sie gilt nur fuer
-// Test-Restaurants: Auf dem einen Produktionsserver liesse eine versehentlich gesetzte kurze Frist sonst echte
-// Bestellungen mit 503 enden. Alle anderen Restaurants behalten immer den Standard.
+// Was die Eingaenge von Retell beim Start bekommen: Schluessel und Absender aus dieser Datei, die echten Naehte des
+// Eingangs vor dem Abheben (`voiceInboundPorts`) — damit es die Route `POST /api/voice/retell/call-inbound` gibt, sobald
+// Schluessel gesetzt sind — und eine abweichende Frist von `create_order` aus der Server-Umgebung
+// (`FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS`). Sie gilt nur fuer Test-Restaurants: Auf dem einen Produktionsserver liesse
+// eine versehentlich gesetzte kurze Frist sonst echte Bestellungen mit 503 enden. Alle anderen Restaurants behalten
+// immer den Standard.
 export function voiceInputsOf(
   config: VoiceConfig,
   server: Pick<ServerConfig, 'voiceCreateOrderDeadlineMs'>,
 ): VoiceOptions {
-  if (server.voiceCreateOrderDeadlineMs === VOICE_CREATE_ORDER_DEADLINE_MS) return { ...config };
-  return { ...config, testCreateOrderDeadlineMs: server.voiceCreateOrderDeadlineMs };
+  const base = { ...config, inbound: voiceInboundPorts };
+  if (server.voiceCreateOrderDeadlineMs === VOICE_CREATE_ORDER_DEADLINE_MS) return base;
+  return { ...base, testCreateOrderDeadlineMs: server.voiceCreateOrderDeadlineMs };
 }
 
 // Eine abweichende Frist ist nur zur Probe gedacht und trifft nur Test-Restaurants; sie soll trotzdem im Protokoll
