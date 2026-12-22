@@ -83,6 +83,9 @@ const SEED_MARKERS = {
   billingContact: 'Erika Beispiel',
   billingEmail: 'rueckspiel@example.invalid',
   billingPhone: '+49 30 23125 001',
+  contractSetupFee: '9876501',
+  contractMinimum: '7654301',
+  contractBasePrice: '8765401',
 };
 
 const IMAGES = { backup: 'fluvo-backup:restore-check', ops: 'fluvo-ops:restore-check' };

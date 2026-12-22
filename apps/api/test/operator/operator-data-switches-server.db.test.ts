@@ -6,15 +6,20 @@ import { type AddressInfo, createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// Der Schalter der Rechnungsdaten am echten Server-Einstieg (ADR 0069, Nachtrag 2026-12-16): Ohne ausdrückliches `on`
-// gibt es die Wege nicht. `server.ts` läuft als eigener Prozess, weil es beim Laden startet. Ohne Sitzung gefragt:
-// 401 heißt, es gibt den Weg, 404, es gibt ihn nicht.
+// Die Schalter der Daten je Kunde am echten Server-Einstieg (ADR 0069, Nachträge 2026-12-16 und 2026-12-22): Ohne
+// ausdrückliches `on` gibt es die Wege nicht. `server.ts` läuft als eigener Prozess, weil es beim Laden startet. Ohne
+// Sitzung gefragt: 401 heißt, es gibt den Weg, 404, es gibt ihn nicht.
 
 const ROOT = fileURLToPath(new URL('../../../..', import.meta.url));
 const fixture = (name: string): string =>
   fileURLToPath(new URL(`../__fixtures__/${name}`, import.meta.url));
 const OPERATOR_HOST = 'betrieb.flovu.test';
-const NAME = 'FLOVU_OPERATOR_BILLING_DETAILS';
+// Jeder Schalter mit dem Weg, den er öffnet.
+const SWITCHES = [
+  ['FLOVU_OPERATOR_BILLING_DETAILS', 'billing-details'],
+  ['FLOVU_OPERATOR_CONTRACT', 'contract'],
+] as const;
+const SWITCH_NAMES: readonly string[] = SWITCHES.map(([name]) => name);
 const START_LIMIT_MS = 60_000;
 
 let server: ChildProcess | undefined;
@@ -39,10 +44,15 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-// `setting` fehlt, wenn die Einstellung gar nicht gesetzt ist.
-async function start(setting: string | undefined): Promise<{ port: number; errors: () => string }> {
+// `setting` fehlt, wenn die Einstellung gar nicht gesetzt ist. Die anderen Schalter sind nie gesetzt.
+async function start(
+  name: string,
+  setting: string | undefined,
+): Promise<{ port: number; errors: () => string }> {
   const port = await freePort();
-  const { [NAME]: _inherited, ...inherited } = process.env;
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !SWITCH_NAMES.includes(key)),
+  );
   const child = spawn(
     process.execPath,
     ['--import', './apps/api/demo/enable-ts.mjs', 'apps/api/src/server.ts'],
@@ -55,7 +65,7 @@ async function start(setting: string | undefined): Promise<{ port: number; error
         FLOVU_OPERATOR_STATIC_DIR: fixture('operator-dist'),
         FLOVU_OPERATOR_HOST: OPERATOR_HOST,
         FLOVU_OPERATOR_TOTP_KEY: randomBytes(32).toString('base64url'),
-        ...(setting === undefined ? {} : { [NAME]: setting }),
+        ...(setting === undefined ? {} : { [name]: setting }),
       },
       stdio: ['ignore', 'ignore', 'pipe'],
     },
@@ -68,13 +78,13 @@ async function start(setting: string | undefined): Promise<{ port: number; error
   return { port, errors: () => errors };
 }
 
-const statusOf = (port: number): Promise<number | undefined> =>
+const statusOf = (port: number, way: string): Promise<number | undefined> =>
   new Promise((resolve, reject) => {
     request(
       {
         host: '127.0.0.1',
         port,
-        path: `/api/operator/customers/${randomUUID()}/billing-details`,
+        path: `/api/operator/customers/${randomUUID()}/${way}`,
         headers: { host: OPERATOR_HOST },
       },
       (res) => {
@@ -86,7 +96,7 @@ const statusOf = (port: number): Promise<number | undefined> =>
       .end();
   });
 
-describe('switch of the billing details at the server entry', () => {
+describe.each(SWITCHES)('switch %s at the server entry', (name, way) => {
   it.each([
     ['on', 'on', 401],
     ['off', 'off', 404],
@@ -94,8 +104,8 @@ describe('switch of the billing details at the server entry', () => {
   ])(
     'with the setting %s answers as decided',
     async (_label, setting, status) => {
-      const { port } = await start(setting);
-      const answer = await vi.waitFor(() => statusOf(port), { timeout: START_LIMIT_MS });
+      const { port } = await start(name, setting);
+      const answer = await vi.waitFor(() => statusOf(port, way), { timeout: START_LIMIT_MS });
       expect(answer).toBe(status);
     },
     START_LIMIT_MS * 2,
@@ -104,12 +114,12 @@ describe('switch of the billing details at the server entry', () => {
   it(
     'with an unclear setting does not start and names only the setting',
     async () => {
-      const { errors } = await start('vielleicht');
+      const { errors } = await start(name, 'vielleicht');
       expect(server).toBeDefined();
       if (server === undefined) return;
       const [code] = server.exitCode === null ? await once(server, 'exit') : [server.exitCode];
       expect(code).not.toBe(0);
-      await vi.waitFor(() => expect(errors()).toContain(NAME));
+      await vi.waitFor(() => expect(errors()).toContain(name));
       expect(errors()).not.toContain('vielleicht');
     },
     START_LIMIT_MS * 2,

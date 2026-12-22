@@ -47,7 +47,8 @@ export interface PerTenantTableRules {
 
 // Positivliste der Schreibwege je Tabelle. Verzeichnis der Restaurants (Migration 0060): anlegen fuer das Restaurant
 // des Kontexts und dessen Namen leeren, nur ueber die Spalte `name`. Rechnungsdaten: Anlegen und Aendern durch den
-// Betreiber, nur fuer den Kunden seiner Transaktion; die Eigentuemerin schreibt dort nie.
+// Betreiber, nur fuer den Kunden seiner Transaktion; die Eigentuemerin schreibt dort nie. Vertrag (ADR 0069, Nachtrag
+// 2026-12-22): nur Anfuegen durch den Betreiber, gebunden wie die Rechnungsdaten; jede Aenderungs-Policy ist ein Befund.
 export const PER_TENANT_TABLE_RULES: Readonly<Record<string, PerTenantTableRules>> = {
   tenant_directory: {
     writePolicies: [
@@ -66,6 +67,10 @@ export const PER_TENANT_TABLE_RULES: Readonly<Record<string, PerTenantTableRules
       { role: OPERATOR_ROLE, command: 'INSERT', using: null, check: CUSTOMER_BOUND },
       { role: OPERATOR_ROLE, command: 'UPDATE', using: CUSTOMER_BOUND, check: CUSTOMER_BOUND },
     ],
+    ownerUpdateColumns: [],
+  },
+  operator_contract_versions: {
+    writePolicies: [{ role: OPERATOR_ROLE, command: 'INSERT', using: null, check: CUSTOMER_BOUND }],
     ownerUpdateColumns: [],
   },
 };

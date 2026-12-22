@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-import { createTenant } from '@fluvo/db/maintenance';
 import type { Client } from 'pg';
 
 // Gemeinsame Stützen der Tests zu den Rechnungsdaten je Kunde (ADR 0069, Nachtrag 2026-12-16). Die Feldliste steht hier
@@ -24,8 +22,6 @@ export type BillingDetails = Record<BillingField, string | null>;
 export type CompleteBillingDetails = Omit<BillingDetails, 'company_name'> & {
   readonly company_name: string;
 };
-
-const CREATED = new Date('2026-12-01T09:00:00.000Z');
 
 export function billingDetails(
   overrides: Partial<CompleteBillingDetails> = {},
@@ -59,43 +55,8 @@ export const onlyCompany = (company: string): CompleteBillingDetails => ({
   contact_phone: null,
 });
 
-// Ein Restaurant samt seiner Zeile im Verzeichnis, also ein bekannter Kunde.
-export async function newCustomer(migrator: Client): Promise<string> {
-  const result = await createTenant(
-    migrator,
-    randomUUID(),
-    {
-      name: `Test-Pizzeria Rechnungsdaten ${randomUUID().slice(0, 8)} (erfunden)`,
-      timezone: 'Europe/Berlin',
-      business_day_cutoff: '05:00',
-      transfer_phone: '+49 30 23125 911',
-    },
-    { now: () => CREATED, newId: () => randomUUID() },
-  );
-  if (!result.ok) throw new Error(`createTenant failed: ${result.error}`);
-  return result.tenantId;
-}
-
-// Setzt den Kunden nur für diese Transaktion, wie es die Schreibfunktion tut. Für Tests, die allein die Datenbank
-// prüfen; `undefined` lässt ihn ungesetzt.
-export async function asCustomer<T>(
-  client: Client,
-  customerId: string | undefined,
-  fn: () => Promise<T>,
-): Promise<T> {
-  await client.query('begin');
-  try {
-    if (customerId !== undefined) {
-      await client.query(`select set_config('app.operator_customer_id', $1, true)`, [customerId]);
-    }
-    const result = await fn();
-    await client.query('commit');
-    return result;
-  } catch (error) {
-    await client.query('rollback').catch(() => {});
-    throw error;
-  }
-}
+// Kunde und gebundene Transaktion gelten für alle Tabellen mit Kunden-Kennung; hier nur weitergereicht.
+export { asCustomer, newCustomer } from './operator-customers.js';
 
 const INSERT = `insert into operator_billing_details
     (tenant_id, company_name, street, postal_code, city, country, tax_number, vat_id, contact_name, contact_email, contact_phone)

@@ -36,7 +36,7 @@ Erster Bau-Abschnitt aus dem [Konzept](../konzept/betreiber-bereich.md) und [ADR
 | S3-0 | [AP-213](AP-213-betreiber-app-geruest.md) | Gerüst der App: Seitenleiste, Seitenwechsel, Platz je Bereich | Seitenleiste; Neuladen und Zurück halten die Seite |
 | S3b | [AP-214](AP-214-betreiber-preisliste.md) | Preisliste als Fassungen | Fassung anlegen, gültige Fassung am Stichtag |
 | S3c | [AP-215](AP-215-betreiber-kundenliste.md) | Kundenliste und Kopf der Kundenseite | Beide Test-Restaurants erscheinen |
-| S3d | folgt | Vertrag mit Verlauf | Vertrag aus der Preisliste ableiten, zweite Fassung anlegen |
+| S3d | [AP-246](AP-246-betreiber-vertrag.md) | Vertrag mit Verlauf | Vertrag aus der Preisliste ableiten, zweite Fassung anlegen |
 | S4a | [AP-216](AP-216-betreiber-rechnungsdaten-server.md) | Rechnungsdaten je Kunde: Speichern und Ändern auf dem Server | Daten ändern; Protokoll und Log ohne Inhalte |
 | S4b | folgt | Rechnungsdaten: Block auf der Kundenseite | Daten im Browser pflegen |
 

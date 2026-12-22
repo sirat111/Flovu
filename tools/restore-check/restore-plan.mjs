@@ -17,12 +17,14 @@ const OWN_VOLUME = /^fluvo-restore-check-[a-z0-9]{4,16}-spool$/;
 const DATABASE = 'fluvo';
 const SUPERUSER = 'postgres';
 // Ohne diese Zeilen im Original bewiese der Vergleich nichts: zwei Restaurants samt Protokoll, dazu je ein Eintrag im
-// Verzeichnis und in den Rechnungsdaten des Betreibers (ADR 0069, Nachtrag 2026-12-16). Tabelle → Mindestzahl.
+// Verzeichnis, in den Rechnungsdaten und im Vertrag des Betreibers (ADR 0069, Nachträge 2026-12-16 und 2026-12-22).
+// Tabelle → Mindestzahl.
 const SEEDED = [
   ['public.tenants', 2],
   ['public.order_events', 2],
   ['public.tenant_directory', 1],
   ['public.operator_billing_details', 1],
+  ['public.operator_contract_versions', 1],
 ];
 // Privater age-Schlüssel wie in apps/backup/src/decrypt.ts; zum Schwärzen jede ähnliche Zeichenfolge.
 const SECRET_KEY_LINE = /^AGE-SECRET-KEY-1[02-9AC-HJ-NP-Z]{58}$/;
