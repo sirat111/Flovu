@@ -11,7 +11,7 @@
     "@fluvo/module-printing": "workspace:*",
     "@fluvo/module-voice": "workspace:*",
     "@fluvo/schemas": "workspace:*",
-    "fastify": "^5.12.8",
+    "fastify": "^5.12.9",
     "zod": "^4.6.7"
   },
   "devDependencies": {
