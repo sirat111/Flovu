@@ -11,6 +11,7 @@ import {
   seedTenant,
   type SeededTenant,
 } from '@fluvo/db/testing';
+import { searchableFor } from './helpers/control-values.js';
 
 // Kern-Befehl `createStaffUser(tx, input, deps)` (ADR 0026 Teilentscheidung 5). Legt eine Person an
 // (IMMER `annahme`, optional mit Start-PIN → hashPin). Rechte-Guard: nur `owner` (sonst `forbidden`).
@@ -146,7 +147,7 @@ describe('createStaffUser — owner-only, personenfrei event', () => {
     expect(events[0]?.order_id).toBeNull();
     const serialised = JSON.stringify(events);
     expect(serialised.includes(NAME)).toBe(false);
-    expect(serialised.includes('1357')).toBe(false);
+    expect(searchableFor(serialised, '1357')).not.toContain('1357');
   });
 
   // ADR 0026 N1: ein Inhaber je Restaurant — es gibt keinen Weg, ueber `createStaffUser` einen

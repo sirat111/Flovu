@@ -1013,7 +1013,7 @@ describe('runOnboard — inviting into an existing tenant', () => {
     expect(r.out).toContain(
       'Hinweis: Die Durchstellnummer aus restaurant.csv setzt dieser Lauf nicht',
     );
-    expect(r.out + r.err).not.toContain('23125');
+    expect(searchableFor(r.out + r.err, '23125')).not.toContain('23125');
     expect(r.out + r.err).not.toMatch(/\+49\d/);
   });
 
