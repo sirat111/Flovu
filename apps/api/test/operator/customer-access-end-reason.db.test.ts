@@ -44,7 +44,7 @@ import {
   type DbHarness,
 } from './customer-access-ending-support.js';
 
-// Der Grund jedes Endes steht dauerhaft im Betreiber-Protokoll (ADR 0075 Punkt 4, Migration 0070), geschrieben als
+// Der Grund jedes Endes steht dauerhaft im Betreiber-Protokoll (ADR 0075 Punkt 4, Migration 0072), geschrieben als
 // `fluvo_operator`: je Ende genau eine Zeile mit `end_reason`, dazu genau ein `operator.left` im Protokoll des
 // Restaurants, das selbst keinen Grund nennt. Ein Ende in A schreibt nichts nach B. Scheitert das Protokoll des
 // Restaurants beim Ende, steht das Ende im Betreiber-Protokoll trotzdem; scheitert es beim Beginn, steht dort ein

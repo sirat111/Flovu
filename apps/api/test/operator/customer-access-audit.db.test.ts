@@ -325,7 +325,7 @@ describe('the start of an operator access in operator_audit_log', () => {
       via: 'web',
       customer_tenant_id: tenantA,
       changed_fields: null,
-      // Den Grund nennt nur ein Ende (Migration 0070).
+      // Den Grund nennt nur ein Ende (Migration 0072).
       end_reason: null,
     });
     expect(row?.in_window).toBe(true);

@@ -7,7 +7,7 @@ import { closeQuietly, connectMigrator, type DbClient } from './helpers/db-clien
 import { connectOperator } from './helpers/operator-client.js';
 
 // Der Grund des Endes eines Zugriffs auf den Betrieb eines Kunden steht dauerhaft im Betreiber-Protokoll (ADR 0075
-// Punkt 4, Migration 0070): Spalte `end_reason`, nur beim Ende und nur aus der festen Liste des Schemas. Leer bleibt
+// Punkt 4, Migration 0072): Spalte `end_reason`, nur beim Ende und nur aus der festen Liste des Schemas. Leer bleibt
 // sie bei allen Zeilen von vorher; das Protokoll bleibt nur anfuegbar. Geprueft als Laufzeitrolle `fluvo_operator`;
 // den Katalog liest die Eigentuemer-Rolle.
 

@@ -101,7 +101,7 @@ describe('operator_audit_log for access to a customer', () => {
       const customerTenantId = randomUUID();
       // Fehlt die Handlung in der Liste des Schemas, gibt es keinen gültigen Eintrag, den der Helfer schreiben könnte.
       expect(OPERATOR_CUSTOMER_AUDIT_ACTIONS).toContain(action);
-      // Das Ende nennt seinen Grund (ADR 0075 Punkt 4, Migration 0070), der Beginn nie.
+      // Das Ende nennt seinen Grund (ADR 0075 Punkt 4, Migration 0072), der Beginn nie.
       const entry: OperatorAuditEntry | undefined =
         action === 'operator.customer_access_started'
           ? { action, accountId: helperAccount, customerTenantId, via: 'web' }

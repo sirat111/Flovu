@@ -23,7 +23,7 @@ import { operatorAccounts } from './operator-accounts.js';
 // verschachtelte Liste, eine, die nicht bei 1 beginnt, und mehr Eintraege als Felder ab; doppelte Namen nur das Schema.
 // `array_ndims` steht vorn: Bei einer leeren Liste ist nur `array_lower` NULL, der Ausdruck bleibt dadurch `false`.
 //
-// Mit dem Grund des Endes eines Zugriffs (ADR 0075 Punkt 4, Migration 0070): `end_reason` nur beim Ende, aus der festen
+// Mit dem Grund des Endes eines Zugriffs (ADR 0075 Punkt 4, Migration 0072): `end_reason` nur beim Ende, aus der festen
 // Liste `CUSTOMER_ACCESS_END_REASONS` in `@fluvo/schemas` (dass der CHECK genau diese Liste nennt, belegt
 // packages/db/test/operator-audit-end-reason.db.test.ts). Leer erlaubt, auch beim Ende: Zeilen von vorher haben keinen
 // Grund, und nachtragen geht nicht. Ein neues Ende nennt ihn immer; das verlangt das Schema.

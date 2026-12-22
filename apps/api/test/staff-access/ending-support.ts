@@ -33,7 +33,7 @@ export const MARK = '2026-12-16 08:00:00.123456+00';
 // Steht in jedem Fehler der ersetzten Funktionen; darf in keiner Logzeile und keiner Meldung auftauchen.
 export const FAILURE_TEXT = 'erfundene Stoerung beim Beenden 0417';
 
-// Ein Ende nennt seinen Grund, ein Beginn nie (ADR 0075 Punkt 4, Migration 0070).
+// Ein Ende nennt seinen Grund, ein Beginn nie (ADR 0075 Punkt 4, Migration 0072).
 export type AuditEntry =
   | { readonly event: 'started'; readonly accountId: string; readonly tenantId: string }
   | {

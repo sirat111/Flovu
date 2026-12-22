@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 // Gründe, aus denen ein Zugriff auf den Betrieb eines Restaurants endet (ADR 0075 Punkt 2 und 4). Der Grund steht in der
 // Logzeile des Endes und dauerhaft im Betreiber-Protokoll; dieselbe Liste nennt der CHECK auf
-// `operator_audit_log.end_reason` (Migration 0070), ein neuer Grund braucht deshalb eine neue Migration.
+// `operator_audit_log.end_reason` (Migration 0072), ein neuer Grund braucht deshalb eine neue Migration.
 
 // Gründe, aus denen eine laufende Zugriffs-Sitzung endet; jede Stelle, die eine aus dem Speicher nimmt, nennt einen.
 export const CUSTOMER_ACCESS_SESSION_END_REASONS = [

@@ -59,9 +59,9 @@ export type OperatorAuditVia = z.infer<typeof OperatorAuditViaSchema>;
 // Ein Eintrag nennt das Konto genau dann nicht, wenn der eingetippte Name unbekannt war. Der Name selbst wird nie
 // gespeichert, er könnte ein vertipptes Passwort sein. Den Kunden nennt er genau bei den Kunden-Handlungen,
 // die Namen der geänderten Felder genau bei den Rechnungsdaten (ADR 0071, Nachtrag 2026-12-16), nie einen Wert, den
-// Grund genau beim Ende eines Zugriffs (ADR 0075 Punkt 4, Migration 0070). Fünf Formen statt einer Zusatzprüfung,
+// Grund genau beim Ende eines Zugriffs (ADR 0075 Punkt 4, Migration 0072). Fünf Formen statt einer Zusatzprüfung,
 // damit schon der Typ die Mischformen ausschließt. Die Datenbank prüft dasselbe mit CHECKs; doppelte Feldnamen weist
-// nur dieses Schema ab. Ein Ende ohne Grund lässt die Datenbank zu, weil Zeilen von vor Migration 0070 keinen haben;
+// nur dieses Schema ab. Ein Ende ohne Grund lässt die Datenbank zu, weil Zeilen von vor Migration 0072 keinen haben;
 // ein neues Ende nennt ihn immer.
 const UNKNOWN_LOGIN = 'operator.sign_in_unknown_login';
 const BILLING_DETAILS_CHANGED = 'operator.billing_details_changed';

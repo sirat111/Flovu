@@ -50,7 +50,7 @@ const FAILURE_TEXT = 'erfundene Stoerung im Protokoll 0301';
 // Obergrenze des Standard-Takts: Ein abgelaufener Zugriff steht spätestens nach einer Minute im Protokoll.
 const MAX_SWEEP_INTERVAL_MS = 60_000;
 
-// Ein Ende nennt seinen Grund, ein Beginn nie (ADR 0075 Punkt 4, Migration 0070).
+// Ein Ende nennt seinen Grund, ein Beginn nie (ADR 0075 Punkt 4, Migration 0072).
 type AuditEntry =
   | { readonly event: 'started'; readonly accountId: string; readonly tenantId: string }
   | {

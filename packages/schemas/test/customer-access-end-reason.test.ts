@@ -8,7 +8,7 @@ import {
 } from '../src/index.js';
 
 // Der Grund, aus dem ein Zugriff auf den Betrieb eines Restaurants endete, steht dauerhaft im Betreiber-Protokoll (ADR
-// 0075 Punkt 4). Eine feste Liste; dieselbe nennt der CHECK der Datenbank (Migration 0070). Ein neues Ende nennt immer
+// 0075 Punkt 4). Eine feste Liste; dieselbe nennt der CHECK der Datenbank (Migration 0072). Ein neues Ende nennt immer
 // seinen Grund, jede andere Handlung nie. Alle Kennungen sind erfunden.
 
 const ACCOUNT_ID = '7e57e57e-0000-4000-8000-000000000001';

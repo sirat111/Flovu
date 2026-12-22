@@ -147,7 +147,7 @@ describe('OperatorAuditEntrySchema', () => {
 const BILLING_ACTION = 'operator.billing_details_changed';
 const changedFieldsFor = (action: string) =>
   action === BILLING_ACTION ? { changedFields: ['city'] } : {};
-// Das Ende eines Zugriffs nennt zusätzlich seinen Grund (ADR 0075 Punkt 4, Migration 0070).
+// Das Ende eines Zugriffs nennt zusätzlich seinen Grund (ADR 0075 Punkt 4, Migration 0072).
 const endReasonFor = (action: string) =>
   action === 'operator.customer_access_ended' ? { endReason: 'left' } : {};
 

@@ -3,7 +3,7 @@ import type { OperatorAuditEntry, OperatorAuditVia } from '@fluvo/schemas';
 import type { StaffAccessAuditEntry } from '../staff-access/access-audit.js';
 
 // Beginn und Ende des Zugriffs auf den Betrieb eines Restaurants im Betreiber-Protokoll (ADR 0075 Punkt 4): Konto,
-// Restaurant und Handlung, beim Ende dazu der Grund (Migration 0070), sonst nichts. Die Zeit setzt die Datenbank.
+// Restaurant und Handlung, beim Ende dazu der Grund (Migration 0072), sonst nichts. Die Zeit setzt die Datenbank.
 // Geschrieben wird als `fluvo_operator`; die Einhaengestelle reicht diese Funktion an den Ordner der Zugriffs-Sitzung
 // weiter, der selbst keinen Betreiber-Code kennt (Nachtrag 2026-12-14 Punkt 5).
 

@@ -131,7 +131,7 @@ export const OPERATOR_TABLE_GRANTS: Readonly<Record<string, OperatorTableGrant>>
     ],
   },
   // Protokoll: lesen und anfuegen, eingefuegt werden Handlung, Konto, Weg, Kunde (Migration 0060), geaenderte
-  // Feldnamen (Migration 0067) und der Grund eines Endes (Migration 0070); Zeit und Nummer setzt die Datenbank.
+  // Feldnamen (Migration 0067) und der Grund eines Endes (Migration 0072); Zeit und Nummer setzt die Datenbank.
   'public.operator_audit_log': {
     kind: 'operator_only',
     table: ['SELECT'],

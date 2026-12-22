@@ -981,7 +981,7 @@ export {
   OperatorAuditEntrySchema,
   type OperatorAuditEntry,
 } from './operator-audit-action.js';
-// Gründe für das Ende eines Zugriffs auf den Betrieb eines Restaurants (ADR 0075 Punkt 4, Migration 0070).
+// Gründe für das Ende eines Zugriffs auf den Betrieb eines Restaurants (ADR 0075 Punkt 4, Migration 0072).
 export {
   CUSTOMER_ACCESS_SESSION_END_REASONS,
   type CustomerAccessSessionEndReason,
