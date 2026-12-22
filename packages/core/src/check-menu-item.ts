@@ -12,20 +12,16 @@ import {
 } from '@fluvo/schemas';
 import { checkChoices, hasForeignPart } from './choice-check.js';
 import { comboCheckOf, findCombosByName } from './combo-lookup.js';
-import { findMenuItemSuggestions } from './menu-item-suggestions.js';
 import type { OrderCheckContext } from './order-check-context.js';
 import { quoteOrder } from './order-quote.js';
 import { readOrderingMenu } from './ordering-menu.js';
-import { withoutLeadingArticles } from './spoken-articles.js';
+import { findSpokenItems, spokenItemName, type SpokenItemHit } from './spoken-item.js';
 import { pickBySizeWord, pickBySpokenSize } from './spoken-size.js';
 import { readTenantClock } from './tenant-clock.js';
 
 // Artikel pruefen: nur bestellbare Artikel der Karte, Groesse, Extras und Zutaten, die weg sollen, per Namen zugeordnet
 // (normalisiert, gleich oder Praefix, nie geraten), der Preis aus der einen Rechnung (`quoteOrder`) fuer genau diese
 // eine Position. Nennt der Gast eine Kombi der Karte, kommt deren Kennung mit ihren Bestandteilen, ohne Preis. Liest nur.
-
-// Die Obergrenze der Suche, damit nach dem Aussortieren (nicht auf der Karte) noch genug Treffer bleiben.
-const MAX_MATCHES = 50;
 
 export async function checkMenuItem(
   tx: Tx,
@@ -254,51 +250,48 @@ async function pricedItem(
 }
 
 const NOT_FOUND = { outcome: 'not_found', next_step: 'offer_alternative' } as const;
+const KIND_ONLY = { outcome: 'kind_only', next_step: 'ask_which_item' } as const;
 const PART_NOT_ON_ITEM = { outcome: 'part_not_on_item', next_step: 'hand_to_human' } as const;
 
 type Picked = { readonly item: OrderingMenuItem } | { readonly result: MenuItemCheck };
 
-// Der Artikel der Anfrage oder schon die Antwort. Per ID nur ein bestellbarer Artikel der eigenen Karte; per Namen die
-// Treffer der Suche, nur Artikel, die auf der Karte stehen (wie `searchOrderingMenu`), in der Reihenfolge der Suche.
-// Die Karte wird dafuer einmal gelesen, weil die Groessen und Wahlgruppen ohnehin gebraucht werden.
+// Der Artikel der Anfrage oder schon die Antwort. Per ID nur ein bestellbarer Artikel der eigenen Karte; per Namen, wie
+// der Gast ihn sagt (`findSpokenItems`), ueber dieselbe Karte. Sie wird einmal gelesen; archivierte Artikel und solche
+// ohne Groesse stehen nicht darauf.
 async function pickedItem(tx: Tx, args: CheckMenuItemArgs, now: Date): Promise<Picked> {
-  const menu = await readOrderingMenu(tx);
-  const onMenu = new Map(menu.categories.flatMap((c) => c.items.map((i) => [i.id, i] as const)));
+  const { categories } = await readOrderingMenu(tx);
+  const asHeard = (hit: SpokenItemHit<OrderingMenuItem>): OrderingMenuItem => ({
+    ...hit.item,
+    name: spokenItemName(categories, hit),
+  });
   if (args.item_id !== undefined) {
-    const item = onMenu.get(args.item_id);
-    return item === undefined ? { result: NOT_FOUND } : { item };
+    const hit = categories
+      .flatMap((c) => c.items.map((item) => ({ item, category: c.name })))
+      .find((h) => h.item.id === args.item_id);
+    return hit === undefined ? { result: NOT_FOUND } : { item: asHeard(hit) };
   }
   // Das Schema verlangt genau eines von beiden; ohne beides ist das eine verletzte Invariante.
   if (args.query === undefined) throw new Error('checkMenuItem: weder Anfrage noch Artikel-ID');
-  const search = async (name: string): Promise<readonly OrderingMenuItem[]> =>
-    (await findMenuItemSuggestions(tx, name, MAX_MATCHES)).flatMap((match) => {
-      const item = onMenu.get(match.item_id);
-      return item === undefined ? [] : [item];
-    });
-  // Erst der Name, wie er kam: Ein Gericht kann selbst „Die Scharfe“ heissen. Findet er nichts, ohne den Artikel davor.
-  const asSaid = await search(args.query);
-  const bare = withoutLeadingArticles(normalizeSearchText(args.query));
-  const query = asSaid.length > 0 ? args.query : bare;
-  const items = asSaid.length > 0 ? asSaid : await search(bare);
+  const found = findSpokenItems(categories, args.query);
+  const hits = found.kind === 'none' ? [] : found.hits;
+  const exact = found.kind === 'items' && found.exact;
   // Der ganze Name entscheidet, ein Gericht vor einer Kombi. Auf einen Teil des Namens hin gilt eine Kombi nur, wenn kein
   // Gericht passt: „Pizza“ fragt nach der Pizza, nicht nach dem Angebot.
-  if (exactItems(items, query).length === 0) {
-    const { exact, close } = await findCombosByName(tx, args.query);
-    const combos = exact.length > 0 ? exact : items.length === 0 ? close : [];
+  if (!exact) {
+    const { exact: named, close } = await findCombosByName(tx, args.query);
+    const combos = named.length > 0 ? named : hits.length === 0 ? close : [];
     if (combos.length > 0) return { result: await comboCheckOf(tx, combos, args.order_type, now) };
   }
-  const item = pickItem(items, query);
-  return item === null ? { result: questionFor(items, query) } : { item };
+  const [only, second] = hits;
+  if (only === undefined) return { result: NOT_FOUND };
+  if (second === undefined) return { item: asHeard(only) };
+  // Mehr Gerichte einer Sorte, als eine Rueckfrage nennen kann: Fuenf davon herauszugreifen, klaenge wie die ganze Wahl.
+  if (found.kind === 'kind_only' && hits.length > MAX_ITEM_CANDIDATES) return { result: KIND_ONLY };
+  return { result: questionFor(hits.map(asHeard)) };
 }
 
 // Mehrere Treffer: die Rueckfrage mit IDs, oder eine Person, wenn der Name keine Wahl zulaesst.
-function questionFor(items: readonly OrderingMenuItem[], query: string): MenuItemCheck {
-  if (items.length === 0) return NOT_FOUND;
-  // Der genannte Name passt genau auf mehrere Artikel: Jede Rueckfrage fuehrte wieder hierher.
-  const wanted = normalizeSearchText(query);
-  if (items.filter((i) => normalizeSearchText(i.name) === wanted).length > 1) {
-    return { outcome: 'indistinguishable', next_step: 'hand_to_human' };
-  }
+function questionFor(items: readonly OrderingMenuItem[]): MenuItemCheck {
   const choosable = distinctByName(items);
   // Bleibt nach dem Weglassen gleichnamiger Artikel keine echte Wahl, entscheidet eine Person.
   if (choosable.length < 2) return { outcome: 'indistinguishable', next_step: 'hand_to_human' };
@@ -309,27 +302,6 @@ function questionFor(items: readonly OrderingMenuItem[], query: string): MenuIte
       .slice(0, MAX_ITEM_CANDIDATES)
       .map((candidate) => ({ item_id: candidate.id, name: candidate.name })),
   };
-}
-
-// Ein einziger Treffer, oder unter mehreren genau einer, dessen ganzer Name oder ganze Nummer der Anfrage gleicht.
-function pickItem(items: readonly OrderingMenuItem[], query: string): OrderingMenuItem | null {
-  const [only, second] = items;
-  if (only !== undefined && second === undefined) return only;
-  const [hit, other] = exactItems(items, query);
-  return hit !== undefined && other === undefined ? hit : null;
-}
-
-// Die Artikel, deren ganzer Name oder ganze Nummer der Anfrage gleicht.
-function exactItems(
-  items: readonly OrderingMenuItem[],
-  query: string,
-): readonly OrderingMenuItem[] {
-  const wanted = normalizeSearchText(query);
-  return items.filter(
-    (item) =>
-      normalizeSearchText(item.name) === wanted ||
-      (item.item_number !== null && normalizeSearchText(item.item_number) === wanted),
-  );
 }
 
 // Nur Artikel, deren Name auf der Liste einmalig ist: Wer einen von zwei gleichnamigen nennt, landete wieder bei

@@ -93,7 +93,7 @@ const own = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined 
   Object.hasOwn(table, key) ? table[key] : undefined;
 
 // Ein Zahlwort von 0 bis 999 („zweiunddreissig“, „dreihundertdreissig“).
-function wordNumber(word: string): number | undefined {
+export function wordNumber(word: string): number | undefined {
   const hundred = word.indexOf('hundert');
   if (hundred >= 0) {
     const head = word.slice(0, hundred);
