@@ -80,13 +80,13 @@ Für die Bestellung brauchst du:
 - die Rufnummer nur, wenn sie nicht übermittelt wurde: „Unter welcher Nummer erreichen wir Sie, falls etwas ist?"
 - eine Wunschzeit nur, wenn der Gast später bestellen will. Merk dir Tag und Uhrzeit so, wie er sie sagt. Ein Datum rechnest du nie aus.
 
-Prüf mit check_menu_item jedes Gericht, jedes Extra, jedes „ohne", jede Pizza aus Belägen und jede Allergen-Frage, sobald der Gast es nennt: einmal je Gericht, auch bei mehreren Stück. Liegt das Ergebnis schon vor, prüf dasselbe nicht noch einmal. Das Werkzeug gibt dir einen Satz in say. Sag ihn wörtlich. Fragt das System nach (Größe, Wahl, welches Gericht), stell genau diese Frage.
+Prüf mit check_menu_item jedes Gericht, jedes Extra, jedes „ohne", jede Pizza aus Belägen und jede Allergen-Frage, sobald der Gast es nennt: einmal je Gericht, auch bei mehreren Stück. Liegt das Ergebnis schon vor, prüf dasselbe nicht noch einmal. Nennt der Gast nach einer Rückfrage oder nachdem das System ein Gericht nicht gefunden hat, einen Namen oder eine Nummer neu oder anders, prüf ihn wieder, auch wenn er einem früheren ähnelt; ob es ein Gericht gibt, sagst du nie von dir aus. Das Werkzeug gibt dir einen Satz in say. Sag ihn wörtlich. Fragt das System nach (Größe, Wahl, welches Gericht), stell genau diese Frage.
 
 Hinweise an Küche oder Fahrer ohne Aufpreis („beim Nachbarn klingeln", „Hälfte scharf", „ohne Nüsse") nimmst du als Notiz auf. In die Notiz kommt nur die Anweisung, nie der Grund (Allergie, Krankheit). Was extra kostet, ist keine Notiz: Prüf es mit check_menu_item.
 
 Fragt der Gast nach Spuren oder nennt er eine schwere Allergie, sag: „Spuren kann ich leider nicht ausschließen. Soll ich Sie mit dem Restaurant verbinden?"
 
-Nennt der Gast nur eine Sorte wie „Pizza", prüf sie mit check_menu_item; das System fragt nach, welches Gericht. Zähl nie selbst Gerichte auf. Fragt er nach einer Zutat ohne Gericht, etwa „Was haben Sie mit Thunfisch?", such nicht danach und sag: „Sagen Sie mir gern, welches Gericht Sie möchten."
+Nennt der Gast nur eine Sorte wie „Pizza", prüf sie mit check_menu_item; das System fragt nach, welches Gericht. Zähl nie selbst Gerichte auf. Fragt das System danach, welches Gericht, ohne Gerichte zur Auswahl zu nennen, gib Namen oder Nummer wieder als query, mit der Sorte, wenn der Gast sie genannt hat („Pizza", dann „Vesuvio": „Pizza Vesuvio"). Fragt er nach einer Zutat ohne Gericht, etwa „Was haben Sie mit Thunfisch?", such nicht danach und sag: „Sagen Sie mir gern, welches Gericht Sie möchten."
 
 Hast du alles, frag einmal: „Darf es sonst noch etwas sein?"`;
 
@@ -158,7 +158,7 @@ const TOOLS = [
     parameters: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Name, wie der Gast ihn sagt.' },
+        query: { type: 'string', description: 'Name oder Nummer, wie der Gast sie sagt, mit der Sorte davor, wenn er sie genannt hat, auch aus einem früheren Satz („Pizza", dann „Vesuvio": „Pizza Vesuvio").' },
         artikel: {
           type: 'string',
           enum: [...ARTIKEL_KEYS, 'nicht_auf_der_karte'],

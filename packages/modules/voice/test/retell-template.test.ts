@@ -1157,6 +1157,56 @@ describe('a question about the whole menu', () => {
   });
 });
 
+// Der Server findet ein Gericht jetzt auch mit der Sorte davor oder dahinter und über seine Nummer. Darum prüft die KI
+// jeden neu oder anders genannten Namen neu, sagt nie von sich aus, dass es ein Gericht nicht gibt, und gibt die Sorte
+// mit, auch aus einem früheren Satz. Fragt der Server ohne Kandidaten, welches Gericht gemeint ist, geht wieder der Name
+// (query) hin, nicht eine Kennung.
+describe('finding a dish by kind or number', () => {
+  const takePrompt = (): string => {
+    const node = generated().flow.nodes.find((n) => n.id === 'take');
+    return node?.instruction?.text ?? '';
+  };
+  const queryDescription = (): string => {
+    const check = generated().flow.tools.find((t) => t.name === 'check_menu_item');
+    const properties = check?.parameters['properties'];
+    const query =
+      typeof properties === 'object' && properties !== null
+        ? Reflect.get(properties, 'query')
+        : undefined;
+    const description =
+      typeof query === 'object' && query !== null ? Reflect.get(query, 'description') : undefined;
+    return typeof description === 'string' ? description : '';
+  };
+
+  it('rechecks every newly or differently named dish and never reports a missing dish on its own', () => {
+    const text = takePrompt();
+    expect(text).toContain(
+      'Nennt der Gast nach einer Rückfrage oder nachdem das System ein Gericht nicht gefunden hat, einen Namen oder eine Nummer neu oder anders, prüf ihn wieder mit check_menu_item, auch wenn er einem früheren ähnelt.',
+    );
+    expect(text).toContain(
+      'Ob es ein Gericht gibt, sagst du nie von dir aus; das sagt nur das System.',
+    );
+  });
+
+  it('gives the name or number again as query when the system asks which dish without candidates', () => {
+    expect(takePrompt()).toContain(
+      'Fragt das System danach, welches Gericht, ohne Gerichte zur Auswahl zu nennen, gib Namen oder Nummer wieder als query, mit der Sorte, wenn der Gast sie genannt hat („Pizza", dann „Vesuvio": „Pizza Vesuvio").',
+    );
+  });
+
+  it('describes query as name or number with the kind, from any earlier sentence, and not size, quantity or extras', () => {
+    const query = queryDescription();
+    expect(query).toContain(
+      'Name oder Nummer des Gerichts oder Angebots, wie der Gast sie sagt, mit der Sorte davor, wenn er sie genannt hat, auch aus einem früheren Satz',
+    );
+    expect(query).toContain('Nicht Größe, Menge, Extras oder „ohne".');
+    expect(query).toContain('Für jeden Namen, den der Gast neu oder anders nennt');
+    // Die alte Einschränkung „nur beim ersten Aufruf“ widersprach dem erneuten Prüfen.
+    expect(query).not.toContain('Nur beim ersten Aufruf');
+    expect(query).not.toContain('Kategorie');
+  });
+});
+
 // Nur die Ansicht im Dashboard: Ohne Positionen legt Retell alle Knoten übereinander.
 describe('the layout in the dashboard', () => {
   const { flow } = generated();
@@ -1206,7 +1256,7 @@ describe('the order from the quote to create_order', () => {
   };
 
   it('is a new version of the template', () => {
-    expect(RETELL_TEMPLATE_VERSION).toBe(8);
+    expect(RETELL_TEMPLATE_VERSION).toBe(9);
   });
 
   it('passes the setup check with a node that creates the order', () => {
