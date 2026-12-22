@@ -59,7 +59,7 @@ Gebaut wird zuerst Schritt 2, in Teilschritten auf einem Zweig; ein Pull Request
 **Plan für den Rest** (`planner` und `architect`, 2026-12-18; von Sirat freigegeben am 2026-12-18). Reihenfolge, je Punkt ein Commit mit Tests zuerst:
 
 - **M · Stapeln.** Der lokale Zweig von AP-223 (enthält `main` samt AP-222) wird in diesen Zweig gemergt; Konflikte in `apps/api/src/app.ts`, der Übersicht und ADR 0075. Danach nennt jede Stelle, die einen Zugriff beendet, ihren Grund; der bestehende Schreiber für beide Protokolle hängt als die eine Senke an der Ende-Stelle. Weicht von der Absprache „erst wenn AP-223 auf `main` liegt“ ab, weil AP-223 vorerst nicht gepusht wird. Test: jedes Ende steht genau einmal in beiden Protokollen, nie im Protokoll eines anderen Restaurants.
-- **2e · Grund im Betreiber-Protokoll.** Liste der Gründe nach `packages/schemas`; Spalte `end_reason` mit zwei eigenen Bedingungen und Schreibrecht nur auf diese Spalte, nach dem Muster der Migration 0067; die Liste der Handlungen bleibt unberührt. Nummer voraussichtlich 0070. Neuer Grund für das ausgleichende Ende, wenn der Beginn im Protokoll des Restaurants scheitert. Alte Enden bleiben ohne Grund; ins Protokoll des Restaurants geht kein Grund.
+- **2e · Grund im Betreiber-Protokoll.** Liste der Gründe nach `packages/schemas`; Spalte `end_reason` mit zwei eigenen Bedingungen und Schreibrecht nur auf diese Spalte, nach dem Muster der Migration 0067; die Liste der Handlungen bleibt unberührt. Nummer 0072. Neuer Grund für das ausgleichende Ende, wenn der Beginn im Protokoll des Restaurants scheitert. Alte Enden bleiben ohne Grund; ins Protokoll des Restaurants geht kein Grund.
 - **2d · Betreiber-Sitzung endet.** Der Sitzungsspeicher des Betreiber-Bereichs meldet Ablauf und Verdrängung; `app.ts` legt ihn an und koppelt ihn an die Ende-Stelle; der Aufräum-Takt räumt auch abgelaufene Betreiber-Sitzungen. Gekoppelt wird je Konto, wie heute beim Abmelden.
 - **2f · Einlösen.** Die Sitzung kommt erst in den Speicher, wenn ihr Beginn geschrieben ist.
 - **1 · „Zugriff beenden“.** Grund „verlassen“; eine schon abgelaufene Sitzung bekommt „abgelaufen“. Der Rückweg zur Kundenseite kommt als feste Adresse vom Server (keine offene Weiterleitung); die Restaurant-App geht nach dem Klick dorthin.
@@ -100,10 +100,10 @@ Angefragt 2026-12-16.
 
 ## Ergebnis
 
-Gebaut, geprüft, verifiziert und vorgeführt. Alles liegt lokal auf dem Zweig, gestapelt auf den Zweig von AP-223; nichts ist gepusht.
+Gebaut, geprüft, verifiziert und vorgeführt. Gestapelt auf den Zweig von AP-223.
 
 - **Gebaut:** Jedes Ende eines Zugriffs läuft über eine Stelle und trägt seinen Grund im Betreiber-Protokoll (Spalte `end_reason`). Der Zugriff endet mit jedem Ende der Betreiber-Sitzung, je Konto. Eine Sitzung entsteht erst nach geschriebenem Beginn. „Zugriff beenden“ führt zurück zur Kundenseite. Jeder Beginn geht als Meldung an den Wächter. Entscheidungen in ADR 0075 und ADR 0060, Nachträge 2026-12-18.
-- **Vor dem Pull Request:** `main` nachziehen und die Migration umnummerieren (0070 und 0071 sind auf `main` inzwischen vergeben), danach die Prüfkette erneut.
+- **Pull Request:** `main` ist nachgezogen, die Migration trägt jetzt die Nummer 0072; liegt als Pull Request 369 vor.
 - **Vor dem Einschalten in Produktion:** Q116 beantwortet; Rücksetz-Adresse des Wächters gesetzt.
 - **Nicht geprüft:** Vorleseprogramm, echter Wächter, Türsteher am Server.
 - **Folgepunkte außerhalb des Pakets:** wackelnder Fokus-Test in `apps/web-operator/src/areas/customers/enter-restaurant.test.tsx` (AP-222); Warnung `LOG_WRITE_FAILED` in den Unit-Läufen der API; Gesamtfrist der Schleifen beim Herunterfahren.
