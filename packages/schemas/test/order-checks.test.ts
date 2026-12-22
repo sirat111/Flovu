@@ -404,6 +404,37 @@ describe('check_menu_item results for extras and removed ingredients', () => {
   });
 });
 
+describe('check_menu_item result when only the kind is named', () => {
+  it('asks which one with exactly outcome and next step', () => {
+    const kindOnly = { outcome: 'kind_only', next_step: 'ask_which_item' } as const;
+    expect(MenuItemCheckSchema.safeParse(kindOnly).success).toBe(true);
+    for (const broken of [
+      { next_step: 'offer_alternative' },
+      { next_step: 'hand_to_human' },
+      { candidates: [{ item_id: ITEM_ID, name: 'Vesuvio' }] },
+      { item_id: ITEM_ID },
+      { item_name: 'Vesuvio' },
+      { category: 'Pizza' },
+    ]) {
+      expect(
+        MenuItemCheckSchema.safeParse({ ...kindOnly, ...broken }).success,
+        JSON.stringify(broken),
+      ).toBe(false);
+    }
+  });
+
+  it('is an answer to the AI with a sentence to say', () => {
+    expect(
+      OrderCheckAnswerSchema.safeParse({
+        ok: true,
+        tool: 'check_menu_item',
+        result: { outcome: 'kind_only', next_step: 'ask_which_item' },
+        say: 'Davon gibt es mehrere. Sagen Sie mir bitte den genauen Namen.',
+      }).success,
+    ).toBe(true);
+  });
+});
+
 describe('quote_order arguments for extras and removed ingredients', () => {
   const position = (more: object) => ({ order_type: 'pickup', items: [{ ...ITEM, ...more }] });
   const ids = (count: number) =>

@@ -416,6 +416,102 @@ async function seedShop(): Promise<Shop> {
   };
 }
 
+// Eine Karte, wie Restaurants sie fuehren: Die Sorte steht in der Kategorie, nicht im Namen des Gerichts; Nummern mit
+// und ohne Buchstaben; ein Name in zwei Kategorien.
+interface KindShop {
+  readonly tenantId: string;
+  readonly vesuvio: string;
+  readonly rustica: string;
+  readonly rusticaSpecial: string;
+  readonly rusticaPasta: string;
+  readonly calzonePizza: string;
+  readonly calzoneOwn: string;
+  readonly siciliana: string;
+  readonly tiramisu: string;
+  readonly aglio: string;
+  readonly arrabbiata: string;
+}
+
+const LIMO_ARCHIVED = 'Limo Alt';
+const LIMO_SIZELESS = 'Limo Leer';
+
+let kindShop: KindShop;
+
+async function seedKindShop(): Promise<KindShop> {
+  const t = (await seedTenant(migrator, { name: 'Pizzeria Kategorie (erfunden)' })).id;
+  await seedAlwaysOpen(migrator, t);
+  const menuId = await seedMenu(migrator, t);
+  const category = (name: string, sortOrder: number): Promise<string> =>
+    seedCategory(migrator, t, menuId, { name, sortOrder });
+  const pizza = await category('Pizza', 0);
+  const pasta = await category('Pasta', 1);
+  const calzone = await category('Calzone', 2);
+  const desserts = await category('Desserts', 3);
+  const noodles = await category('Nudelgerichte', 4);
+  const drinks = await category('Getränke', 5);
+
+  async function dish(
+    categoryId: string,
+    name: string,
+    more: { readonly itemNumber?: string; readonly available?: boolean } = {},
+  ): Promise<string> {
+    const itemId = await seedItem(migrator, t, categoryId, { name, ...more });
+    await seedVariant(migrator, t, itemId, { name: 'Standard', priceCents: 900 });
+    return itemId;
+  }
+
+  const vesuvio = await dish(pizza, 'Vesuvio', { itemNumber: '29' });
+  const rustica = await dish(pizza, 'Rustica', { itemNumber: '23a' });
+  const rusticaSpecial = await dish(pizza, 'Pizza Rustica Spezial', { itemNumber: '23b' });
+  await dish(pizza, 'Tonnara', { itemNumber: '200' });
+  await dish(pizza, 'Capri', { itemNumber: '1' });
+  const calzonePizza = await dish(pizza, 'Calzone');
+  const siciliana = await dish(pizza, 'Siciliana', { available: false });
+  // Entfernt und ohne Groesse: beide stehen nicht auf der Karte.
+  const archived = await seedItem(migrator, t, pizza, {
+    name: 'Napoli Alt',
+    archivedAt: '2026-09-01T00:00:00.000Z',
+  });
+  await seedVariant(migrator, t, archived, { name: 'Standard', priceCents: 900 });
+  await seedItem(migrator, t, pizza, { name: 'Leerpizza' });
+
+  const rusticaPasta = await dish(pasta, 'Rustica');
+  await dish(pasta, 'Carbonara');
+  const calzoneOwn = await dish(calzone, 'Calzone');
+  await dish(calzone, 'Calzone Spinat');
+  const tiramisu = await dish(desserts, 'Tiramisu');
+  const aglio = await dish(noodles, 'Aglio Olio');
+  const arrabbiata = await dish(noodles, 'Arrabbiata');
+
+  // Mehr als fuenf Namen mit demselben Wortanfang, dazu ein entfernter und einer ohne Groesse.
+  for (const name of ['Zitrone', 'Orange', 'Kirsch', 'Apfel', 'Mango', 'Minze']) {
+    await dish(drinks, `Limo ${name}`);
+  }
+  const limoArchived = await seedItem(migrator, t, drinks, {
+    name: LIMO_ARCHIVED,
+    archivedAt: '2026-09-01T00:00:00.000Z',
+  });
+  await seedVariant(migrator, t, limoArchived, { name: 'Standard', priceCents: 300 });
+  await seedItem(migrator, t, drinks, { name: LIMO_SIZELESS });
+  // Zwei Gerichte gleichen Namens in derselben Kategorie.
+  await dish(drinks, 'Fanta Zwilling');
+  await dish(drinks, 'Fanta Zwilling');
+
+  return {
+    tenantId: t,
+    vesuvio,
+    rustica,
+    rusticaSpecial,
+    rusticaPasta,
+    calzonePizza,
+    calzoneOwn,
+    siciliana,
+    tiramisu,
+    aglio,
+    arrabbiata,
+  };
+}
+
 function check(args: CheckMenuItemArgs, tenantId = shop.tenantId): Promise<MenuItemCheck> {
   return withTenant(tenantId, (tx) => checkMenuItem(tx, args, { now: NOW }));
 }
@@ -453,6 +549,7 @@ async function quotedPrice(
 beforeAll(async () => {
   migrator = await connectMigrator();
   shop = await seedShop();
+  kindShop = await seedKindShop();
 });
 
 afterAll(async () => {
@@ -727,14 +824,20 @@ describe('checkMenuItem: several, none, not available', () => {
     });
   });
 
+  // Nur die Sorte bei mehr als fuenf Gerichten: eine offene Frage statt fuenf zufaelliger Namen.
   it('lists at most five candidates, all of them on the menu', async () => {
-    const result = await check({ query: 'Pizza' });
+    expect(await check({ query: 'Pizza' })).toEqual({
+      outcome: 'kind_only',
+      next_step: 'ask_which_item',
+    });
+    const result = await check({ query: 'Limo' }, kindShop.tenantId);
     expect(result.outcome).toBe('ambiguous');
     if (result.outcome !== 'ambiguous') return;
     expect(result.candidates).toHaveLength(5);
     const names = result.candidates.map((c) => c.name);
-    expect(names).not.toContain(shop.archivedName);
-    expect(names).not.toContain(shop.sizelessName);
+    for (const name of names) expect(name).toMatch(/^Limo /);
+    expect(names).not.toContain(LIMO_ARCHIVED);
+    expect(names).not.toContain(LIMO_SIZELESS);
   });
 
   it('finds nothing for an unknown dish', async () => {
@@ -1449,4 +1552,176 @@ describe('checkMenuItem: extra or ingredient IDs that are not on the item', () =
       });
     }
   });
+});
+
+describe('checkMenuItem: a dish named with its category or its number', () => {
+  const inKindShop = (args: CheckMenuItemArgs): Promise<MenuItemCheck> =>
+    check(args, kindShop.tenantId);
+
+  it.each([
+    'Vesuvio',
+    'Pizza Vesuvio',
+    'die Pizza Vesuvio',
+    'einmal die Pizza Vesuvio',
+    'Vesuvio Pizza',
+    'Vesuviopizza',
+    'Pizzen Vesuvio',
+    'Pizza Vesu',
+    '29',
+    'Nummer 29',
+    'Nr. 29',
+    'die 29',
+    'neunundzwanzig',
+    'die Neunundzwanzig',
+    'Pizza Nummer 29',
+    'Pizza Nummer neunundzwanzig',
+  ])('finds the Vesuvio for „%s“', async (query) => {
+    expect(await inKindShop({ query })).toMatchObject({
+      outcome: 'found',
+      item_id: kindShop.vesuvio,
+      item_name: 'Vesuvio',
+    });
+  });
+
+  it.each(['Pizza Rustica', 'Rustica Pizza', '23a', '23 a', 'dreiundzwanzig a'])(
+    'takes the whole name or number in the category for „%s“, not a longer name',
+    async (query) => {
+      expect(await inKindShop({ query })).toMatchObject({
+        outcome: 'found',
+        item_id: kindShop.rustica,
+      });
+    },
+  );
+
+  it.each(['2', 'zwei', 'Nummer 2', '20'])(
+    'never takes „%s“ silently as the start of a longer number',
+    async (query) => {
+      expect(await inKindShop({ query })).toEqual({
+        outcome: 'not_found',
+        next_step: 'offer_alternative',
+      });
+    },
+  );
+
+  it('asks between the numbers with a letter for a number without one', async () => {
+    const result = await inKindShop({ query: '23' });
+    expect(result).toMatchObject({ outcome: 'ambiguous', next_step: 'ask_which_item' });
+    if (result.outcome !== 'ambiguous') return;
+    expect(new Set(result.candidates.map((c) => c.item_id))).toEqual(
+      new Set([kindShop.rustica, kindShop.rusticaSpecial]),
+    );
+  });
+
+  it('asks with the category for one name in two categories, then takes the answer', async () => {
+    const result = await inKindShop({ query: 'Rustica' });
+    expect(result).toMatchObject({ outcome: 'ambiguous', next_step: 'ask_which_item' });
+    if (result.outcome !== 'ambiguous') return;
+    expect(new Set(result.candidates)).toEqual(
+      new Set([
+        { item_id: kindShop.rustica, name: 'Pizza Rustica' },
+        { item_id: kindShop.rusticaPasta, name: 'Pasta Rustica' },
+      ]),
+    );
+    expect(await inKindShop({ item_id: kindShop.rusticaPasta })).toMatchObject({
+      outcome: 'found',
+      item_id: kindShop.rusticaPasta,
+    });
+    expect(await inKindShop({ query: 'Pasta Rustica' })).toMatchObject({
+      outcome: 'found',
+      item_id: kindShop.rusticaPasta,
+    });
+    expect(await inKindShop({ query: 'die Pizza Rustica' })).toMatchObject({
+      outcome: 'found',
+      item_id: kindShop.rustica,
+    });
+  });
+
+  it('does not repeat the category when the name carries it already', async () => {
+    const result = await inKindShop({ query: 'Calzone' });
+    expect(result).toMatchObject({ outcome: 'ambiguous', next_step: 'ask_which_item' });
+    if (result.outcome !== 'ambiguous') return;
+    expect(new Set(result.candidates)).toEqual(
+      new Set([
+        { item_id: kindShop.calzonePizza, name: 'Pizza Calzone' },
+        { item_id: kindShop.calzoneOwn, name: 'Calzone' },
+      ]),
+    );
+    expect(await inKindShop({ query: 'Pizza Calzone' })).toMatchObject({
+      outcome: 'found',
+      item_id: kindShop.calzonePizza,
+    });
+  });
+
+  it('hands over to a person for twins in one category, with or without the category', async () => {
+    for (const query of ['Fanta Zwilling', 'Getränke Fanta Zwilling']) {
+      expect(await inKindShop({ query }), query).toEqual({
+        outcome: 'indistinguishable',
+        next_step: 'hand_to_human',
+      });
+    }
+  });
+
+  it.each(['Pizza', 'Pizzen', 'die Pizza', 'Getränke'])(
+    'asks an open question for „%s“, a kind with more than five dishes',
+    async (query) => {
+      expect(await inKindShop({ query })).toEqual({
+        outcome: 'kind_only',
+        next_step: 'ask_which_item',
+      });
+    },
+  );
+
+  it('lists the dishes of a kind with two to five of them', async () => {
+    const result = await inKindShop({ query: 'Nudeln' });
+    expect(result).toMatchObject({ outcome: 'ambiguous', next_step: 'ask_which_item' });
+    if (result.outcome !== 'ambiguous') return;
+    expect(new Set(result.candidates)).toEqual(
+      new Set([
+        { item_id: kindShop.aglio, name: 'Aglio Olio' },
+        { item_id: kindShop.arrabbiata, name: 'Arrabbiata' },
+      ]),
+    );
+  });
+
+  it.each(['Dessert', 'Desserts', 'ein Dessert'])(
+    'takes the one dish of a kind for „%s“',
+    async (query) => {
+      expect(await inKindShop({ query })).toMatchObject({
+        outcome: 'found',
+        item_id: kindShop.tiramisu,
+      });
+    },
+  );
+
+  it.each(['Pizza Gibtsnicht', 'Pizza Tiramisu', 'Pasta Vesuvio', 'Pasta Nummer 29'])(
+    'finds nothing for „%s“: the category fits, but no dish in it',
+    async (query) => {
+      expect(await inKindShop({ query })).toEqual({
+        outcome: 'not_found',
+        next_step: 'offer_alternative',
+      });
+    },
+  );
+
+  it.each(['Pizza Siciliana', 'Siciliana', 'Siciliana Pizza'])(
+    'finds a dish switched off with its category and says it is not available: „%s“',
+    async (query) => {
+      expect(await inKindShop({ query })).toEqual({
+        outcome: 'unavailable',
+        next_step: 'offer_alternative',
+        item_id: kindShop.siciliana,
+        item_name: 'Siciliana',
+      });
+    },
+  );
+
+  it.each(['Pizza Napoli Alt', 'Napoli Alt', 'Pizza Leerpizza', 'Leerpizza'])(
+    'finds nothing for „%s“, removed or without a size, also with the category',
+    async (query) => {
+      expect(await inKindShop({ query })).toEqual({
+        outcome: 'not_found',
+        next_step: 'offer_alternative',
+      });
+    },
+  );
 });
