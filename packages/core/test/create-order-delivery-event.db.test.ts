@@ -4,6 +4,7 @@ import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import { searchableFor } from './helpers/control-values.js';
 import {
   connectMigrator,
   closeQuietly,
@@ -104,6 +105,6 @@ describe('createOrder — delivery writes one personal-data-free event (address 
     expect(serialized).not.toContain(STREET);
     expect(serialized).not.toContain(DISTRICT);
     // Die PLZ darf ebenfalls nicht als Teilstring auftauchen.
-    expect(serialized).not.toContain(POSTAL);
+    expect(searchableFor(serialized, POSTAL)).not.toContain(POSTAL);
   });
 });

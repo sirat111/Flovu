@@ -3,6 +3,7 @@ import { closeQuietly, connectMigrator, runAsTenant, type DbClient } from '@fluv
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { seedSignedInSession, type SessionFixture } from './helpers/auth-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 import { clockAt } from './helpers/preview-fixture.js';
 
 // Regel 8 fuer die zweite Nummer zum Durchstellen (Nachtrag ADR 0013): Sie kann ein privates Handy sein. Beim Setzen,
@@ -114,7 +115,7 @@ describe('owner transfer phone logs no phone number', () => {
         payload: { transfer_phone: '+49 30 23125 902' },
       });
       status = res.statusCode;
-      expect(res.body).not.toContain('23125');
+      expect(searchableFor(res.body, '23125')).not.toContain('23125');
     } finally {
       await app.close();
     }

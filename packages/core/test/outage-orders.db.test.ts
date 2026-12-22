@@ -21,6 +21,7 @@ import { OutageOrdersResponseSchema, type CreateOrderResult } from '@fluvo/schem
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Leseweg des Stands für den Internetausfall (ADR 0013, Q10) gegen echtes PostgreSQL als `fluvo_app`: alle
 // offenen Bestellungen mit ihren Gerichten und Notizen in einem Aufruf, ohne Name, Rufnummer und PLZ. Ein
@@ -376,7 +377,7 @@ describe('readOutageOrders', () => {
     ]);
     const text = JSON.stringify(order);
     expect(text).not.toContain(offerId);
-    expect(text).not.toContain('1150');
+    expect(searchableFor(text, '1150')).not.toContain('1150');
     expect(text).not.toContain('list_price');
   });
 
