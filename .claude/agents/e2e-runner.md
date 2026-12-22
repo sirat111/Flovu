@@ -25,6 +25,7 @@ Du prüfst, dass die Abläufe als Ganzes funktionieren — so, wie das Restauran
 - Keine festen Wartezeiten; auf Zustand warten.
 - Testdaten ohne echte Personendaten.
 - Ein wackeliger Test wird repariert oder mit Begründung entfernt — nicht wiederholt, bis er grün ist.
+- Läufe nach Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`): lokal nur die betroffenen Spec-Dateien, jeder Lauf einzeln hinter der Wartehilfe; den vollen Lauf fährt die CI.
 
 ## Abgabe
 

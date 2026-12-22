@@ -119,6 +119,17 @@ export const SERVER_ERROR_KINDS = [
   // `drift_overdue`, `publish_pending_stale`) oder der Code des Anbieters bzw. der Grund, aus dem der Takt scheiterte.
   // Nur gemeldet, nicht repariert.
   'server.voice_config_drift',
+  // Der Notfall-Agent hob ab, ohne dass der Server ihn vor dem Abheben gewaehlt hatte: Unser Server antwortete nicht,
+  // zu spaet oder leer (E20). Je Anruf einmal, beim ersten festgehaltenen Ende (beide Agenten melden nur `call_ended`),
+  // mit Restaurant und ohne Rufnummer.
+  'server.voice_webhook_fallback',
+  // Das Entscheiden vor dem Abheben scheiterte unerwartet; der Anrufer bekam trotzdem eine leere Antwort. Gedrosselt je
+  // Fenster; `error_type` ist die Fehlerklasse, bei einem Datenbankfehler steht der SQLSTATE in `error_code`. Nie Text
+  // oder Rufnummer (Regel 8).
+  'server.voice_inbound_failed',
+  // Eine signierte Frage vor dem Abheben war kein JSON oder hatte eine unbrauchbare Form; der Anrufer bekam die leere
+  // Antwort. Gedrosselt je Fenster; `error_type` ist ein fester Grund (`unreadable`, `malformed`), nie ein Inhalt.
+  'server.voice_inbound_unusable',
   // Die lauschende Verbindung der Live-Meldung (ADR 0076 Punkt 3): `error_type` ist fest. `connection_lost` heisst, sie
   // steht nicht und verbindet sich selbst neu, je Ausfall einmal; die Tablets fragen so lange selbst nach.
   // `payload_unreadable` (ein Signal ohne lesbare Restaurant-Kennung) und `subscriber_failed` deuten auf einen Fehler im

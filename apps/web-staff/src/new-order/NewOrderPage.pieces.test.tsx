@@ -11,6 +11,7 @@ import {
   type OrderQuoteDraft,
 } from '@fluvo/schemas';
 import type { NewOrderApi, PreviewOrderResult } from '../api/new-order';
+import { historySettled } from '../../test/history-settle';
 import { NewOrderPage } from './NewOrderPage';
 import {
   addItem,
@@ -1301,6 +1302,8 @@ describe('NewOrderPage: Zettel hinter dem Blatt und Bündeln beim Schließen', (
     );
 
     expect(changes.at(-1)?.lines.map((line) => line.quantity)).toEqual([1, 2]);
+    // Das ausgehängte Blatt nimmt seinen Eintrag im Verlauf zurück; der Schritt kommt erst danach an.
+    await historySettled();
   });
 
   it(`hält ${MAX_ORDER_POSITIONS} Positionen ein und sagt es im Blatt`, async () => {

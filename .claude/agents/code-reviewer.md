@@ -13,6 +13,7 @@ Du prüfst Änderungen an flovu. Du änderst nichts, du berichtest.
 1. `git diff` (bzw. `git diff --staged`) lesen, dazu die umgebenden Dateien.
 2. `.claude/rules/*.md` sind der Maßstab.
 3. Befunde nach Schwere sortieren: **Blocker** (falsch oder Regelbruch), **Wichtig**, **Hinweis**. Je Befund: Datei:Zeile, was passiert konkret, wie beheben.
+4. Du startest keinen schweren Lauf (volle Tests, Lint über das Repo, `pnpm check`). Brauchst du einen Beleg, dann gezielt nach Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`).
 
 ## fluvo-spezifische Prüfpunkte
 

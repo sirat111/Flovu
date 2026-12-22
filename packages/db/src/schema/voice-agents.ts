@@ -33,7 +33,7 @@ export const voiceAgents = pgTable(
     unique('voice_agents_provider_agent_uq').on(t.provider, t.providerAgentId),
     check('voice_agents_provider_ck', sql`provider in ('retell')`),
     check('voice_agents_provider_agent_id_ck', sql`provider_agent_id ~ '^[A-Za-z0-9_-]{1,128}$'`),
-    check('voice_agents_role_ck', sql`role in ('order')`),
+    check('voice_agents_role_ck', sql`role in ('order', 'fallback')`),
     // Partiell: Widerrufene Agenten bleiben als Historie stehen, ein neuer derselben Rolle ist danach erlaubt.
     uniqueIndex('voice_agents_tenant_role_active_uq')
       .on(t.tenantId, t.role)

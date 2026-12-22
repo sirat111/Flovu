@@ -11,8 +11,8 @@ import { closeQuietly, connectMigrator, runAsTenant } from './helpers/db-clients
 import { seedTenant } from './helpers/seed.js';
 import { seedDueVoiceSync, type SeedDueVoiceSyncOptions } from './helpers/seed-voice.js';
 
-// Rundblick des Abgleich-Takts (ADR 0068 Punkt 5): `listTenantsWithDueVoiceSync(now, templateVersion, limit)` nennt die
-// Restaurants mit faelligem Abgleich, nur ihre Kennungen, das am laengsten faellige zuerst und hoechstens `limit`.
+// Rundblick des Abgleich-Takts (ADR 0068 Punkt 5): `listTenantsWithDueVoiceSync(now, role, templateVersion, limit)` nennt
+// die Restaurants mit faelligem Abgleich ihres Agenten dieser Rolle (Trennung der Rollen: eigene Testdatei), nur ihre Kennungen, das am laengsten faellige zuerst und hoechstens `limit`.
 // Faellig ist ein Stand
 //  - `pending` nach 2 Minuten ohne Aenderung oder spaetestens 15 Minuten nach Beginn, sobald `next_attempt_at` erreicht
 //    oder leer ist;
@@ -267,16 +267,18 @@ describe('listTenantsWithDueVoiceSync — restaurants with a due sync, tenant-ag
 
   it.each(DUE)('names a restaurant whose state is %s', async (_label, { row, templateVersion }) => {
     const t = await restaurantWith(row);
-    expect(await listTenantsWithDueVoiceSync(NOW, templateVersion ?? CURRENT, ALL)).toContain(t);
+    expect(
+      await listTenantsWithDueVoiceSync(NOW, 'order', templateVersion ?? CURRENT, ALL),
+    ).toContain(t);
   });
 
   it.each(NOT_DUE)(
     'leaves out a restaurant whose state is %s',
     async (_label, { row, templateVersion }) => {
       const t = await restaurantWith(row);
-      expect(await listTenantsWithDueVoiceSync(NOW, templateVersion ?? CURRENT, ALL)).not.toContain(
-        t,
-      );
+      expect(
+        await listTenantsWithDueVoiceSync(NOW, 'order', templateVersion ?? CURRENT, ALL),
+      ).not.toContain(t);
     },
   );
 
@@ -297,13 +299,13 @@ describe('listTenantsWithDueVoiceSync — restaurants with a due sync, tenant-ag
       updatedAt: ago(hours(26)),
     });
 
-    const all = await listTenantsWithDueVoiceSync(NOW, CURRENT, ALL);
+    const all = await listTenantsWithDueVoiceSync(NOW, 'order', CURRENT, ALL);
     expect(all.filter((t) => [longest, middle, newest].includes(t))).toEqual([
       longest,
       middle,
       newest,
     ]);
-    const two = await listTenantsWithDueVoiceSync(NOW, CURRENT, 2);
+    const two = await listTenantsWithDueVoiceSync(NOW, 'order', CURRENT, 2);
     expect(two).toHaveLength(2);
     expect(two).toEqual(all.slice(0, 2));
   });
@@ -320,7 +322,7 @@ describe('listTenantsWithDueVoiceSync — restaurants with a due sync, tenant-ag
       await restaurantWith(same),
     ];
 
-    const all = await listTenantsWithDueVoiceSync(NOW, CURRENT, ALL);
+    const all = await listTenantsWithDueVoiceSync(NOW, 'order', CURRENT, ALL);
 
     expect(all.filter((t) => mine.includes(t))).toEqual([...mine].sort());
   });
@@ -331,7 +333,7 @@ describe('listTenantsWithDueVoiceSync — restaurants with a due sync, tenant-ag
       migrator.query('select * from voice_agent_syncs where tenant_id = $1', [t]),
     );
 
-    const ids = await listTenantsWithDueVoiceSync(NOW, CURRENT, ALL);
+    const ids = await listTenantsWithDueVoiceSync(NOW, 'order', CURRENT, ALL);
 
     expect(ids).toContain(t);
     for (const id of ids) expect(id).toMatch(UUID);
@@ -344,7 +346,7 @@ describe('listTenantsWithDueVoiceSync — restaurants with a due sync, tenant-ag
 
   it('runs in its own transaction: neither the scan switch nor a tenant stays on the connection', async () => {
     await restaurantWith({ changedAt: ago(minutes(5)), pendingSince: ago(minutes(5)) });
-    await listTenantsWithDueVoiceSync(NOW, CURRENT, ALL);
+    await listTenantsWithDueVoiceSync(NOW, 'order', CURRENT, ALL);
     const left = await runInTransaction(async (tx) => {
       const res = await tx.execute<{ scan: string | null; tenant: string | null }>(sql`
         select nullif(current_setting('app.voice_sync_scan', true), '') as scan,

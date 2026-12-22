@@ -1,6 +1,6 @@
 import { safeFailureSummary } from '@fluvo/db/maintenance';
 import { TRANSIENT_READ_ERRORS } from '@fluvo/module-voice';
-import type { PublishVoiceAgentResult } from '@fluvo/schemas';
+import type { PublishVoiceAgentResult, VoiceAgentRole } from '@fluvo/schemas';
 import type { VoiceAdminConfig } from '../src/voice-env.js';
 import { DATABASE_HOST_MESSAGES, isTestEnvironment } from './local-database.js';
 import {
@@ -43,46 +43,111 @@ function rejectArgs(
   return 2;
 }
 
-const PUBLISH_REFUSALS: Readonly<
-  Record<
-    Exclude<Extract<PublishVoiceAgentForTenantResult, { ok: false }>['error'], 'provider_error'>,
-    string
-  >
-> = {
-  tenant_not_found:
-    'Abbruch (tenant_not_found): Unter der Tenant-ID aus --tenant gibt es kein Restaurant. Nichts veröffentlicht.',
-  no_agent:
-    'Abbruch (no_agent): Das Restaurant hat keinen aktiven Bestell-Agenten. Nichts veröffentlicht.',
-  not_managed:
-    'Abbruch (not_managed): Der Agent ist von Hand eingetragen und hat keinen Abgleich-Stand. Nichts veröffentlicht.',
-  not_synced:
-    'Abbruch (not_synced): Der Entwurf ist nicht abgeglichen. Erst pnpm voice:sync-agent, dann erneut. Nichts veröffentlicht.',
-  busy: 'Abbruch (busy): Ein Abgleich läuft gerade. Später erneut versuchen. Nichts veröffentlicht.',
-  lease_lost:
-    'Abbruch (lease_lost): Bei Retell veröffentlicht, aber hier nicht gebucht: Der Lauf wurde abgelöst oder der Agent widerrufen. Ist der Agent noch aktiv, den Befehl erneut aufrufen; er bucht es.',
-  spec_invalid:
-    'Abbruch (spec_invalid): Aus Profil und Karte lässt sich keine gültige Einrichtung bauen, etwa wegen eines Namens mit Zeilenumbruch, eines zu langen oder eines doppelten Namens auf der Karte. Abgleich aufgegeben, nichts veröffentlicht. Namen korrigieren, dann pnpm voice:sync-agent.',
-};
-
 // Auf diese Fehler hin kann Retell trotzdem veröffentlicht haben: Die Antwort fehlte oder war ein Serverfehler.
 const UNCLEAR_CODES: ReadonlySet<string> = new Set(['timeout', 'network', 'server_error']);
 
-function providerText(
-  result: Extract<PublishVoiceAgentForTenantResult, { error: 'provider_error' }>,
-): string {
-  const http = result.http_status === undefined ? '' : `, HTTP ${result.http_status}`;
-  const head = `Abbruch (provider_error ${result.code}${http}):`;
+type PublishFailure = Extract<PublishVoiceAgentResult, { ok: false }>;
+type PublishRefusal = Exclude<
+  Extract<PublishVoiceAgentForTenantResult, { ok: false }>['error'],
+  'provider_error'
+>;
+type PublishProviderFailure = Extract<PublishFailure, { error: 'provider_error' }>;
+
+const AGENT_LABEL: Readonly<Record<VoiceAgentRole, string>> = {
+  order: 'Bestell-Agent',
+  fallback: 'Notfall-Agent',
+};
+
+// Nennt ein Ergebnis die Rolle oder trägt es einen zweiten (`fallback`), sagt der Befehl je Zeile, welcher Agent gemeint
+// ist: Zeilen beginnen mit `Bestell-Agent: ` oder `Notfall-Agent: `. Ohne Rolle lautet der Rahmen `Abbruch (…): `. Der
+// Satzkern steht je Code genau einmal (unten); der Rahmen kommt beim Ausgeben davor. „nichts veröffentlicht" nennt beim
+// Notfall-Agenten ihn, damit die Zeile dem schon veröffentlichten Bestell-Agenten nicht widerspricht; der Agentname im
+// Satz ist ohne Rolle „Agent", sonst der Rollenname.
+const nothingPublished = (role?: VoiceAgentRole): string =>
+  role === 'fallback' ? 'Vom Notfall-Agenten nichts veröffentlicht.' : 'Nichts veröffentlicht.';
+const agentWord = (role?: VoiceAgentRole): string =>
+  role === undefined ? 'Agent' : AGENT_LABEL[role];
+const httpSuffix = (result: { readonly http_status?: number | undefined }): string =>
+  result.http_status === undefined ? '' : `, HTTP ${result.http_status}`;
+
+function publishRefusalCore(code: PublishRefusal, role?: VoiceAgentRole): string {
+  const nothing = nothingPublished(role);
+  switch (code) {
+    case 'tenant_not_found':
+      return `Unter der Tenant-ID aus --tenant gibt es kein Restaurant. ${nothing}`;
+    case 'no_agent':
+      return role === 'fallback'
+        ? `Das Restaurant hat noch keinen Notfall-Agenten; mit pnpm voice:sync-agent --create anlegen. ${nothing}`
+        : `Das Restaurant hat keinen aktiven Bestell-Agenten. ${nothing}`;
+    case 'not_managed':
+      return `Der ${agentWord(role)} ist von Hand eingetragen und hat keinen Abgleich-Stand. ${nothing}`;
+    case 'not_synced':
+      return `Der Entwurf ist nicht abgeglichen. Erst pnpm voice:sync-agent, dann erneut. ${nothing}`;
+    case 'busy':
+      return `Ein Abgleich läuft gerade. Später erneut versuchen. ${nothing}`;
+    case 'lease_lost':
+      return `Bei Retell veröffentlicht, aber hier nicht gebucht: Der Lauf wurde abgelöst oder der ${agentWord(role)} widerrufen. Ist er noch aktiv, den Befehl erneut aufrufen; er bucht es.`;
+    case 'spec_invalid':
+      return role === 'fallback'
+        ? `Die zweite Nummer fehlt oder ist nicht erlaubt, oder der Restaurantname taugt nicht. Abgleich aufgegeben. ${nothing} Korrigieren, dann pnpm voice:sync-agent.`
+        : 'Aus Profil und Karte lässt sich keine gültige Einrichtung bauen, etwa wegen eines Namens mit Zeilenumbruch, eines zu langen oder eines doppelten Namens auf der Karte. Abgleich aufgegeben, nichts veröffentlicht. Namen korrigieren, dann pnpm voice:sync-agent.';
+  }
+}
+
+function publishProviderCore(result: PublishProviderFailure, role?: VoiceAgentRole): string {
+  const nothing = nothingPublished(role);
   if (result.step === 'read_back') {
     // Gegenprobe: Diese Fehler sagen nichts über den Entwurf; die anderen heißen, er weicht ab oder fehlt.
     return TRANSIENT_READ_ERRORS.has(result.code)
-      ? `${head} Die Gegenprobe vor dem Veröffentlichen kam nicht durch; nichts an Retell gesendet, nichts veröffentlicht. Später erneut versuchen.`
-      : `${head} Entwurf bei Retell weicht ab oder fehlt. Nichts veröffentlicht; zuerst pnpm voice:sync-agent, dann erneut.`;
+      ? `Die Gegenprobe vor dem Veröffentlichen kam nicht durch; nichts an Retell gesendet. ${nothing} Später erneut versuchen.`
+      : `Entwurf bei Retell weicht ab oder fehlt. ${nothing} Zuerst pnpm voice:sync-agent, dann erneut.`;
   }
   if (result.uncertain === true || UNCLEAR_CODES.has(result.code)) {
-    return `${head} unklar, ob veröffentlicht. Bitte im Dashboard von Retell prüfen und den Befehl erneut aufrufen; er bucht, was schon live ist.`;
+    return 'unklar, ob veröffentlicht. Im Dashboard von Retell prüfen und den Befehl erneut aufrufen; er bucht, was schon live ist.';
   }
-  return `${head} Retell hat das Veröffentlichen abgelehnt. Nichts veröffentlicht.`;
+  return `Retell hat das Veröffentlichen abgelehnt. ${nothing}`;
 }
+
+// Rollenloser Rahmen (`Abbruch (…): `), für Ergebnisse ohne Rolle und zweiten Agenten.
+const refusalLineRoleless = (code: PublishRefusal): string =>
+  `Abbruch (${code}): ${publishRefusalCore(code)}`;
+const providerLineRoleless = (result: PublishProviderFailure): string =>
+  `Abbruch (provider_error ${result.code}${httpSuffix(result)}): ${publishProviderCore(result)}`;
+
+// Rollen-Rahmen (`<Agent>: code: `), für den Fehler einer bestimmten Rolle.
+function roleLine(role: VoiceAgentRole, result: PublishFailure): string {
+  if (result.error === 'provider_error') {
+    return `${AGENT_LABEL[role]}: provider_error ${result.code}${httpSuffix(result)}: ${publishProviderCore(result, role)}`;
+  }
+  return `${AGENT_LABEL[role]}: ${result.error}: ${publishRefusalCore(result.error, role)}`;
+}
+
+// Die Zeile für einen live geschalteten Notfall-Agenten mit Stand und Version.
+const fallbackPublishOkLine = (f: Extract<PublishVoiceAgentResult, { ok: true }>): string =>
+  f.status === 'already_published'
+    ? `Notfall-Agent: already_published — Version ${f.published_version} ist schon live.`
+    : `Notfall-Agent: published — Version ${f.published_version} ist live.`;
+
+// Ein Ergebnis mit Rolle oder zweitem Agenten: je Zeile die Rolle. Scheitert nur der Notfall-Agent (`role: 'fallback'`),
+// ist der Bestell-Agent schon veröffentlicht; das steht als eigene Zeile, der Fehler des Notfall-Agenten darunter.
+// Scheitert der Bestell-Agent (`role: 'order'`), steht sein Fehler, und daneben immer der Notfall-Agent: seine Zeile mit
+// Stand und Version, wenn er live geschaltet wurde, sonst sein Fehler.
+function reportRoleAwareFailure(result: PublishFailure, io: PublishVoiceAgentIo): number {
+  if (result.role === 'fallback') {
+    io.out('Bestell-Agent: veröffentlicht (oder schon live).');
+    io.err(roleLine('fallback', result));
+    return 1;
+  }
+  io.err(roleLine('order', result));
+  if (result.fallback !== undefined) {
+    if (result.fallback.ok) io.out(fallbackPublishOkLine(result.fallback));
+    else io.err(roleLine('fallback', result.fallback));
+  }
+  return 1;
+}
+
+const isRoleAwareFailure = (result: PublishFailure): boolean =>
+  result.role !== undefined || result.fallback !== undefined;
 
 export async function runPublishVoiceAgent(
   argv: readonly string[],
@@ -131,8 +196,13 @@ export async function runPublishVoiceAgent(
     return 1;
   }
   if (!result.ok) {
+    if (result.error !== 'tenant_not_found' && isRoleAwareFailure(result)) {
+      return reportRoleAwareFailure(result, io);
+    }
     io.err(
-      result.error === 'provider_error' ? providerText(result) : PUBLISH_REFUSALS[result.error],
+      result.error === 'provider_error'
+        ? providerLineRoleless(result)
+        : refusalLineRoleless(result.error),
     );
     return 1;
   }
@@ -140,9 +210,13 @@ export async function runPublishVoiceAgent(
     io.out(
       `Restaurant ${args.tenantId}: already_published — Version ${result.published_version} ist schon live; nichts geändert.`,
     );
-    return 0;
+  } else {
+    io.out(
+      `Restaurant ${args.tenantId}: published — Version ${result.published_version} ist live.`,
+    );
+    io.out('Anrufe an diesen Agenten nehmen ab jetzt die neue Einrichtung.');
   }
-  io.out(`Restaurant ${args.tenantId}: published — Version ${result.published_version} ist live.`);
-  io.out('Anrufe an diesen Agenten nehmen ab jetzt die neue Einrichtung.');
+  // Gelingen beide, steht auch für den Notfall-Agenten eine Zeile mit seinem Stand und seiner Version.
+  if (result.fallback !== undefined) io.out(fallbackPublishOkLine(result.fallback));
   return 0;
 }

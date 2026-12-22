@@ -174,7 +174,10 @@ async function answerFunctionCall(
   hooks: CheckPortHooks,
 ): Promise<OrderCheckAnswer | RetryLater> {
   const agent = await inputs.resolveAgent(inputs.provider.name, call.provider_agent_id);
-  if (agent === null) {
+  // Nur der Bestell-Agent darf Funktionen fuers Restaurant ausloesen. Der Notfall-Agent (`fallback`) wird wie ein
+  // unbekannter Agent behandelt: gleicher Status, gleiche Antwort, keine Unterscheidung nach aussen — sonst koennte ein
+  // Aufruf mit seiner ID bis hin zu `create_order` fuer das Restaurant angenommen werden.
+  if (agent === null || agent.role !== 'order') {
     noteUnknownAgent(inputs, request, call.provider_call_id);
     return retried ? { retry: 'unknown_agent' } : handOver;
   }

@@ -1,10 +1,10 @@
 # 0067 · Telefonweg: Rufumleitung auf eine Twilio-Nummer, per SIP-Trunk zu Retell
 
-- **Status:** vorgeschlagen
-- **Datum:** 2026-12-01
-- **Stufe:** [STACK] — ergänzt die Voice-Zeile in Briefing §4 (Retell hinter `VoiceProvider`) um die Telefonie-Strecke davor. Berührt die [FEST]-Punkte 9 (Voice kaufen), 10 (Overflow-Modus), 15 (Stammkunde nur per Rufnummer) und 18 (Fallback: Telefon klingelt normal durch) **in ihrem Sinn**, ändert keinen. **Keine [FEST]-Entscheidung wird neu aufgemacht.** Zu Punkt 18 gibt es eine Rückfrage (F4), weil der Wortlaut nach einer Umleitung nicht mehr wörtlich trägt.
-- **Entschieden von:** Sirat (offen — dies ist eine Vorlage)
-- **Stand 2026-12-14:** Vorlage vom 2026-12-01, nachgetragen; Geschäftliches steht nur im Business Brain (Vault), hier der Verweis. Vor dem Annehmen nachziehen: Punkt 2 und Abschnitt 4 nach den Studio-Entscheidungen E6, E20 und E22 (`retell-ai/wissen/entscheidungen.md`); Q93 ist beantwortet; die Kandidaten-Nummer Q100 ist inzwischen anders vergeben und braucht eine neue Nummer.
+- **Status:** vorgeschlagen; Punkt 2, §4 und §4a angenommen (Sirat 2026-12-17)
+- **Datum:** 2026-12-01 (Teilannahme 2026-12-17)
+- **Stufe:** [STACK] — ergänzt die Voice-Zeile in Briefing §4 (Retell hinter `VoiceProvider`) um die Telefonie-Strecke davor und die Entscheidung vor dem Abheben (§4a). Berührt die [FEST]-Punkte 9 (Voice kaufen), 10 (Overflow-Modus), 14 (feste KI-Ansage), 15 (Stammkunde nur per Rufnummer), 18 (Fallback: Telefon klingelt normal durch) und 21 (nie wegen Minuten ablehnen, jede Minute einem Restaurant zuordnen) **in ihrem Sinn**, ändert keinen. **Keine [FEST]-Entscheidung wird neu aufgemacht.** Zu Punkt 18 gibt es eine Rückfrage (F4), weil der Wortlaut nach einer Umleitung nicht mehr wörtlich trägt.
+- **Entschieden von:** Sirat — E6/E20/E22 (2026-12-02) und Teile von F5 (2026-12-01); die Entscheidung vor dem Abheben samt Notfall-Durchstellen, Feld `webhook_decision` und Weg 1 (Zuordnung über die Agent-ID mit Rolle) am 2026-12-17 (AP-240, AP-239). Entwurf `architect`.
+- **Stand 2026-12-17:** Punkt 2 und §4 nach E6/E20/E22 nachgezogen, §4a „Entscheidung vor dem Abheben“ aufgenommen (statt eigenem ADR, weniger Doku). **Die Teilannahme deckt:** die Zuordnung über die Agent-ID mit Rolle (Weg 1) und die Entscheidung vor dem Abheben. **Offen bleiben** (kein Blocker für den Code, als Qn/Anwaltsfragen geführt): die förmliche Wahl zu F1/F2/F3 und damit die Annahme des ganzen ADR, die Rechtsfragen (Q100/Q101, AVV/DPA, Drittland, TKG), Q15/Q83 (ablehnen statt durchstellen) und die `to_number`-Gegenprobe, bis die Nummern je Restaurant gespeichert sind (K36). Geschäftliches steht nur im Business Brain (Vault), hier der Verweis.
 
 ## Anlass
 
@@ -23,7 +23,7 @@ ADR 0014 verlangt für jedes externe Konto Sirats Entscheidung und einen Eintrag
 ## Entscheidung (Vorschlag)
 
 1. **Zielbild für den Piloten: Weg (a).** Das Restaurant leitet bei Nichtmelden (und ggf. bei Besetzt) **beim Netzbetreiber** auf eine **deutsche Ortsnetznummer bei Twilio** um. Twilio stellt den Anruf über einen **Elastic SIP Trunk** an Retell durch. Retell ist die einzige Telefon-Seite, die unser Code kennt.
-2. **Eine Twilio-Nummer je Restaurant.** Keine gemeinsame Nummer für mehrere Restaurants.
+2. **Eine Twilio-Nummer je Restaurant, an der fest der Notfall-Agent des Restaurants hängt (E20, E22).** Keine gemeinsame Nummer für mehrere Restaurants. Die Zuordnung Anruf → Restaurant läuft über die Retell-Agent-ID mit Rolle (`order`/`fallback`) in `voice_agents` (Weg 1, E20), nicht über die Rufnummer. Die Gegenprobe über `to_number` ist vorgesehen, entfällt aber, bis die Nummern je Restaurant gespeichert sind (K36).
 3. **Twilio ist reine Durchleitung und kommt im Code nicht vor.** Kein Twilio-SDK, kein Twilio-Webhook, kein Twilio-Schlüssel im Programm. Eingerichtet wird von Hand in der Twilio-Konsole.
 4. **Übergang, solange Twilio blockiert ist:** Agent, Funktionen und Webhooks werden über den **Web-Call im Retell-Dashboard** getestet. Dafür braucht es keine Nummer. Ob zusätzlich eine **direkt bei Retell gekaufte Übergangsnummer** genutzt wird, entscheidet Sirat (F2).
 5. **Weg (d) bleibt Rückfall**, wenn Twilio scheitert (Bundle abgelehnt) oder der Anwalt ein Modell verlangt, bei dem das Restaurant selbst Vertragspartner des Nummernanbieters ist. Weg (c) Portierung wird für den Piloten verworfen.
@@ -117,7 +117,7 @@ Bewertet nach vier Punkten: Kommt die Anrufernummer an (Q1)? Wie viel Rechts- un
 - fluvo liest die Twilio-Kosten je Minute maschinell aus (Q9),
 - Portierung (Weg c), die eine eigene Anrufsteuerung braucht.
 
-**Zuordnung Anruf → Restaurant.** Über die **Retell-Agent-ID** (ein Agent je Restaurant), nicht über die Rufnummer. Gründe: Der Web-Call hat keine Nummer; die Nummer wechselt im Übergang; die ID vergibt Retell. Die Tabelle trägt `tenant_id`, der Schlüssel ist global eindeutig, der Lookup läuft eng und ohne `BYPASSRLS` (Skill `fluvo-voice`: „Agent-/Nummern-ID → Tenant“). Ob Retell die Agent-ID in jedem Webhook und jedem Funktionsaufruf mitliefert, ist beim Bau an der **aktuellen** Retell-Doku zu prüfen.
+**Zuordnung Anruf → Restaurant.** Über die **Retell-Agent-ID mit Rolle** (`order`/`fallback`; je Restaurant und Rolle höchstens ein nicht widerrufener Agent, ADR 0068), nicht über die Rufnummer. Gründe: Der Web-Call hat keine Nummer; die Nummer wechselt im Übergang; die ID vergibt Retell. Die Tabelle `voice_agents` trägt `tenant_id`, der Schlüssel ist global eindeutig, der Lookup läuft eng und ohne `BYPASSRLS` (Skill `fluvo-voice`: „Agent-/Nummern-ID → Tenant“). Die `to_number`-Gegenprobe ist vorgesehen, entfällt bis zur gespeicherten Soll-Nummer je Restaurant (K36); erkennt sie später eine falsche Nummer, meldet sie `server.voice_number_mismatch` (ADR 0060). Ob Retell die Agent-ID in jedem Webhook und jedem Funktionsaufruf mitliefert, ist beim Bau an der **aktuellen** Retell-Doku zu prüfen.
 
 **Anrufernummer im Adapter.** Der Retell-Adapter liest die Anrufernummer (bei Retell nach heutigem Stand `from_number`; Feldname und Format beim Bau an der Doku prüfen) und gibt sie als `caller_phone: string | null` im `VoiceEvent` weiter. `null` heißt „keine Nummer“. Das gilt für:
 - Web-Call (keine Nummer),
@@ -137,7 +137,31 @@ Der Adapter wertet **nur** dieses eine Feld aus, keine anderen SIP-Kopfzeilen. B
 - Termination im Twilio-Trunk (Retell → Twilio). Retell verlangt sie. Gebraucht wird sie für Weiterleitungen (Q4). Leitet die KI an die umgeleitete Restaurantnummer zurück, droht eine Schleife (Testprotokoll D4; Vault-Ableitung, ungeprüft).
 - Länderfreigaben im Twilio-Konto nur auf Deutschland (Schutz gegen Gebührenbetrug; Vault-Ableitung).
 - Gleichzeitige Anrufe: Twilio begrenzt laut Testprotokoll nicht, Retell hat ein Konto-Limit (Wert **ungeprüft**). Der Anschluss des Restaurants ist ebenfalls unbekannt (D2).
-- KI aus / außerhalb der Öffnungszeit: Mit reiner Durchleitung kann fluvo den Anruf nicht so zurückgeben, dass es „klingelt wie heute“. Es bleibt bei den Wegen aus Q15 (Tastencode, Variante X). Dieser ADR ändert daran nichts.
+- KI aus / außerhalb der Öffnungszeit: Der Server entscheidet das vor dem Abheben im Webhook `call_inbound` und antwortet mit dem Notfall-Agenten, der zur zweiten Nummer durchstellt (§4a). Der Weg aus Q15 (Tastencode, Variante X) bleibt daneben als Mittel des Restaurants.
+
+---
+
+## 4a · Entscheidung vor dem Abheben (`call_inbound`)
+
+Aufgenommen 2026-12-17 (AP-240, AP-239) statt eines eigenen ADR. Retell fragt den Server vor dem Abheben (`call_inbound`). Der Server prüft Quelle und Signatur über den rohen Body, ordnet über die Agent-ID zu (§4) und entscheidet dann **deterministisch** (Regel 5), nie das LLM.
+
+**Feste Reihenfolge je Anruf:**
+1. **Sperre** (K38) — Naht, leere Stelle bis V10.
+2. **KI nicht aktiv / nicht gebucht** (Schalter aus V6, AP-236).
+3. **außerhalb der Öffnungszeit** (`checkOpeningState`; beantwortet E5/Q83).
+4. **Tablet nicht erreichbar** (`isIntakeDeviceReachable`, 2 min, AP-230).
+5. **Flut-Bremse** — höchstens 5 gleichzeitige Bestell-Anrufe je Restaurant, prozesslokal (ADR 0036), gezählt beim Wählen des Bestell-Agenten, frei bei `call_ended`, Verfall nach 10 min, je Restaurant getrennt. Lehnt nie wegen Minuten ab ([FEST 21]).
+6. **sonst Bestell-Agent** mit den Angaben des Restaurants.
+
+**Antwortform:**
+- Gewählt wird immer ein Agent über `override_agent_id`, **nie** `agent_override`. `custom_sip_headers` werden nie gelesen, gespeichert oder geloggt.
+- **Fälle 2–5 → Notfall-Agent** (Rolle `fallback`), der den festen KI-Satz S16 sagt und zur zweiten Nummer durchstellt (ADR 0068).
+- **Neu zu E5/E20:** Auch bei „KI aus“ (Fall 2) und „geschlossen“ (Fall 3) antwortet der Server mit dem **Notfall-Agenten**, statt abzulehnen. Grund: Ist die Rufumleitung beim Anbieter noch aktiv, legt Retell bei `reject` auf, und der Anrufer erreicht niemanden. Das Verhalten ist an **einer** Stelle auf „ablehnen“ umstellbar; Q15/Q83 bleiben offen.
+- **Fehler, unlesbarer Inhalt oder Frist (1 s) → leere Antwort** `{"call_inbound":{}}` mit 200. Dann übernimmt der Notfall-Agent, der ohnehin fest an der Nummer hängt (E22). So geht nie ein Anruf verloren.
+
+**Festgehalten:** Die Entscheidung je Anruf (K28) steht als Feld `webhook_decision` an `voice_calls`, **ohne Nummer**. Entdoppelt wird über `provider_call_id`; dieselbe Anruf-ID ergibt dieselbe Antwort.
+
+**Prüfung gegen die Regeln:** kein neuer Dienst und keine neue Warteschlange (die Flut-Bremse lebt im Prozess, ADR 0036); die Entscheidung ist deterministisch (Regel 5); `voice_calls`/`voice_agents` tragen `tenant_id` und RLS (Regel 6); keine Nummer in Feld, Log oder URL (Regel 8); Retell bleibt hinter `VoiceProvider` (Regel 10).
 
 ---
 
@@ -184,7 +208,7 @@ Der Adapter wertet **nur** dieses eine Feld aus, keine anderen SIP-Kopfzeilen. B
 
 Höchste vergebene Nummer in `open-questions.md` ist Q99, die Kandidaten beginnen bei Q100. Jarvis und `doc-updater` tragen sie nach Sirats Entscheidung ein. (Die WhatsApp-Kandidaten aus ADR 0024 sind ebenfalls nicht eingetragen und müssten bei Eintragung nach diesen nummeriert werden.)
 
-- **Q100 · Kandidat — Twilio und Retell als Unterauftragsverarbeiter.** AVV/DPA, Sitz, Datenregion, Speicherung und Aufzeichnung aus, Anruflisten, Eintrag ins Verarbeitungsverzeichnis. Fragen an den Anwalt 1, 2, 5, 7. **Entschieden von Sirat 2026-12-01 (Planfreigabe AP-196):** (a) Retell signiert mit dem API-Schlüssel des Kontos, ein eigenes Webhook-Geheimnis gibt es nicht; der Schlüssel liegt nur auf dem Server (`FLOVU_RETELL_API_KEYS`, Liste für den Wechsel), nie im Repo oder Log — Webhook-Prüfung und API-Zugang wechseln nur gemeinsam. (b) Retell schickt das bisherige Transkript bei jedem Funktionsaufruf und bei `call_ended` mit, auch bei abgeschalteter Speicherung (Retell-Doku „privacy-disable“, Stand 2026-12-01); bei uns wird es beim Einlesen verworfen, nie gespeichert, nie geloggt (Test). **An den Anwalt zusätzlich:** Reicht „durchleiten und verwerfen“ für das mitgeschickte Transkript? **Wer:** Sirat (AVV), Anwalt, `compliance-guard`.
+- **Q100 · Kandidat — Twilio und Retell als Unterauftragsverarbeiter.** AVV/DPA, Sitz, Datenregion, Speicherung und Aufzeichnung aus, Anruflisten, Eintrag ins Verarbeitungsverzeichnis. Fragen an den Anwalt 1, 2, 5, 7. **Dazu seit 2026-12-17:** die zweite Nummer liegt fest im Notfall-Agenten bei Retell — eigene Frage Q121. **Entschieden von Sirat 2026-12-01 (Planfreigabe AP-196):** (a) Retell signiert mit dem API-Schlüssel des Kontos, ein eigenes Webhook-Geheimnis gibt es nicht; der Schlüssel liegt nur auf dem Server (`FLOVU_RETELL_API_KEYS`, Liste für den Wechsel), nie im Repo oder Log — Webhook-Prüfung und API-Zugang wechseln nur gemeinsam. (b) Retell schickt das bisherige Transkript bei jedem Funktionsaufruf und bei `call_ended` mit, auch bei abgeschalteter Speicherung (Retell-Doku „privacy-disable“, Stand 2026-12-01); bei uns wird es beim Einlesen verworfen, nie gespeichert, nie geloggt (Test). **An den Anwalt zusätzlich:** Reicht „durchleiten und verwerfen“ für das mitgeschickte Transkript? **Wer:** Sirat (AVV), Anwalt, `compliance-guard`.
 - **Q101 · Kandidat — Regulatory Bundle und TKG.** Bundle auf den Piloten oder auf fluvo; Einzelheiten im Vault. Fragen an den Anwalt 3, 4. **Wer:** Sirat, Anwalt.
 - **Q102 · Kandidat — Übergangsnummer bei Retell.** Gibt es eine deutsche Nummer, was kostet sie, braucht sie einen Nachweis? Nur für Testanrufe ohne Kundendaten. **Wer:** Sirat.
 - **Q103 · Kandidat — Ausfallverhalten nach der Umleitung.** Was hört der Anrufer, wenn Twilio, Retell oder fluvo ausfallen? Gibt es bei Twilio ein Ausweichziel im Trunk (**ungeprüft**)? Gilt [FEST 18] auch bei Besetzt- und Sofort-Umleitung (F4)? **Wer:** Sirat; Messung in AP-001 Stufe 2.
@@ -198,7 +222,7 @@ Höchste vergebene Nummer in `open-questions.md` ist Q99, die Kandidaten beginne
 
 - **Einfacher:** Der Code kennt eine Telefon-Seite (Retell). Ein Wechsel des Nummernanbieters ist Konfiguration. Die Scheiben V1 bis V4 laufen ohne Nummer weiter.
 - **Schwerer:** je Restaurant ein Bundle, eine Nummer, eine Einrichtung von Hand (mit Wartezeit bis 3 + 3 Werktage). Zwei Unterauftragsverarbeiter mehr in der Kette. Die Rechtsfragen bleiben offen, bis der Anwalt antwortet.
-- **Nachzuziehen (durch `doc-updater`, nach Sirats Zustimmung):** Briefing §4 Voice-Zeile und §5.4 (Plattform-Nummer = Twilio-Nummer, per SIP-Trunk an Retell); Skill `fluvo-voice` Abschnitt Telefonie und Adapter (Zuordnung über Agent-ID, `caller_phone` mit `null`, Nummer nie vom LLM); `open-questions.md` Q1, Q15, Q51, Q93 fortschreiben und Q100–Q106 eintragen; AP-001 (Stufe 2 mit Twilio-Nummer oder Übergangsnummer); AP-192/AP-194.
+- **Nachzuziehen (durch `doc-updater`, nach Sirats Zustimmung):** Briefing §4 Voice-Zeile und §5.4 (Plattform-Nummer = Twilio-Nummer, per SIP-Trunk an Retell); Skill `fluvo-voice` Abschnitt Telefonie und Adapter (Zuordnung über Agent-ID mit Rolle, `caller_phone` mit `null`, Nummer nie vom LLM, Entscheidung vor dem Abheben §4a); `open-questions.md` Q1, Q15, Q51, Q83, Q93 fortschreiben und Q100–Q106 eintragen; AP-001 (Stufe 2 mit Twilio-Nummer oder Übergangsnummer); AP-192/AP-194, AP-240/AP-239.
 - **Aufträge an den Business Brain** (Sirat führt sie dort aus): Recherche-Seite §4a nachziehen; Retell-Nummernangebot für Deutschland prüfen; Monatspreis der Twilio-Nummer eintragen.
 
 ## Was dieser ADR nicht belegen konnte

@@ -1,5 +1,5 @@
 {
-  "id": "7f888790-136f-434b-ac50-43dbded0492e",
+  "id": "115e33d8-6a99-4cf2-8d71-417f9e1332af",
   "prevId": "b247653b-8641-4e80-afff-1067e6a7e6d0",
   "version": "7",
   "dialect": "postgresql",
@@ -4385,12 +4385,6 @@
           "type": "text[]",
           "primaryKey": false,
           "notNull": false
-        },
-        "end_reason": {
-          "name": "end_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -4456,14 +4450,6 @@
         "operator_audit_log_changed_fields_names_ck": {
           "name": "operator_audit_log_changed_fields_names_ck",
           "value": "changed_fields is null or (array_ndims(changed_fields) is not distinct from 1 and array_lower(changed_fields, 1) = 1 and cardinality(changed_fields) <= 10 and changed_fields <@ array['company_name', 'street', 'postal_code', 'city', 'country', 'tax_number', 'vat_id', 'contact_name', 'contact_email', 'contact_phone'])"
-        },
-        "operator_audit_log_end_reason_ck": {
-          "name": "operator_audit_log_end_reason_ck",
-          "value": "end_reason is null or action = 'operator.customer_access_ended'"
-        },
-        "operator_audit_log_end_reason_values_ck": {
-          "name": "operator_audit_log_end_reason_values_ck",
-          "value": "end_reason is null or end_reason in ('left', 'displaced', 'expired', 'operator_session_ended', 'account_invalid', 'shutdown', 'start_not_recorded')"
         },
         "operator_audit_log_account_ck": {
           "name": "operator_audit_log_account_ck",
@@ -7364,6 +7350,14 @@
           "name": "tenants_phone_ck",
           "value": "phone is null or (phone ~ '[^\\s\\u00a0\\u1680\\u2000-\\u200b\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]' and length(phone) <= 50)"
         },
+        "tenants_transfer_phone_ck": {
+          "name": "tenants_transfer_phone_ck",
+          "value": "transfer_phone is null or (transfer_phone ~ '[^\\s\\u00a0\\u1680\\u2000-\\u200b\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]' and length(transfer_phone) <= 50)"
+        },
+        "tenants_transfer_phone_e164_ck": {
+          "name": "tenants_transfer_phone_e164_ck",
+          "value": "transfer_phone is null or transfer_phone ~ '^\\+49[1-9][0-9]{4,13}$'"
+        },
         "tenants_area_code_ck": {
           "name": "tenants_area_code_ck",
           "value": "area_code is null or area_code ~ '^[2-9][0-9]{1,4}$'"
@@ -7375,14 +7369,6 @@
         "tenants_order_customer_data_retention_ck": {
           "name": "tenants_order_customer_data_retention_ck",
           "value": "order_customer_data_retention_months between 1 and 24"
-        },
-        "tenants_transfer_phone_ck": {
-          "name": "tenants_transfer_phone_ck",
-          "value": "transfer_phone is null or (transfer_phone ~ '[^\\s\\u00a0\\u1680\\u2000-\\u200b\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]' and length(transfer_phone) <= 50)"
-        },
-        "tenants_transfer_phone_e164_ck": {
-          "name": "tenants_transfer_phone_e164_ck",
-          "value": "transfer_phone is null or transfer_phone ~ '^\\+49[1-9][0-9]{4,13}$'"
         }
       },
       "isRLSEnabled": false
@@ -7912,7 +7898,7 @@
         },
         "voice_agents_role_ck": {
           "name": "voice_agents_role_ck",
-          "value": "role in ('order')"
+          "value": "role in ('order', 'fallback')"
         }
       },
       "isRLSEnabled": false

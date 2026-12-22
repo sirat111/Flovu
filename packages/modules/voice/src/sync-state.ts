@@ -2,18 +2,32 @@ import type { TenantScope, TimerTenantResult } from '@fluvo/core';
 import { sql, type Tx } from '@fluvo/db';
 import type {
   AgentSpec,
+  AgentSpecFingerprint,
+  FallbackAgentSpec,
   VoiceAgentAdminError,
+  VoiceAgentRole,
   VoiceAgentSyncError,
   VoiceAgentSyncStatus,
   VoiceAutoPublish,
 } from '@fluvo/schemas';
-import type { VoiceAgentAdmin, VoiceAgentAdminFailure, VoiceAgentRef } from './agent-admin.js';
+import type {
+  VoiceAgentAdmin,
+  VoiceAgentAdminFailure,
+  VoiceAgentRef,
+  VoiceFallbackAgentAdmin,
+} from './agent-admin.js';
 import {
   AgentSpecInvalidError,
   agentSpecFingerprint,
   agentSpecFrameFingerprint,
   readAgentSpec,
 } from './agent-spec.js';
+import {
+  fallbackAgentSpecFingerprint,
+  fallbackAgentSpecFrameFingerprint,
+  readFallbackAgentSpec,
+  type ReadTransferNumber,
+} from './fallback-agent-spec.js';
 
 // Abgleich der Einrichtung eines Restaurants mit dem Anbieter (ADR 0068): Soll aus Karte und Profil, Ist im
 // Abgleich-Stand `voice_agent_syncs`. Der Anbieter wird nie innerhalb einer Datenbank-Transaktion gerufen. Uhr und
@@ -43,6 +57,14 @@ export interface VoiceAgentSyncDeps {
   readonly now: () => Date;
   // Zufälliges Token der Sperre.
   readonly newLeaseToken: () => string;
+  // Der Notfall-Agent je Restaurant: eigener Port beim Anbieter und die zweite Nummer des Restaurants. Ohne diesen Teil
+  // gibt es nur den Bestell-Agenten.
+  readonly fallback?: VoiceFallbackSyncDeps;
+}
+
+export interface VoiceFallbackSyncDeps {
+  readonly admin: VoiceFallbackAgentAdmin;
+  readonly readTransferNumber: ReadTransferNumber;
 }
 
 export interface SyncVoiceAgentOptions {
@@ -78,9 +100,84 @@ export const TRANSIENT_READ_ERRORS: ReadonlySet<VoiceAgentAdminError> = new Set(
 ]);
 
 export const TENANT = sql`current_setting('app.tenant_id')::uuid`;
-export const ROLE = 'order';
 
 export const at = (date: Date) => sql`${date.toISOString()}::timestamptz`;
+
+// Nur die Abgleich-Stände der Agenten einer Rolle: Jede Rolle hat ihren eigenen Takt und bucht nur ihren Stand, nie den
+// der anderen (ADR 0068). Der Agent kann widerrufen sein; sein Stand gehört trotzdem noch seiner Rolle.
+export const rowsOfRole = (role: VoiceAgentRole) =>
+  sql`voice_agent_id in (select id from voice_agents where tenant_id = ${TENANT} and role = ${role})`;
+
+// Der Meldecode einer Rolle: Der Bestell-Agent meldet unverändert, der Notfall-Agent mit dem Präfix `fallback_`.
+export type RoleCode = (name: string) => string;
+
+export const roleCode =
+  (role: VoiceAgentRole): RoleCode =>
+  (name) =>
+    role === 'fallback' ? `fallback_${name}` : name;
+
+// Was eine Rolle für den Abgleich ausmacht (ADR 0068): der Agent beim Anbieter, wie seine Spezifikation gelesen wird
+// und wie ihr Fingerabdruck entsteht. Anlegen, Abgleich, Veröffentlichen und Drift laufen über diese Bindung; so gleichen
+// sie jede Rolle gleich und doch unabhängig ab. `S` ist die Beschreibung des Agenten (`AgentSpec` bzw.
+// `FallbackAgentSpec`).
+export interface AgentRoleBinding<S = AgentSpec> {
+  readonly role: VoiceAgentRole;
+  readonly admin: VoiceAgentAdmin<S>;
+  // Die Spezifikation von jetzt, oder `spec_invalid`, wenn sie sich aus Profil und Kontext nicht bauen lässt.
+  readSpecOrInvalid(tx: Tx): Promise<S | 'spec_invalid'>;
+  fingerprint(spec: S): AgentSpecFingerprint;
+  frameFingerprint(spec: S): AgentSpecFingerprint;
+}
+
+// Fängt eine ungültige Spezifikation als Ergebnis ab; jeder andere Fehler bleibt ein Wurf.
+async function readSpecOrInvalid<S>(read: () => Promise<S>): Promise<S | 'spec_invalid'> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof AgentSpecInvalidError) return 'spec_invalid';
+    throw error;
+  }
+}
+
+// Die Bindung des Bestell-Agenten aus den Abhängigkeiten.
+export function orderBinding(deps: VoiceAgentSyncDeps): AgentRoleBinding<AgentSpec> {
+  return {
+    role: 'order',
+    admin: deps.admin,
+    readSpecOrInvalid: (tx) =>
+      readSpecOrInvalid(() =>
+        readAgentSpec(tx, {
+          role: 'order',
+          templateVersion: deps.admin.templateVersion,
+          serverBaseUrl: deps.serverBaseUrl,
+        }),
+      ),
+    fingerprint: agentSpecFingerprint,
+    frameFingerprint: agentSpecFrameFingerprint,
+  };
+}
+
+// Die Bindung des Notfall-Agenten; `undefined`, solange die Abhängigkeiten keinen Notfall-Teil tragen.
+export function fallbackBinding(
+  deps: VoiceAgentSyncDeps,
+): AgentRoleBinding<FallbackAgentSpec> | undefined {
+  const fallback = deps.fallback;
+  if (fallback === undefined) return undefined;
+  return {
+    role: 'fallback',
+    admin: fallback.admin,
+    readSpecOrInvalid: (tx) =>
+      readSpecOrInvalid(() =>
+        readFallbackAgentSpec(tx, {
+          templateVersion: fallback.admin.templateVersion,
+          serverBaseUrl: deps.serverBaseUrl,
+          readTransferNumber: fallback.readTransferNumber,
+        }),
+      ),
+    fingerprint: fallbackAgentSpecFingerprint,
+    frameFingerprint: fallbackAgentSpecFrameFingerprint,
+  };
+}
 
 export interface ActiveAgent {
   readonly id: string;
@@ -108,35 +205,21 @@ const SYNC_COLUMNS = sql`id, provider_flow_id, draft_version, template_version, 
   synced_fingerprint, published_version, published_fingerprint, published_template_version,
   published_frame_fingerprint, status, change_seq::text as change_seq, attempts`;
 
-export function specOf(tx: Tx, deps: VoiceAgentSyncDeps): Promise<AgentSpec> {
-  return readAgentSpec(tx, {
-    role: ROLE,
-    templateVersion: deps.admin.templateVersion,
-    serverBaseUrl: deps.serverBaseUrl,
-  });
+// Die Spezifikation von jetzt, oder `spec_invalid`, wenn sie sich aus Profil und Kontext nicht bauen lässt.
+export function specOrInvalid<S>(
+  tx: Tx,
+  binding: AgentRoleBinding<S>,
+): Promise<S | 'spec_invalid'> {
+  return binding.readSpecOrInvalid(tx);
 }
 
-// Wie `specOf`, aber eine Spezifikation, die sich aus Profil und Karte nicht bauen lässt, ist ein Ergebnis, kein Wurf.
-// Jeder andere Fehler bleibt ein Wurf.
-export async function specOrInvalid(
+// Der Fingerabdruck der Einrichtung von jetzt; `undefined`, wenn sie sich aus Profil und Kontext nicht bauen lässt.
+export async function currentFingerprint<S>(
   tx: Tx,
-  deps: VoiceAgentSyncDeps,
-): Promise<AgentSpec | 'spec_invalid'> {
-  try {
-    return await specOf(tx, deps);
-  } catch (error) {
-    if (error instanceof AgentSpecInvalidError) return 'spec_invalid';
-    throw error;
-  }
-}
-
-// Der Fingerabdruck der Einrichtung von jetzt; `undefined`, wenn sie sich aus Profil und Karte nicht bauen lässt.
-export async function currentFingerprint(
-  tx: Tx,
-  deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<S>,
 ): Promise<string | undefined> {
-  const spec = await specOrInvalid(tx, deps);
-  return spec === 'spec_invalid' ? undefined : agentSpecFingerprint(spec);
+  const spec = await specOrInvalid(tx, binding);
+  return spec === 'spec_invalid' ? undefined : binding.fingerprint(spec);
 }
 
 // Wann ein Übergang nach `failed` als gemeldet gilt: Der Befehl gibt den Fehler selbst aus, also jetzt; im Takt erst,
@@ -163,11 +246,11 @@ export async function bookSpecInvalid(
 
 export async function activeAgent(
   tx: Tx,
-  deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<unknown>,
 ): Promise<ActiveAgent | undefined> {
   const res = await tx.execute<{ id: string; provider_agent_id: string }>(
     sql`select id, provider_agent_id from voice_agents
-         where tenant_id = ${TENANT} and provider = ${deps.admin.provider} and role = ${ROLE}
+         where tenant_id = ${TENANT} and provider = ${binding.admin.provider} and role = ${binding.role}
            and revoked_at is null`,
   );
   return res.rows[0];
@@ -179,8 +262,12 @@ type Locked =
 
 // Teil 1, Anfang: der Stand des aktiven Agenten, gesperrt für diese Transaktion. Hält eine andere Transaktion ihn
 // gerade oder gehört die Sperre mit Ablauf einem anderen Lauf, ist das `busy`; gewartet wird nie.
-export async function lockSyncRow(tx: Tx, deps: VoiceAgentSyncDeps, now: Date): Promise<Locked> {
-  const agent = await activeAgent(tx, deps);
+export async function lockSyncRow(
+  tx: Tx,
+  binding: AgentRoleBinding<unknown>,
+  now: Date,
+): Promise<Locked> {
+  const agent = await activeAgent(tx, binding);
   if (agent === undefined) return { kind: 'refused', error: 'no_agent' };
   const res = await tx.execute<SyncRow>(
     sql`select ${SYNC_COLUMNS}, (lease_token is not null and lease_until > ${at(now)}) as leased
@@ -318,7 +405,7 @@ export async function bookWriteFailure(
 export async function bookPublished(
   tx: Tx,
   row: SyncRow,
-  spec: AgentSpec,
+  frameFingerprint: string,
   now: Date,
   settle?: 'synced' | 'pending',
 ): Promise<void> {
@@ -333,7 +420,7 @@ export async function bookPublished(
     sql`update voice_agent_syncs
            set published_version = ${row.draft_version}, published_fingerprint = ${row.synced_fingerprint},
                published_template_version = ${row.template_version},
-               published_frame_fingerprint = ${agentSpecFrameFingerprint(spec)}, published_at = ${at(now)},
+               published_frame_fingerprint = ${frameFingerprint}, published_at = ${at(now)},
                attempts = 0, last_error_code = null, next_attempt_at = null,
                lease_until = null, lease_token = null, hold_count = 0, updated_at = ${at(now)}
                ${state}
@@ -344,14 +431,15 @@ export async function bookPublished(
 export const deadlineOf = (start: Date): number => start.getTime() + WRITE_DEADLINE_SECONDS * 1000;
 
 // Veröffentlichen, aber nur vor Ablauf der Frist.
-export async function publishBefore(
+export async function publishBefore<S>(
   deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<S>,
   ref: VoiceAgentRef,
   version: number,
   deadlineMs: number,
-): ReturnType<VoiceAgentAdmin['publish']> {
+): ReturnType<VoiceAgentAdmin<S>['publish']> {
   if (deps.now().getTime() >= deadlineMs) return { ok: false, error: 'timeout' };
-  return deps.admin.publish(ref, version);
+  return binding.admin.publish(ref, version);
 }
 
 // Wirft der Anbieter-Teil, gibt der Lauf seine Sperre frei, statt sie bis zum Ablauf zu halten: So hält der Takt das
@@ -386,7 +474,7 @@ const FAILED_WITHOUT_CODE = 'failed_without_code';
 // jede Buchung eines Laufs zurücksetzt; ein Versuch zählt nicht. `now` ist die Zeit, zu der der Lauf scheiterte; die
 // letzte Buchung rückt dabei nie zurück. Eine Zeile, die gerade eine Transaktion hält oder deren Sperre ein anderer Lauf
 // noch hält, bleibt unberührt.
-export async function holdBack(tx: Tx, now: Date): Promise<void> {
+export async function holdBack(tx: Tx, now: Date, role: VoiceAgentRole): Promise<void> {
   await tx.execute(
     sql`update voice_agent_syncs
            set next_attempt_at = ${at(now)} + '1 minute'::interval * power(2, least(hold_count, 4)),
@@ -395,6 +483,7 @@ export async function holdBack(tx: Tx, now: Date): Promise<void> {
          where tenant_id = ${TENANT}
            and id in (select id from voice_agent_syncs
                        where tenant_id = ${TENANT} and status in ('pending', 'synced', 'failed')
+                         and ${rowsOfRole(role)}
                          and (lease_until is null or lease_until <= ${at(now)})
                          for update skip locked)`,
   );
@@ -406,23 +495,25 @@ export async function holdBack(tx: Tx, now: Date): Promise<void> {
 // bucht der Lauf sonst nichts, hält er das Restaurant zurück.
 export async function countSetupAttempt(
   scope: TenantScope,
-  code: 'no_agent' | 'not_managed',
+  error: 'no_agent' | 'not_managed',
   now: Date,
+  role: VoiceAgentRole,
+  code: RoleCode,
 ): Promise<TimerTenantResult> {
   const counted = await scope.transaction(async (tx) => {
     const res = await tx.execute<{ id: string; attempts: number }>(
       sql`select id, attempts from voice_agent_syncs
-           where tenant_id = ${TENANT} and status in ('pending', 'synced')
+           where tenant_id = ${TENANT} and status in ('pending', 'synced') and ${rowsOfRole(role)}
              and (lease_until is null or lease_until <= ${at(now)})
              for update skip locked`,
     );
     let gaveUp = false;
     for (const row of res.rows) {
-      const booking = failureBooking(row.attempts, code, now);
+      const booking = failureBooking(row.attempts, error, now);
       gaveUp ||= booking.failed;
       await tx.execute(
         sql`update voice_agent_syncs
-               set attempts = ${booking.attempts}, last_error_code = ${code},
+               set attempts = ${booking.attempts}, last_error_code = ${error},
                    next_attempt_at = ${booking.nextAttempt?.toISOString() ?? null}::timestamptz,
                    status = ${booking.failed ? 'failed' : sql`status`},
                    lease_until = null, lease_token = null,
@@ -431,42 +522,53 @@ export async function countSetupAttempt(
       );
     }
     const failed = await tx.execute(
-      sql`select 1 from voice_agent_syncs where tenant_id = ${TENANT} and status = 'failed'`,
+      sql`select 1 from voice_agent_syncs
+           where tenant_id = ${TENANT} and status = 'failed' and ${rowsOfRole(role)}`,
     );
     return { rows: res.rows.length, gaveUp, failed: failed.rows.length > 0 };
   });
   if (counted.gaveUp) {
-    return { notices: [{ code }], afterNotices: () => bookReported(scope, now) };
+    return { notices: [{ code: code(error) }], afterNotices: () => bookReported(scope, now, role) };
   }
-  if (counted.rows > 0) return { logs: [{ level: 'warn', code }] };
-  if (counted.failed) return remindFailed(scope, now);
-  await scope.transaction((tx) => holdBack(tx, now));
-  return { logs: [{ level: 'warn', code }] };
+  if (counted.rows > 0) return { logs: [{ level: 'warn', code: code(error) }] };
+  if (counted.failed) return remindFailed(scope, now, role, code);
+  await scope.transaction((tx) => holdBack(tx, now, role));
+  return { logs: [{ level: 'warn', code: code(error) }] };
 }
 
 // Nur, was dieser Lauf aufgegeben oder erinnert hat: Hat inzwischen ein Befehl den Stand zurückgeholt und erneut
 // aufgegeben, ist dessen Fehler neuer als der Lauf und gilt nicht als von ihm gemeldet. Die Meldung ist eine Buchung des
 // Laufs; ein Rückzug davor zählt danach nicht weiter.
-export async function bookReported(scope: TenantScope, now: Date): Promise<void> {
+export async function bookReported(
+  scope: TenantScope,
+  now: Date,
+  role: VoiceAgentRole,
+): Promise<void> {
   await scope.transaction((tx) =>
     tx.execute(
       sql`update voice_agent_syncs set reported_at = ${at(now)}, hold_count = 0
-           where tenant_id = ${TENANT} and status = 'failed' and updated_at <= ${at(now)}`,
+           where tenant_id = ${TENANT} and status = 'failed' and ${rowsOfRole(role)}
+             and updated_at <= ${at(now)}`,
     ),
   );
 }
 
 // Erinnerung an einen aufgegebenen Abgleich, ohne den Anbieter zu rufen: der zuletzt gebuchte Code, sonst ein fester.
-export async function remindFailed(scope: TenantScope, now: Date): Promise<TimerTenantResult> {
+export async function remindFailed(
+  scope: TenantScope,
+  now: Date,
+  role: VoiceAgentRole,
+  code: RoleCode,
+): Promise<TimerTenantResult> {
   const rows = await scope.transaction(async (tx) => {
     const res = await tx.execute<{ last_error_code: string | null }>(
       sql`select last_error_code from voice_agent_syncs
-           where tenant_id = ${TENANT} and status = 'failed'`,
+           where tenant_id = ${TENANT} and status = 'failed' and ${rowsOfRole(role)}`,
     );
     return res.rows;
   });
   return {
-    notices: rows.map((row) => ({ code: row.last_error_code ?? FAILED_WITHOUT_CODE })),
-    afterNotices: () => bookReported(scope, now),
+    notices: rows.map((row) => ({ code: code(row.last_error_code ?? FAILED_WITHOUT_CODE) })),
+    afterNotices: () => bookReported(scope, now, role),
   };
 }

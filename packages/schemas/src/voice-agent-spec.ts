@@ -7,8 +7,8 @@ import { singleLineText } from './street.js';
 // Karte steht nur als Namensliste darin: Preise und Verfügbarkeit fragt die KI je Gespräch beim Server ab (Regel 9).
 // Keine Personendaten, keine Rufnummer, kein Kunde.
 
-// Heute nur der Bestell-Agent; der Notfall-Agent kommt als eigene Rolle dazu.
-export const VOICE_AGENT_ROLES = ['order'] as const;
+// Der Bestell-Agent und der Notfall-Agent, der fest an jeder Nummer haengt und durchstellt.
+export const VOICE_AGENT_ROLES = ['order', 'fallback'] as const;
 export const VoiceAgentRoleSchema = z.enum(VOICE_AGENT_ROLES);
 export type VoiceAgentRole = z.infer<typeof VoiceAgentRoleSchema>;
 

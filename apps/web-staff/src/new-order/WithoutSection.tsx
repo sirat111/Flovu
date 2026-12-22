@@ -1,6 +1,6 @@
 import {
-  useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -99,8 +99,9 @@ export function WithoutSection({
   // Per Tastatur angesteuert, aber noch nicht gewählt (Enter nimmt es auf); '' = keine.
   const [pending, setPending] = useState('');
 
-  // Erst wenn die neue Liste gezeichnet ist.
-  useEffect(() => {
+  // Erst wenn die neue Liste gezeichnet ist. Im Layout-Effekt: Ein `useEffect` eines früheren Zeichnens kann beim
+  // Tipp noch ausstehen und verbrauchte das Ziel, bevor es dasteht.
+  useLayoutEffect(() => {
     const target = pendingFocusRef.current;
     if (target === null) return;
     pendingFocusRef.current = null;

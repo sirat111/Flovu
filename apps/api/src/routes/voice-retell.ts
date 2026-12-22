@@ -2,6 +2,7 @@ import { resolveVoiceAgent } from '@fluvo/db';
 import {
   createRetellProvider,
   handOverAnswer,
+  readWebhookDecision,
   recordCallEndedDiscardingQuotes,
   recordCallStarted,
   tenantCheckPort,
@@ -19,6 +20,8 @@ import {
   type KeyedThrottleConfig,
 } from '../throttle.js';
 import {
+  createCountingGate,
+  createKeyedCountingGate,
   createRejectionGates,
   createSourceGuard,
   routeOf,
@@ -29,6 +32,15 @@ import {
   type VoiceInputs,
 } from './voice-retell-common.js';
 import { receiveCallEvent, type VoiceCallLog } from './voice-retell-events.js';
+import {
+  createInboundGate,
+  DEFAULT_INBOUND_FLOOD_LIMIT,
+  INBOUND_DEADLINE_MS,
+  INBOUND_EMPTY_RESPONSE,
+  receiveInboundCall,
+  RETELL_CALL_INBOUND_PATH,
+  type VoiceInboundOptions,
+} from './voice-retell-inbound.js';
 import {
   receiveFunctionCall,
   type CheckPortHooks,
@@ -50,6 +62,9 @@ export const RETELL_FUNCTIONS_PATH = '/voice/retell/functions';
 // Ein Ereignis nach dem Anruf traegt das ganze Transkript mit Wort-Zeiten; ein Funktionsaufruf das bisherige.
 export const VOICE_EVENTS_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
 export const VOICE_FUNCTIONS_BODY_LIMIT_BYTES = 1024 * 1024;
+// Die Frage vor dem Abheben traegt nur Anruf-ID, Agent-ID und ein paar Felder: wenige hundert Bytes. Eine enge Grenze
+// weist aufgeblaehte Anfragen ab, bevor der rohe Body ueberhaupt gelesen und die Signatur geprueft wird.
+export const VOICE_INBOUND_BODY_LIMIT_BYTES = 16 * 1024;
 
 // Harte Fristen je Funktionsaufruf ab Eingang der Anfrage. Sie stehen in `@fluvo/schemas` neben den Wartezeiten der
 // Einrichtung bei Retell, gegen die die Pruefliste sie haelt (Begruendung dort).
@@ -102,6 +117,8 @@ export interface VoiceOptions {
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   // Monotone Uhr in Millisekunden fuer die Dauer eines Aufrufs; ohne Angabe `performance.now`.
   readonly elapsedMs?: () => number;
+  // Naehte des Eingangs vor dem Abheben; ohne Angabe gibt es ihn nicht (404).
+  readonly inbound?: VoiceInboundOptions;
 }
 
 export interface VoiceRetellRoutesOptions {
@@ -133,7 +150,11 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
   const callLog: VoiceCallLog = voice.callLog ?? {
     recordStarted: recordCallStarted,
     recordEnded: recordCallEndedDiscardingQuotes,
+    readDecision: readWebhookDecision,
   };
+  // Flut-Bremse vor dem Abheben: prozesslokal, je Restaurant. Das Anruf-Ende gibt hier seinen Platz frei, darum gibt es
+  // sie auch ohne eingeschalteten Eingang (dann zaehlt nur das Freigeben, nie das Halten).
+  const flood = createInboundGate();
   const work: FunctionWork = {
     checkPortFor:
       voice.checkPortFor ??
@@ -197,16 +218,54 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
         'voice: request above the size limit refused',
       );
     }
-    if (!routeOf(request).endsWith(RETELL_FUNCTIONS_PATH)) throw error;
-    await reply.code(200).send(work.unreadableHandOver);
-    return reply;
+    const route = routeOf(request);
+    if (route.endsWith(RETELL_FUNCTIONS_PATH)) {
+      await reply.code(200).send(work.unreadableHandOver);
+      return reply;
+    }
+    // Die Frage vor dem Abheben bekommt dieselbe leere Antwort wie bei unlesbarem Inhalt: Es nimmt der Agent an der
+    // Nummer ab. Jeder andere Eingang bekommt 413 vom Fehler-Handler der App.
+    if (route.endsWith(RETELL_CALL_INBOUND_PATH)) {
+      await reply.code(200).header('content-type', 'application/json').send(INBOUND_EMPTY_RESPONSE);
+      return reply;
+    }
+    throw error;
   });
 
   app.post(
     RETELL_EVENTS_PATH,
     { bodyLimit: VOICE_EVENTS_BODY_LIMIT_BYTES, onRequest: [inputs.guard.admit, byIp] },
-    async (request, reply) => receiveCallEvent(inputs, callLog, work.elapsedMs, request, reply),
+    async (request, reply) =>
+      receiveCallEvent(inputs, callLog, work.elapsedMs, request, reply, flood),
   );
+
+  // Der Eingang vor dem Abheben gibt es nur mit seinen Naehten; sonst antwortet der 404 des Servers.
+  if (voice.inbound !== undefined) {
+    const inbound = voice.inbound;
+    const transferGate = createKeyedCountingGate(60_000, 1_000);
+    const inboundErrorGate = createCountingGate(60_000);
+    const inboundUnusableGate = createCountingGate(60_000);
+    app.post(
+      RETELL_CALL_INBOUND_PATH,
+      { bodyLimit: VOICE_INBOUND_BODY_LIMIT_BYTES, onRequest: [inputs.guard.admit, byIp] },
+      async (request, reply) =>
+        receiveInboundCall(
+          {
+            inputs,
+            inbound,
+            flood,
+            floodLimit: DEFAULT_INBOUND_FLOOD_LIMIT,
+            transferGate,
+            errorGate: inboundErrorGate,
+            unusableGate: inboundUnusableGate,
+            sleep,
+            deadlineMs: INBOUND_DEADLINE_MS,
+          },
+          request,
+          reply,
+        ),
+    );
+  }
 
   app.post(
     RETELL_FUNCTIONS_PATH,

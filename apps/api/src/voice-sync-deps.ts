@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { readTenantTransferPhone } from '@fluvo/core';
 import {
   createRetellAgentAdmin,
   createRetellCallHistory,
   createRetellClient,
+  createRetellFallbackAgentAdmin,
   type RetellClient,
   type VoiceAgentSyncDeps,
   type VoiceModuleOptions,
@@ -19,7 +21,8 @@ function retellClientOf(config: VoiceAdminConfig): RetellClient {
 }
 
 // Die echten Ports des Abgleichs für den Takt im Server und die Betreiber-Befehle: Retell über die hereingereichte
-// Verbindung (ohne Angabe eine eigene), Uhr und Zufall des Prozesses.
+// Verbindung (ohne Angabe eine eigene), Uhr und Zufall des Prozesses. Der Notfall-Agent läuft über dieselbe Verbindung
+// (ein Begrenzer, denn Retell begrenzt je Konto); seine zweite Nummer liest der Kern unter dem Tenant der Sitzung.
 export function voiceAgentSyncDepsOf(
   config: VoiceAdminConfig,
   client: RetellClient = retellClientOf(config),
@@ -30,6 +33,10 @@ export function voiceAgentSyncDepsOf(
     autoPublish: config.autoPublish,
     now: () => new Date(),
     newLeaseToken: () => randomUUID(),
+    fallback: {
+      admin: createRetellFallbackAgentAdmin(client),
+      readTransferNumber: (tx) => readTenantTransferPhone(tx),
+    },
   };
 }
 

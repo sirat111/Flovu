@@ -114,7 +114,10 @@ describe('createVoiceAgent', () => {
     if (!result.ok) return;
     expect(methods(admin.calls)).toEqual(['createAgent', 'readBack']);
     expect(admin.calls[0]?.spec).toEqual(await specOf(t));
-    expect(await resolveVoiceAgent('retell', result.provider_agent_id)).toEqual({ tenant_id: t });
+    expect(await resolveVoiceAgent('retell', result.provider_agent_id)).toEqual({
+      tenant_id: t,
+      role: 'order',
+    });
 
     const rows = await voiceAgentRowsOf(migrator, t);
     expect(rows.agents).toHaveLength(1);
