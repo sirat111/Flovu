@@ -22,6 +22,7 @@ import { phoneKeyOf, type OrderCheckAnswer, type OrderCheckReport } from '@fluvo
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import type { DemoUi, Migrator } from './demo-fixtures.js';
+import { demoDishNames } from './demo-voice-dish-names.js';
 
 // Abschnitt „Anrufmanager KI: Prüf-Funktionen“ der Vorfuehrung: Die KI am Telefon fragt Artikel, Adresse, Oeffnung und
 // gemerkten Kunden ab und legt mit `quote_order` ein Angebot ab (Name und volle Adresse, Antwort mit Angebotsnummer und
@@ -216,6 +217,7 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
       spoken.answer.ok && spoken.answer.tool === 'check_menu_item' ? spoken.answer.result : null;
     line(ui, spoken, hit?.outcome === 'found' && hit.item_id === itemId);
   }
+  await demoDishNames(migrator, ui, { ask, line });
 
   const quote = await ask(shop.id, {
     name: 'quote_order',
