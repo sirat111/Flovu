@@ -1,7 +1,7 @@
 # AP-224 · Betreiber-Bereich: Zugriff auf den Kundenbetrieb härten (S3)
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-18
+- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-22
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-16
@@ -92,7 +92,7 @@ Angefragt 2026-12-16.
 - Frage 4 · Absturz: beantwortet mit derselben Antwort — kein Nachtragen beim Start; ein Beginn ohne Ende nach einem Absturz bleibt eine benannte Lücke
 - Frage 5 · „Verlassen“: beantwortet — „Zurück zur Kundenseite“: „Zugriff beenden“ beendet den Zugriff, das Ende steht in beiden Protokollen, die Betreiber-Sitzung bleibt bestehen (am 2026-12-18 in der koordinierenden Sitzung gewählt, von dort im Wortlaut übermittelt)
 - Frage 6 · Meldung an den Wächter: beantwortet — „Ja, bei jedem Beginn“ eines Zugriffs (am 2026-12-18 in der koordinierenden Sitzung gewählt, von dort im Wortlaut übermittelt)
-- Commit, Push und Pull Request: „Nur committen, nicht pushen“ (2026-12-18, in dieser Sitzung bestätigt); Push und Pull Request erst auf eigene Ansage
+- Push, Pull Request und Mergen — von Sirat am 2026-12-22 angesagt
 - Planfreigabe für den Rest (Stapeln auf den Zweig von AP-223, Schritte 2d bis 2f, 1 und 3): erteilt am 2026-12-18, samt der Annahmen „gekoppelt wird je Konto“ und „abgelaufen statt verlassen bei schon abgelaufenem Zugriff“
 - Frage 7 · Kopplung je Konto oder je Betreiber-Sitzung: beantwortet am 2026-12-18 — „Je Konto lassen“: Endet irgendeine Betreiber-Sitzung des Kontos, auch eine vergessene auf einem anderen Gerät, endet der Zugriff
 - Frage 8 · Hinweisbalken: beantwortet am 2026-12-18 — „Ja, dazusagen“: Neben der Uhrzeit steht „Er endet früher, wenn deine Anmeldung im Betreiber-Bereich abläuft.“
@@ -100,10 +100,10 @@ Angefragt 2026-12-16.
 
 ## Ergebnis
 
-Gebaut, geprüft, verifiziert und vorgeführt. Gestapelt auf den Zweig von AP-223.
+Gebaut, geprüft, verifiziert, vorgeführt und am 2026-12-22 mit Pull Request 369 nach `main` gemergt; nicht ausgeliefert.
 
 - **Gebaut:** Jedes Ende eines Zugriffs läuft über eine Stelle und trägt seinen Grund im Betreiber-Protokoll (Spalte `end_reason`). Der Zugriff endet mit jedem Ende der Betreiber-Sitzung, je Konto. Eine Sitzung entsteht erst nach geschriebenem Beginn. „Zugriff beenden“ führt zurück zur Kundenseite. Jeder Beginn geht als Meldung an den Wächter. Entscheidungen in ADR 0075 und ADR 0060, Nachträge 2026-12-18.
-- **Pull Request:** `main` ist nachgezogen, die Migration trägt jetzt die Nummer 0072; liegt als Pull Request 369 vor.
+- **Migration:** trägt die Nummer 0072, weil 0070 und 0071 auf `main` vergeben waren. Eine Entwicklungs-Datenbank, auf der sie schon als 0070 lief, muss neu aufgesetzt werden.
 - **Vor dem Einschalten in Produktion:** Q116 beantwortet; Rücksetz-Adresse des Wächters gesetzt.
 - **Nicht geprüft:** Vorleseprogramm, echter Wächter, Türsteher am Server.
 - **Folgepunkte außerhalb des Pakets:** wackelnder Fokus-Test in `apps/web-operator/src/areas/customers/enter-restaurant.test.tsx` (AP-222); Warnung `LOG_WRITE_FAILED` in den Unit-Läufen der API; Gesamtfrist der Schleifen beim Herunterfahren.

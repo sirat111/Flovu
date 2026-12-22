@@ -1,14 +1,14 @@
 # AP-243 · Gemeldete Lücke in `semver` schließen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-18 · **Zuletzt geändert:** 2026-12-19
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-18 · **Zuletzt geändert:** 2026-12-22
 - **Herkunft:** Vorschlag Jarvis (Fund beim Verifizieren von AP-242)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-18 (nur `pnpm-lock.yaml`, kein Produktcode)
 - **Phase:** Sichern
 - **Rang:** 3.6 — Risiko: bei uns nicht ausnutzbar, aber jede Sicherheitsprüfung meldet sie, bis sie behoben ist; kleiner Eingriff
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-18 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-18 · **Fertig am:** 2026-12-22
 
 ## Ziel
 
@@ -51,9 +51,9 @@ Nicht nachgestellt: der Angriff selbst. Die Bewertung beruht auf dem Lesen des C
 
 ## Abnahmekriterien
 
-- [ ] `pnpm audit --prod` meldet nichts
-- [ ] Der Diff ändert nur `pnpm-lock.yaml` und dort nur Einträge zu `semver`
-- [ ] `pnpm check` grün (im Arbeitsordner: `pnpm check:throwaway`)
+- [x] `pnpm audit --prod` meldet nichts — geprüft am 2026-12-22 auf `main`, auch `pnpm audit` ohne `--prod`
+- [x] Der Diff ändert nur `pnpm-lock.yaml` und dort nur Einträge zu `semver` — am Merge geprüft; dazu nur diese Datei und die Zeile in der Übersicht
+- [x] `pnpm check` grün (im Arbeitsordner: `pnpm check:throwaway`) — dazu die CI des Pull Requests
 
 ## Team
 
@@ -76,18 +76,18 @@ Nicht nachgestellt: der Angriff selbst. Die Bewertung beruht auf dem Lesen des C
 - [x] 3 · Bauen — `pnpm audit --prod`: keine Meldung; Fastify lädt `semver` 7.8.6
 - [x] 4 · Prüfen — `code-reviewer` (ohne Vorwissen), Blocker: keine; Diff berührt nur `semver` 7.8.5 → 7.8.6
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün auf `main` @ `1477a8b1` · `pnpm audit --prod` ohne Meldung · `security-reviewer`: kein Blocker, Bewertung unabhängig bestätigt · Abweichung: `pnpm test:coverage` nicht gelaufen, weil kein Code geändert ist
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-22
 
 ## Braucht von Sirat
 
 - Wahl des Wegs und Ansage, die Abhängigkeit zu ändern — angefragt 2026-12-18, Weg A angesagt am 2026-12-18.
 - Ansage für Commit und Pull Request — angefragt und erteilt am 2026-12-18.
 - Mergen — von Sirat am 2026-12-19 angesagt.
-- Vorführung bestätigen — angefragt 2026-12-18.
+- Vorführung bestätigen — bestätigt am 2026-12-22.
 
 ## Ergebnis
 
-Stand 2026-12-18, als Pull Request eingereicht:
+Am 2026-12-22 mit Pull Request 365 nach `main` gemergt; nicht ausgeliefert.
 
 - `pnpm-lock.yaml`: Fastify zieht `semver` 7.8.6, der Eintrag 7.8.5 ist weg. Erzeugt mit `pnpm --filter @fluvo/api update semver --lockfile-only`; ohne den Filter hebt pnpm auch die 6er-Linie.
 - `semver` 6 in den Bau- und Prüfwerkzeugen fiel unter dieselbe Meldung; das hat [AP-244](AP-244-werkzeug-luecken.md) behoben. Zusammen melden `pnpm audit --prod` und `pnpm audit` nichts mehr.
