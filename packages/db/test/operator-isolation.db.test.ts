@@ -571,7 +571,7 @@ describe('per-tenant tables read across all restaurants (tenant_id)', () => {
     expect(await perTenantPolicyProblems(migrator, tables, PER_TENANT_TABLE_RULES)).toEqual([]);
   });
 
-  it('let fluvo_operator read them all and write only the billing details', async () => {
+  it('let fluvo_operator read them all and write only the billing details and the contract versions', async () => {
     const tables = await derivedOperatorRelationsOfKind(migrator, 'per_tenant');
     expect(tables.length).toBeGreaterThan(0);
     const result = await migrator.query<{
@@ -592,6 +592,7 @@ describe('per-tenant tables read across all restaurants (tenant_id)', () => {
     expect(result.rows.filter((row) => !row.can_select)).toEqual([]);
     expect(result.rows.filter((row) => row.can_write).map((row) => row.relname)).toEqual([
       'operator_billing_details',
+      'operator_contract_versions',
     ]);
   });
 
