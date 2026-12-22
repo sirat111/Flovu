@@ -84,7 +84,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 ### `apps/web-operator` — der Betreiber-Bereich
 
 - *Wofür:* App des Betreibers.
-- *Was drin ist:* Anmelde-Seite, Seitenleiste, Bereiche (`areas/`): Kundenliste mit „In den Betrieb gehen“, **Preisliste** (Fassungen mit „gültig ab“).
+- *Was drin ist:* Anmelde-Seite, Seitenleiste, Bereiche (`areas/`): Kundenliste mit „In den Betrieb gehen“ und **Vertrag** (ausgeschaltet), **Preisliste** (Fassungen „gültig ab“).
 - *Regeln:* Regel 2 sinngemäß (nur `@fluvo/schemas`); der Server entscheidet.
 
 ### `packages/core` — der Kern
