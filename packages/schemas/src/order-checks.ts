@@ -482,6 +482,8 @@ export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
       candidates: z.array(ItemCandidateSchema).min(2).max(MAX_ITEM_CANDIDATES).readonly(),
     })
     .strict(),
+  // Der Gast nannte nur die Sorte („Pizza“), und es gibt mehr Gerichte davon, als eine Rueckfrage nennen kann.
+  z.object({ outcome: z.literal('kind_only'), next_step: z.literal('ask_which_item') }).strict(),
   z.object({ outcome: z.literal('not_found'), next_step: z.literal('offer_alternative') }).strict(),
   // Eine Groessen-, Wahl-, Extra- oder Zutaten-ID gehoert nicht zu diesem Artikel (oder zwei Wahlen zu einer Gruppe): nie
   // raten.
