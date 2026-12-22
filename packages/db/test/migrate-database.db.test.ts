@@ -386,6 +386,13 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
        insert (tenant_id, company_name, street, postal_code, city, country, tax_number, vat_id, contact_name, contact_email, contact_phone),
        update (company_name, street, postal_code, city, country, tax_number, vat_id, contact_name, contact_email, contact_phone, version)`,
     ],
+    // Vertrags-Fassungen fuegt sie nur an, ohne Anlagezeit (ADR 0069, Nachtrag 2026-12-22).
+    [
+      'the rights on the contract versions',
+      'operator_contract_versions',
+      `select,
+       insert (tenant_id, version_no, valid_from, status, commission_rate_bp, setup_fee_cents, minimum_cents, base_price_cents, kitchen_price_cents, kitchen_station_price_cents, kitchen_station_count, driver_price_cents, website_price_cents, phone_ai_price_cents, whatsapp_price_cents)`,
+    ],
   ])('finds no problem for %s', async (_label, table, rights) => {
     await withGrant(
       `grant ${rights} on ${table} to ${PROBE_ROLE}`,
@@ -455,6 +462,16 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
     ['operator_billing_details', 'references'],
     ['operator_billing_details', 'trigger'],
     ['operator_billing_details', 'maintain'],
+    ['operator_contract_versions', 'insert'],
+    ['operator_contract_versions', 'insert (created_at)'],
+    ['operator_contract_versions', 'update'],
+    ['operator_contract_versions', 'update (status)'],
+    ['operator_contract_versions', 'update (tenant_id)'],
+    ['operator_contract_versions', 'delete'],
+    ['operator_contract_versions', 'truncate'],
+    ['operator_contract_versions', 'references'],
+    ['operator_contract_versions', 'trigger'],
+    ['operator_contract_versions', 'maintain'],
   ])(
     'applies nothing and names a right beyond the operator migrations on %s: %s',
     async (table, right) => {

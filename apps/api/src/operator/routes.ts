@@ -15,6 +15,7 @@ import {
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ErrorReportPoint } from '../error-report/point.js';
 import { billingDetailsArea } from './areas/billing-details.js';
+import { contractArea } from './areas/contract.js';
 import { customersArea } from './areas/customers.js';
 import { priceListArea } from './areas/price-list.js';
 import type { OperatorAreaOptions, OperatorAreaPlugin } from './areas/types.js';
@@ -80,6 +81,8 @@ export interface OperatorRoutesOptions {
   readonly onSessionEnded?: OperatorSessionEnded;
   // Wege der Rechnungsdaten; ohne Angabe aus.
   readonly billingDetails?: boolean;
+  // Wege des Vertrags je Kunde; ohne Angabe aus.
+  readonly contract?: boolean;
   // Der Weg in den Betrieb eines Kunden (ADR 0075); ohne Angabe gibt es ihn nicht.
   readonly customerAccess?: CustomerAccessOptions;
 }
@@ -93,6 +96,7 @@ export const OPERATOR_AREAS: readonly OperatorAreaPlugin[] = Object.freeze([
   customersArea,
   priceListArea,
   billingDetailsArea,
+  contractArea,
 ]);
 
 export interface OriginSetting {
@@ -286,6 +290,7 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
   const areaOptions: OperatorAreaOptions = {
     now: opts.now,
     billingDetails: opts.billingDetails ?? false,
+    contract: opts.contract ?? false,
     ...(opts.customerAccess === undefined
       ? {}
       : {

@@ -1,0 +1,76 @@
+/* Kundenseite mit Vertrag und Formular für eine Fassung: Grundlage ist betreiber-preisliste/screen.css. Nur Tokens. */
+.master {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.master dl {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+}
+.master dt {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.master dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.master__main dd {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+/* Ruhiger Nebentext; `.quiet` gehört in bausteine.css der schwebenden Meldung */
+.calm {
+  color: var(--color-ink-2);
+}
+/* Ein Modul je Zeile: buchen links, Preis (und Anzahl) rechts; ein nicht gebuchtes hat keine Felder */
+.modules {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.module {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+/* Auf Höhe des Feldes statt seiner Beschriftung, auch wenn darunter eine Fehlermeldung steht */
+.module:has(.module__fields:not([hidden])) > :first-child {
+  margin-top: calc(var(--text-sm) * var(--leading-normal) + var(--space-1));
+}
+.module__fields {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-3);
+}
+/* Basis lässt sich nicht abwählen: gleiche Fläche wie eine gewählte Zeile, aber kein Bedienelement */
+.module__fixed {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  font-weight: var(--weight-bold);
+}
+@container (max-width: 560px) {
+  .module {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .module:has(.module__fields:not([hidden])) > :first-child {
+    margin-top: 0;
+  }
+}
+/* `display: grid` der Bausteine überstimmt sonst das Attribut */
+.form [hidden] {
+  display: none;
+}

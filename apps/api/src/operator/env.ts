@@ -126,6 +126,11 @@ export function operatorBillingDetailsFromEnv(env: Env, operatorAreaOn: boolean)
   return operatorSwitchFromEnv('FLOVU_OPERATOR_BILLING_DETAILS', env, operatorAreaOn);
 }
 
+// Vertrag je Kunde (ADR 0069, Nachtrag 2026-12-22).
+export function operatorContractFromEnv(env: Env, operatorAreaOn: boolean): boolean {
+  return operatorSwitchFromEnv('FLOVU_OPERATOR_CONTRACT', env, operatorAreaOn);
+}
+
 // Adresse der Restaurant-App aus Sicht des Browsers (Schema, Name, Port): Dorthin schickt die Betreiber-App das
 // Formular mit dem Einmal-Ticket, und nur diese Herkunft erlaubt ihre Content-Security-Policy dafuer. Hinter dem
 // Tuersteher ist es der oeffentliche Name. Ohne ihn kennt der Server seinen Namen nur auf dem eigenen Rechner; lauscht

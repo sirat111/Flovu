@@ -126,6 +126,8 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   operator_price_list_versions: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },
   // Rechnungsdaten der Kunden (ADR 0069, Nachtrag 2026-12-16): nur `fluvo_operator` liest und schreibt sie.
   operator_billing_details: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },
+  // Vertrag je Kunde (ADR 0069, Nachtrag 2026-12-22): nur `fluvo_operator` liest und fuegt an.
+  operator_contract_versions: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },
 };
 
 // Spaltenweise UPDATE-Rechte (spaltenbeschraenktes GRANT UPDATE (...)). `updatable` MUSS true sein,

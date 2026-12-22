@@ -336,6 +336,8 @@ export interface OperatorAreaOptions {
   readonly customerAccess?: OperatorCustomerAccessOptions;
   // Wege der Rechnungsdaten je Kunde (ADR 0069, Nachtrag 2026-12-16); ohne Angabe aus.
   readonly billingDetails?: boolean;
+  // Wege des Vertrags je Kunde (ADR 0069, Nachtrag 2026-12-22); ohne Angabe aus.
+  readonly contract?: boolean;
 }
 
 export interface OperatorCustomerAccessOptions {
@@ -1233,6 +1235,7 @@ function registerOperatorRoutes(
     ...(operator.verifyPassword === undefined ? {} : { verifyPassword: operator.verifyPassword }),
     ...(operator.checkSession === undefined ? {} : { checkSession: operator.checkSession }),
     ...(operator.billingDetails === undefined ? {} : { billingDetails: operator.billingDetails }),
+    ...(operator.contract === undefined ? {} : { contract: operator.contract }),
     // Endet die Betreiber-Sitzung, enden Zugriff und offenes Ticket des Kontos mit ihr (ADR 0075 Punkt 2). Ein
     // Ende steht nur im Protokoll, wenn ein Zugriff lief; ein offenes Ticket allein war noch keiner. Hier die Wege, die
     // das Ende ausdruecklich melden und auf das Schreiben warten; Ablauf und Verdraengung siehe `operatorSessionsFor`.
