@@ -22,7 +22,13 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, deviceThrottleKey, type RequestAuth } from '../plugins/auth.js';
+import {
+  actorOf,
+  authOf,
+  deviceThrottleKey,
+  OPERATOR_MAY,
+  type RequestAuth,
+} from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Geänderter Bon auf Wunsch des Personals (FA-06 4e, FA-11: nach einer Änderung nur angeboten, nie von selbst).
@@ -125,7 +131,7 @@ export const orderChangedBonRoutes: FastifyPluginAsync<OrderChangedBonRoutesOpti
 
   app.post<{ readonly Params: { readonly id: string } }>(
     '/orders/:id/changed-bon',
-    { preHandler: throttle },
+    { ...OPERATOR_MAY, preHandler: throttle },
     async (request, reply) => {
       const auth = authOf(request);
       const body = await parseBody(RequestChangedBonBodySchema, request.body, reply);

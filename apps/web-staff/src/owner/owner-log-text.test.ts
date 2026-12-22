@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { OwnerLogActor, OwnerLogChange } from '@fluvo/schemas';
+import { OwnerLogActorSchema, type OwnerLogActor, type OwnerLogChange } from '@fluvo/schemas';
 import { formatBusinessDay, formatCents } from '../orders/format';
-import { ownerLogDay, ownerLogOrderId, ownerLogText, ownerLogWho } from './owner-log-text';
+import {
+  ownerLogDay,
+  ownerLogOrderId,
+  ownerLogText,
+  ownerLogWho,
+  ownerOrderWho,
+} from './owner-log-text';
 
 // Lesbare Sätze des Protokolls aus den Werten des Servers, an einer Stelle. Erfundene Namen.
 
@@ -445,6 +451,13 @@ describe('ownerLogWho and ownerLogDay', () => {
     expect(ownerLogWho({ kind: 'system', name: null, role: null })).toBe('flovu');
     expect(ownerLogWho({ kind: 'device', name: null, role: null })).toBe('Gerät');
     expect(ownerLogWho({ kind: 'voice', name: null, role: null })).toBe('KI');
+  });
+
+  // ADR 0075 Punkt 3: Der Betreiber steht als „Betreiber“ im Protokoll und im Verlauf einer Bestellung, ohne Namen.
+  it('names the operator as Betreiber, in the log and in the history of an order', () => {
+    const operator = OwnerLogActorSchema.parse({ kind: 'operator', name: null, role: null });
+    expect(ownerLogWho(operator)).toBe('Betreiber');
+    expect(ownerOrderWho(operator)).toBe('Betreiber');
   });
 
   it('groups by the day in the time zone of the restaurant', () => {

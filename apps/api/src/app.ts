@@ -77,6 +77,7 @@ import {
   type SecurityHeadersOptions,
 } from './plugins/security-headers.js';
 import { nullMailProvider } from './mail/null-mail-provider.js';
+import { pairedAccessAudit, writeRestaurantAccessLog } from './restaurant-access-log.js';
 import { authRoutes } from './routes/auth.js';
 import { businessDayRoutes } from './routes/business-days.js';
 import { clientErrorRoutes } from './routes/client-errors.js';
@@ -333,8 +334,9 @@ export interface OperatorCustomerAccessOptions {
   readonly redeemIpThrottle?: IpThrottleConfig;
   // Drossel von „Zugriff beenden“ je Quell-Adresse; ohne Angabe `DEFAULT_STAFF_ACCESS_END_IP_THROTTLE`.
   readonly endIpThrottle?: IpThrottleConfig;
-  // Ersetzt das Schreiben von Beginn und Ende ins Betreiber-Protokoll; nur fuer Tests ohne Datenbank. Ohne Angabe
-  // schreibt der Betreiber-Ordner als `fluvo_operator`.
+  // Ersetzt das Schreiben von Beginn und Ende in beide Protokolle, das des Betreibers und das Event-Log des
+  // Restaurants (ADR 0075 Punkt 4); nur fuer Tests ohne Datenbank. Ohne Angabe schreibt der Betreiber-Ordner als
+  // `fluvo_operator` und danach der Restaurant-Weg unter `withTenant`.
   readonly audit?: StaffAccessAuditWrite;
   // Aufraeum-Takt der abgelaufenen Zugriffs-Sitzungen. Er gehoert zum Schalter und laeuft immer, wenn der Zugriff an
   // ist; ohne Angabe mit `DEFAULT_STAFF_ACCESS_SWEEP_INTERVAL_MS`.
@@ -949,7 +951,8 @@ function staffAccessFor(
   const store =
     customerAccess.store ??
     createStaffAccessStore({ randomBytes: (size) => deps.randomBytes(size) });
-  const audit = customerAccess.audit ?? writeCustomerAccessAudit;
+  const audit =
+    customerAccess.audit ?? pairedAccessAudit(writeCustomerAccessAudit, writeRestaurantAccessLog);
   const recordEnd = createStaffAccessEndRecorder({
     write: audit,
     log: app.log,

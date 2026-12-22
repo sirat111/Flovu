@@ -21,10 +21,18 @@ import { RetentionMonthsChangeSchema } from './retention.js';
 // geaendert hat, und was an Bestellungen geschah, das der Inhaber nachsehen will: Storno, Aenderung, „nicht
 // abgeholt“ (ohne Uebergabe beendet), ein Gesamtpreis von Hand (ADR 0048) und das „Gesehen“ des Inhabers an einer
 // unvollstaendig gespeicherten Bestellung (ADR 0041). Nie quittiert, geliefert, uebergeben
-// oder schlicht angelegt; nie Anmeldungen, Einladungen oder Kassen-Ereignisse. Hier steht die eine Zuordnung
-// Ereignisart → Bereich.
+// oder schlicht angelegt; nie Anmeldungen, Einladungen oder Kassen-Ereignisse. Dazu Beginn und Ende jedes Zugriffs des
+// Betreibers auf den Betrieb (ADR 0075 Punkt 4). Hier steht die eine Zuordnung Ereignisart → Bereich.
 
-export const OwnerLogAreaSchema = z.enum(['orders', 'menu', 'hours_zones', 'ki_stop', 'people']);
+export const OwnerLogAreaSchema = z.enum([
+  'orders',
+  'menu',
+  'hours_zones',
+  'ki_stop',
+  'people',
+  // Wann der Betreiber im Betrieb war (ADR 0075 Punkt 4): nur Beginn und Ende eines Zugriffs.
+  'operator_access',
+]);
 export type OwnerLogArea = z.infer<typeof OwnerLogAreaSchema>;
 
 export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
@@ -89,6 +97,9 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'offer_holiday.removed',
   // Loeschfristen geaendert (ADR 0066 Abschnitt 6): nur alte und neue Monate.
   'tenant.retention_changed',
+  // Der Betreiber geht in den Betrieb oder verlaesst ihn (ADR 0075 Punkt 4, Entscheidung 6).
+  'operator.entered',
+  'operator.left',
   // KI-Annahme ein- oder ausgeschaltet (FA-13): nur alter und neuer Wert.
   'voice_intake.switched',
 ]);
@@ -155,6 +166,8 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'offer_holiday.removed': 'menu',
   // Eine Frist ist eine Zeitangabe wie Abholzeit und Oeffnungszeiten.
   'tenant.retention_changed': 'hours_zones',
+  'operator.entered': 'operator_access',
+  'operator.left': 'operator_access',
   'voice_intake.switched': 'ki_stop',
 };
 
@@ -663,6 +676,10 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       label: NameSchema,
     })
     .strict(),
+  // Beginn und Ende eines Betreiber-Zugriffs (ADR 0075 Punkt 4): nur die Art. Wer handelte, steht als Art `operator` am
+  // Akteur der Zeile; nie ein Konto, ein Name oder eine Bestellung.
+  z.object({ type: z.literal('operator.entered') }).strict(),
+  z.object({ type: z.literal('operator.left') }).strict(),
 ]);
 export type OwnerLogChange = z.infer<typeof OwnerLogChangeSchema>;
 

@@ -31,7 +31,7 @@ import {
   type KeyConflictWatchConfig,
 } from '../key-conflict-watch.js';
 import { createTenantNotes } from '../maintenance-notes.js';
-import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, OPERATOR_MAY, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Tagespreis-Angebote im Inhaberbereich (ADR 0065 Punkt 2): lesen, anlegen, aendern, an/aus, entfernen, dazu ihre
@@ -134,7 +134,7 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
     return reply.code(200).send(checked.data);
   });
 
-  app.post('/offers', async (request, reply) => {
+  app.post('/offers', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CreateOfferBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -151,7 +151,7 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
     return reply;
   });
 
-  app.post<IdParams>('/offers/:id', async (request, reply) => {
+  app.post<IdParams>('/offers/:id', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(UpdateOfferBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -169,7 +169,7 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
     return reply;
   });
 
-  app.post<IdParams>('/offers/:id/active', async (request, reply) => {
+  app.post<IdParams>('/offers/:id/active', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(SetOfferActiveBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -186,7 +186,7 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
     return reply;
   });
 
-  app.post<IdParams>('/offers/:id/archive', async (request, reply) => {
+  app.post<IdParams>('/offers/:id/archive', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(EmptyCommandBodySchema, request.body, reply);
     if (body === undefined) return reply;

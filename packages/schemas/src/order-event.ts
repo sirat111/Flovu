@@ -120,6 +120,10 @@ export const OrderEventTypeSchema = z.enum([
   // nur Kennung und Datum, nie die Bezeichnung.
   'offer_holiday.added',
   'offer_holiday.removed',
+  // Der Betreiber geht in den Betrieb des Restaurants oder verlaesst ihn (ADR 0075 Punkt 4); ohne Payload, das Konto
+  // nur als Akteur `operator:<uuid>`.
+  'operator.entered',
+  'operator.left',
   // KI-Annahme des Restaurants ein- oder ausgeschaltet (FA-13); Payload `VoiceIntakeSwitchedPayloadSchema`, nur alter
   // und neuer Wert, ohne Bestellbezug.
   'voice_intake.switched',

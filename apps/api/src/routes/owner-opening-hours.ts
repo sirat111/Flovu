@@ -11,7 +11,7 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, OPERATOR_MAY, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Oeffnungszeiten und datierte Ausnahmen im Inhaberbereich (FA-18, Q47). Tenant, Akteur und Rolle kommen nur aus der
@@ -67,7 +67,7 @@ export const ownerOpeningHoursRoutes: FastifyPluginAsync<OwnerOpeningHoursRoutes
     return reply.code(200).send(checked.data);
   });
 
-  app.post<WeekdayParams>('/opening-hours/:weekday', async (request, reply) => {
+  app.post<WeekdayParams>('/opening-hours/:weekday', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(SetOpeningDayBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -82,7 +82,7 @@ export const ownerOpeningHoursRoutes: FastifyPluginAsync<OwnerOpeningHoursRoutes
     return reply;
   });
 
-  app.post('/closures', async (request, reply) => {
+  app.post('/closures', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(AddClosureBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -93,7 +93,7 @@ export const ownerOpeningHoursRoutes: FastifyPluginAsync<OwnerOpeningHoursRoutes
     return reply;
   });
 
-  app.post<IdParams>('/closures/:id/remove', async (request, reply) => {
+  app.post<IdParams>('/closures/:id/remove', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(RemoveClosureBodySchema, request.body, reply);
     if (body === undefined) return reply;

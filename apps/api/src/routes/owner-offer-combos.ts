@@ -23,7 +23,7 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import type { createTenantNotes } from '../maintenance-notes.js';
-import { actorOf, authOf } from '../plugins/auth.js';
+import { actorOf, authOf, OPERATOR_MAY } from '../plugins/auth.js';
 import type { KeyedSend } from './owner-offer-keyed-send.js';
 
 // Kombi-Angebote im Inhaberbereich (ADR 0065, Nachtrag 2026-11-19): lesen, anlegen, aendern, dazu die Belaege zur
@@ -120,7 +120,7 @@ export function registerOfferComboRoutes(
 
   // Die Belaege einer Auswahl, waehrend der Inhaber sie im Blatt zusammenstellt. Ein POST nur wegen des Bodys: Er
   // aendert nichts und braucht keinen Schluessel. Dieselbe Drossel wie alles Pflegen.
-  app.post('/offers/combos/toppings', async (request, reply) => {
+  app.post('/offers/combos/toppings', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(ComboToppingsBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -144,7 +144,7 @@ export function registerOfferComboRoutes(
     return reply.code(200).send(checked.data);
   });
 
-  app.post('/offers/combos', async (request, reply) => {
+  app.post('/offers/combos', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CreateComboOfferBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -161,7 +161,7 @@ export function registerOfferComboRoutes(
     return reply;
   });
 
-  app.post<IdParams>('/offers/combos/:id', async (request, reply) => {
+  app.post<IdParams>('/offers/combos/:id', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(UpdateComboOfferBodySchema, request.body, reply);
     if (body === undefined) return reply;

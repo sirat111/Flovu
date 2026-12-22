@@ -112,7 +112,7 @@ function logLine(entry: OwnerLogEntry): string {
 
 export async function demoVoiceIntake(migrator: Migrator, ui: DemoUi): Promise<void> {
   ui.heading(
-    81,
+    88,
     'KI-Annahme an/aus',
     'Der Inhaber oder die Annahme schaltet die Telefon-KI ein oder aus. Ob die KI einen Anruf annimmt, entscheidet flovu mit festen Regeln: Schalter an UND Restaurant gerade geöffnet. Neue Restaurants starten mit „aus“. Jedes Umschalten steht im Protokoll des Inhabers, mit Namen. Das Restaurant hat mittags Pause; die Uhr ist gestellt (Dienstag, Zeitzone Berlin). Ein zweites Restaurant zeigt, dass der Schalter nur für das eigene Restaurant gilt.',
   );
