@@ -368,6 +368,15 @@ describe('Betreiber-Zugriff: Hinweisbalken', () => {
     expect(banner().textContent).toContain(`${REASON} Der Zugriff endet spätestens 13:00.`);
   });
 
+  it('sagt nach dem spätesten Ende, dass der Zugriff mit der Anmeldung des Betreibers früher endet', async () => {
+    renderApp();
+    await findOverview();
+
+    expect(banner().textContent).toContain(
+      'Der Zugriff endet spätestens 13:00. Er endet früher, wenn deine Anmeldung im Betreiber-Bereich abläuft.',
+    );
+  });
+
   it('bleibt beim Wechsel nach „Heute“ und zurück stehen', async () => {
     renderApp();
     await findOverview();

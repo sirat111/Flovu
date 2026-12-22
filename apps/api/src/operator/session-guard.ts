@@ -1,7 +1,9 @@
 import {
   checkOperatorSession,
+  createOperatorSessions,
   type OperatorSession,
   type OperatorSessions,
+  type OperatorSessionsDeps,
 } from '@fluvo/core/operator-auth';
 import type { FastifyBaseLogger, FastifyReply, FastifyRequest } from 'fastify';
 
@@ -17,6 +19,15 @@ export const OPERATOR_COOKIE_NAME = '__Host-flovu_operator';
 export function operatorSessionToken(request: FastifyRequest): string | undefined {
   const token = request.cookies[OPERATOR_COOKIE_NAME];
   return token === undefined || token === '' ? undefined : token;
+}
+
+export type { OperatorSessions };
+
+// Der eine Speicher der Betreiber-Sitzungen einer App. Die Einhaengestelle legt ihn an, damit sie das Ende einer
+// Sitzung ohne Abmelden (`onSessionGone`) mit dem Zugriff auf den Betrieb eines Restaurants verbinden und ihn im
+// Aufraeum-Takt durchsehen kann; sie importiert vom Betreiber-Code nur diesen Ordner.
+export function createOperatorSessionStore(deps: OperatorSessionsDeps): OperatorSessions {
+  return createOperatorSessions(deps);
 }
 
 // Gilt das Konto noch, und sind die Zugangsdaten noch dieselben wie zum genannten Stand?

@@ -1,4 +1,4 @@
-import type { OperatorCustomer } from '@fluvo/schemas/operator-customers';
+import { OPERATOR_CUSTOMERS_PATH, type OperatorCustomer } from '@fluvo/schemas/operator-customers';
 import { Link } from '../../router';
 import { loadCustomers, type CustomersResult } from './api';
 import { Failure, RETRY_HINT } from './Failure';
@@ -13,7 +13,8 @@ import { customerSince, ENTRY_INCOMPLETE, NAME_CLEARED } from './words';
 // Kundenliste: alle Restaurants aus dem Verzeichnis als Tabelle (Baustein `Table`), in der Reihenfolge des Servers.
 // Eine Zeile öffnet die Seite des Kunden unter seiner Kennung; der Name steht nie in einer Adresse.
 
-export const CUSTOMERS_PATH = '/kunden';
+// Derselbe Pfad, aus dem der Server den Rückweg aus dem Betrieb eines Restaurants bildet.
+export const CUSTOMERS_PATH = OPERATOR_CUSTOMERS_PATH;
 const UNAVAILABLE: CustomersResult = { kind: 'unavailable' };
 const FAILED = 'Die Kundenliste ist gerade nicht verfügbar.';
 

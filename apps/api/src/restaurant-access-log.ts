@@ -5,7 +5,11 @@ import {
   type RecordOperatorAccessError,
   type RecordOperatorAccessInput,
 } from '@fluvo/schemas';
-import type { StaffAccessAuditEntry, StaffAccessAuditWrite } from './staff-access/access-audit.js';
+import {
+  StaffAccessStartLeftOpen,
+  type StaffAccessAuditEntry,
+  type StaffAccessAuditWrite,
+} from './staff-access/access-audit.js';
 
 // Beginn und Ende eines Betreiber-Zugriffs im Event-Log des Restaurants (ADR 0075 Punkt 4), damit der Inhaber sie im
 // eigenen Protokoll sieht. Das ist der normale Restaurant-Weg (`withTenant`, Rolle `fluvo_app`, RLS) und darum weder
@@ -90,8 +94,11 @@ function fieldOf(value: unknown, field: 'code' | 'cause'): unknown {
 //
 // Beginn: Es darf nie einer allein stehen bleiben, denn ohne beide Eintraege entsteht der Zugriff nicht. Scheitert das
 // Betreiber-Protokoll, wird das Restaurant gar nicht erst beschrieben. Scheitert danach das Restaurant, bekommt das
-// Betreiber-Protokoll ein Ende zu dem Beginn, der schon steht (es ist unveraenderlich, zuruecknehmen geht nicht), und
-// der urspruengliche Fehler geht weiter.
+// Betreiber-Protokoll ein Ende zu dem Beginn, der schon steht (es ist unveraenderlich, zuruecknehmen geht nicht), mit
+// dem Grund `start_not_recorded`, und der urspruengliche Fehler geht weiter. Scheitert auch dieses Ende, bleibt der
+// Beginn offen stehen; das sagt `StaffAccessStartLeftOpen`, damit der Einloese-Weg die Luecke benennt.
+//
+// Ins Protokoll des Restaurants geht kein Grund: `operator.left` nennt nur den Betreiber.
 //
 // Ende: Der Zugriff ist im Speicher schon beendet, einen zweiten Versuch gibt es nicht. Darum wird jedes Protokoll
 // versucht, auch wenn das andere scheitert, und danach geworfen.
@@ -105,9 +112,9 @@ export function pairedAccessAudit(
       await restaurantLog(entry);
     } catch (error) {
       try {
-        await operatorLog({ ...entry, event: 'ended' });
+        await operatorLog({ ...entry, event: 'ended', reason: 'start_not_recorded' });
       } catch (compensation) {
-        throw new PairedAccessAuditFailed([error, compensation]);
+        throw new StaffAccessStartLeftOpen(new PairedAccessAuditFailed([error, compensation]));
       }
       throw error;
     }

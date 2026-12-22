@@ -7,6 +7,7 @@ import {
   STAFF_ACCESS_TICKET_MS,
   type StaffAccessStore,
 } from '../../src/staff-access/session-store.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Neutraler Speicher für den Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Punkt 1 und 2,
 // Nachtrag 2026-12-14 Punkt 5): Einmal-Ticket und Zugriffs-Sitzung nur im Arbeitsspeicher und nur als Hash. Er kennt
@@ -54,7 +55,7 @@ function countingRandom() {
 
 function enter(store: StaffAccessStore, accountId: string, tenantId: string, now: Date): string {
   const ticket = store.issueTicket({ accountId, tenantId, credentialsMark: MARK }, now);
-  const redeemed = store.redeemTicket(ticket, now);
+  const redeemed = redeemTicket(store, ticket, now);
   if (redeemed === null) throw new Error('Testaufbau: frisches Ticket ließ sich nicht einlösen.');
   return redeemed.session;
 }
@@ -98,7 +99,7 @@ describe('redeemTicket', () => {
       { accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK },
       START,
     );
-    const redeemed = store.redeemTicket(ticket, at(SECOND));
+    const redeemed = redeemTicket(store, ticket, at(SECOND));
     expect(redeemed).toEqual({
       session: expect.any(String),
       access: { accountId: ACCOUNT, tenantId: RESTAURANT_A, startedAt: at(SECOND) },
@@ -114,7 +115,7 @@ describe('redeemTicket', () => {
       { accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK },
       START,
     );
-    const redeemed = store.redeemTicket(ticket, START);
+    const redeemed = redeemTicket(store, ticket, START);
     expect(random.sizes).toEqual([32, 32]);
     expect(redeemed?.session).toBe(Buffer.alloc(32, 2).toString('base64url'));
   });
@@ -125,7 +126,7 @@ describe('redeemTicket', () => {
       { accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK },
       START,
     );
-    const session = store.redeemTicket(ticket, START)?.session ?? '';
+    const session = redeemTicket(store, ticket, START)?.session ?? '';
     const keys = store.storedKeys();
     expect(keys).toEqual([sha256(session)]);
     for (const value of [ticket, session]) {
@@ -139,8 +140,8 @@ describe('redeemTicket', () => {
       { accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK },
       START,
     );
-    expect(store.redeemTicket(ticket, START)).not.toBeNull();
-    expect(store.redeemTicket(ticket, at(SECOND))).toBeNull();
+    expect(redeemTicket(store, ticket, START)).not.toBeNull();
+    expect(redeemTicket(store, ticket, at(SECOND))).toBeNull();
   });
 
   it('works just before 60 seconds', () => {
@@ -149,7 +150,7 @@ describe('redeemTicket', () => {
       { accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK },
       START,
     );
-    expect(store.redeemTicket(ticket, at(60 * SECOND - 1))).not.toBeNull();
+    expect(redeemTicket(store, ticket, at(60 * SECOND - 1))).not.toBeNull();
   });
 
   it('fails at exactly 60 seconds', () => {
@@ -158,19 +159,19 @@ describe('redeemTicket', () => {
       { accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK },
       START,
     );
-    expect(store.redeemTicket(ticket, at(60 * SECOND))).toBeNull();
+    expect(redeemTicket(store, ticket, at(60 * SECOND))).toBeNull();
   });
 
   it('fails for an unknown value', () => {
     const store = createStaffAccessStore(deps);
     store.issueTicket({ accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK }, START);
-    expect(store.redeemTicket('unbekannt', START)).toBeNull();
+    expect(redeemTicket(store, 'unbekannt', START)).toBeNull();
   });
 
   it('does not accept a session value as a ticket', () => {
     const store = createStaffAccessStore(deps);
     const session = enter(store, ACCOUNT, RESTAURANT_A, START);
-    expect(store.redeemTicket(session, START)).toBeNull();
+    expect(redeemTicket(store, session, START)).toBeNull();
   });
 
   it('binds each ticket to its own account and restaurant', () => {
@@ -183,11 +184,11 @@ describe('redeemTicket', () => {
       { accountId: OTHER_ACCOUNT, tenantId: RESTAURANT_B, credentialsMark: MARK },
       START,
     );
-    expect(store.redeemTicket(forB, START)?.access).toMatchObject({
+    expect(redeemTicket(store, forB, START)?.access).toMatchObject({
       accountId: OTHER_ACCOUNT,
       tenantId: RESTAURANT_B,
     });
-    expect(store.redeemTicket(forA, START)?.access).toMatchObject({
+    expect(redeemTicket(store, forA, START)?.access).toMatchObject({
       accountId: ACCOUNT,
       tenantId: RESTAURANT_A,
     });
@@ -273,7 +274,7 @@ describe('resolve', () => {
       { accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK },
       START,
     );
-    const session = store.redeemTicket(ticket, at(30 * SECOND))?.session ?? '';
+    const session = redeemTicket(store, ticket, at(30 * SECOND))?.session ?? '';
     for (let minute = 10; minute < 60; minute += 10) {
       expect(store.resolve(session, at(minute * MINUTE))).not.toBeNull();
     }
@@ -289,7 +290,7 @@ describe('resolve', () => {
       { accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK },
       START,
     );
-    const redeemed = store.redeemTicket(ticket, new Date(START));
+    const redeemed = redeemTicket(store, ticket, new Date(START));
     redeemed?.access.startedAt.setTime(at(50 * MINUTE).getTime());
     const session = redeemed?.session ?? '';
     for (let minute = 10; minute < 60; minute += 10) {
@@ -305,7 +306,7 @@ describe('resolve', () => {
       START,
     );
     const redeemedAt = new Date(START);
-    const session = store.redeemTicket(ticket, redeemedAt)?.session ?? '';
+    const session = redeemTicket(store, ticket, redeemedAt)?.session ?? '';
     redeemedAt.setTime(at(50 * MINUTE).getTime());
     for (let minute = 10; minute < 60; minute += 10) {
       expect(store.resolve(session, at(minute * MINUTE))?.startedAt).toEqual(START);
@@ -322,7 +323,7 @@ describe('one restaurant at a time', () => {
       { accountId: ACCOUNT, tenantId: RESTAURANT_B, credentialsMark: MARK },
       at(MINUTE),
     );
-    const redeemed = store.redeemTicket(ticket, at(MINUTE));
+    const redeemed = redeemTicket(store, ticket, at(MINUTE));
     expect(redeemed?.ended).toEqual({
       accountId: ACCOUNT,
       tenantId: RESTAURANT_A,
@@ -354,8 +355,10 @@ describe('one restaurant at a time', () => {
       { accountId: ACCOUNT, tenantId: RESTAURANT_B, credentialsMark: MARK },
       at(SECOND),
     );
-    expect(store.redeemTicket(older, at(SECOND))).toBeNull();
-    expect(store.redeemTicket(newer, at(SECOND))?.access).toMatchObject({ tenantId: RESTAURANT_B });
+    expect(redeemTicket(store, older, at(SECOND))).toBeNull();
+    expect(redeemTicket(store, newer, at(SECOND))?.access).toMatchObject({
+      tenantId: RESTAURANT_B,
+    });
   });
 
   it('reports nothing as ended when the account had no running session', () => {
@@ -364,7 +367,7 @@ describe('one restaurant at a time', () => {
       { accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK },
       START,
     );
-    expect(store.redeemTicket(ticket, START)?.ended).toBeNull();
+    expect(redeemTicket(store, ticket, START)?.ended).toBeNull();
   });
 
   it('leaves the session and the ticket of another account alone', () => {
@@ -377,7 +380,7 @@ describe('one restaurant at a time', () => {
     enter(store, ACCOUNT, RESTAURANT_A, START);
     enter(store, ACCOUNT, RESTAURANT_B, at(SECOND));
     expect(store.resolve(others, at(SECOND))).toMatchObject({ accountId: OTHER_ACCOUNT });
-    expect(store.redeemTicket(othersTicket, at(SECOND))).not.toBeNull();
+    expect(redeemTicket(store, othersTicket, at(SECOND))).not.toBeNull();
   });
 });
 
@@ -385,7 +388,7 @@ describe('endSession', () => {
   it('ends the session and reports which one ended', () => {
     const store = createStaffAccessStore(deps);
     const session = enter(store, ACCOUNT, RESTAURANT_A, START);
-    expect(store.endSession(session)).toEqual({
+    expect(store.endSession(session, START)).toEqual({
       accountId: ACCOUNT,
       tenantId: RESTAURANT_A,
       startedAt: START,
@@ -396,15 +399,15 @@ describe('endSession', () => {
   it('reports nothing for an unknown or already ended session', () => {
     const store = createStaffAccessStore(deps);
     const session = enter(store, ACCOUNT, RESTAURANT_A, START);
-    store.endSession(session);
-    expect(store.endSession(session)).toBeNull();
-    expect(store.endSession('unbekannt')).toBeNull();
+    store.endSession(session, START);
+    expect(store.endSession(session, START)).toBeNull();
+    expect(store.endSession('unbekannt', START)).toBeNull();
   });
 
   it('leaves the session of another account alone', () => {
     const store = createStaffAccessStore(deps);
     const others = enter(store, OTHER_ACCOUNT, RESTAURANT_B, START);
-    store.endSession(enter(store, ACCOUNT, RESTAURANT_A, START));
+    store.endSession(enter(store, ACCOUNT, RESTAURANT_A, START), START);
     expect(store.resolve(others, START)).not.toBeNull();
   });
 });
@@ -415,7 +418,7 @@ describe('endForAccount', () => {
   it('ends the session of the account and reports which one ended', () => {
     const store = createStaffAccessStore(deps);
     const session = enter(store, ACCOUNT, RESTAURANT_A, START);
-    expect(store.endForAccount(ACCOUNT)).toEqual({
+    expect(store.endForAccount(ACCOUNT, START)).toEqual({
       accountId: ACCOUNT,
       tenantId: RESTAURANT_A,
       startedAt: START,
@@ -429,8 +432,8 @@ describe('endForAccount', () => {
       { accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK },
       START,
     );
-    expect(store.endForAccount(ACCOUNT)).toBeNull();
-    expect(store.redeemTicket(ticket, START)).toBeNull();
+    expect(store.endForAccount(ACCOUNT, START)).toBeNull();
+    expect(redeemTicket(store, ticket, START)).toBeNull();
   });
 
   it('leaves another account alone', () => {
@@ -441,10 +444,10 @@ describe('endForAccount', () => {
       START,
     );
     enter(store, ACCOUNT, RESTAURANT_A, START);
-    store.endForAccount(ACCOUNT);
+    store.endForAccount(ACCOUNT, START);
     // Das neue Ticket des anderen Kontos hat dessen Sitzung noch nicht beendet; erst das Einlösen täte es.
     expect(store.resolve(others, START)).not.toBeNull();
-    expect(store.redeemTicket(othersTicket, START)).not.toBeNull();
+    expect(redeemTicket(store, othersTicket, START)).not.toBeNull();
   });
 });
 
@@ -495,9 +498,9 @@ describe('sweep', () => {
 
   it('does not report a session that was ended on purpose', () => {
     const store = createStaffAccessStore(deps);
-    store.endSession(enter(store, ACCOUNT, RESTAURANT_A, START));
+    store.endSession(enter(store, ACCOUNT, RESTAURANT_A, START), START);
     enter(store, OTHER_ACCOUNT, RESTAURANT_B, START);
-    store.endForAccount(OTHER_ACCOUNT);
+    store.endForAccount(OTHER_ACCOUNT, START);
     expect(store.sweep(at(60 * MINUTE))).toEqual([]);
   });
 
@@ -524,6 +527,6 @@ describe('sweep', () => {
       START,
     );
     store.sweep(at(60 * SECOND - 1));
-    expect(store.redeemTicket(ticket, at(60 * SECOND - 1))).not.toBeNull();
+    expect(redeemTicket(store, ticket, at(60 * SECOND - 1))).not.toBeNull();
   });
 });

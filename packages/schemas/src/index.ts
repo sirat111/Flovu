@@ -981,10 +981,21 @@ export {
   OperatorAuditEntrySchema,
   type OperatorAuditEntry,
 } from './operator-audit-action.js';
+// Gründe für das Ende eines Zugriffs auf den Betrieb eines Restaurants (ADR 0075 Punkt 4, Migration 0072).
+export {
+  CUSTOMER_ACCESS_SESSION_END_REASONS,
+  type CustomerAccessSessionEndReason,
+  CUSTOMER_ACCESS_END_REASONS,
+  CustomerAccessEndReasonSchema,
+  type CustomerAccessEndReason,
+} from './customer-access.js';
 // Verzeichnis der Restaurants im Betreiber-Teil (ADR 0069, Nachtrag 2026-12-10).
 export { TenantDirectoryEntrySchema, type TenantDirectoryEntry } from './tenant-directory.js';
 // Kundenliste des Betreiber-Bereichs und der Weg in den Betrieb eines Kunden (ADR 0075).
 export {
+  OPERATOR_CUSTOMERS_PATH,
+  OperatorReturnUrlSchema,
+  type OperatorReturnUrl,
   OperatorCustomerSchema,
   type OperatorCustomer,
   OperatorCustomersResponseSchema,

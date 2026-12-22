@@ -60,21 +60,30 @@ afterEach(async () => {
   open = [];
 });
 
-function harness(): Harness {
+// Der Ausfall des Betreiber-Protokolls beim ausgleichenden Ende; eigene Klasse, damit die Logzeile sie nennen kann.
+class InventedOperatorLogOutage extends Error {
+  override readonly name = 'InventedOperatorLogOutage';
+}
+
+// `compensationFails`: Auch das ausgleichende Ende im Betreiber-Protokoll scheitert; dann steht dort ein Beginn ohne Ende.
+function harness(options: { readonly compensationFails?: boolean } = {}): Harness {
   const clock = movableClock(START);
   const base = createStaffAccessStore({ randomBytes: (size: number) => randomBytes(size) });
   const sessions: string[] = [];
   const store: StaffAccessStore = {
     ...base,
-    redeemTicket: (ticket, now) => {
-      const redeemed = base.redeemTicket(ticket, now);
-      if (redeemed !== null) sessions.push(redeemed.session);
-      return redeemed;
+    reserveTicket: (ticket, now) => {
+      const reserved = base.reserveTicket(ticket, now);
+      if (reserved !== null) sessions.push(reserved.session);
+      return reserved;
     },
   };
   const operatorLog: StaffAccessAuditEntry[] = [];
   const restaurantLog: StaffAccessAuditEntry[] = [];
   const writeOperator: StaffAccessAuditWrite = async (entry) => {
+    if (entry.event === 'ended' && options.compensationFails === true) {
+      throw new InventedOperatorLogOutage(FAILURE_TEXT);
+    }
     operatorLog.push(entry);
   };
   const writeRestaurant: StaffAccessAuditWrite = async (entry) => {
@@ -139,11 +148,17 @@ function setCookies(res: LightMyRequestResponse): string[] {
   return Array.isArray(header) ? header : [String(header)];
 }
 
-const entry = (event: StaffAccessAuditEntry['event']): StaffAccessAuditEntry => ({
-  event,
+const STARTED: StaffAccessAuditEntry = {
+  event: 'started',
   accountId: ACCOUNT,
   tenantId: RESTAURANT,
-});
+};
+// Das ausgleichende Ende nennt, warum es steht: Der Beginn kam im Protokoll des Restaurants nicht an.
+const ENDED_NOT_RECORDED: StaffAccessAuditEntry = {
+  ...STARTED,
+  event: 'ended',
+  reason: 'start_not_recorded',
+};
 
 describe('a start the restaurant log cannot write, through the whole app', () => {
   it('answers 500 without cookie, ends the session, closes the operator log and reports the SQLSTATE', async () => {
@@ -162,7 +177,7 @@ describe('a start the restaurant log cannot write, through the whole app', () =>
     ).toEqual([]);
     expect(res.headers.location).toBeUndefined();
 
-    // Die Sitzung entstand im Speicher und ist wieder beendet: Ihr Wert öffnet nichts.
+    // Die Sitzung war im Speicher vorgemerkt und ist wieder weg: Ihr Wert öffnet nichts.
     expect(h.sessions).toHaveLength(1);
     expect(h.store.storedKeys()).toEqual([]);
     for (const value of h.sessions) {
@@ -171,8 +186,8 @@ describe('a start the restaurant log cannot write, through the whole app', () =>
     }
 
     // Kein Beginn bleibt allein im Betreiber-Protokoll stehen.
-    expect(h.operatorLog).toEqual([entry('started'), entry('ended')]);
-    expect(h.restaurantLog).toEqual([entry('started')]);
+    expect(h.operatorLog).toEqual([STARTED, ENDED_NOT_RECORDED]);
+    expect(h.restaurantLog).toEqual([STARTED]);
 
     expect(h.reports).toEqual(
       expect.arrayContaining([
@@ -183,6 +198,66 @@ describe('a start the restaurant log cannot write, through the whole app', () =>
         }),
       ]),
     );
+    const visible = h.logLines.join('\n') + JSON.stringify(h.reports);
+    for (const secret of [FAILURE_TEXT, ticket, ACCOUNT, ...h.sessions]) {
+      expect(visible, `enthaelt ${secret}`).not.toContain(secret);
+    }
+  });
+
+  it('names no gap in the operator log when the compensating end was written', async () => {
+    const h = harness();
+    const ticket = h.store.issueTicket(
+      { accountId: ACCOUNT, tenantId: RESTAURANT, credentialsMark: MARK },
+      h.clock.deps.now(),
+    );
+
+    expect((await redeem(h, ticket)).statusCode).toBe(500);
+
+    expect(h.reports.filter((report) => report.kind === 'server.operator_audit_failed')).toEqual(
+      [],
+    );
+    expect(h.logLines.join('\n')).not.toContain('"event":"staff_access.start_left_open"');
+  });
+});
+
+// Scheitert nach dem Beginn im Betreiber-Protokoll das Protokoll des Restaurants und dazu das ausgleichende Ende, steht
+// im Betreiber-Protokoll ein Beginn ohne Ende. Das ist eine Lücke und wird als solche benannt: eine eigene Logzeile mit
+// dem Restaurant und den Klassen der Ursachen, eine eigene Meldung unter `server.operator_audit_failed`.
+describe('a start left open in the operator log, through the whole app', () => {
+  it('logs and reports the gap with the restaurant, the causes and the SQLSTATE, without account or text', async () => {
+    const h = harness({ compensationFails: true });
+    const ticket = h.store.issueTicket(
+      { accountId: ACCOUNT, tenantId: RESTAURANT, credentialsMark: MARK },
+      h.clock.deps.now(),
+    );
+
+    const res = await redeem(h, ticket);
+
+    expect(res.statusCode).toBe(500);
+    expect(
+      setCookies(res).filter((cookie) => cookie.startsWith(`${STAFF_ACCESS_COOKIE_NAME}=`)),
+    ).toEqual([]);
+    expect(h.store.storedKeys()).toEqual([]);
+    expect(h.operatorLog).toEqual([STARTED]);
+
+    const gapLines = h.logLines.filter((line) =>
+      line.includes('"event":"staff_access.start_left_open"'),
+    );
+    expect(gapLines).toHaveLength(1);
+    expect(JSON.parse(gapLines[0] ?? 'null')).toMatchObject({
+      level: 50,
+      tenant_id: RESTAURANT,
+      cause_classes: ['RestaurantAccessLogWriteFailed', 'InventedOperatorLogOutage'],
+    });
+    expect(h.reports.filter((report) => report.kind === 'server.operator_audit_failed')).toEqual([
+      expect.objectContaining({
+        source: 'server',
+        error_type: 'customer_access_start_left_open',
+        error_code: SQLSTATE,
+        route: 'none',
+        tenant_id: RESTAURANT,
+      }),
+    ]);
     const visible = h.logLines.join('\n') + JSON.stringify(h.reports);
     for (const secret of [FAILURE_TEXT, ticket, ACCOUNT, ...h.sessions]) {
       expect(visible, `enthaelt ${secret}`).not.toContain(secret);

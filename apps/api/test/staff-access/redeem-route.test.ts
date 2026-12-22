@@ -13,6 +13,7 @@ import {
 } from '../../src/staff-access/session-store.js';
 import type { IpThrottleConfig } from '../../src/throttle.js';
 import { movableClock, type MovableClock } from '../helpers/clock.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Einlöse-Weg `POST /api/staff-access/redeem` und das Einhängen der Zugriffs-Sitzung (ADR 0075 Punkt 1 und 2,
 // Nachtrag 2026-12-14 Punkt 1, 4 und 5), ohne Datenbank: Die Kontoprüfung je Anfrage ist am Betreiber-Teil ersetzt
@@ -253,7 +254,7 @@ describe('redeem switched off', () => {
   it('ignores the access cookie in the session hook', async () => {
     const on = harness();
     const off = harness({ customerAccess: false });
-    const value = on.store.redeemTicket(issue(on), START)?.session;
+    const value = redeemTicket(on.store, issue(on), START)?.session;
     if (value === undefined) throw new Error('test setup: ticket not redeemed');
     // Mit Schalter erkennt der Hook die Sitzung (403, Route für den Betreiber gesperrt); ohne Schalter ist sie keine
     // (401).
@@ -387,7 +388,7 @@ describe('a failed redeem', () => {
       },
       h.clock.deps.now(),
     );
-    const session = h.store.redeemTicket(other, h.clock.deps.now())?.session;
+    const session = redeemTicket(h.store, other, h.clock.deps.now())?.session;
     if (session === undefined) throw new Error('test setup: ticket not redeemed');
     return session;
   }

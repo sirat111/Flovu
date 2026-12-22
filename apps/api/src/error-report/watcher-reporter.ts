@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { ErrorReport, ErrorSource, WatcherContent, WatcherMessage } from '@fluvo/schemas';
+import type {
+  ErrorKind,
+  ErrorReport,
+  ErrorSource,
+  WatcherContent,
+  WatcherMessage,
+} from '@fluvo/schemas';
 import type { ReportLogger } from './logger.js';
 import type { FlushableReporter } from './log-reporter.js';
 import { createReportLog, type ReportLogLimits } from './report-log.js';
@@ -39,6 +45,15 @@ export const DEFAULT_WATCHER_LIMITS: WatcherLimits = {
   queueSize: 50,
 };
 
+// Arten, die je Meldung einzeln hinausgehen: ohne Buendel, damit eine zweite kurz nach der ersten sofort ankommt, und
+// ohne Deckel, damit eine Fehlerserie sie nicht zurueckhaelt. Sie zaehlen auch nicht gegen den Deckel, sonst druecken
+// sie echte Fehler darunter. Deshalb nur seltene Hinweise, die ein Mensch je Vorfall sehen soll; die Grenze der
+// Warteschlange gilt fuer sie wie fuer alle.
+const UNBUNDLED_KINDS: ReadonlySet<ErrorKind> = new Set<ErrorKind>([
+  // Beginn eines Zugriffs auf den Betrieb eines Restaurants (ADR 0075 Punkt 6).
+  'server.operator_customer_access_started',
+]);
+
 // Der Fingerabdruck traegt keine IDs: sonst waere jede Bestellung ein eigener Fehler.
 type Fingerprint = Pick<ErrorReport, 'source' | 'kind' | 'error_type' | 'route' | 'version'> & {
   readonly error_code?: string;
@@ -69,7 +84,7 @@ function keyOf(f: Fingerprint): string {
 }
 
 function bundleMessage(
-  bundle: Bundle,
+  bundle: Pick<Bundle, 'id' | 'fingerprint'>,
   message: 'error' | 'repeated',
   count: number,
   firstAt: string,
@@ -151,7 +166,18 @@ export function createWatcherReporter(options: {
     if (summary !== null) enqueue(withheldMessage(newId(), summary), null);
   }
 
+  // Vor dem Deckel: Eine ungebuendelte Art beruehrt weder Buendel noch Deckel, auch nicht sein Fenster.
+  function handleUnbundled(report: ErrorReport): void {
+    reportLog.write(report);
+    const single = { id: report.report_id, fingerprint: fingerprintOf(report) };
+    enqueue(bundleMessage(single, 'error', 1, report.at, report.at), report.kind);
+  }
+
   function handle(report: ErrorReport): void {
+    if (UNBUNDLED_KINDS.has(report.kind)) {
+      handleUnbundled(report);
+      return;
+    }
     const t = now().getTime();
     rollCap(t);
     const fingerprint = fingerprintOf(report);
