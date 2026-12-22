@@ -1,7 +1,7 @@
 # AP-223 · Betreiber-Bereich: im Betrieb eines Kunden handeln (S2 · Schreiben und Zuschreibung)
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-18
+- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-22
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-16
@@ -90,12 +90,12 @@ Angefragt 2026-12-16.
 - Antwort des Anwalts auf Q116, bevor der Schalter in Produktion angeht (wie AP-222)
 - Vorführung über `pnpm demo:betreiber:throwaway` (Abschnitte 81 bis 87) ansehen und bestätigen
 - Entscheidung, ob die Restaurant-App im Zugriff die freigeschalteten Handlungen öffnen soll (eigenes Paket; bis dahin kann der Betreiber im Browser nichts ändern)
-- Ansage für Push und Pull Request (Sirat 2026-12-18: nur committen, nicht pushen); Reihenfolge beim Zusammenführen: AP-222 (auf `main`), dann AP-223, dann AP-224
+- Push, Pull Request und Mergen — von Sirat am 2026-12-22 angesagt
 - Symbol im Inhaber-Protokoll: der Bereich „Betreiber-Zugriff“ benutzt das Schild, das schon für Kundendaten steht; ein eigenes wäre eine Entscheidung im Design-System
 
 ## Ergebnis
 
-Gebaut, geprüft und auf dem Zweig committet, auf dem Stand von `main` vom 2026-12-18 (nicht gepusht); die Vorführung steht aus.
+Gebaut, geprüft und am 2026-12-22 mit Pull Request 368 nach `main` gemergt; nicht ausgeliefert; die Vorführung steht aus.
 
 - Der Betreiber handelt im Betrieb als `operator:<Konto-ID>`; Verlauf, Inhaber-Protokoll und Tageszahlen zeigen „Betreiber“ ohne Name.
 - Standard „abgewiesen“ mit Freischaltung je Route: 64 Routen offen, 19 gesperrt (dazu KI-Annahme schalten und Durchstell-Nummer, über die nichts entschieden ist); lesende Routen sind pauschal offen und verändern nichts (durchgesehen 2026-12-16).
