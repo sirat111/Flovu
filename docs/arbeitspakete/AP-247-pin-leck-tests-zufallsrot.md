@@ -1,14 +1,14 @@
 # AP-247 · Leck-Tests für PIN: kein zufälliges Rot mehr
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-22 · **Zuletzt geändert:** 2026-12-22
 - **Herkunft:** Vorschlag Jarvis (Fund beim Mergen, CI-Lauf 51037569190 auf [Flovu#366](https://github.com/sirat111/Flovu/pull/366))
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-22 (nur Testcode, kein Produktcode)
-- **Phase:** Sichern
+- **Phase:** —
 - **Rang:** 2.95412 — Notwendigkeit: zufälliges Rot am Pflicht-Tor kostet je Treffer einen ganzen Prüflauf und hält die Merge-Kette auf (ADR 0018)
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-22 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-22 · **Fertig am:** 2026-12-22
 
 ## Ziel
 
@@ -63,9 +63,9 @@ Prüfbar formuliert. Jedes wird am Ende einzeln abgehakt.
 - [x] Gegenprobe: Steht die PIN wirklich in einem Ereignis oder im Ergebnis, wird der Test rot (Fehler nur für die Probe eingebaut, nicht eingecheckt)
 - [x] Die Aussage ist unverändert: Einladungs-Token und PIN in keinem Ereignis und nicht im Ergebnis, Geräte-Schlüssel in keinem Ereignis
 - [x] Im durchsuchten Text steht nach dem Herausnehmen von Kennungen und Zeitstempeln nichts Zufälliges mehr (am echten Lauf angesehen)
-- [ ] Die Geschwister-Stellen im vereinbarten Umfang messen genauso; alle übrigen stehen in der Tabelle oben — **Abweichung, Sirat entscheidet:** Vereinbart war „alle Stellen“ auf der Grundlage von acht Dateien. Die vollständige Suche fand rund 165. Umgestellt sind alle gefundenen Stellen mit drei oder vier Zeichen in Texten mit zufälligen Kennungen und die fünfstelligen der ersten Liste; die übrigen stehen in der zweiten Tabelle
+- [x] Die Geschwister-Stellen im vereinbarten Umfang messen genauso; alle übrigen stehen in der Tabelle oben — **Abweichung, von Sirat angenommen am 2026-12-22 („Umfang reicht“):** Vereinbart war „alle Stellen“ auf der Grundlage von acht Dateien. Die vollständige Suche fand rund 165. Umgestellt sind alle gefundenen Stellen mit drei oder vier Zeichen in Texten mit zufälligen Kennungen und die fünfstelligen der ersten Liste; die übrigen stehen in der zweiten Tabelle
 - [x] Kein Produktcode geändert; kein Test gelöscht, übersprungen oder gelockert
-- [ ] `pnpm check:throwaway` grün; CI grün — lokal grün am 2026-12-22; CI steht aus
+- [x] `pnpm check:throwaway` grün; CI grün — beides am 2026-12-22
 
 ## Team
 
@@ -89,14 +89,14 @@ Prüfbar formuliert. Jedes wird am Ende einzeln abgehakt.
 - [x] 3 · Bauen — elf Testdateien umgestellt; gezielt grün (10 Datenbank-Dateien mit 124 Tests, `onboard-run` und Helfer-Test mit 91 Tests), Typen, Lint und Format der geänderten Dateien grün
 - [x] 4 · Prüfen — `code-reviewer` ohne Vorwissen, zwei Durchgänge, Blocker: keine; seine Funde (zwei vierstellige Stellen im Kern) sind umgestellt
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-22 (20.065 Unit-, 8.110 Datenbank-Tests); nur Testcode, keine Abhängigkeit geändert; `pnpm audit` und Abdeckungslauf nicht gefahren
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-22; Pull Request [Flovu#370](https://github.com/sirat111/Flovu/pull/370); keine eigene Übergabe-Notiz, Skills unverändert
 
 ## Braucht von Sirat
 
 - Freigabe des Plans und Code-Ansage (nur Testcode) — erteilt 2026-12-22
 - Umfang — entschieden 2026-12-22: alle Stellen mit Ziffernwerten in der Prüfkette (acht Testdateien)
 - Commit, Push und Pull Request — angesagt 2026-12-22 („wenn grün“)
-- Offen: Entscheidung zur Abweichung beim Umfang, Vorführung, Mergen
+- Abweichung beim Umfang angenommen und Vorführung bestätigt am 2026-12-22. Gemergt wird von Sirat.
 
 ## Ergebnis
 
