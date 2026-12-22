@@ -28,6 +28,7 @@ import {
 import { createOrderUnderQuoteKey, findByIdempotencyKey, priceOrderDraft } from './create-order.js';
 import type { Clock, IdSource } from './deps.js';
 import { LOCK_TENANT_ID } from './closing-lock.js';
+import { readSpokenItemNames } from './spoken-item-names.js';
 import { rowCountOf, TENANT } from './sql-helpers.js';
 
 // Angebot mit Nummer (ADR 0070). Ablegen rechnet den Entwurf mit derselben Rechnung und demselben Urteil wie
@@ -121,8 +122,8 @@ export async function readQuoteMemory(
   };
 }
 
-// Jede Position des Ergebnisses nennt die Namen ihrer gewaehlten Optionen: Ein Kanal, der das Angebot vorliest, nennt
-// sie mit.
+// Das Ergebnis ist zum Vorlesen: Jede Position nennt die Namen ihrer gewaehlten Optionen und ihr Gericht so, wie der Gast
+// es unterscheiden kann. Die Bestellung uebernimmt daraus nichts, sie traegt den Namen der Karte.
 export async function saveOrderQuote(
   tx: Tx,
   input: SaveOrderQuoteInput,
@@ -161,6 +162,8 @@ export async function saveOrderQuote(
        ${verdict.payable_total_cents}, ${now}, ${expiresAt}, ${promisedMinutes})
   `);
 
+  const itemIds = draft.items.map((item) => item.item_id.toLowerCase());
+  const heardNames = await readSpokenItemNames(tx, itemIds);
   const totals = {
     ok: true,
     quote_id: quoteId,
@@ -169,7 +172,7 @@ export async function saveOrderQuote(
       const included = line.options_snapshot.filter((option) => option.included === true);
       return {
         item_index: index,
-        item_name: line.item_name,
+        item_name: heardNames.get(itemIds[index] ?? '') ?? line.item_name,
         variant_name: line.variant_name,
         quantity: line.quantity,
         line_total_cents: line.line_total_cents,

@@ -13,6 +13,7 @@ import {
   connectMigrator,
   runAsTenant,
   seedAlwaysOpen,
+  seedCategory,
   seedDeliveryZone,
   seedIngredient,
   seedOption,
@@ -55,6 +56,10 @@ let customerA: string;
 // Extra und Zutat an der Pizza von A.
 let extraA: string;
 let ingredientA: string;
+// Die Sorte steht in der Kategorie, nicht im Namen: A fuehrt eine Kategorie „Pizza“ mit zwei Gerichten, B (geoeffnet)
+// eine mit der „Vesuvio“.
+let pizzaKindA: readonly string[];
+let vesuvioB: OrderableItem;
 
 beforeAll(async () => {
   migrator = await connectMigrator();
@@ -96,6 +101,18 @@ beforeAll(async () => {
     name: 'Pasta Mandant B aus',
     available: false,
   });
+
+  const pizzaA = await seedCategory(migrator, a, treeA.menuId, { name: 'Pizza', sortOrder: 1 });
+  const kindA: string[] = [];
+  for (const name of ['Rustica Mandant A', 'Capri Mandant A']) {
+    kindA.push((await seedOrderableItem(migrator, a, pizzaA, { name })).itemId);
+  }
+  pizzaKindA = [itemA.itemId, ...kindA];
+  const pizzaB = await seedCategory(migrator, bOpen, treeBOpen.menuId, {
+    name: 'Pizza',
+    sortOrder: 1,
+  });
+  vesuvioB = await seedOrderableItem(migrator, bOpen, pizzaB, { name: 'Vesuvio' });
 
   extraA = await seedOption(migrator, a, itemA.itemId, { name: 'Mandantenkäse A' });
   await seedOptionVariantPrice(migrator, a, {
@@ -140,6 +157,23 @@ describe('order checks between two restaurants', () => {
       checkMenuItem(tx, { item_id: itemA.itemId, variant_id: itemA.variantId }, CTX),
     );
     expect(byIdForB).toEqual({ outcome: 'not_found', next_step: 'offer_alternative' });
+  });
+
+  it('checkMenuItem: a dish named with the category of B is never found for A', async () => {
+    const forB = await withTenant(bOpen, (tx) =>
+      checkMenuItem(tx, { query: 'Pizza Vesuvio' }, CTX),
+    );
+    const forA = await withTenant(a, (tx) => checkMenuItem(tx, { query: 'Pizza Vesuvio' }, CTX));
+    expect(forB).toMatchObject({ outcome: 'found', item_id: vesuvioB.itemId });
+    expect(forA).toEqual({ outcome: 'not_found', next_step: 'offer_alternative' });
+  });
+
+  it('checkMenuItem: only the kind gives A only dishes of A', async () => {
+    const forA = await withTenant(a, (tx) => checkMenuItem(tx, { query: 'Pizza' }, CTX));
+    expect(forA).toMatchObject({ outcome: 'ambiguous', next_step: 'ask_which_item' });
+    if (forA.outcome !== 'ambiguous') return;
+    expect(new Set(forA.candidates.map((c) => c.item_id))).toEqual(new Set(pizzaKindA));
+    expect(forA.candidates.map((c) => c.item_id)).not.toContain(vesuvioB.itemId);
   });
 
   it('checkOrderQuote: an item ID of A is not found for B while B is open', async () => {

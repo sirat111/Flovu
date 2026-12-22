@@ -25,7 +25,7 @@ type Candidate = ItemMatch & { readonly sortKey: string };
 // Wortanfang (E2): „sala" trifft „Pizza Salami", „ala" nicht. Als Wortgrenze zaehlt jedes Zeichen,
 // das weder Buchstabe noch Ziffer ist (Leerzeichen, Bindestrich, Klammer).
 const WORD_CHAR = /[\p{L}\p{N}]/u;
-function matchesAtWordStart(text: string, query: string): boolean {
+export function matchesAtWordStart(text: string, query: string): boolean {
   let from = text.indexOf(query);
   while (from !== -1) {
     const before = from === 0 ? undefined : text[from - 1];

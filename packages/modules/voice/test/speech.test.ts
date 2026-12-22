@@ -66,6 +66,7 @@ const MENU = {
   },
   not_found: { outcome: 'not_found', next_step: 'offer_alternative' },
   indistinguishable: { outcome: 'indistinguishable', next_step: 'hand_to_human' },
+  kind_only: { outcome: 'kind_only', next_step: 'ask_which_item' },
   part_not_on_item: { outcome: 'part_not_on_item', next_step: 'hand_to_human' },
   unavailable: {
     outcome: 'unavailable',
@@ -345,6 +346,15 @@ describe('check_menu_item sentences', () => {
     expect(text).toContain('Pizza Margherita');
     expect(text).toContain('groß');
     expect(text).toMatch(/9,50\s?€/);
+  });
+
+  // Nur die Sorte, und davon mehr, als eine Rueckfrage vorlesen kann: eine offene Frage statt einer Auswahl.
+  it('asks openly which one when the guest named only the kind', () => {
+    for (const call of [FIRST_ASK_ORDER_TYPE_KNOWN, FOLLOW_UP_ORDER_TYPE_OPEN]) {
+      expect(speakMenuItemCheck(MENU.kind_only, call)).toBe(
+        'Davon gibt es mehrere. Sagen Sie mir bitte den genauen Namen.',
+      );
+    }
   });
 
   it('names the candidates and choices to ask for', () => {

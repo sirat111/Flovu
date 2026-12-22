@@ -238,3 +238,65 @@ describe('checkMenuItem with the name of a combo', () => {
     });
   });
 });
+
+// Die Kategorie zaehlt bei der Suche nach dem Gericht mit; der Vorrang des Gerichts vor der Kombi bleibt: Ein genauer
+// Treffer schlaegt jede Kombi, eine Kombi genau dieses Namens schlaegt einen ungenauen Treffer und die blosse Sorte, eine
+// Kombi auf einen Teil des Namens gilt nur ohne jedes Gericht.
+describe('checkMenuItem with a category against the name of a combo', () => {
+  let migrator: DbClient;
+  let shop: OfferShop;
+  let vesuvio: string;
+  const offers = new Map<string, string>();
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+    shop = await seedOfferShop(migrator, 'Kombi-Kategorie');
+    vesuvio = await seedItem(migrator, shop.tenantId, shop.pizza, { name: 'Vesuvio' });
+    await seedVariant(migrator, shop.tenantId, vesuvio, { name: '28 cm', priceCents: 990 });
+    for (const name of ['Pizza Vesuvio', 'Pastaliebe', 'Getränke', 'Pizza Funghi']) {
+      const offerId = await seedComboOffer(migrator, shop.tenantId, { name });
+      const componentId = await seedComboComponent(migrator, shop.tenantId, { offerId });
+      await seedComboComponentItem(migrator, shop.tenantId, { componentId, itemId: shop.penne });
+      offers.set(name, offerId);
+    }
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  const check = (args: CheckMenuItemArgs): Promise<MenuItemCheck> =>
+    withTenant(shop.tenantId, (tx) => checkMenuItem(tx, args, { now: MONDAY_NOON }));
+
+  it('takes the dish named with its category over a combo of the same name', async () => {
+    expect(await check({ query: 'Pizza Vesuvio' })).toMatchObject({
+      outcome: 'found',
+      item_id: vesuvio,
+    });
+  });
+
+  it('takes the one dish of a kind over a combo that only starts with the kind', async () => {
+    expect(await check({ query: 'Pasta' })).toMatchObject({
+      outcome: 'found',
+      item_id: shop.penne,
+    });
+  });
+
+  it('takes a combo of exactly the spoken name over the kind and over a longer dish name', async () => {
+    expect(await check({ query: 'Getränke' })).toMatchObject({
+      outcome: 'combo_found',
+      offer_id: offers.get('Getränke'),
+    });
+    expect(await check({ query: 'Pizza Funghi' })).toMatchObject({
+      outcome: 'combo_found',
+      offer_id: offers.get('Pizza Funghi'),
+    });
+  });
+
+  it('takes a combo by a part of its name when no dish fits at all', async () => {
+    expect(await check({ query: 'Pastalie' })).toMatchObject({
+      outcome: 'combo_found',
+      offer_id: offers.get('Pastaliebe'),
+    });
+  });
+});

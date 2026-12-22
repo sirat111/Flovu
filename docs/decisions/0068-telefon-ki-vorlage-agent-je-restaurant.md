@@ -212,3 +212,15 @@ Gilt mit der Entscheidung vor dem Abheben ([ADR 0067](0067-telefonweg-twilio-ret
 - **Je Rolle eigene Takte (2026-12-18).** Abgleich und Drift (K30) laufen je Rolle in einem eigenen Takt mit der Vorlagen-Version der Rolle; jeder bucht nur Stände seiner Rolle. So verdeckt ein Fehler, eine Drosselung oder ein aufgegebener Stand des einen Agenten nie den anderen. Kartenänderungen machen nur den Bestell-Agenten fällig, eine neue zweite Nummer nur den Notfall-Agenten.
 - **Nie von selbst live.** Der Notfall-Agent wird nur per Befehl veröffentlicht; ein neuer Entwurf wird sofort gemeldet (`fallback_publish_pending`), danach täglich erinnert. Bis zum Befehl stellt er an die alte Nummer durch.
 - Hebt der Notfall-Agent ab, ohne dass der Webhook ihn gewählt hat, meldet der Server `server.voice_webhook_fallback` ([ADR 0060](0060-fehler-meldeweg-ohne-sentry.md), Nachtrag 2026-12-17).
+
+## Nachtrag 2026-12-22: Version 9 — Gerichte mit Sorte und Nummer (AP-248)
+
+Gilt ab `TEMPLATE_VERSION = 9` (AP-248); der Notfall-Agent ändert sich nicht. Anlass: ein Testgespräch mit Version 8. Auf „nicht gefunden“ und die Rückfrage, welche Pizza es stattdessen sein soll, sagte die KI zu „Vesuvio“ ohne neuen Aufruf von `check_menu_item`, dass es das Gericht nicht gebe; mit der Sorte davor hätte der Server es gefunden. Die Server-Suche findet ein Gericht nun über seinen ganzen Namen oder seine Nummer, auch mit der Sorte davor oder dahinter, sonst über den Anfang des Namens ([FEST] Regeln 5, 9 unberührt). Geändert ist nur der Teil „Anweisungen an die KI“ (`TAKE_PROMPT`, `TOOL_TEXT.query`).
+
+- Die KI prüft jeden Namen und jede Nummer, die der Gast nach einer Rückfrage oder nach „nicht gefunden“ neu oder anders nennt, wieder mit `check_menu_item`, auch wenn er einem früheren ähnelt.
+- Die KI sagt nie von sich aus, dass es ein Gericht nicht gibt; das sagt nur der Server.
+- `query` trägt Name oder Nummer, wie der Gast sie sagt, mit der Sorte, wenn er sie genannt hat, auch aus einem früheren Satz („Pizza“, dann „Vesuvio“ → „Pizza Vesuvio“); Größe, Menge, Extras und „ohne“ gehören in ihre eigenen Felder, nicht in `query`.
+- Fragt der Server, welches Gericht gemeint ist, und nennt er Kandidaten (etwa ein gleicher Name in zwei Kategorien, „Meinen Sie Pizza Rustica oder Pasta Rustica?“), nimmt die KI die `item_id` des gewählten; nennt er keine (nur die Sorte hat viele Gerichte, Ausgang `kind_only` mit `ask_which_item`), geht wieder `query` hin.
+- Führt die Karte einen Namen in zwei Kategorien, nennt der Server das Gericht dem Gast überall mit der Kategorie, auch in Bestätigung und Zusammenfassung: Sonst klänge das falsche der beiden wie das richtige. Bestellung und Bon tragen weiter Namen und Nummer der Karte.
+- Als Sorte zählt nur das Wort der Kategorie selbst, in Einzahl oder Mehrzahl, auch in „Nudelgerichte“ oder „Pizzaspezialitäten“. „Pizza“ meint nie „Pizzabrötchen“.
+- KI-Ansage, Datenschutz-Text, Zusammenfassung, Größenfrage, Kanten, Modell und Sprechpausen bleiben wie in Version 8. Der Fingerabdruck der Vorlage ändert sich; der Abgleich zieht alle Bestell-Agenten nach (Punkt 1, Folgen).

@@ -53,6 +53,23 @@ function whichPartText(
   }
 }
 
+// Antworten ohne weitere Angaben haben genau einen Satz.
+const FIXED_TEXT = {
+  price_missing:
+    'Den Preis dafür kann ich nicht sicher nennen. Ich verbinde Sie mit dem Restaurant.',
+  kind_only: 'Davon gibt es mehrere. Sagen Sie mir bitte den genauen Namen.',
+  not_found: 'Das habe ich auf der Karte nicht gefunden.',
+  part_not_on_item: 'Das kann ich nicht sicher zuordnen. Ich verbinde Sie mit dem Restaurant.',
+  indistinguishable:
+    'Dazu gibt es mehrere gleichnamige Gerichte. Einen Moment bitte, ich verbinde Sie mit dem Restaurant.',
+} as const satisfies Partial<Record<MenuItemCheck['outcome'], string>>;
+
+function hasFixedText(
+  result: MenuItemCheck,
+): result is Extract<MenuItemCheck, { readonly outcome: keyof typeof FIXED_TEXT }> {
+  return Object.hasOwn(FIXED_TEXT, result.outcome);
+}
+
 // Was der Aufruf schon trug. Pflicht, damit jede Aufrufstelle es ausdruecklich weiss.
 export interface SpokenMenuItemCall {
   // Eine Groesse in den Worten des Gastes oder die Kennung des Gerichts: Dann ist es nicht mehr die erste Frage nach der
@@ -66,6 +83,7 @@ export interface SpokenMenuItemCall {
 // Der Preis steht im Ergebnis, wie ihn die Rechnung nennt; der Satz rechnet nichts. Die Saetze zu Angeboten nennen nie
 // einen Betrag.
 export function speakMenuItemCheck(result: MenuItemCheck, call: SpokenMenuItemCall): string {
+  if (hasFixedText(result)) return FIXED_TEXT[result.outcome];
   switch (result.outcome) {
     case 'found':
       return call.orderTypeKnown ? foundText(result) : notedText(result);
@@ -87,8 +105,6 @@ export function speakMenuItemCheck(result: MenuItemCheck, call: SpokenMenuItemCa
       return result.part === 'extra'
         ? 'Dazu gibt es mehrere gleichnamige Extras. Einen Moment bitte, ich verbinde Sie mit dem Restaurant.'
         : 'Dazu gibt es mehrere gleichnamige Zutaten. Einen Moment bitte, ich verbinde Sie mit dem Restaurant.';
-    case 'price_missing':
-      return 'Den Preis dafür kann ich nicht sicher nennen. Ich verbinde Sie mit dem Restaurant.';
     case 'ambiguous':
       return fitting(
         `Meinen Sie ${either(result.candidates.map((c) => c.name))}?`,
@@ -98,12 +114,6 @@ export function speakMenuItemCheck(result: MenuItemCheck, call: SpokenMenuItemCa
     case 'combo_ambiguous':
     case 'combo_unavailable':
       return comboText(result);
-    case 'not_found':
-      return 'Das habe ich auf der Karte nicht gefunden.';
-    case 'part_not_on_item':
-      return 'Das kann ich nicht sicher zuordnen. Ich verbinde Sie mit dem Restaurant.';
-    case 'indistinguishable':
-      return 'Dazu gibt es mehrere gleichnamige Gerichte. Einen Moment bitte, ich verbinde Sie mit dem Restaurant.';
     case 'unavailable':
       return fitting(
         `${result.item_name} ist gerade leider nicht verfügbar.`,
