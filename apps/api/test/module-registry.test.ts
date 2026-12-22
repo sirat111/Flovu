@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createFakeAgentAdmin } from '@fluvo/module-voice/testing';
+import { createFakeAgentAdmin, createFakeFallbackAgentAdmin } from '@fluvo/module-voice/testing';
 import { describe, expect, it } from 'vitest';
 import { createModuleRegistry } from '../src/modules.js';
 
@@ -44,6 +44,21 @@ describe('module registry of the server', () => {
     expect(timersOf(createModuleRegistry({ voice: { sync: SYNC } }))).toEqual([
       ['printing', 'print_timeout', 5_000],
       ['voice', 'voice_sync', 30_000],
+    ]);
+  });
+
+  it('with a fallback agent in the settings the voice module has a second sync and a second drift timer for it', () => {
+    const fallback = {
+      admin: createFakeFallbackAgentAdmin(),
+      readTransferNumber: () => Promise.resolve(null),
+    };
+    const both = { deps: { ...SYNC.deps, fallback } };
+    expect(timersOf(createModuleRegistry({ voice: { sync: both, drift: both } }))).toEqual([
+      ['printing', 'print_timeout', 5_000],
+      ['voice', 'voice_sync', 30_000],
+      ['voice', 'voice_fallback_sync', 30_000],
+      ['voice', 'voice_drift', 60_000],
+      ['voice', 'voice_fallback_drift', 60_000],
     ]);
   });
 

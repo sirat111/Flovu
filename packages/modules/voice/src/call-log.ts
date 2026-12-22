@@ -1,11 +1,13 @@
 import { countValidConversationQuotes, discardConversationQuotes } from '@fluvo/core';
 import { isLockConflict, sql, withTenant, type Tx } from '@fluvo/db';
+import { VoiceWebhookDecisionSchema } from '@fluvo/schemas';
 import type {
   VoiceCallEnded,
   VoiceCallEndResult,
   VoiceCallRecordResult,
   VoiceCallStarted,
   VoiceProviderName,
+  VoiceWebhookDecision,
 } from '@fluvo/schemas';
 
 // Anrufe in `voice_calls` festhalten, je in einer eigenen Transaktion unter dem Tenant, dem der Agent gehoert. Ohne
@@ -232,4 +234,67 @@ export async function markCallEscalated(tx: Tx, call: LockedCall): Promise<void>
     sql`update voice_calls set outcome = 'escalated'
          where tenant_id = ${TENANT} and id = ${call.id}::uuid and order_id is null`,
   );
+}
+
+// Die Entscheidung vor dem Abheben je Anruf, ohne Rufnummer (K28). Nur das erste Mal wird sie festgehalten; ein
+// wiederholter Webhook bekommt die festgehaltene zurueck (`duplicate`). Eine fremde Anruf-ID aendert nichts.
+export type WebhookDecisionResult =
+  | {
+      readonly ok: true;
+      readonly status: 'recorded' | 'duplicate';
+      readonly decision: VoiceWebhookDecision;
+    }
+  | { readonly ok: false; readonly error: 'foreign_call' };
+
+export async function recordWebhookDecision(
+  tenantId: string,
+  call: {
+    readonly provider: VoiceProviderName;
+    readonly provider_call_id: string;
+    readonly decision: VoiceWebhookDecision;
+  },
+): Promise<WebhookDecisionResult> {
+  return withTenant(tenantId, async (tx) => {
+    const inserted = await tx.execute(
+      sql`insert into voice_calls (tenant_id, provider, provider_call_id, webhook_decision)
+          values (${TENANT}, ${call.provider}, ${call.provider_call_id}, ${call.decision})
+          on conflict (provider, provider_call_id) do nothing
+          returning id`,
+    );
+    if (inserted.rows.length > 0) {
+      return { ok: true, status: 'recorded', decision: call.decision };
+    }
+    // Es gibt die Zeile schon. Die eigene traegt die erste Entscheidung zurueck; eine fremde Anruf-ID ist unsichtbar.
+    const own = await tx.execute<{ webhook_decision: string | null }>(
+      sql`select webhook_decision from voice_calls
+           where tenant_id = ${TENANT} and provider = ${call.provider}
+             and provider_call_id = ${call.provider_call_id}`,
+    );
+    const row = own.rows[0];
+    if (row === undefined) return { ok: false, error: 'foreign_call' };
+    // Eine Zeile ohne Webhook-Entscheidung (etwa aus einem fruehen Funktionsaufruf) bekommt die jetzige als Ergebnis;
+    // schreiben kann `fluvo_app` die Spalte nicht mehr nachtraeglich.
+    const decision =
+      row.webhook_decision === null
+        ? call.decision
+        : VoiceWebhookDecisionSchema.parse(row.webhook_decision);
+    return { ok: true, status: 'duplicate', decision };
+  });
+}
+
+// Die festgehaltene Entscheidung vor dem Abheben zu einem Anruf, unter dem Tenant; `null`, wenn es keine Zeile oder
+// keine Entscheidung gibt. Dient dem Meldeweg, wenn der Notfall-Agent abhebt, ohne dass der Server ihn gewaehlt hat.
+export async function readWebhookDecision(
+  tenantId: string,
+  provider: VoiceProviderName,
+  callId: string,
+): Promise<VoiceWebhookDecision | null> {
+  return withTenant(tenantId, async (tx) => {
+    const res = await tx.execute<{ webhook_decision: string | null }>(
+      sql`select webhook_decision from voice_calls
+           where tenant_id = ${TENANT} and provider = ${provider} and provider_call_id = ${callId}`,
+    );
+    const value = res.rows[0]?.webhook_decision;
+    return value === undefined || value === null ? null : VoiceWebhookDecisionSchema.parse(value);
+  });
 }

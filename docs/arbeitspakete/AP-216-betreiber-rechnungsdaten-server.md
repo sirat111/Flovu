@@ -1,14 +1,14 @@
 # AP-216 · Betreiber-Bereich S4a: Rechnungsdaten je Kunde auf dem Server
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-10 · **Zuletzt geändert:** 2026-12-16
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-10 · **Zuletzt geändert:** 2026-12-18
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-16
-- **Phase:** Sichern
+- **Phase:** —
 - **Rang:** 5.6 — Risiko: der Betreiber schreibt erstmals selbst in eine Tabelle mit Restaurant-Kennung
 - **Epic:** AP-205
-- **In Arbeit seit:** 2026-12-16 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-16 · **Fertig am:** 2026-12-18
 
 ## Ziel
 
@@ -62,7 +62,7 @@ Die 0066 gehört AP-214.
 - [x] 3 · Bauen — gezielte Läufe grün (36 Datenbank-Dateien, 262 Unit-Dateien), keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer` (auch die Korrekturen), `database-reviewer`, `tenant-isolation-guard` (dazu einzeln für `operator-isolation`), `security-reviewer`, `compliance-guard`, `type-design-analyzer`, Blocker: keine
 - [x] 5 · Verifizieren — `/verify`: `pnpm check:throwaway` grün; Sicherheit ohne Blocker, `pnpm audit --prod` meldet eine mittlere Warnung (`semver` über Fastify, nicht aus diesem Paket); Pflicht-Tests vorhanden (zwei Kunden, Rechte, Protokoll, gleichzeitige Änderung), Gesamt-Abdeckung nicht gemessen
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat das Paket am 2026-12-18 als fertig angesagt; die Vorführ-Schritte hat er nicht gesondert bestätigt. Doku nachgezogen
 
 ## Braucht von Sirat
 
@@ -76,12 +76,12 @@ Angefragt 2026-12-10, erneut 2026-12-16.
 - Löschen und Auskunft (Anwalt, Q112, Q114): solange offen, keine echten Daten eintragen
 - Planfreigabe und Code-Ansage: erteilt 2026-12-16
 - Commit, Push und Pull Request: freigegeben 2026-12-16, sobald die wiederholte Prüfkette grün ist
-- Vorführung bestätigen: offen
+- Vorführung: nicht gesondert bestätigt; Paket am 2026-12-18 von Sirat als fertig angesagt
 - Zeile `FLOVU_OPERATOR_BILLING_DETAILS=` in `.env.example` ergänzen (leer = aus, sonst `on` oder `off`; auf dem Server in `app.env`, bleibt aus bis Q112 und Q114; Agenten fassen die Datei nicht an)
 
 ## Ergebnis
 
-Noch nicht abgeschlossen. Offen: Vorführung bestätigen. Sicherung mit Rechnungsdaten lässt sich zurückspielen (`pnpm check:restore` bestanden).
+Abgeschlossen auf Sirats Ansage am 2026-12-18. Gemergt; die Wege bleiben in der Produktion hinter dem Schalter aus, bis Q112 und Q114 beantwortet sind. Offener Rest: die Zeile für den Schalter in `.env.example` (trägt Sirat ein). Sicherung mit Rechnungsdaten lässt sich zurückspielen (`pnpm check:restore` bestanden).
 
 Bestehende Tests mit geänderter Erwartung; der Grund ist jeweils die geänderte Anforderung:
 

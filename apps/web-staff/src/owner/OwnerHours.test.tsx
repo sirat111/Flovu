@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OpeningHoursResponse } from '@fluvo/schemas';
 import type { GetHoursResult, OwnerHoursApi } from '../api/owner-hours';
 import type { ConnectionStatus } from '../connectivity/connectivity';
+import { renderForPendingEffects } from '../../test/pending-effects';
 import { OwnerHours } from './OwnerHours';
 
 // Öffnungszeiten des Inhabers (Prototyp inhaber-oeffnungszeiten, FA-18): die Woche Montag bis Sonntag mit Zeiten
@@ -330,5 +331,42 @@ describe('OwnerHours: Ausnahmen', () => {
       (await screen.findAllByText('Keine Verbindung: Ändern geht erst wieder mit Verbindung.'))
         .length,
     ).toBeGreaterThan(0);
+  });
+});
+
+// Ein Tipp, bevor die Effekte des letzten Zeichnens gelaufen sind (etwa kurz nach einer Antwort des Servers).
+describe('OwnerHours: Fokus mit ausstehenden Effekten', () => {
+  function setup() {
+    const api = fakeApi();
+    return renderForPendingEffects(() => (
+      <OwnerHours
+        api={api}
+        connection="online"
+        timezone={TZ}
+        now={() => NOW}
+        onSessionExpired={() => undefined}
+        onSheetChange={() => undefined}
+        onShowOverview={() => undefined}
+      />
+    ));
+  }
+
+  it('geht beim Öffnen eines Tages in das Blatt', async () => {
+    const { tapBeforeEffects } = setup();
+    const row = await screen.findByRole('button', { name: /^Samstag/ });
+
+    await tapBeforeEffects(() => row.click());
+
+    const sheet = screen.getByRole('dialog', { name: 'Samstag' });
+    expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: 'Zurück' }));
+  });
+
+  it('geht beim Schließen des Blatts zurück auf den Tag', async () => {
+    const { tapBeforeEffects } = setup();
+    const sheet = await openDay('Samstag');
+
+    await tapBeforeEffects(() => within(sheet).getByRole('button', { name: 'Zurück' }).click());
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Samstag/ }));
   });
 });

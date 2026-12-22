@@ -1,6 +1,6 @@
 ---
 name: fluvo-voice
-description: Anrufmanager KI — VoiceProvider-Adapter (Retell), Retell-Vorlage als Code mit Prüfliste, Abgleich mit Retell (Sperre, Takt, Veröffentlichen), Karte per Funktion und Namen als Hörhilfe, Function Calls, erzwungene KI-Ansage, Eskalation, Idempotenz je Angebot (quote:<id>), Metering, Latenz- und Kostenbudget. Laden bei jeder Arbeit in packages/modules/voice.
+description: Anrufmanager KI — VoiceProvider-Adapter (Retell), Entscheidung vor dem Abheben (call_inbound, Flut-Bremse), Bestell- und Notfall-Agent je Restaurant, Retell-Vorlage als Code mit Prüfliste, Abgleich mit Retell (Sperre, Takt, Veröffentlichen), Karte per Funktion und Namen als Hörhilfe, Function Calls, erzwungene KI-Ansage, Eskalation, Idempotenz je Angebot (quote:<id>), Metering, Latenz- und Kostenbudget. Laden bei jeder Arbeit in packages/modules/voice.
 ---
 
 # Anrufmanager KI
@@ -41,7 +41,11 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 - Seit v7: Wartezeit nach dem Satz des Gastes (`responsiveness` 0,9 = mindestens 1 s, `RETELL_SETUP_LIMITS.listeningResponsiveness`) genau an `RETELL_LISTENING_NODE_IDS` (`take`, `delivery`, `quote_ask`); nie am Agenten, dort nur `enable_dynamic_responsiveness: true`. Regel `turn_taking` (auch: kein `stt_mode`/`custom_stt_config` an Agent oder Knoten). Zurücklesen vergleicht Zahlen mit Toleranz 10⁻⁶. `stt_mode` bleibt Retell-Standard; `accurate` wäre der nächste Hebel, kann aber den Erkennungs-Anbieter wechseln (Unterauftragsverarbeiter, Sirat entscheidet). Unvollständige Sätze zählen im globalen Ausweg nicht als unverständlich. Nur auf die Frage nach der ganzen Karte sagt die KI fest „Die ganze Karte kann ich am Telefon nicht vorlesen. Sagen Sie mir gern, worauf Sie Lust haben.“; eine Sorte wie „Pizza“ prüft sie mit `check_menu_item` (das System fragt, welches Gericht), nach einer Zutat ohne Gericht sucht sie nicht.
 - Ein Kanten-Prüfstand im Test fährt den Ablauf mit dem echten `handleFunctionCall`; er ersetzt den Web-Call bei Retell nicht.
 
-**Notfall-Agent** je Restaurant ist eine eigene Scheibe (V3c), mit dem Webhook vor dem Abheben.
+**Notfall-Agent** (Rolle `fallback`, ADR 0068 Nachtrag 2026-12-17): je Restaurant ein zweiter Agent, fest an der Nummer, ohne Server und ohne Werkzeuge. Beschreibung `FallbackAgentSpec` (`fallback-agent-spec.ts`), Vorlage `buildFallbackSetup` (eigene `FALLBACK_TEMPLATE_VERSION`), Prüfliste `checkFallbackSetup` (`FALLBACK_SETUP_RULES`) in `template/fallback-*.ts`.
+- Ablauf: S16 wörtlich mit Restaurantname (Unterbrechung 0) → `cold_transfer` per `sip_refer` an die zweite Nummer → bei Fehlschlag S15. Höchstdauer 2 min, strengste Speicherstufe, kein Flex Mode, Datenschutz-Kurzhinweis aus wie beim Bestell-Agenten.
+- Die zweite Nummer steht als feste E.164-Nummer **nur** im Durchstell-Knoten (bei Serverausfall kommt keine Variable an). Die Prüfliste macht jede feste Nummer anderswo rot; die Regel `phone_number` des Bestell-Agenten bleibt unverändert.
+- Der Fingerabdruck enthält Rolle und Nummer: Eine neue zweite Nummer zieht nur den Notfall-Agenten nach. Er geht nie von selbst live, auch nicht mit `data_only`: Ein neuer Entwurf wird sofort als `fallback_publish_pending` gemeldet, live schaltet ihn `pnpm voice:publish-agent`. Bis dahin stellt er an die alte Nummer durch.
+- Er abonniert nur `call_ended`.
 
 **KI an/aus (FA-13):** Schalter in `voice_intake_settings`, ohne Zeile aus. `readAiIntakeState(tx, now)` in `intake-state.ts` liefert `decision`: `active` nur bei an **und** geöffnet (Pause zwischen zwei Zeitfenstern = geschlossen), sonst `switched_off` oder `closed`. Geschaltet wird nur über `setAiIntake` (`set-ai-intake.ts`), das `voice_intake.switched` `{from, to}` schreibt. Wer vor dem Abheben fragt (V3c), wertet jede Ausnahme und jedes Ergebnis ≠ `active` als „nicht abheben“.
 
@@ -53,6 +57,8 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 
 Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen, Rückzug), `sync-agent.ts`, `publish-agent.ts`, `create-agent.ts`, `sync-events.ts`, `register-voice-module.ts`.
 
+**Je Rolle** (`orderBinding` / `fallbackBinding`): Jede Rolle läuft getrennt durch dieselben drei Teile. `syncVoiceAgent` gleicht beide ab, `combineSyncResults` fasst zusammen: Scheitert einer, scheitert der Abgleich, ohne das Ergebnis des anderen zu verlieren, Erfolg wie Fehler. **Je Rolle eigene Takte:** `voice_sync` und `voice_drift` für den Bestell-Agenten, `voice_fallback_sync` und `voice_fallback_drift` für den Notfall-Agenten (Codes mit Präfix `fallback_`). Jeder Takt sucht, gleicht ab und bucht nur Stände seiner Rolle (`rowsOfRole`); nie zwei Rollen in einem Lauf zusammenfassen, sonst verdeckt der Fehler der einen die Meldung der anderen. Höchstens ein nicht widerrufener Agent je Restaurant und Rolle.
+
 - **Drei Teile, nie Netz in einer Transaktion.**
   1. Transaktion: Stand sperren (`FOR UPDATE SKIP LOCKED`, sonst `busy`, nie warten), Fingerabdruck vergleichen, Sperre mit Zufalls-Token und Ablauf nehmen, `synced_fingerprint` leeren.
   2. Ohne Transaktion: Der Adapter schreibt den vollständigen Stand, nie Teiländerungen, und liest ihn zurück.
@@ -63,9 +69,9 @@ Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen,
   - Die erste Version und jede neue Vorlagen-Version gehen nur per `pnpm voice:publish-agent` live.
   - Automatisch nur mit `FLOVU_VOICE_AUTO_PUBLISH=data_only`, nur vom Takt und nur bei reiner Namensänderung: Vorlagen-Version und Rahmen (`agentSpecFrameFingerprint`, alles außer den Namen) gleich der veröffentlichten Fassung (`shouldAutoPublish`).
   - `pnpm voice:sync-agent [--create]` legt an oder gleicht ab, veröffentlicht nie und holt einen `failed` zurück.
-- **Markieren:** `sync-events.ts` teilt jede Kartenart fest ein (`mark` / `ignore` / `mark_new_price`). Eine neue Art im Kern lässt die Typprüfung scheitern, bis sie eingeteilt ist. Der Handler setzt nur `pending` und zählt `change_seq` hoch.
+- **Markieren:** `sync-events.ts` teilt jede Kartenart fest ein (`mark` / `ignore` / `mark_new_price`). Eine neue Art im Kern lässt die Typprüfung scheitern, bis sie eingeteilt ist. Der Handler setzt nur `pending` und zählt `change_seq` hoch. Kartenereignisse markieren nur die Rolle `order`, `tenant.transfer_phone_changed` nur `fallback`.
 - **Takt über `ctx.timers.every`** (Kern `timer-pass.ts`):
-  - `listTenants` liest im Rundblick nur Restaurant-Kennungen (`listTenantsWithDueVoiceSync`, Policy `voice_sync_scan`).
+  - `listTenants` liest im Rundblick nur Restaurant-Kennungen (`listTenantsWithDueVoiceSync` mit Rolle und deren Vorlagen-Version; Policies `voice_sync_scan` und, für die Rolle aus `voice_agents`, `voice_call_audit_scan`).
   - `runTenant` bekommt einen `TenantScope` und arbeitet nur über `scope.transaction`, also `withTenant`.
   - Meldungen gibt der Lauf als `notices` zurück; `reported_at` wird erst in `afterNotices` gebucht. `rate_limited` beendet den Durchlauf (`stopPass`).
 - **Rückzug:** Ein gescheiterter Versuch zählt `attempts` (1/2/4/8/16 min, beim sechsten `failed`). Ein Lauf, der nichts buchen konnte (Wurf, `busy`), ist kein Versuch: `holdBack` hält das Restaurant zurück und verdoppelt die Wartezeit über `hold_count` bis 16 min. Jede Buchung eines Laufs setzt `hold_count` auf 0.
@@ -125,13 +131,23 @@ Argumente sind LLM-Ausgabe, also Benutzereingabe: strikt mit Zod geprüft, ohne 
 
 ## Eingang (Webhook)
 
-`POST /api/voice/retell/events` und `POST /api/voice/retell/functions` in `apps/api/src/routes/voice-retell*.ts`. Reihenfolge je Anfrage:
+`POST /api/voice/retell/events`, `POST /api/voice/retell/functions` und `POST /api/voice/retell/call-inbound` in `apps/api/src/routes/voice-retell*.ts`. Reihenfolge je Anfrage:
 
 1. **Erlaubnisliste** `FLOVU_RETELL_SOURCE_IPS`: fremde Quelle → 403 in `onRequest`, vor Body und HMAC. Pflicht, sobald `FLOVU_RETELL_API_KEYS` gesetzt ist; Netze weiter als /16 (IPv4) bzw. /32 (IPv6) sind verboten.
 2. **Drossel.**
 3. **Signatur** `X-Retell-Signature: v={ms},d={hex}`: HMAC-SHA256 mit dem API-Key über roher Body + Zeitstempel, ±5 Minuten, gegen eine Schlüsselliste. Fehlschlag → 401.
 4. **Parse** → 400.
-5. **Agent → Tenant** über `voice_agents` (`resolveVoiceAgent`, Lookup ohne BYPASSRLS, Skill `fluvo-multi-tenant`).
+5. **Agent → Tenant und Rolle** über `voice_agents` (`resolveVoiceAgent`, Lookup ohne BYPASSRLS, Skill `fluvo-multi-tenant`), nie über die Rufnummer.
+
+**Vor dem Abheben (`call_inbound`, ADR 0067 §4a):** Retell fragt, wer annimmt. Code: `voice-retell-inbound.ts`, reine Entscheidung `decideInbound` (`inbound-decision.ts`), Antwortform im Adapter (`providers/retell/inbound.ts`).
+- Quelle (403) und Signatur (401) vor dem Lesen des Inhalts. Danach immer 200; Frist 1 s (`INBOUND_DEADLINE_MS`). Bei Frist, Fehler, unlesbarem Inhalt, unbekanntem oder widerrufenem Agenten die **leere Antwort** `{"call_inbound":{}}`: Dann nimmt der Notfall-Agent an der Nummer ab, nie geht ein Anruf verloren.
+- Feste Reihenfolge: Sperre (K38, heute immer `false`) → KI nicht aktiv → außerhalb der Öffnungszeit → Tablet stumm → Flut-Bremse → Bestell-Agent. Fälle 2–5 gehen an den Notfall-Agenten. „KI aus“ und „geschlossen“ lassen sich an einer Stelle (`unavailableAction`) auf `reject` umstellen; Tablet stumm und Flut nie. Jede Annahme braucht die zweite Nummer, sonst leer.
+- Gewählt wird nur per `override_agent_id`, **nie** `agent_override`. `custom_sip_headers` werden nie gelesen, gespeichert oder geloggt (sie können die unterdrückte Nummer tragen). Vom Anrufer geht nur `caller_number_known` (`ja`/`nein`) in die Variablen.
+- Die Entscheidung je Anruf steht in `voice_calls.webhook_decision` (ohne Nummer, nicht änderbar). Dieselbe Anruf-ID bekommt dieselbe Art und denselben Agenten. Abgelehnte Anrufe zählen in der Nachkontrolle nicht.
+- **Flut-Bremse** (`voice-inbound-flood.ts`): höchstens 5 Bestell-Anrufe je Restaurant gleichzeitig, nur im Prozess (ADR 0036), ohne Nummer. Der Platz wird beim Wählen des Bestell-Agenten atomar belegt (`tryHold`), sonst Notfall-Agent; frei bei `call_ended` oder nach 10 min.
+- Nähte, hereingereicht: `isAiIntakeActive`, `readTransferPhone`, `isIntakeDeviceReachable`, `readCallDetails`. Die Uhr kommt von außen. Im Server füllt sie `voice-inbound-ports.ts`; das Tablet gilt dort fest als erreichbar, bis der Server sein Lebenszeichen kennt.
+
+**Nur der Bestell-Agent ruft Funktionen auf.** Ein Aufruf mit der ID des Notfall-Agenten wird wie ein unbekannter Agent behandelt (gleiche Antwort, keine Unterscheidung nach außen).
 
 **Keine Signatur-Sperre je IP:** Retell sendet für alle Kunden von denselben Adressen. Eine Sperre ließe jeden fremden Retell-Kunden Retell bei uns aussperren.
 
@@ -148,6 +164,10 @@ Argumente sind LLM-Ausgabe, also Benutzereingabe: strikt mit Zod geprüft, ohne 
 - `escalate_to_human` mit 503: `server.voice_ticket_unavailable`, gleiche Gründe, eigenes Tor.
 - `create_order` auf beendetem oder fremdem Anruf: `server.voice_check_failed`, ungedrosselt. `order_rejected` meldet nichts.
 - Ende ohne Bestellung, während noch ein gültiges Angebot lag: `server.voice_quote_lost`, ungedrosselt, je Anruf einmal.
+- Vor dem Abheben (ADR 0060 Nachtrag 2026-12-17): `server.voice_inbound_failed` (unerwarteter Fehler, mit Fehlerklasse) und `server.voice_inbound_unusable` (signiert, aber `unreadable`/`malformed`), je einmal je Fenster; die Antwort bleibt leer. Auch ein Fehler, der erst nach der Frist auftritt, wird gemeldet.
+- `server.voice_webhook_fallback`: `call_ended` des Notfall-Agenten ohne festgehaltenes `accept_fallback`, je Anruf einmal beim ersten Festhalten des Endes. Scheitert das Lesen der Entscheidung, wird trotzdem gemeldet, nie 5xx.
+
+**Tests mit Frist:** Nie echt warten. Die Routen nehmen `sleep(ms, signal)` als Naht (Standard `sleepUntilAborted`); Tests reichen ein gesteuertes `sleep` herein und lösen die Frist selbst aus.
 
 **Betrieb:** Agent zuordnen mit `pnpm voice:register-agent`. Lösen mit `pnpm voice:revoke-agent` (endgültig; ein fremder Agent ergibt `not_found`, ohne etwas zu verraten). Wechselt Retell seine Absender-Adressen, ist die KI aus, bis die Liste gepflegt ist.
 
@@ -167,4 +187,4 @@ In die Voice-/LLM-Kette nur Bestellinhalt und eine pseudonymisierte Kennung.
 
 ## Telefonie
 
-Overflow-Modus: Rufumleitung bei Nichtmelden vom Restaurant-Anschluss auf die Plattform-Nummer, An/Aus-Schalter im MVP. Fällt das Internet oder der Anbieter aus, klingelt das Telefon normal durch. Ob bei der Umleitung die Nummer des Anrufers ankommt, hängt vom Netzbetreiber ab — [OFFEN], vor dem Bau mit dem Pilot-Anschluss testen.
+Overflow-Modus: Rufumleitung bei Nichtmelden vom Restaurant-Anschluss auf die Plattform-Nummer, An/Aus-Schalter im MVP. Je Restaurant eine eigene Nummer, an der fest der Notfall-Agent hängt (ADR 0067 Punkt 2); den Bestell-Agenten wählt erst der Server vor dem Abheben. Fällt unser Server aus, stellt der Notfall-Agent zur zweiten Nummer durch. Fällt das Internet oder der Anbieter aus, klingelt das Telefon normal durch (Grenzen davon: ADR 0067 F4). Ob bei der Umleitung die Nummer des Anrufers ankommt, hängt vom Netzbetreiber ab — [OFFEN], vor dem Bau mit dem Pilot-Anschluss testen.

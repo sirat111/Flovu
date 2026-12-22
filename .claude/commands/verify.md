@@ -12,4 +12,6 @@ Verifiziere den aktuellen Stand (Arbeitspaket: $ARGUMENTS). Das ist Phase 5 des 
 5. **Bericht** als Tabelle: Prüfung · grün/rot · relevante Ausgabe. Danach: Was blockiert den Abschluss, was ist eine benannte Abweichung, die Sirat akzeptieren müsste.
 6. Trage das Ergebnis in die Zyklus-Checkliste des Arbeitspakets ein. Ist alles grün: Phase auf `Sichern` setzen. Sonst: zurück in Phase 2 oder 3, mit Begründung.
 
+Schwere Läufe (`pnpm check`, `pnpm test:coverage`) nacheinander und jeweils hinter der Wartehilfe: Skill `fluvo-testlauf` (Pflicht).
+
 Nichts reparieren, bevor berichtet wurde. Nichts beschönigen.

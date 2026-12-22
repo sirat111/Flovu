@@ -3,7 +3,7 @@
 ## Offen / blockiert
 
 - **Stand:** [AP-236](../arbeitspakete/AP-236-voice-ein-aus.md) fertig (geprüft), Vorführung von Sirat am 2026-12-17 bestätigt. Noch nicht committet, kein PR.
-- **Wirkt noch nicht:** Der Schalter wird beim Anruf erst gelesen, wenn V3c (AP-238/AP-239) `readAiIntakeState` vor dem Abheben aufruft. Ausgeliefert wird V6 deshalb nur zusammen mit V3c (Sirat).
+- **Wirkt noch nicht:** Der Schalter wird beim Anruf erst gelesen, wenn V3c (AP-240/AP-239) `readAiIntakeState` vor dem Abheben aufruft. Ausgeliefert wird V6 deshalb nur zusammen mit V3c (Sirat).
 - **Standard aus:** Nach der Auslieferung nimmt die KI in jedem Restaurant erst nach dem Einschalten ab, auch beim Piloten.
 - **Ungeprüft:** Vorleser-Durchgang am Tablet, 200 % Zoom, Graustufen.
 

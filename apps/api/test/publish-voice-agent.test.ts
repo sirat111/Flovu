@@ -265,3 +265,135 @@ describe('runPublishVoiceAgent', () => {
     expect(r.err).toContain('40001');
   });
 });
+
+// Laufen beide Agenten, sagt die Ausgabe, welcher gemeint ist. Ergebnisse ohne `role` und `fallback` geben die Texte von
+// oben aus.
+describe('runPublishVoiceAgent with a fallback agent', () => {
+  const linesOf = (text: string, prefix: string): readonly string[] =>
+    text.split('\n').filter((line) => line.startsWith(prefix));
+
+  it('a missing fallback agent is named as such: create it with --create, the order agent is published', async () => {
+    const r = await run(ARGS, { ok: false, error: 'no_agent', role: 'fallback' });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/^Notfall-Agent: /);
+    expect(r.err).toContain('no_agent');
+    expect(r.err).toContain('--create');
+    expect(r.err).not.toContain('keinen aktiven Bestell-Agenten');
+    expect(`${r.out}\n${r.err}`).toMatch(/Bestell-Agent[^\n]*veröffentlicht/);
+  });
+
+  it('a fallback setup that cannot be built points to the second number and the name, not to the menu', async () => {
+    const r = await run(ARGS, { ok: false, error: 'spec_invalid', role: 'fallback' });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/^Notfall-Agent: /);
+    expect(r.err).toContain('spec_invalid');
+    expect(r.err).toContain('zweite Nummer');
+    expect(r.err).toMatch(/Restaurantname|Name des Restaurants/);
+    expect(r.err).not.toContain('Karte');
+  });
+
+  // Der Bestell-Agent ist da schon veröffentlicht: „Nichts veröffentlicht“ ohne Zusatz widerspräche dem.
+  it.each<[string, Parameters<typeof run>[1]]>([
+    ['no_agent', { ok: false, error: 'no_agent', role: 'fallback' }],
+    ['not_managed', { ok: false, error: 'not_managed', role: 'fallback' }],
+    ['not_synced', { ok: false, error: 'not_synced', role: 'fallback' }],
+    ['busy', { ok: false, error: 'busy', role: 'fallback' }],
+    ['spec_invalid', { ok: false, error: 'spec_invalid', role: 'fallback' }],
+    [
+      'invalid_request',
+      {
+        ok: false,
+        error: 'provider_error',
+        code: 'invalid_request',
+        step: 'publish',
+        role: 'fallback',
+      },
+    ],
+    [
+      'verify_mismatch',
+      {
+        ok: false,
+        error: 'provider_error',
+        code: 'verify_mismatch',
+        step: 'read_back',
+        role: 'fallback',
+      },
+    ],
+  ])('says that nothing was published of the fallback agent only: %s', async (code, result) => {
+    const r = await run(ARGS, result);
+    expect(r.code).toBe(1);
+    const text = `${r.out}\n${r.err}`;
+    expect(text).toContain(code);
+    expect(text).toMatch(/vom Notfall-Agenten nichts veröffentlicht/i);
+    expect(text).not.toMatch(/(?<!vom Notfall-Agenten )nichts veröffentlicht/i);
+    expect(text).toMatch(/Bestell-Agent[^\n]*veröffentlicht/);
+  });
+
+  it('an error of the provider at the fallback agent keeps its code, status and meaning', async () => {
+    const r = await run(ARGS, {
+      ok: false,
+      error: 'provider_error',
+      code: 'timeout',
+      http_status: 504,
+      step: 'publish',
+      role: 'fallback',
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/^Notfall-Agent: /);
+    for (const part of ['timeout', 'HTTP 504', 'unklar, ob veröffentlicht']) {
+      expect(r.err).toContain(part);
+    }
+  });
+
+  it('an error of the order agent alone is named as that of the order agent', async () => {
+    const r = await run(ARGS, { ok: false, error: 'not_synced', role: 'order' });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/^Bestell-Agent: /);
+    expect(r.err).toContain('not_synced');
+  });
+
+  it('when both fail, each has its own line with its own code', async () => {
+    const r = await run(ARGS, {
+      ok: false,
+      error: 'not_synced',
+      role: 'order',
+      fallback: { ok: false, error: 'no_agent' },
+    });
+    expect(r.code).toBe(1);
+    expect(linesOf(r.err, 'Bestell-Agent: ').join('\n')).toContain('not_synced');
+    const fallback = linesOf(r.err, 'Notfall-Agent: ');
+    expect(fallback).toHaveLength(1);
+    expect(fallback[0]).toContain('no_agent');
+    expect(fallback[0]).toContain('--create');
+  });
+
+  it('when only the order fails, the published fallback agent still gets its own line', async () => {
+    const r = await run(ARGS, {
+      ok: false,
+      error: 'not_synced',
+      role: 'order',
+      fallback: { ok: true, status: 'published', published_version: 7 },
+    });
+    expect(r.code).toBe(1);
+    expect(linesOf(r.err, 'Bestell-Agent: ').join('\n')).toContain('not_synced');
+    // Der live geschaltete Notfall-Agent steht trotz des Fehlers beim Bestell-Agenten in der Ausgabe.
+    const fallback = linesOf(r.out, 'Notfall-Agent').join('\n');
+    expect(fallback).toMatch(/(?<!already_)published/);
+    expect(fallback).toMatch(/\b7\b/);
+  });
+
+  it('when both succeed, the fallback agent has its own line with its status and version', async () => {
+    const r = await run(ARGS, {
+      ok: true,
+      status: 'already_published',
+      published_version: 3,
+      fallback: { ok: true, status: 'published', published_version: 7 },
+    });
+    expect(r.code).toBe(0);
+    expect(r.err).toBe('');
+    expect(r.out).toContain('already_published');
+    const fallback = linesOf(r.out, 'Notfall-Agent').join('\n');
+    expect(fallback).toMatch(/(?<!already_)published/);
+    expect(fallback).toMatch(/\b7\b/);
+  });
+});

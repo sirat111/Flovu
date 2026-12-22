@@ -229,8 +229,8 @@ export async function demoVoiceAgentSync(migrator: Migrator, ui: DemoUi): Promis
     registerVoiceModule(ctx, {
       sync: {
         deps: timerDeps,
-        listDueTenants: async (now, templateVersion, limit) =>
-          (await listTenantsWithDueVoiceSync(now, templateVersion, 100_000))
+        listDueTenants: async (now, role, templateVersion, limit) =>
+          (await listTenantsWithDueVoiceSync(now, role, templateVersion, 100_000))
             .filter((t) => t === a || t === b)
             .slice(0, limit),
       },

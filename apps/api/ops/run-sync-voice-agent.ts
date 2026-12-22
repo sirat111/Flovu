@@ -3,6 +3,7 @@ import type {
   CreateVoiceAgentResult,
   SyncVoiceAgentResult,
   VoiceAgentOrphans,
+  VoiceAgentRole,
 } from '@fluvo/schemas';
 import type { VoiceAdminConfig } from '../src/voice-env.js';
 import { DATABASE_HOST_MESSAGES, isTestEnvironment } from './local-database.js';
@@ -50,6 +51,11 @@ type ProviderFailure = Extract<CreateFailure, { error: 'provider_error' }>;
 
 type Refusal = Exclude<CreateFailure['error'], 'provider_error' | 'not_registered'>;
 
+// Der Satzkern spec_invalid beim Anlegen des Bestell-Agenten, genau einmal; rollenlos mit `Abbruch (…): `, mit Rolle mit
+// `<Agent>: spec_invalid: ` davor (siehe createRoleBody).
+const CREATE_SPEC_INVALID_CORE =
+  'Aus Profil und Karte lässt sich keine gültige Einrichtung bauen, etwa wegen eines Namens mit Zeilenumbruch, eines zu langen oder eines doppelten Namens auf der Karte. Nichts angelegt; Namen korrigieren, dann erneut mit --create.';
+
 // Ohne `orphaned` hat ein Abbruch beim Anlegen nichts bei Retell hinterlassen.
 const CREATE_REFUSALS: Readonly<Record<Refusal, string>> = {
   tenant_not_found:
@@ -58,8 +64,7 @@ const CREATE_REFUSALS: Readonly<Record<Refusal, string>> = {
     'Abbruch (agent_exists): Das Restaurant hat schon einen aktiven Bestell-Agenten. Nichts angelegt; abgleichen ohne --create.',
   agent_taken:
     'Abbruch (agent_taken): Die Agent-ID von Retell ist hier schon vergeben. Nichts eingetragen.',
-  spec_invalid:
-    'Abbruch (spec_invalid): Aus Profil und Karte lässt sich keine gültige Einrichtung bauen, etwa wegen eines Namens mit Zeilenumbruch, eines zu langen oder eines doppelten Namens auf der Karte. Nichts angelegt; Namen korrigieren, dann erneut mit --create.',
+  spec_invalid: `Abbruch (spec_invalid): ${CREATE_SPEC_INVALID_CORE}`,
 };
 
 // Mit `orphaned` liegt bei Retell etwas ohne Eintrag hier; die Kennungen sind keine Personendaten.
@@ -101,16 +106,20 @@ function notRegisteredText(result: Extract<CreateFailure, { error: 'not_register
   return `Abbruch (not_registered): Bei Retell angelegt, hier nicht eingetragen: ${ids} – bei Retell von Hand löschen, dann erneut mit --create.${cause}`;
 }
 
-function providerCreateText(result: ProviderFailure): string {
-  const head = `Abbruch (provider_error ${result.code}${httpOf(result)}):`;
-  if (result.code === 'setup_rejected') {
-    return `${head} Die Einrichtung besteht die Prüfliste nicht; nichts an Retell gesendet, nichts angelegt.`;
+// Der Satzkern eines Anbieter-Fehlers beim Anlegen, genau einmal; Rahmen (`Abbruch (…): ` bzw. `<Agent>: …: `) und ein
+// etwaiges Verwaistes kommen beim Ausgeben dazu.
+function createProviderCore(failure: ProviderFailure): string {
+  if (failure.code === 'setup_rejected') {
+    return 'Die Einrichtung besteht die Prüfliste nicht; nichts an Retell gesendet, nichts angelegt.';
   }
-  if (result.uncertain === true) {
-    return `${head} Die Antwort von Retell fehlt oder ist unklar; unklar, ob bei Retell etwas angelegt ist. Nichts eingetragen.`;
+  if (failure.uncertain === true) {
+    return 'Die Antwort von Retell fehlt oder ist unklar; unklar, ob angelegt. Nichts eingetragen.';
   }
-  return `${head} Retell hat das Anlegen abgelehnt. Nichts eingetragen.`;
+  return 'Retell hat das Anlegen abgelehnt. Nichts eingetragen.';
 }
+
+const providerCreateText = (result: ProviderFailure): string =>
+  `Abbruch (provider_error ${result.code}${httpOf(result)}): ${createProviderCore(result)}`;
 
 function createFailureText(result: CreateFailure): string {
   if (result.error === 'not_registered') return notRegisteredText(result);
@@ -125,24 +134,194 @@ function createFailureText(result: CreateFailure): string {
 const PENDING_HINT =
   'Stand pending: noch nicht abgeglichen, pnpm voice:sync-agent erneut aufrufen.';
 
-const SYNC_REFUSALS: Readonly<
-  Record<
-    Exclude<Extract<SyncVoiceAgentForTenantResult, { ok: false }>['error'], 'provider_error'>,
-    string
-  >
-> = {
-  tenant_not_found:
-    'Abbruch (tenant_not_found): Unter der Tenant-ID aus --tenant gibt es kein Restaurant.',
-  no_agent: 'Abbruch (no_agent): Das Restaurant hat keinen aktiven Bestell-Agenten.',
-  not_managed:
-    'Abbruch (not_managed): Der Agent ist von Hand eingetragen und hat keinen Abgleich-Stand.',
-  busy: 'Abbruch (busy): Ein anderer Abgleich läuft gerade. Später erneut versuchen.',
-  lease_lost:
-    'Abbruch (lease_lost): Der Abgleich wurde abgelöst oder der Agent widerrufen; nichts gebucht.',
-  failed: 'Abbruch (failed): Der Abgleich ist aufgegeben.',
-  spec_invalid:
-    'Abbruch (spec_invalid): Aus Profil und Karte lässt sich keine gültige Einrichtung bauen, etwa wegen eines Namens mit Zeilenumbruch, eines zu langen oder eines doppelten Namens auf der Karte. Abgleich aufgegeben, nichts an Retell gesendet. Namen korrigieren, dann erneut.',
+// Nennt ein Ergebnis die Rolle oder trägt es einen zweiten (`fallback`), gleicht der Befehl beide Agenten ab und sagt je
+// Zeile, welcher gemeint ist. Ohne beides geben die Texte von oben aus (Bestandsverhalten).
+const AGENT_LABEL: Readonly<Record<VoiceAgentRole, string>> = {
+  order: 'Bestell-Agent',
+  fallback: 'Notfall-Agent',
 };
+
+type SyncFailure = Extract<SyncVoiceAgentResult, { ok: false }>;
+type SyncProviderFailure = Extract<SyncFailure, { error: 'provider_error' }>;
+type SyncRefusal = Exclude<
+  Extract<SyncVoiceAgentForTenantResult, { ok: false }>['error'],
+  'provider_error'
+>;
+type SyncRoleOk = NonNullable<Extract<SyncVoiceAgentResult, { ok: true }>['fallback']>;
+
+// Der Agentname im Satz: ohne Rolle „Agent", sonst der Rollenname.
+const agentWord = (role?: VoiceAgentRole): string =>
+  role === undefined ? 'Agent' : AGENT_LABEL[role];
+
+// Der Satzkern eines Abgleich-Fehlers je Code, genau einmal; der Rahmen (ohne Rolle `Abbruch (code): `, mit Rolle
+// `<Agent>: code: `) kommt beim Ausgeben davor. Der Bestell-Agent gleicht dem rollenlosen Satz, der Notfall-Agent weicht
+// bei no_agent und spec_invalid ab. Nennt nie die zweite Nummer eines konkreten Restaurants.
+function syncRefusalCore(code: SyncRefusal, role?: VoiceAgentRole): string {
+  switch (code) {
+    case 'tenant_not_found':
+      return 'Unter der Tenant-ID aus --tenant gibt es kein Restaurant.';
+    case 'no_agent':
+      return role === 'fallback'
+        ? 'Das Restaurant hat noch keinen Notfall-Agenten; mit pnpm voice:sync-agent --create anlegen.'
+        : 'Das Restaurant hat keinen aktiven Bestell-Agenten.';
+    case 'not_managed':
+      return `Der ${agentWord(role)} ist von Hand eingetragen und hat keinen Abgleich-Stand.`;
+    case 'busy':
+      return 'Ein anderer Abgleich läuft gerade. Später erneut versuchen.';
+    case 'lease_lost':
+      return `Der Abgleich wurde abgelöst oder der ${agentWord(role)} widerrufen; nichts gebucht.`;
+    case 'failed':
+      return 'Der Abgleich ist aufgegeben.';
+    case 'spec_invalid':
+      return role === 'fallback'
+        ? 'Die zweite Nummer fehlt oder ist nicht erlaubt, oder der Restaurantname taugt nicht. Abgleich aufgegeben, nichts an Retell gesendet. Korrigieren, dann erneut.'
+        : 'Aus Profil und Karte lässt sich keine gültige Einrichtung bauen, etwa wegen eines Namens mit Zeilenumbruch, eines zu langen oder eines doppelten Namens auf der Karte. Abgleich aufgegeben, nichts an Retell gesendet. Namen korrigieren, dann erneut.';
+  }
+}
+
+function syncProviderCore(failure: SyncProviderFailure): string {
+  if (failure.step === 'publish') {
+    const unclear = failure.uncertain === true ? ' Unklar, ob veröffentlicht.' : '';
+    return `Der Entwurf ist abgeglichen, das Veröffentlichen scheiterte.${unclear} Stand ${failure.status}.`;
+  }
+  if (failure.step === 'read_back') {
+    return `Die Gegenprobe vor dem Veröffentlichen ist gescheitert; nichts veröffentlicht. Stand ${failure.status}.`;
+  }
+  return `Der Abgleich mit Retell ist gescheitert; Stand ${failure.status}.`;
+}
+
+// Rollenloser Rahmen (`Abbruch (…): `), für Ergebnisse ohne Rolle und zweiten Agenten.
+const syncRefusalLineRoleless = (code: SyncRefusal): string =>
+  `Abbruch (${code}): ${syncRefusalCore(code)}`;
+const syncProviderLineRoleless = (failure: SyncProviderFailure): string =>
+  `Abbruch (provider_error ${failure.code}${httpOf(failure)}): ${syncProviderCore(failure)}`;
+
+// Rollen-Rahmen (`<Agent>: code: `), für den Fehler einer bestimmten Rolle.
+function syncRoleLine(role: VoiceAgentRole, failure: SyncFailure): string {
+  if (failure.error === 'provider_error') {
+    return `${AGENT_LABEL[role]}: provider_error ${failure.code}${httpOf(failure)}: ${syncProviderCore(failure)}`;
+  }
+  return `${AGENT_LABEL[role]}: ${failure.error}: ${syncRefusalCore(failure.error, role)}`;
+}
+
+// Der Notfall-Agent eines gelungenen Abgleichs als Zeilen; ein geschriebener, nicht veröffentlichter Entwurf weist auf
+// das Veröffentlichen hin (der Notfall-Agent geht nie von selbst live).
+function fallbackSyncOkLines(f: SyncRoleOk): readonly string[] {
+  if (f.outcome === 'unchanged') {
+    return [
+      f.publish_pending === true
+        ? 'Notfall-Agent: unchanged — Entwurf aktuell, Live-Fassung veraltet: pnpm voice:publish-agent'
+        : 'Notfall-Agent: unchanged — die Einrichtung bei Retell ist aktuell.',
+    ];
+  }
+  if (f.outcome === 'published') {
+    return [
+      `Notfall-Agent: published — Version ${f.published_version} nachträglich veröffentlicht.`,
+    ];
+  }
+  return [
+    `Notfall-Agent: written — Stand ${f.status}.`,
+    f.published
+      ? 'Notfall-Agent: veröffentlicht ja.'
+      : 'Notfall-Agent: nur Entwurf, nicht veröffentlicht. Live schalten mit pnpm voice:publish-agent.',
+    // Wie beim Bestell-Agenten: Kam während des Schreibens eine neue Änderung, bleibt der Stand offen.
+    ...(f.status === 'pending' ? [PENDING_HINT] : []),
+  ];
+}
+
+const isRoleAwareSyncFailure = (result: SyncFailure): boolean =>
+  result.role !== undefined || result.fallback !== undefined;
+
+// Ein Abgleich-Fehler mit Rolle: je Zeile die Rolle. Scheitert nur der Notfall-Agent, ist der Bestell-Agent schon
+// abgeglichen. Scheitert der Bestell-Agent, steht sein Fehler, und daneben immer der Notfall-Agent: seine Erfolgszeilen,
+// wenn er abgeglichen wurde, sonst sein Fehler als eigene Zeile.
+function reportRoleAwareSyncFailure(result: SyncFailure, io: SyncVoiceAgentIo): number {
+  if (result.role === 'fallback') {
+    io.out('Bestell-Agent: abgeglichen.');
+    io.err(syncRoleLine('fallback', result));
+    return 1;
+  }
+  io.err(syncRoleLine('order', result));
+  if (result.fallback !== undefined) {
+    if (result.fallback.ok) for (const line of fallbackSyncOkLines(result.fallback)) io.out(line);
+    else io.err(syncRoleLine('fallback', result.fallback));
+  }
+  return 1;
+}
+
+// Anlegen beider Agenten: Fehler mit Rolle, je Zeile. Der Code steht im Satz; nie die zweite Nummer. Den Anbieter-Fehler
+// gibt es nur einmal (createProviderCore); hier kommen Rollen-Rahmen und Verwaistes davor bzw. dahinter.
+const createProviderBody = (failure: ProviderFailure): string =>
+  `provider_error ${failure.code}${httpOf(failure)}: ${createProviderCore(failure)}${failure.orphaned === undefined ? '' : orphansText(failure.orphaned)}`;
+
+const FALLBACK_CREATE_SPEC_INVALID =
+  'spec_invalid: Vom Notfall-Agenten ist nichts angelegt; die zweite Nummer fehlt oder ist nicht erlaubt, oder der Restaurantname taugt nicht. Korrigieren, dann erneut mit --create.';
+
+function createRoleBody(role: VoiceAgentRole, failure: CreateFailure): string {
+  if (failure.error === 'provider_error') return createProviderBody(failure);
+  if (failure.error === 'not_registered') return notRegisteredText(failure);
+  if (failure.error === 'spec_invalid') {
+    return role === 'fallback'
+      ? FALLBACK_CREATE_SPEC_INVALID
+      : `spec_invalid: ${CREATE_SPEC_INVALID_CORE}`;
+  }
+  // agent_taken (und, theoretisch, die rollenlosen Fälle): knapp mit Code und Verwaistem.
+  const orphan = failure.orphaned === undefined ? '' : orphansText(failure.orphaned);
+  return `${failure.error}: Nichts eingetragen.${orphan}`;
+}
+
+const isRoleAwareCreateFailure = (result: CreateFailure): boolean => result.role !== undefined;
+
+function reportRoleAwareCreateFailure(result: CreateFailure, io: SyncVoiceAgentIo): number {
+  if (result.role === 'fallback') {
+    // Vom Notfall-Agenten ist nichts angelegt; ein schon vorhandener Bestell-Agent bleibt unverändert. Nur wenn der
+    // Notfall-Agent erst beim Anbieter scheiterte, war der Bestell-Agent vorher wirklich angelegt oder schon da.
+    io.out(
+      result.error === 'spec_invalid'
+        ? 'Bestell-Agent: unverändert.'
+        : 'Bestell-Agent: angelegt oder schon da.',
+    );
+    // Wurde der Bestell-Agent gerade neu angelegt und scheiterte seine Gegenprobe, trägt das Ergebnis das mit: der
+    // Befehl gibt die Warnung aus, auch wenn danach der Notfall-Agent scheiterte.
+    if (result.order_read_back_error !== undefined) {
+      const http =
+        result.order_read_back_http_status === undefined
+          ? ''
+          : `, HTTP ${result.order_read_back_http_status}`;
+      io.err(
+        `Bestell-Agent: Gegenprobe bei Retell gescheitert (read_back_error ${result.order_read_back_error}${http}); der Entwurf ist nicht bestätigt. pnpm voice:sync-agent ohne --create erneut starten.`,
+      );
+    }
+    io.err(`Notfall-Agent: ${createRoleBody('fallback', result)}`);
+    return 1;
+  }
+  io.err(`Bestell-Agent: ${createRoleBody('order', result)}`);
+  return 1;
+}
+
+// Eine Zusammenfassung eines angelegten Agenten: Kennungen und Stand in den Ausgabestrom, eine gescheiterte Gegenprobe
+// oder ein aufgegebener Stand als Warnung in den Fehlerstrom. Gibt zurück, ob eine Warnung kam (dann Exit 1).
+type CreatedSummary = NonNullable<Extract<CreateVoiceAgentResult, { ok: true }>['fallback']>;
+
+function warnOnCreatedAgent(
+  role: VoiceAgentRole,
+  summary: CreatedSummary,
+  io: SyncVoiceAgentIo,
+): boolean {
+  if (summary.read_back_error !== undefined) {
+    const http =
+      summary.read_back_http_status === undefined ? '' : `, HTTP ${summary.read_back_http_status}`;
+    io.err(
+      `${AGENT_LABEL[role]}: Gegenprobe bei Retell gescheitert (read_back_error ${summary.read_back_error}${http}); der Entwurf ist nicht bestätigt. pnpm voice:sync-agent ohne --create erneut starten.`,
+    );
+    return true;
+  }
+  if (summary.status === 'failed') {
+    io.err(`${AGENT_LABEL[role]}: Stand failed, pnpm voice:sync-agent holt ihn zurück.`);
+    return true;
+  }
+  return false;
+}
 
 export async function runSyncVoiceAgent(
   argv: readonly string[],
@@ -204,9 +383,11 @@ async function create(
     return 1;
   }
   if (!result.ok) {
+    if (isRoleAwareCreateFailure(result)) return reportRoleAwareCreateFailure(result, io);
     io.err(createFailureText(result));
     return 1;
   }
+  if (result.fallback !== undefined) return reportCreatedBoth(tenantId, result, io);
   io.out(`Agent angelegt für Restaurant ${tenantId} (Entwurf, nicht veröffentlicht)`);
   io.out(`Agent-ID bei Retell  ${result.provider_agent_id}`);
   io.out(`Abgleich-Stand       ${result.status}`);
@@ -220,6 +401,28 @@ async function create(
     return 1;
   }
   if (result.status === 'pending') io.out(PENDING_HINT);
+  return 0;
+}
+
+// Beide Agenten angelegt: je eine Zeile mit Kennung und Stand in den Ausgabestrom, Warnungen in den Fehlerstrom. Eine
+// gescheiterte Gegenprobe oder ein aufgegebener Stand (bei einem der beiden) bedeutet Exit 1; ein offener Stand (pending)
+// nur den Hinweis, erneut abzugleichen.
+function reportCreatedBoth(
+  tenantId: string,
+  result: Extract<CreateVoiceAgentResult, { ok: true }>,
+  io: SyncVoiceAgentIo,
+): number {
+  const f = result.fallback;
+  if (f === undefined) return 0;
+  io.out(`Agenten angelegt für Restaurant ${tenantId} (Entwurf, nicht veröffentlicht)`);
+  io.out(`Bestell-Agent: Agent-ID bei Retell ${result.provider_agent_id}, Stand ${result.status}`);
+  io.out(`Notfall-Agent: Agent-ID bei Retell ${f.provider_agent_id}, Stand ${f.status}`);
+  const warned = [
+    warnOnCreatedAgent('order', result, io),
+    warnOnCreatedAgent('fallback', f, io),
+  ].some(Boolean);
+  if (warned) return 1;
+  if (result.status === 'pending' || f.status === 'pending') io.out(PENDING_HINT);
   return 0;
 }
 
@@ -237,8 +440,13 @@ async function sync(
     return 1;
   }
   if (!result.ok) {
+    if (result.error !== 'tenant_not_found' && isRoleAwareSyncFailure(result)) {
+      return reportRoleAwareSyncFailure(result, io);
+    }
     io.err(
-      result.error === 'provider_error' ? syncProviderText(result) : SYNC_REFUSALS[result.error],
+      result.error === 'provider_error'
+        ? syncProviderLineRoleless(result)
+        : syncRefusalLineRoleless(result.error),
     );
     return 1;
   }
@@ -248,36 +456,24 @@ async function sync(
         ? `Restaurant ${tenantId}: unchanged — Entwurf aktuell, Live-Fassung veraltet: pnpm voice:publish-agent`
         : `Restaurant ${tenantId}: unchanged — die Einrichtung bei Retell ist aktuell.`,
     );
-    return 0;
-  }
-  if (result.outcome === 'published') {
+  } else if (result.outcome === 'published') {
     io.out(
       `Restaurant ${tenantId}: published — Version ${result.published_version} nachträglich veröffentlicht.`,
     );
-    return 0;
-  }
-  io.out(`Restaurant ${tenantId}: written — Entwurf bei Retell geschrieben und zurückgelesen.`);
-  io.out(`Abgleich-Stand       ${result.status}`);
-  if (result.published) {
-    io.out('Veröffentlicht       ja');
   } else {
-    // Der Befehl veröffentlicht nie: Anrufe nehmen weiter die veröffentlichte Version.
-    io.out('Nur Entwurf, nicht veröffentlicht. Live schalten mit pnpm voice:publish-agent.');
+    io.out(`Restaurant ${tenantId}: written — Entwurf bei Retell geschrieben und zurückgelesen.`);
+    io.out(`Abgleich-Stand       ${result.status}`);
+    if (result.published) {
+      io.out('Veröffentlicht       ja');
+    } else {
+      // Der Befehl veröffentlicht nie: Anrufe nehmen weiter die veröffentlichte Version.
+      io.out('Nur Entwurf, nicht veröffentlicht. Live schalten mit pnpm voice:publish-agent.');
+    }
+    if (result.status === 'pending') io.out(PENDING_HINT);
   }
-  if (result.status === 'pending') io.out(PENDING_HINT);
+  // Gelingt auch der Notfall-Agent, folgt sein Stand als eigene Zeile(n).
+  if (result.fallback !== undefined) {
+    for (const line of fallbackSyncOkLines(result.fallback)) io.out(line);
+  }
   return 0;
-}
-
-function syncProviderText(
-  result: Extract<SyncVoiceAgentForTenantResult, { error: 'provider_error' }>,
-): string {
-  const head = `Abbruch (provider_error ${result.code}${httpOf(result)}):`;
-  if (result.step === 'publish') {
-    const unclear = result.uncertain === true ? ' Unklar, ob veröffentlicht.' : '';
-    return `${head} Der Entwurf ist abgeglichen, das Veröffentlichen scheiterte.${unclear} Stand ${result.status}.`;
-  }
-  if (result.step === 'read_back') {
-    return `${head} Die Gegenprobe vor dem Veröffentlichen ist gescheitert; nichts veröffentlicht. Stand ${result.status}.`;
-  }
-  return `${head} Der Abgleich mit Retell ist gescheitert; Stand ${result.status}.`;
 }

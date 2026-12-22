@@ -77,7 +77,7 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 4. Zahlweise am Telefon (K16) wird ein eigenes kleines Paket.
 5. Test über die echte Leitung (Kriterium 7, Q71) wandert zu V3c/V7 mit eigenem Ja.
 
-**Naht:** S1 besitzt die zweite Nummer; V3c-a (AP-238) gibt sie je Anruf als `transfer_number` an die KI (feste Nummern in der Vorlage verbietet die Prüfregel `phone_number`) und liest `isIntakeDeviceReachable`; V3c-b (AP-239) schreibt sie in den Notfall-Agenten; V6 (AP-236) liest nichts aus AP-230. Vorlagen-PRs (V5.6, S8, V3c, AP-233) nacheinander, sonst kollidiert `TEMPLATE_VERSION`.
+**Naht:** S1 besitzt die zweite Nummer; V3c-a (AP-240) gibt sie je Anruf als `transfer_number` an die KI (feste Nummern in der Vorlage verbietet die Prüfregel `phone_number`) und liest `isIntakeDeviceReachable`; V3c-b (AP-239) schreibt sie in den Notfall-Agenten; V6 (AP-236) liest nichts aus AP-230. Vorlagen-PRs (V5.6, S8, V3c, AP-233) nacheinander, sonst kollidiert `TEMPLATE_VERSION`.
 
 ## Arbeitszyklus
 
