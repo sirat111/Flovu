@@ -512,6 +512,13 @@
       "when": 1797605007214,
       "tag": "0072_operator_audit_end_reason",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797940588614,
+      "tag": "0073_operator_contract_versions",
+      "breakpoints": true
     }
   ]
 }

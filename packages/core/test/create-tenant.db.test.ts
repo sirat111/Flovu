@@ -151,12 +151,17 @@ describe('createTenant', () => {
       };
     });
 
-    // Nur das Verzeichnis und die Rechnungsdaten des Betreiber-Bereichs bleiben der Wartungsrolle verschlossen (ADR
-    // 0069, Nachträge 2026-12-10 und 2026-12-16); in die Rechnungsdaten darf sie auch nicht schreiben. Dass
+    // Nur das Verzeichnis, die Rechnungsdaten und der Vertrag des Betreiber-Bereichs bleiben der Wartungsrolle
+    // verschlossen (ADR 0069, Nachträge 2026-12-10, 2026-12-16 und 2026-12-22); in Rechnungsdaten und Vertrag darf sie
+    // auch nicht schreiben. Dass
     // `createTenant` im Verzeichnis genau eine Zeile mit dieser Kennung schreibt, belegt
     // packages/db/test/operator-tenant-directory.db.test.ts ueber die Betreiber-Verbindung; dieser Test darf den
     // Betreiber-Zugang nach der Importregel `operator-db-unreachable-outside-operator-code` nicht erreichen.
-    expect(unreadable).toEqual(['operator_billing_details', 'tenant_directory']);
+    expect(unreadable).toEqual([
+      'operator_billing_details',
+      'operator_contract_versions',
+      'tenant_directory',
+    ]);
 
     for (const table of [
       'menu_categories',

@@ -1,6 +1,6 @@
 # 0069 · Betreiber-Bereich: Abrechnung und Provision je Restaurant
 
-- **Status:** Angenommen (Sirat, 2026-12-08); Nachtrag Restaurant-Verzeichnis (Sirat, 2026-12-10); Nachtrag Schreibrecht je Kunde (Sirat, 2026-12-10 und 2026-12-16); Nachtrag Preisliste (Sirat, 2026-12-16); Q111–Q114 offen
+- **Status:** Angenommen (Sirat, 2026-12-08); Nachtrag Restaurant-Verzeichnis (Sirat, 2026-12-10); Nachtrag Schreibrecht je Kunde (Sirat, 2026-12-10 und 2026-12-16); Nachtrag Preisliste (Sirat, 2026-12-16); Nachtrag Vertrag je Kunde (Sirat, 2026-12-22); Q111–Q114 offen
 - **Datum:** 2026-12-01
 - **Stufe:** [STACK] für Bauform und Datenweg. **Berührt [FEST]:** Briefing §2 Nr. 21 (Preismodell), die Auslegung von Regel 6 (Mandantentrennung) und die Festlegung in FA-22 (Betreiber sieht keine Bestellnummern). Diese drei Punkte entscheidet nur Sirat, ausdrücklich (Abschnitt „Was Sirat entscheidet“).
 - **Entschieden von:** Sirat (2026-12-01 und 2026-12-08, siehe „Was Sirat entscheidet“)
@@ -219,3 +219,33 @@ Anlass: AP-216, Rechnungsdaten je Kunde. Zum ersten Mal schreibt `fluvo_operator
 **12 · Nachzuziehen nach Zustimmung:** Status-Zeile dieses ADR; `security.md` (zweite Ausnahme: Schreiben nur über die gebundene Funktion und nur für gelistete Tabellen); Skill `fluvo-multi-tenant` (Schreib-Policies, `withOperator`, Fremdschlüssel); im Nachtrag 2026-12-10 der Satz „jede schreibende Policy an `app.tenant_id` gebunden“ (gilt dann nur für die Eigentümerin).
 
 **Prüfliste.** 1 bis 5 und 7 eingehalten oder unberührt. 6 siehe Punkt 8. 8: eine Tabelle, eine Einstellung, eine Funktion, drei Policies, ein Schalter; keine neue Rolle.
+
+## Nachtrag 2026-12-22 (Vertrag je Kunde als Fassungen)
+
+Entschieden von Sirat (2026-12-22). Stufe [STACK]; berührt die Auslegung von Regel 6 (Punkt 2), nicht [FEST] Nr. 5: Der Vertrag schaltet nichts frei, `hasEntitlement` bleibt unberührt.
+
+**1 · Tabelle.** `operator_contract_versions`, Sorte `per_tenant`: je Zeile eine ganze Fassung mit „gültig ab“. `tenant_id` verweist auf `tenant_directory`, nicht auf `tenants`; Schlüssel ist Kunde plus laufende Nummer je Kunde. Nur angefügt, nie geändert oder gelöscht.
+
+**2 · Schreibrecht.** Dieselbe Bindung wie im Nachtrag 2026-12-16 (Schreibrecht je Kunde), aber enger: `fluvo_operator` liest über alle Kunden und fügt nur für den Kunden der Transaktion an (`app.operator_customer_id`, über `withOperatorCustomer`). Kein `UPDATE`, `DELETE`, `TRUNCATE` für irgendeine Rolle; `fluvo_app` und `PUBLIC` bekommen nichts. Keine Ausnahme von Regel 6, denn `tenant_id` und RLS bleiben. Das Ja gilt nur für diese Tabelle; Monatsblatt und Notizen brauchen weiter einen eigenen Nachtrag.
+
+**3 · Inhalt einer Fassung.** Alle Beträge netto in ganzen Cent, der Satz in Hundertstel Prozent.
+
+- Status: Einrichtung, aktiv, pausiert, gekündigt. Jeder Wechsel ist eine neue Fassung; „gekündigt“ gilt ab dem ersten Tag ohne Vertrag. Ob Einrichtung und Pause etwas kosten, entscheidet das Abrechnungs-Paket.
+- Je Modul der Monatspreis: leer heißt nicht gebucht, 0 heißt gebucht und kostenlos. Basis ist immer gebucht. „Weitere Küchenstation“ gibt es nur mit Küchenmanager und nur mit Anzahl; der Preis gilt je Station.
+- Ein Provisionssatz für beide KI-Kanäle und eine Einrichtungsgebühr in jeder Fassung. Dass die Gebühr nur einmal berechnet wird, regelt das Abrechnungs-Paket.
+- Mindestbetrag freiwillig, nur mit KI-Telefon oder WhatsApp.
+- Vertragsbeginn ist kein Feld, sondern wird zum Stichtag berechnet: der erste Tag mit Status „aktiv“ im laufenden Vertrag, auch wenn er in der Zukunft liegt. „Gekündigt“ beendet einen Vertrag, „pausiert“ nicht; kommt ein Kunde zurück, zählt der neue Beginn (Sirat, 2026-12-22). Ist heute gekündigt, gilt der Beginn des zuletzt beendeten Vertrags.
+
+**4 · Verhältnis zur Preisliste.** Die Werte werden kopiert, nie nachgeschlagen: Eine spätere Preisliste ändert keinen Vertrag.
+
+**5 · Stichtag und Rückdatierung.** Es gilt die Fassung mit dem spätesten „gültig ab“ bis zu diesem Tag, bei gleichem Datum die mit der höchsten Nummer. Anders als bei der Preisliste darf „gültig ab“ in der Vergangenheit liegen, sonst ließe sich ein laufender Vertrag nicht nachtragen. Abgeschlossene Monate schützt später das Monatsblatt, nicht diese Tabelle.
+
+**6 · Gleichzeitigkeit.** Anfügen verlangt die zuletzt gesehene Nummer; auf veraltetem Stand entsteht keine Fassung (409). Anders als bei der Preisliste, weil sonst ein Doppelklick eine Dublette in den Verlauf schriebe, die niemand löschen kann.
+
+**7 · Protokoll.** Fassung und Eintrag `operator.contract_versioned` (mit Kunden-Kennung, ohne Beträge) entstehen in einer Transaktion.
+
+**8 · Schalter.** Die Wege gibt es nur mit einer eigenen Einstellung, Standard aus. In der Produktion bleibt sie aus, bis Q112 und Q114 beantwortet sind: Ein echter Vertrag ließe sich ohne neue Migration nicht löschen und stünde schon in den Sicherungen.
+
+**9 · Verworfen.** Eine Zeile je Kunde zum Überschreiben (der Verlauf ist der Zweck). Eine zweite Tabelle mit einer Zeile je Modul (ließe unvollständige Fassungen zu). Ein Verweis auf die Preislisten-Fassung (die Werte stehen in der Fassung, die Herkunft braucht niemand).
+
+**10 · Restrisiken.** Einen falsch gewählten Kunden erkennt die Datenbank nicht. Eine falsche Fassung bleibt im Verlauf stehen; berichtigt wird mit einer neuen Fassung desselben Datums. Bis die Freischaltung aus dem Vertrag kommt, können Vertrag und Freischaltung auseinanderlaufen.

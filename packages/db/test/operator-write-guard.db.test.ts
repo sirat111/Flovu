@@ -7,6 +7,7 @@ import {
   unlistedOperatorPolicies,
 } from './helpers/operator-rights.js';
 import {
+  PER_TENANT_TABLE_RULES,
   perTenantPolicyProblems,
   type PerTenantTableRules,
   type PerTenantWritePolicy,
@@ -361,6 +362,70 @@ describe('guard of the tables the operator writes', () => {
   });
 });
 
+// Der Vertrag (ADR 0069, Nachtrag 2026-12-22) ist die erste Tabelle mit Kunden-Kennung, an die der Betreiber nur anfügt.
+// Geprüft an der echten Tabelle in einer zurückgerollten Transaktion: Auch eine richtig gebundene Änderungs-Policy und
+// ein Änderungsrecht auf einer einzelnen Spalte sind dort ein Befund.
+describe('guard of the contract versions, which the operator only appends to', () => {
+  const TABLE = 'operator_contract_versions';
+  let migrator: DbClient;
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  const listedGrant = (): OperatorTableGrant => {
+    const grant = OPERATOR_TABLE_GRANTS[`public.${TABLE}`];
+    if (grant === undefined) throw new Error(`public.${TABLE} is not listed`);
+    return grant;
+  };
+
+  async function problemsWith(...statements: string[]): Promise<string[]> {
+    await migrator.query('begin');
+    try {
+      for (const statement of statements) await migrator.query(statement);
+      return [
+        ...(await perTenantPolicyProblems(migrator, [TABLE], PER_TENANT_TABLE_RULES)),
+        ...(await operatorGrantProblems(migrator, { [`public.${TABLE}`]: listedGrant() })),
+      ];
+    } finally {
+      await migrator.query('rollback');
+    }
+  }
+
+  it('reports nothing as built', async () => {
+    expect(await problemsWith()).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a change policy bound to the customer of the transaction',
+      `for update to ${OPERATOR_ROLE} using (${CUSTOMER}) with check (${CUSTOMER})`,
+    ],
+    ['an unbound change policy', `for update to ${OPERATOR_ROLE} using (true) with check (true)`],
+    ['a bound delete policy', `for delete to ${OPERATOR_ROLE} using (${CUSTOMER})`],
+  ])('reports %s', async (_label, policy) => {
+    expect(await problemsWith(`create policy extra on public.${TABLE} ${policy}`)).toEqual([
+      `${TABLE}.extra: write not expected`,
+    ]);
+  });
+
+  it.each([
+    ['update (status)', 'UPDATE on column status beyond the list'],
+    ['update (valid_from)', 'UPDATE on column valid_from beyond the list'],
+    ['update', 'UPDATE on the table beyond the list'],
+    ['insert (created_at)', 'INSERT on column created_at beyond the list'],
+    ['delete', 'DELETE on the table beyond the list'],
+  ])('reports the right %s for the operator', async (right, problem) => {
+    expect(await problemsWith(`grant ${right} on public.${TABLE} to ${OPERATOR_ROLE}`)).toEqual([
+      `public.${TABLE}: ${problem}`,
+    ]);
+  });
+});
+
 describe('rights of fluvo_operator in the database', () => {
   let migrator: DbClient;
 
@@ -380,8 +445,9 @@ describe('rights of fluvo_operator in the database', () => {
     expect(await unlistedOperatorPolicies(migrator, OPERATOR_TABLE_GRANTS)).toEqual([]);
   });
 
-  // Das Schreibrecht gilt nur für die Rechnungsdaten. Jede weitere Tabelle braucht einen eigenen Nachtrag zu ADR 0069.
-  it('include writing on one per-tenant table only, the billing details', () => {
+  // Das Schreibrecht gilt nur für Rechnungsdaten und Vertrag. Jede weitere Tabelle braucht einen eigenen Nachtrag zu ADR
+  // 0069.
+  it('include writing on two per-tenant tables only, the billing details and the contract versions', () => {
     const written = Object.entries(OPERATOR_TABLE_GRANTS)
       .filter(([, grant]) => grant.kind === 'per_tenant')
       .filter(
@@ -391,7 +457,37 @@ describe('rights of fluvo_operator in the database', () => {
           grant.updateColumns.length > 0,
       )
       .map(([name]) => name);
-    expect(written).toEqual(['public.operator_billing_details']);
+    expect(written.sort()).toEqual([
+      'public.operator_billing_details',
+      'public.operator_contract_versions',
+    ]);
+  });
+
+  // Anfügen ohne Anlagezeit, ändern nie.
+  it('list the contract versions with exactly the decided columns, appending only', () => {
+    const grant = OPERATOR_TABLE_GRANTS['public.operator_contract_versions'];
+    expect(grant?.kind).toBe('per_tenant');
+    expect(grant?.table).toEqual(['SELECT']);
+    expect([...(grant?.insertColumns ?? [])].sort()).toEqual(
+      [
+        'tenant_id',
+        'version_no',
+        'valid_from',
+        'status',
+        'commission_rate_bp',
+        'setup_fee_cents',
+        'minimum_cents',
+        'base_price_cents',
+        'kitchen_price_cents',
+        'kitchen_station_price_cents',
+        'kitchen_station_count',
+        'driver_price_cents',
+        'website_price_cents',
+        'phone_ai_price_cents',
+        'whatsapp_price_cents',
+      ].sort(),
+    );
+    expect(grant?.updateColumns).toEqual([]);
   });
 
   it('list the billing details with exactly the decided columns', () => {

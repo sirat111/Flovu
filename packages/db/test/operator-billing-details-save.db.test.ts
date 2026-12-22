@@ -14,26 +14,12 @@ import {
 } from './helpers/billing-details.js';
 import { closeQuietly, connectMigrator, type DbClient } from './helpers/db-clients.js';
 import { connectOperator } from './helpers/operator-client.js';
+import { newOperatorAccount, untilBlockedBy } from './helpers/operator-customers.js';
 
 // Lesen und Speichern der Rechnungsdaten über `@fluvo/db/operator` (ADR 0069, Nachtrag 2026-12-16 Punkt 3; ADR 0071,
 // Nachtrag 2026-12-16). Gespeichert wird nur mit dem erwarteten Stand; jede Änderung schreibt in derselben Transaktion
 // genau eine Protokollzeile mit Konto, Kunde und Feldnamen, nie mit Inhalten. Die Funktion nimmt den Kunden einmal
 // entgegen. Firmen, Personen und Nummern sind erfunden.
-
-// Wartet, bis eine Verbindung an der von `holder` gehaltenen Sperre hängt; ohne feste Wartezeit.
-const LOCK_WAIT_LIMIT_MS = 10_000;
-async function untilBlockedBy(observer: DbClient, holder: number): Promise<void> {
-  const deadline = Date.now() + LOCK_WAIT_LIMIT_MS;
-  while (Date.now() < deadline) {
-    const waiting = await observer.query(
-      `select 1 from pg_locks l where not l.granted and $1 = any(pg_blocking_pids(l.pid))`,
-      [holder],
-    );
-    if ((waiting.rowCount ?? 0) > 0) return;
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  throw new Error('test setup: the second save never waited for the first');
-}
 
 describe('billing details through the operator access', () => {
   let migrator: DbClient;
@@ -50,15 +36,7 @@ describe('billing details through the operator access', () => {
     await closeQuietly(migrator);
   });
 
-  async function newAccount(): Promise<string> {
-    const id = randomUUID();
-    await operator.query(
-      `insert into operator_accounts (id, login_name, password_hash, totp_secret_enc, credentials_changed_at)
-       values ($1, $2, 'scrypt$probe', 'v1$probe', now())`,
-      [id, `op.${id.slice(0, 8)}`],
-    );
-    return id;
-  }
+  const newAccount = (): Promise<string> => newOperatorAccount(operator);
 
   const read = (tenantId: string) => withOperator((tx) => readBillingDetails(tx, tenantId));
 

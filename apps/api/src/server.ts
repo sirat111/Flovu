@@ -11,6 +11,7 @@ import { probeOperatorDatabaseOnStart, queryOperatorDatabase } from './operator/
 import {
   operatorAreaFromEnv,
   operatorBillingDetailsFromEnv,
+  operatorContractFromEnv,
   operatorCustomerAccessFromEnv,
   restaurantOriginFor,
 } from './operator/env.js';
@@ -54,6 +55,8 @@ const operatorBillingDetails = operatorBillingDetailsFromEnv(
   process.env,
   operatorArea !== undefined,
 );
+// Vertrag je Kunde (ADR 0069, Nachtrag 2026-12-22): ebenso eigener Schalter, Standard aus.
+const operatorContract = operatorContractFromEnv(process.env, operatorArea !== undefined);
 assertBuiltApps({
   staff: config.staticDir,
   ...(operatorArea === undefined ? {} : { operator: config.operatorStaticDir }),
@@ -160,6 +163,7 @@ const app = buildApp({
           staticDir: config.operatorStaticDir,
           ...(customerAccess === undefined ? {} : { customerAccess }),
           billingDetails: operatorBillingDetails,
+          contract: operatorContract,
           signInLimits: operatorSignInLimitsFor(config.throttleProfile),
         },
       }),
