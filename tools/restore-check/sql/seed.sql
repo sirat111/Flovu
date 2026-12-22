@@ -1,5 +1,5 @@
 -- Erfundene Testdaten für `pnpm check:restore`: zwei Restaurants mit je drei Einträgen im Protokoll, das erste auch im
--- Verzeichnis des Betreibers und mit Rechnungsdaten.
+-- Verzeichnis des Betreibers, mit Rechnungsdaten und mit einer Vertrags-Fassung.
 -- Läuft als Superuser im Wegwerf-Datenbank-Container (die Zeilen-Sicherheit greift für ihn nicht).
 -- Namen und Inhalte sind erkennbar unecht; das Werkzeug prüft, dass keiner davon in seiner Ausgabe steht.
 begin;
@@ -17,6 +17,14 @@ insert into operator_billing_details
   ('7e570000-0000-4000-8000-00000000a001', 'Rueckspiel-Firma Ost (erfunden)', 'Rueckspiel-Weg 1', '00000',
    'Musterstadt (erfunden)', 'DE', '00/000/00000', null, 'Erika Beispiel (erfunden)', 'rueckspiel@example.invalid',
    '+49 30 23125 001', 3);
+
+-- Siebenstellige Beträge als Suchmarken, wie in den Tests des Vertrags.
+insert into operator_contract_versions
+  (tenant_id, version_no, valid_from, status, commission_rate_bp, setup_fee_cents, minimum_cents, base_price_cents,
+   kitchen_price_cents, kitchen_station_price_cents, kitchen_station_count, driver_price_cents, website_price_cents,
+   phone_ai_price_cents, whatsapp_price_cents, created_at) values
+  ('7e570000-0000-4000-8000-00000000a001', 1, '2026-01-05', 'active', 123, 9876501, 7654301, 8765401, 0, null, null,
+   null, null, 0, null, '2026-01-05T09:30:00Z');
 
 insert into order_events (tenant_id, type, payload, actor, occurred_at) values
   ('7e570000-0000-4000-8000-00000000a001', 'restore_check.seeded', '{"marker": "rueckspiel-ost-1"}', 'restore-check', '2026-01-05T10:00:00Z'),

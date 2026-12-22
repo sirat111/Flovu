@@ -1050,6 +1050,33 @@ export {
   OperatorBillingDetailsSavedResponseSchema,
   type OperatorBillingDetailsSavedResponse,
 } from './operator-billing-details.js';
+// Vertrag je Kunde im Betreiber-Bereich (ADR 0069, Nachtrag 2026-12-22): Fassungen, Lesen und Anfügen.
+export {
+  CONTRACT_STATUSES,
+  ContractStatusSchema,
+  type ContractStatus,
+  CONTRACT_MIN_VALID_FROM,
+  CONTRACT_MAX_VALID_FROM,
+  ContractDateSchema,
+  CONTRACT_MAX_KITCHEN_STATIONS,
+  ContractTermsSchema,
+  type ContractTerms,
+  ContractVersionNoSchema,
+  StoredContractVersionSchema,
+  type StoredContractVersion,
+  CONTRACT_VERSION_STATES,
+  ContractVersionSchema,
+  type ContractVersion,
+  OperatorContractResponseSchema,
+  type OperatorContractResponse,
+  OperatorAppendContractBodySchema,
+  type OperatorAppendContractBody,
+  OperatorContractAppendedResponseSchema,
+  type OperatorContractAppendedResponse,
+  OPERATOR_CONTRACT_ERRORS,
+  OperatorContractErrorSchema,
+  type OperatorContractError,
+} from './operator-contract.js';
 // Anmeldung am Betreiber-Bereich (ADR 0071): Kontoname und Anmelde-Body.
 export {
   OPERATOR_LOGIN_NAME_PATTERN,

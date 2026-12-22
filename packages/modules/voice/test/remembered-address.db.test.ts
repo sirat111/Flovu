@@ -229,14 +229,14 @@ describe('remembered address on the phone', () => {
 
   it('does not read out a house number that stands in the street field', async () => {
     const own = await seedShop('Test-Pizzeria Merkmal Feld (erfunden)', { remembered: true });
-    await rowsAt(own, `update customers set street = street || ' 77b'`);
+    await rowsAt(own, `update customers set street = street || ' 77Q'`);
     const callId = fakeProviderId('call_remembered_field');
     const quoted = await ask(own, callId, quoteCall(own));
     expect(quoted.answer).toMatchObject({
       ok: true,
       summary: expect.stringContaining('an die gemerkte Lieferadresse'),
     });
-    expect(JSON.stringify(quoted)).not.toContain('77b');
+    expect(JSON.stringify(quoted)).not.toContain('77Q');
   });
 
   it('asks for the address when the remembered district does not exist any more', async () => {
