@@ -2,7 +2,7 @@
 
 ## Offen / blockiert
 
-- **Stand:** Server auf `main` ([Pull Request 371](https://github.com/sirat111/Flovu/pull/371)); Oberfläche gebaut, geprüft und von Sirat bestätigt. Commit und Pull Request der Oberfläche nur auf seine Ansage.
+- **Stand:** Server auf `main` ([Pull Request 371](https://github.com/sirat111/Flovu/pull/371)); Oberfläche gebaut, geprüft und von Sirat bestätigt, liegt als eigener Pull Request vor (Zweig `feat/ap-246-vertrag-oberflaeche`).
 - **Schalter:** `FLOVU_OPERATOR_CONTRACT` bleibt in Produktion aus, bis Q112 (Aufbewahrung) und Q114 (Rolle von flovu) beantwortet sind; beides wartet auf Steuerberaterin und Anwalt.
 - **Sirat:** Zeile `FLOVU_OPERATOR_CONTRACT=` in `.env.example` eintragen; Agenten fassen die Datei nicht an.
 - **Ungeprüft:** Vorleseprogramm, echtes Kontrastdesign von Windows, 200 % Zoom von Hand.

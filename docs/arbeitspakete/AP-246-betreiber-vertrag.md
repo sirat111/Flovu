@@ -103,11 +103,10 @@ Entschieden von Sirat am 2026-12-22, alles nach Empfehlung („Ja, alles so baue
 - **Vorbelegung einer weiteren Fassung:** aus der Fassung, die am gewählten Datum gilt (Sirat 2026-12-22 auf „Soll das Formular die Fassung übernehmen, die am gewählten Datum gilt?“: „Ja, die am Datum gilt“). Verworfen: heute gültig, zuletzt angelegt. Der erwartete Stand beim Speichern bleibt die zuletzt angelegte
 - **Vorführung von Schritt 3** bestätigt („Passt so“), samt den neuen Sätzen: Gilt am gewählten Datum noch keine Fassung, kommt die Vorbelegung aus der ersten; am Datum steht der Hinweis, dass eine spätere Fassung unverändert bleibt
 - **Planfreigabe und Code-Ansage** für Schritt 2 und 3: erteilt; Entwurf der Kundenseite bestätigt, Schritt 3 beginnt, sobald der Server steht
-- **Commit, Push und Pull Request** für Schritt 2: von Sirat angesagt am 2026-12-22
+- **Commit, Push und Pull Request** für Schritt 2 und 3: von Sirat je einzeln angesagt am 2026-12-22 („Ja, los“); gemergt wird von ihm
 
 Offen:
 
-- Commit, Push und Pull Request für Schritt 3 brauchen eine eigene Ansage
 - Zeile `FLOVU_OPERATOR_CONTRACT=` in `.env.example` (leer = aus, sonst `on` oder `off`; Agenten fassen die Datei nicht an)
 
 ## Ergebnis
