@@ -99,6 +99,8 @@ export default defineConfig({
       FLOVU_OPERATOR_HOST: OPERATOR_E2E_HOST,
       // Der Zugriff aus dem Betreiber-Bereich auf den Betrieb eines Restaurants (ADR 0075); ohne Eintrag ist er aus.
       FLOVU_OPERATOR_CUSTOMER_ACCESS: 'on',
+      // Vertrag je Kunde (ADR 0069, Nachtrag 2026-12-22); ohne Eintrag ist er aus.
+      FLOVU_OPERATOR_CONTRACT: 'on',
       ...(fromEnvironment
         ? { FLOVU_OPERATOR_TOTP_KEY: process.env.FLOVU_OPERATOR_TOTP_KEY ?? '' }
         : {}),
