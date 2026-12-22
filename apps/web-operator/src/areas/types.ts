@@ -12,8 +12,9 @@ export interface AppArea {
   readonly Page: ComponentType;
   // Unterseiten unter der Adresse des Bereichs (`<path>/<rest>`), mit eigener Überschrift. Die Überschrift steht fest,
   // bevor die Seite lädt; sie nennt nie, was erst der Server liefert. Ohne Eintrag gibt es unter dem Bereich nichts.
+  // Hängt sie vom Rest der Adresse ab, ist sie eine Funktion davon.
   readonly detail?: {
-    readonly heading: string;
+    readonly heading: string | ((rest: string) => string);
     readonly Page: ComponentType<{ readonly rest: string }>;
   };
 }

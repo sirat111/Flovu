@@ -385,7 +385,7 @@ describe('customer page', () => {
   it.each([
     ['a word instead of an id', '/kunden/pizzeria-erfunden', 'pizzeria-erfunden'],
     ['a name instead of an id', `/kunden/${encodeURIComponent(NAME_ALPHA)}`, 'Testrestaurant'],
-    ['an id with something appended', `/kunden/${ALPHA}/vertrag`, 'vertrag'],
+    ['an id with something appended', `/kunden/${ALPHA}/erfunden`, 'erfunden'],
     ['an id in upper case', `/kunden/${ALPHA.toUpperCase()}`, ALPHA.toUpperCase()],
   ])(
     'shows the same for %s, without asking the server and without repeating the input',
