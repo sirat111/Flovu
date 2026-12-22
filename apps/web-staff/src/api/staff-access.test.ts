@@ -35,6 +35,19 @@ describe('web-staff API layer: endAccess', () => {
     expect(calls[0]?.init?.credentials).toBe('same-origin');
   });
 
+  it('sends keepalive only when asked, so a page change does not cancel the request', async () => {
+    const { fetchImpl, calls } = stubFetch(() => new Response(null, { status: 204 }));
+    const api = createStaffAccessApi(fetchImpl);
+
+    expect(await api.endAccess()).toEqual({ status: 'ended' });
+    expect(await api.endAccess({ keepalive: true })).toEqual({ status: 'ended' });
+
+    expect(calls[0]?.init?.keepalive).toBeUndefined();
+    expect(calls[1]?.init?.keepalive).toBe(true);
+    expect(calls[1]?.url).toBe('/api/staff-access/end');
+    expect(calls[1]?.init?.method).toBe('POST');
+  });
+
   it('maps 401 to not_active, 403 to person_session, 500 to error', async () => {
     const api401 = createStaffAccessApi(
       stubFetch(() => new Response(null, { status: 401 })).fetchImpl,

@@ -22,7 +22,13 @@ const ENTRY: StaffAccessAuditEntry = {
   accountId: 'cccccccc-0000-4000-8000-000000000075',
   tenantId: 'dddddddd-0000-4000-8000-000000000004',
 };
-const ENDED: StaffAccessAuditEntry = { ...ENTRY, event: 'ended' };
+const ENDED: StaffAccessAuditEntry = { ...ENTRY, event: 'ended', reason: 'left' };
+// Das ausgleichende Ende eines Beginns, den das Protokoll des Restaurants nicht annahm.
+const NOT_RECORDED: StaffAccessAuditEntry = {
+  ...ENTRY,
+  event: 'ended',
+  reason: 'start_not_recorded',
+};
 
 interface Call {
   readonly log: 'operator' | 'restaurant';
@@ -102,7 +108,7 @@ describe('pairedAccessAudit at the start of an access', () => {
     expect(calls).toEqual([
       { log: 'operator', entry: ENTRY },
       { log: 'restaurant', entry: ENTRY },
-      { log: 'operator', entry: ENDED },
+      { log: 'operator', entry: NOT_RECORDED },
     ]);
   });
 

@@ -12,6 +12,7 @@ import {
 } from '../../src/staff-access/session-store.js';
 import type { IpThrottleConfig } from '../../src/throttle.js';
 import { movableClock, type MovableClock } from '../helpers/clock.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // `POST /api/staff-access/end`: Der Betreiber beendet seinen Zugriff auf den Betrieb eines Restaurants selbst (ADR 0075
 // Punkt 2, Nachtrag 2026-12-14 Punkt 2: die einzige ändernde Anfrage, die seine Zugriffs-Sitzung stellen darf). Die
@@ -101,7 +102,7 @@ function openAccess(h: Harness): string {
     { accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK },
     h.clock.deps.now(),
   );
-  const session = h.store.redeemTicket(ticket, h.clock.deps.now())?.session;
+  const session = redeemTicket(h.store, ticket, h.clock.deps.now())?.session;
   if (session === undefined) throw new Error('test setup: ticket not redeemed');
   return session;
 }
@@ -171,7 +172,9 @@ describe('end an access session', () => {
     expect(res.statusCode).toBe(204);
     expect(res.body).toBe('');
     expect(h.store.resolve(session, h.clock.deps.now())).toBeNull();
-    expect(h.written).toEqual([{ event: 'ended', accountId: ACCOUNT, tenantId: RESTAURANT_A }]);
+    expect(h.written).toEqual([
+      { event: 'ended', accountId: ACCOUNT, tenantId: RESTAURANT_A, reason: 'left' },
+    ]);
   });
 
   it('clears the access cookie and the mark with the attributes they were set with', async () => {
@@ -270,7 +273,10 @@ describe('end an access session', () => {
     expect(res.statusCode).toBe(204);
     clearedCookie(res, STAFF_ACCESS_COOKIE_NAME);
     clearedCookie(res, MARK_COOKIE);
-    expect(h.written).toEqual([{ event: 'ended', accountId: ACCOUNT, tenantId: RESTAURANT_A }]);
+    // Eine schon abgelaufene Sitzung endet immer mit `expired`, auch auf diesem Weg.
+    expect(h.written).toEqual([
+      { event: 'ended', accountId: ACCOUNT, tenantId: RESTAURANT_A, reason: 'expired' },
+    ]);
     expect(h.store.sweep(h.clock.deps.now())).toEqual([]);
   });
 
@@ -280,7 +286,9 @@ describe('end an access session', () => {
     const res = await end(h, { cookie: cookiesOf(session) });
     expect(res.statusCode).toBe(204);
     expect(h.store.resolve(session, h.clock.deps.now())).toBeNull();
-    expect(h.written).toEqual([{ event: 'ended', accountId: ACCOUNT, tenantId: RESTAURANT_A }]);
+    expect(h.written).toEqual([
+      { event: 'ended', accountId: ACCOUNT, tenantId: RESTAURANT_A, reason: 'left' },
+    ]);
   });
 
   // Eine Personen-Sitzung beendet keinen Zugriff; ihr Cookie bleibt, nur ein liegen gebliebener Merker geht.
@@ -394,7 +402,9 @@ describe('end throttle per source address', () => {
     expect((await end(h)).statusCode).toBe(429);
     const res = await end(h, { cookie: cookiesOf(session), source: '198.51.100.24' });
     expect(res.statusCode).toBe(204);
-    expect(h.written).toEqual([{ event: 'ended', accountId: ACCOUNT, tenantId: RESTAURANT_A }]);
+    expect(h.written).toEqual([
+      { event: 'ended', accountId: ACCOUNT, tenantId: RESTAURANT_A, reason: 'left' },
+    ]);
   });
 
   it('lets the source through again in the next window', async () => {

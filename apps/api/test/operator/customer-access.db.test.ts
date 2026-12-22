@@ -316,6 +316,8 @@ describe('GET /api/session with an operator access session', () => {
       server_time: h.clock.deps.now().toISOString(),
       access_started_at: startedAt.toISOString(),
       access_ends_at: new Date(startedAt.getTime() + STAFF_ACCESS_ABSOLUTE_MS).toISOString(),
+      // Rückweg zur Seite des eigenen Restaurants im Betreiber-Bereich.
+      operator_return_url: `${ORIGIN}/kunden/${restaurantA.tenantId}`,
     });
     for (const secret of [
       account.accountId,

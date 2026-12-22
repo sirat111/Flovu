@@ -7,6 +7,7 @@ import { settlementRoutes } from '../../src/routes/settlements.js';
 import { shiftRoutes } from '../../src/routes/shifts.js';
 import { createStaffAccessStore } from '../../src/staff-access/session-store.js';
 import { manualTicker } from '../helpers/manual-ticker.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Welche ändernden Routen die Zugriffs-Sitzung des Betreibers freischalten (ADR 0075 Punkt 3, Nachtrag 2026-12-14
 // Punkt 2). Der Standard bleibt im Sitzungs-Hook: abgewiesen. Freigeschaltet wird je Route über
@@ -371,7 +372,7 @@ describe('the operator access session against the lists', () => {
       },
       now,
     );
-    const session = store.redeemTicket(ticket, now)?.session;
+    const session = redeemTicket(store, ticket, now)?.session;
     if (session === undefined) throw new Error('test setup: ticket could not be redeemed');
     cookie = `${STAFF_ACCESS_COOKIE_NAME}=${session}`;
   });

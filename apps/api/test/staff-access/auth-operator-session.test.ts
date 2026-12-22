@@ -18,6 +18,7 @@ import {
   STAFF_ACCESS_IDLE_MS,
   type StaffAccessStore,
 } from '../../src/staff-access/session-store.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Sitzungsart „Betreiber im Betrieb" im Restaurant-Sitzungs-Hook (ADR 0075 Punkt 2, Nachtrag 2026-12-14 Punkt 2, 4
 // und 5). Ohne Datenbank: Die Zugriffs-Sitzung lebt nur im Arbeitsspeicher und wird über eine als Option
@@ -64,7 +65,7 @@ function openAccess(
     { ...target, credentialsMark: '2026-12-14 08:00:00.123456+00' },
     now,
   );
-  const redeemed = store.redeemTicket(ticket, now);
+  const redeemed = redeemTicket(store, ticket, now);
   if (redeemed === null) throw new Error('test setup: ticket could not be redeemed');
   return redeemed.session;
 }
@@ -338,7 +339,7 @@ describe('requireSession with an operator access session', () => {
     const store = newStore();
     const live = openAccess(store, { accountId: OTHER_ACCOUNT, tenantId: RESTAURANT_B }, START);
     const ended = openAccess(store, { accountId: ACCOUNT, tenantId: RESTAURANT_A }, START);
-    store.endSession(ended);
+    store.endSession(ended, START);
     const ticket = store.issueTicket(
       {
         accountId: ACCOUNT,

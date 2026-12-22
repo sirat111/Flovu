@@ -10,14 +10,14 @@ Beantwortetes: [open-questions-erledigt.md](open-questions-erledigt.md). Nummern
 
 ### Q1 · Rufumleitung: Kommt die Nummer des Anrufers an? (teilweise beantwortet)
 Der Overflow-Modus nutzt „Rufumleitung bei Nichtmelden"; je nach Netzbetreiber kommt die Nummer des Restaurants statt des Anrufers an (Stammkunden-Erkennung scheitert), und der Kunde hört erst 15–20 s Klingeln.
-**Stand:** Am Pilot-Anschluss **kommt die Anrufernummer an** (Sirat, K0 2026-10-12). Pilot-Test 2026-09-25 mit **Plan B** (Umleitung auf ein eigenes Handy): Nummer kam vollständig an, Umleitung nach ca. 5 s — **nur mit Handy geprüft**.
+**Stand:** Am Pilot-Anschluss **kommt die Anrufernummer an**. Pilot-Test 2026-09-25 mit **Plan B** (Umleitung auf ein eigenes Handy): Nummer kam vollständig an, Umleitung nach ca. 5 s — **nur mit Handy geprüft**.
 **Offen (→ AP-001 Stufe 2, ohne erneuten Pilot-Termin):** ob die Voice-Plattform selbst `from_number` genauso anzeigt; kürzeste einstellbare Klingeldauer; Besetzt-Umleitung; gleichzeitige Anrufe; Alltag des Umschaltens (D5); Telefonanbieter/Anschlussart (Einstellbarkeit in FA-13, Anbieter in FA-20).
 **Beide Wege offen halten:** `get_customer_by_phone` muss mit „keine Nummer" umgehen; Alternative Portierung bzw. SIP.
 **Wer:** Sirat + Netzbetreiber des Piloten; Rest über AP-001 Stufe 2.
 
 ### Q2 · TSE bei Internetausfall und Signaturzeitpunkt
 Offen sind Ausfallregeln und der Signaturzeitpunkt (bei Bestellung oder Zahlung — bei Barzahlung an der Tür liegen beide auseinander), dazu Online-Zahlungen und Trinkgeld.
-**Stand:** fluvo **kassiert im Piloten nicht** ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)) — keine Zahlung, kein Gutschein-Fakt; bezahlt wird an der Kasse des Restaurants. Kassier-/Schicht-/Abschluss-Code bleibt stillgelegt bestehen (AP-040), Kassendaten liegen als append-only Fakten vor (ADR 0023), nichts gelöscht. Der Tagesabschluss ist geldfrei (`closeBusinessDay` prüft nur „keine fällige Bestellung mehr offen"); `business_day.closed` steht weiter im GoBD-Trail (`order_events`), ohne Kassen-/TSE-Bezug. Der Pilot hat **keine eigene Steuerberatung** — fluvo braucht eine **eigene** Steuerberaterin.
+**Stand:** fluvo **kassiert im Piloten nicht** ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)) — keine Zahlung, kein Gutschein-Fakt; bezahlt wird an der Kasse des Restaurants. Kassier-/Schicht-/Abschluss-Code bleibt stillgelegt (AP-040), Kassendaten liegen als append-only Fakten vor (ADR 0023). Der Tagesabschluss ist geldfrei (`closeBusinessDay` prüft nur „keine fällige Bestellung mehr offen"); `business_day.closed` steht weiter im GoBD-Trail (`order_events`), ohne Kassen-/TSE-Bezug. Der Pilot hat **keine eigene Steuerberatung** — fluvo braucht eine **eigene** Steuerberaterin.
 **Fragen an die eigene Steuerberaterin, vor Pilotstart (Wortlaut in `docs/konzept/vertraege/datenwoerterbuch.md`):**
 1. Ist fluvo **ohne Kassierfunktion** (nur Bestellaufnahme + Bon + Übergabe-Status) ein elektronisches Aufzeichnungssystem nach **§ 146a AO** mit **TSE-Pflicht**, und welche **GoBD-Pflichten** bleiben für Bons und Bestellsummen?
 2. Darf der **geldfreie Tagesabschluss** (`business_day.closed`, ohne Kassenbezug) so bleiben, oder muss er anders benannt/modelliert werden, damit er nicht als Kassenabschluss gilt? (DSFinV-K-Export hätte im Piloten keine Zahlart-/TSE-Daten — gewollt.) Übersicht und Tagesabschluss zeigen eine „Summe laut Bons, geliefert oder abgeholt“ — nur gelesen, nicht gespeichert, nicht im Ereignis, je Bestellung an ihrem Geschäftstag (bei Vorbestellung der Tag der Wunschzeit). Ändert das die Einordnung? Eine Reklamation an einem späteren Kalendertag senkt die Summe des Geschäftstags der Bestellung, solange dieser nicht abgeschlossen ist; danach lehnt fluvo die Reklamation ab (`day_closed`) — ist das so zulässig?
@@ -466,6 +466,7 @@ Beim Umstellen wird der ältere Eintrag gelöscht, protokolliert als `consent.re
 **Wer:** Sirat, Anwalt.
 
 ### Q116 · Betreiber-Zugriff auf den Kundenbetrieb
+Genügen Beginn und Ende ohne Grund?
 **Wer:** Anwalt; siehe [AP-222](arbeitspakete/AP-222-betreiber-kundenzugriff.md).
 
 ### Q119 · Abruf der Anrufliste bei Retell
@@ -480,7 +481,7 @@ AP-219, AP-226.
 **Wer:** Sirat (Q9).
 
 ### Q112 · Aufbewahrung im Betreiber-Bereich
-Auch Rechnungsdaten: Frist, Löschung?
+Auch Rechnungsdaten, Betreiber-Protokoll (samt Endegrund): Frist, Löschung?
 **Wer:** Steuerberaterin, Anwalt (Q10).
 
 ### Q113 · Vertragstext zur Provision
