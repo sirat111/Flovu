@@ -5,6 +5,7 @@ import { authPlugin, STAFF_ACCESS_COOKIE_NAME } from '../../src/plugins/auth.js'
 import { staffAdminRoutes } from '../../src/routes/staff-admin.js';
 import { createStaffAccessStore } from '../../src/staff-access/session-store.js';
 import { createKeyedThrottle } from '../../src/throttle.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Personen, Geräte und PINs eines Restaurants fasst der Betreiber im Betrieb nicht an (ADR 0075 Punkt 3, Sperrliste).
 // Lesen darf er die Personen- und die Geräteliste wie der Inhaber; das zeigt der Datenbank-Test
@@ -54,7 +55,7 @@ async function appWithOperatorSession({ liftHookLock = false } = {}) {
     { accountId: ACCOUNT, tenantId: RESTAURANT, credentialsMark: '2026-12-14 08:00:00.123456+00' },
     NOW,
   );
-  const session = store.redeemTicket(ticket, NOW)?.session ?? '';
+  const session = redeemTicket(store, ticket, NOW)?.session ?? '';
   return { app, cookie: `${STAFF_ACCESS_COOKIE_NAME}=${session}` };
 }
 

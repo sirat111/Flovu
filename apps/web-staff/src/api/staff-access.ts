@@ -15,8 +15,14 @@ export type EndAccessResult =
   | { readonly status: 'timeout' }
   | { readonly status: 'error' };
 
+// `keepalive`: Die Anfrage überlebt einen Seitenwechsel gleich danach; für das Aufräumen, auf dessen Antwort die App
+// vor dem Rückweg in den Betreiber-Bereich nicht wartet.
+export interface EndAccessOptions {
+  readonly keepalive?: boolean;
+}
+
 export interface StaffAccessApi {
-  endAccess(): Promise<EndAccessResult>;
+  endAccess(options?: EndAccessOptions): Promise<EndAccessResult>;
 }
 
 export function createStaffAccessApi(
@@ -25,7 +31,7 @@ export function createStaffAccessApi(
   transport?: TransportSignal,
 ): StaffAccessApi {
   return {
-    endAccess() {
+    endAccess(options) {
       return timedRequest(
         fetchImpl,
         '/api/staff-access/end',
@@ -34,6 +40,7 @@ export function createStaffAccessApi(
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
           body: '{}',
+          ...(options?.keepalive === true ? { keepalive: true } : {}),
         },
         timeoutMs,
         (res): EndAccessResult => {

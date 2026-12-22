@@ -81,10 +81,23 @@ export const SERVER_ERROR_KINDS = [
   // Fuenf falsche Codes in Folge haben ein Betreiber-Konto hart gesperrt (ADR 0071 Punkt 4); freigeben kann nur der
   // Befehl auf dem Server. Je Eintritt einmal, ohne Herkunft, Kontoname und Konto-ID.
   'server.operator_locked',
-  // Das Ende eines Zugriffs auf den Betrieb eines Restaurants liess sich nicht ins Betreiber-Protokoll schreiben
-  // (ADR 0075 Punkt 4); der Zugriff ist trotzdem beendet. `error_type` ist fest `customer_access_ended`, dazu das
-  // Restaurant; ohne Konto.
+  // Das Ende eines Zugriffs auf den Betrieb eines Restaurants steht womoeglich nicht im Betreiber-Protokoll (ADR 0075
+  // Punkt 4); der Zugriff ist trotzdem beendet. `error_type` ist fest: `customer_access_ended` (Schreiben gescheitert),
+  // `customer_access_end_sink_failed` (eine Stelle nach dem Ende warf) und `customer_access_start_left_open` (ein Beginn
+  // steht im Protokoll, und sein ausgleichendes Ende liess sich nicht schreiben oder die Sitzung liess sich danach nicht
+  // anlegen), alle mit dem Restaurant, `operator_session_end_failed` (das Beenden des Zugriffs mit dem Ende der
+  // Betreiber-Sitzung scheiterte) mit dem Restaurant, falls bekannt, oder `customer_access_shutdown_timed_out` (beim
+  // Herunterfahren waren Enden nach der Frist noch nicht geschrieben) ohne sicheres Restaurant. Nie ein Konto.
   'server.operator_audit_failed',
+  // Der Aufraeum-Takt der Zugriffe auf den Betrieb eines Restaurants (ADR 0075 Punkt 2) ist gestoert:
+  // `account_check_failed` (die Kontopruefung im Takt warf; der Zugriff bleibt, bis sie wieder antwortet) oder
+  // `pass_failed` (ein ganzer Durchlauf scheiterte). Je Art und Zeitfenster einmal, ohne Restaurant und Konto.
+  'server.customer_access_sweep_failed',
+  // Ein Zugriff auf den Betrieb eines Restaurants hat begonnen (ADR 0075 Punkt 6): Hinweis, kein Fehler. Je Beginn
+  // einmal, nach dem geschriebenen Beginn; der Meldeweg buendelt und deckelt diese Art nicht, damit jeder Beginn sofort
+  // ankommt. `error_type` ist fest `customer_access_started`, Route `none`. Das Restaurant steht nur in der Logzeile,
+  // nie in der Nachricht; das Konto nirgends.
+  'server.operator_customer_access_started',
   // Die Startprobe des Betreiber-Zugangs (fluvo_operator) fand die Datenbank abweisend oder stumm; der Server laeuft
   // fuer die Restaurants weiter, der Betreiber-Bereich nicht. Nur der SQLSTATE in `error_code`, nie der Fehlertext.
   'server.operator_db_unreachable',

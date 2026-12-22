@@ -85,10 +85,12 @@ import {
   type AccessShellProps,
 } from './operator/OperatorAccess';
 import {
+  assignLocation,
   defaultAccessEndTimer,
   useOperatorAccess,
   writeDocumentCookie,
   type CookieWriter,
+  type LeaveTo,
   type OperatorAccessPorts,
   type AccessEndTimer,
 } from './operator/use-operator-access';
@@ -249,7 +251,7 @@ function reducer(state: State, action: Action): State {
     case 'operator_start':
       return { screen: 'operator', session: action.session, area: action.area, ending: 'idle' };
     case 'show_access_page':
-      return { screen: 'access_page', page: action.page };
+      return { screen: 'access_page', page: action.page, returnTo: action.returnTo ?? null };
     default:
       break;
   }
@@ -584,6 +586,8 @@ export interface AppProps {
   readonly readStaffAccessMark?: () => boolean;
   // Schreibt ein Cookie, zum Löschen des Merkers nach dem Ende; hereingereicht, damit Tests es sehen.
   readonly writeCookie?: CookieWriter;
+  // Verlässt die App nach „Zugriff beenden“ zur Kundenseite im Betreiber-Bereich; hereingereicht, damit Tests es sehen.
+  readonly leaveTo?: LeaveTo;
 }
 
 export type SessionTicker = (onTick: () => void) => () => void;
@@ -654,6 +658,7 @@ function accessPortsOf(props: AppProps): OperatorAccessPorts {
     auth: props.api ?? defaultApi,
     endTimer: props.accessEndTimer ?? defaultAccessEndTimer,
     writeCookie: props.writeCookie ?? writeDocumentCookie,
+    leaveTo: props.leaveTo ?? assignLocation,
   };
 }
 
@@ -1518,7 +1523,7 @@ function AppScreens({
       connection,
     } satisfies AccessOwnerProps;
 
-    if (state.screen === 'access_page') return <AccessPageView page={state.page} />;
+    if (state.screen === 'access_page') return <AccessPageView {...state} />;
 
     if (state.screen === 'operator') {
       return (
@@ -1526,6 +1531,7 @@ function AppScreens({
           session={state.session}
           area={state.area}
           ending={state.ending}
+          returnsAfterEnd={access.returnsAfterEnd}
           onEnd={access.endAccess}
           onToOwner={access.toOwner}
           onToAnnahme={access.toAnnahme}

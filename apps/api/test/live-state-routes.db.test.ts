@@ -24,6 +24,7 @@ import {
   seedReprintRestaurant,
   type ReprintRestaurant,
 } from './helpers/reprint-route-fixture.js';
+import { redeemTicket } from './helpers/staff-access-redeem.js';
 
 // `GET /api/live/state` (ADR 0076): Das Annahme-Tablet fragt alle paar Sekunden, ob sich etwas geaendert hat, was klingelt
 // und welche Rueckruf-Zettel offen sind. Die Kennungen sind undurchsichtig, geprueft wird nur gleich oder anders.
@@ -376,7 +377,7 @@ describe('GET /api/live/state', () => {
       },
       NOW,
     );
-    const session = store.redeemTicket(issued, NOW)?.session ?? '';
+    const session = redeemTicket(store, issued, NOW)?.session ?? '';
     const cookie = `${STAFF_ACCESS_COOKIE_NAME}=${session}`;
     const withOperatorArea = buildApp({ deps, operator });
     try {

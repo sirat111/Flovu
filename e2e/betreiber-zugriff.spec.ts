@@ -44,6 +44,7 @@ const LOCK_REASON = 'Im Betreiber-Zugriff nur ansehen.';
 const ACCESS_COOKIE = '__Host-flovu_staff_access';
 const STAFF_COOKIE = '__Host-fluvo_session';
 const MARK_COOKIE = '__Host-flovu_staff_access_mark';
+const OPERATOR_COOKIE = '__Host-flovu_operator';
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 interface SeedData {
@@ -477,13 +478,43 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
       expect(said.join('\n')).not.toContain(secret);
     }
 
-    // Zugriff beenden: eigene Seite, danach keine Sitzung und kein Merker mehr, Ende im Protokoll.
+    // Zugriff beenden: Der Server beendet ihn, kurz steht „Zugriff beendet“ mit dem Rückweg, dann wechselt die App zur
+    // Seite dieses Restaurants im Betreiber-Bereich. Diesen ersten Wechsel bricht der Test ab, sobald die App ihn
+    // auslöst — solange er liefe, warteten alle Prüfungen auf sein Ende; abgebrochen bleibt die Zwischenseite stehen.
+    // Weiter geht es dann über ihren Link zur selben Adresse.
+    const operatorOrigin = new URL(baseURL ?? '').origin;
+    const returnUrl = `${operatorOrigin}/kunden/${seedTenantId}`;
+    const isReturn = (url: URL) =>
+      url.origin === operatorOrigin && url.pathname === `/kunden/${seedTenantId}`;
+    let returnRequested: (url: string) => void = () => undefined;
+    const returnSeen = new Promise<string>((resolve) => {
+      returnRequested = resolve;
+    });
+    let held = false;
+    await page.route(isReturn, async (route) => {
+      if (held || !route.request().isNavigationRequest()) {
+        await route.continue();
+        return;
+      }
+      held = true;
+      returnRequested(route.request().url());
+      await route.abort('aborted');
+    });
     const answeredBefore = answers.length;
     await accessBar(page).getByRole('button', { name: 'Zugriff beenden' }).click();
+    expect(await returnSeen).toBe(returnUrl);
     await expect(page.getByRole('heading', { name: 'Zugriff beendet', level: 1 })).toBeVisible();
     await expect(page).toHaveURL(`${origin}/zugriff/beendet`);
+    await expect(
+      page.getByText(
+        'Der Betreiber-Zugriff auf diesen Betrieb ist beendet. Es geht zurück in den Betreiber-Bereich.',
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Zur Seite des Betriebs im Betreiber-Bereich' }),
+    ).toHaveAttribute('href', returnUrl);
     await expect(accessBar(page)).toHaveCount(0);
-    // Weich, damit Protokoll und Rückweg zur Anmeldung auch dann geprüft werden.
+    // Weich, damit Protokoll und Rückweg auch dann geprüft werden.
     expect
       .soft(
         writes,
@@ -500,8 +531,53 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
       { action: 'operator.customer_access_started', customer: seedTenantId },
       { action: 'operator.customer_access_ended', customer: seedTenantId },
     ]);
+
+    // Weiter zur Kundenseite im Betreiber-Bereich: Der Betreiber bleibt angemeldet. Sein Cookie ist `SameSite=Strict`;
+    // ob es schon den Seitenaufruf vom anderen Rechnernamen begleitet, zählt nicht, nur dass die Seite danach mit ihm
+    // arbeitet.
+    const documentLoaded = page.waitForResponse(
+      (response) => isReturn(new URL(response.url())) && response.request().isNavigationRequest(),
+    );
+    await page.getByRole('link', { name: 'Zur Seite des Betriebs im Betreiber-Bereich' }).click();
+    const sentWithDocument = ((await (await documentLoaded).request().allHeaders())['cookie'] ?? '')
+      .split(';')
+      .map((pair) => pair.split('=')[0]?.trim() ?? '')
+      .filter((name) => name !== '');
+    test.info().annotations.push({
+      type: 'Cookies beim Aufruf der Kundenseite',
+      description: sentWithDocument.join(', ') || 'keine',
+    });
+    await page.waitForURL(returnUrl);
+    await expect(page.getByRole('heading', { name: 'Kunde', level: 1 })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Stammdaten' })).toContainText(RESTAURANT_B);
+    await expect(
+      page
+        .getByRole('region', { name: 'Betrieb' })
+        .getByRole('button', { name: 'In den Betrieb gehen' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
+    await expect(page.getByLabel('Anmeldename')).toHaveCount(0);
+    expect((await context.cookies(operatorOrigin)).map((cookie) => cookie.name)).toContain(
+      OPERATOR_COOKIE,
+    );
+    expect(await page.evaluate(async () => (await fetch('/api/operator/session')).status)).toBe(
+      200,
+    );
+    await page.unroute(isReturn);
+    await shot(page, 'zurueck-im-betreiber-bereich');
+
+    // „Zurück“ führt auf „Zugriff beendet“ der Restaurant-App, nie in den beendeten Zugriff.
+    await page.goBack();
+    await expect(page).toHaveURL(`${origin}/zugriff/beendet`);
+    await expect(page.getByRole('heading', { name: 'Zugriff beendet', level: 1 })).toBeVisible();
+    await expect(accessBar(page)).toHaveCount(0);
+    // Den Rückweg kannte nur der Arbeitsspeicher der beendeten Seite; nach einem Neuladen gibt es keinen Link.
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Zugriff beendet', level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Zur Seite des Betriebs im Betreiber-Bereich' }),
+    ).toHaveCount(0);
+    await expect(accessBar(page)).toHaveCount(0);
 
     // Ohne Merker ist `/` wieder die Restaurant-App wie auf jedem Rechner: Einrichtung eines Geräts.
     await page.goto(`${origin}/`);

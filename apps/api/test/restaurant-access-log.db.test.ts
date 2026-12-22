@@ -63,7 +63,12 @@ describe('writeRestaurantAccessLog', () => {
     const tenantId = await freshTenant(`Naht ${event}`);
     const accountId = randomUUID();
 
-    await writeRestaurantAccessLog({ event, accountId, tenantId });
+    // Ein Ende nennt seinen Grund; ins Protokoll des Restaurants geht er nicht (Payload bleibt leer).
+    await writeRestaurantAccessLog(
+      event === 'started'
+        ? { event, accountId, tenantId }
+        : { event, accountId, tenantId, reason: 'left' },
+    );
 
     const events = await eventsOf(tenantId);
     expect(events.map((e) => ({ type: e.type, actor: e.actor, order_id: e.order_id }))).toEqual([
@@ -108,7 +113,7 @@ describe('writeRestaurantAccessLog', () => {
     const accountId = randomUUID();
 
     await writeRestaurantAccessLog({ event: 'started', accountId, tenantId: a });
-    await writeRestaurantAccessLog({ event: 'ended', accountId, tenantId: a });
+    await writeRestaurantAccessLog({ event: 'ended', accountId, tenantId: a, reason: 'left' });
 
     expect((await eventsOf(a)).map((e) => e.type)).toEqual(['operator.entered', 'operator.left']);
     expect(await eventsOf(b)).toEqual([]);

@@ -9,6 +9,7 @@ import {
   type StaffAccessStore,
 } from '../../src/staff-access/session-store.js';
 import { manualTicker } from './manual-ticker.js';
+import { redeemTicket } from './staff-access-redeem.js';
 
 // Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075) für Routen-Tests: die ganze App mit
 // eingeschaltetem Zugriff, die Zugriffs-Sitzung direkt im hereingereichten Speicher geöffnet (wie es der Einlöse-Weg
@@ -76,7 +77,7 @@ export function openOperatorAccess(
     { accountId, tenantId, credentialsMark: CREDENTIALS_MARK },
     now,
   );
-  const redeemed = h.store.redeemTicket(ticket, now);
+  const redeemed = redeemTicket(h.store, ticket, now);
   if (redeemed === null) throw new Error('test setup: ticket could not be redeemed');
   return {
     accountId,

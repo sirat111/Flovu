@@ -130,12 +130,19 @@ export const OPERATOR_TABLE_GRANTS: Readonly<Record<string, OperatorTableGrant>>
       'disabled_at',
     ],
   },
-  // Protokoll: lesen und anfuegen, eingefuegt werden Handlung, Konto, Weg, Kunde (Migration 0060) und
-  // geaenderte Feldnamen (Migration 0067); Zeit und Nummer setzt die Datenbank.
+  // Protokoll: lesen und anfuegen, eingefuegt werden Handlung, Konto, Weg, Kunde (Migration 0060), geaenderte
+  // Feldnamen (Migration 0067) und der Grund eines Endes (Migration 0072); Zeit und Nummer setzt die Datenbank.
   'public.operator_audit_log': {
     kind: 'operator_only',
     table: ['SELECT'],
-    insertColumns: ['action', 'account_id', 'via', 'customer_tenant_id', 'changed_fields'],
+    insertColumns: [
+      'action',
+      'account_id',
+      'via',
+      'customer_tenant_id',
+      'changed_fields',
+      'end_reason',
+    ],
     updateColumns: [],
   },
   // Preisliste: lesen und anfuegen, eingefuegt werden nur die Werte einer Fassung (Migration 0066); Kennung, Nummer und
