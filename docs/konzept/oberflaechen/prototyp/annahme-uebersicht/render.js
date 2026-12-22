@@ -549,6 +549,7 @@
     const picked = ui.picked ? v.open.find((o) => o.order_number === ui.selected) : null;
     const notes = v.alerts.filter((a) => a.kind !== 'unacked');
     return `
+      ${window.fluvoAccess.banner({ restaurant: v.restaurant })}
       <header class="top">
         ${window.fluvoBrand(LOGO, 'Annahme')}
         <p class="top__meta"><b>${esc(v.restaurant)}</b> · ${v.businessDateLabel} · ${v.nowLabel}</p>
@@ -588,7 +589,10 @@
       }
       </main>
       <footer class="foot">${calls.doneList()}${v.done.length ? `<a class="btn foot__all" href="${todayHref}">${I('calendar')}Erledigt heute: ${v.done.length} · alle ${v.done.length + v.open.length - preLater.length} von heute ansehen</a>` : ''}</footer>
-      ${window.fluvoNav('orders', staff, calls.count())}
+      ${
+        // Im Betreiber-Zugriff ist keine Person angemeldet: die Leiste zeigt nur die Ansichten.
+        window.fluvoNav('orders', window.fluvoAccess.on ? null : staff, calls.count())
+      }
       ${calls.sheet()}
       ${calls.toast()}
       ${ui.late ? lateSheet(v.open.find((o) => o.order_number === ui.late.no), v) : ''}

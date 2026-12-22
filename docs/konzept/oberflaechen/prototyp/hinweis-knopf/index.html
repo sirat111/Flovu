@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>flovu · Knopf im Hinweis · Vergleich</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" /><!-- taste-skill-ignore: Markenschrift laut fluvo-Branding; im Produkt selbst hosten -->
+    <link rel="stylesheet" href="../shared/base.css" />
+    <link rel="stylesheet" href="../../design-system/tokens.css" />
+    <link rel="stylesheet" href="../../design-system/bausteine.css" />
+    <link rel="stylesheet" href="../shared/baustein-entwurf.css" />
+    <style>
+      /* Nur das Layout dieser Vergleichsseite; alles Sichtbare aus Tokens und Bausteinen. Die Hinweise stehen wie in
+         der App direkt auf dem Seitengrund. */
+      body {
+        background: var(--color-bg);
+        color: var(--color-ink);
+        font: var(--weight-regular) var(--text-md) / var(--leading-normal) var(--font-sans);
+      }
+      .vgl {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-6);
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: var(--space-5) var(--space-5) var(--space-7);
+      }
+      .vgl h1 {
+        font-size: var(--text-xl);
+        font-weight: var(--weight-bold);
+      }
+      .vgl h2 {
+        font-size: var(--text-lg);
+        font-weight: var(--weight-bold);
+      }
+      .vgl h3 {
+        font-size: var(--text-sm);
+        font-weight: var(--weight-bold);
+      }
+      .vgl__sub {
+        color: var(--color-ink-2);
+      }
+      .vgl__links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        margin-top: var(--space-3);
+      }
+      .vgl__links a.btn {
+        text-decoration: none;
+      }
+      .vgl__case {
+        display: grid;
+        gap: var(--space-3);
+      }
+      .vgl__row {
+        display: grid;
+        gap: var(--space-1);
+      }
+      .vgl .notes {
+        padding: 0;
+      }
+      @media (max-width: 640px) {
+        .vgl {
+          padding: var(--space-4) var(--space-3) var(--space-7);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script src="../shared/data.js"></script>
+    <script src="../shared/app.js"></script>
+    <script src="render.js"></script>
+    <script src="../shared/switcher.js"></script>
+  </body>
+</html>
