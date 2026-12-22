@@ -3,13 +3,14 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../../src/app.js';
 import { billingDetailsArea } from '../../src/operator/areas/billing-details.js';
+import { contractArea } from '../../src/operator/areas/contract.js';
 import { customersArea } from '../../src/operator/areas/customers.js';
 import { priceListArea } from '../../src/operator/areas/price-list.js';
 import { OPERATOR_AREAS } from '../../src/operator/routes.js';
 
-// Verdrahtung der Bereiche des Betreiber-Teils: Kunden, Preisliste und Rechnungsdaten liegen je in eigener Datei und
-// hängen über `OPERATOR_AREAS` im geschützten Teil der Wege. Die Bereiche sind hier am eigenen Modul durch Probe-
-// Bereiche mit je zwei Wegen ersetzt; geprüft wird, dass die echte Liste sie einhängt und dass ihre Wege hinter
+// Verdrahtung der Bereiche des Betreiber-Teils: Kunden, Preisliste, Rechnungsdaten und Vertrag liegen je in eigener
+// Datei und hängen über `OPERATOR_AREAS` im geschützten Teil der Wege. Die Bereiche sind hier am eigenen Modul durch
+// Probe-Bereiche mit je zwei Wegen ersetzt; geprüft wird, dass die echte Liste sie einhängt und dass ihre Wege hinter
 // Rechnername, Herkunft und Sitzung liegen. Wie der Schutz im Einzelnen wirkt, prüft operator-area-guard.test.ts.
 // Namen und Kennungen sind erfunden.
 
@@ -50,12 +51,15 @@ vi.mock('../../src/operator/areas/price-list.js', () => ({
 vi.mock('../../src/operator/areas/billing-details.js', () => ({
   billingDetailsArea: probeArea('billing-details'),
 }));
+vi.mock('../../src/operator/areas/contract.js', () => ({
+  contractArea: probeArea('contract'),
+}));
 
 const TOTP_KEY = Buffer.alloc(32, 0x5a);
 const OPERATOR_HOST = 'betrieb.flovu.test';
 const ORIGIN = `https://${OPERATOR_HOST}`;
 const PREFIX = '/api/operator';
-const PROBES = ['customers', 'price-list', 'billing-details'] as const;
+const PROBES = ['customers', 'price-list', 'billing-details', 'contract'] as const;
 
 let app: FastifyInstance | undefined;
 
@@ -87,8 +91,8 @@ async function wholeApp(): Promise<{ app: FastifyInstance; routes: string[] }> {
 }
 
 describe('areas of the operator routes', () => {
-  it('are customers, price list and billing details, each once and from its own file', () => {
-    for (const area of [customersArea, priceListArea, billingDetailsArea]) {
+  it('are customers, price list, billing details and contract, each once and from its own file', () => {
+    for (const area of [customersArea, priceListArea, billingDetailsArea, contractArea]) {
       expect(OPERATOR_AREAS.filter((candidate) => candidate === area)).toHaveLength(1);
     }
   });
