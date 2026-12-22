@@ -104,7 +104,7 @@ function registerAccessRoute(area: FastifyInstance, access: CustomerAccessEntry)
   });
 }
 
-export const customersArea: OperatorAreaPlugin = async (area, { customerAccess }) => {
+export const customersArea: OperatorAreaPlugin = async (area, { customerAccess, contract }) => {
   area.get('/customers', async (_request, reply) => {
     const body: OperatorCustomersResponse = { customers: await readCustomers() };
     return reply.code(200).send(body);
@@ -115,10 +115,12 @@ export const customersArea: OperatorAreaPlugin = async (area, { customerAccess }
   area.get('/customers/:tenantId', async (request, reply) => {
     const customer = await customerOf(request.params);
     if (customer === undefined) return sendNotFound(reply);
-    const body: OperatorCustomerResponse =
-      customerAccess !== undefined && canEnter(customer)
-        ? { customer, can_enter: true }
-        : { customer };
+    // Beide Angebote stehen nur da, wenn ihr Schalter an ist; sonst ist die Antwort dieselbe wie ohne sie.
+    const body: OperatorCustomerResponse = {
+      customer,
+      ...(customerAccess !== undefined && canEnter(customer) ? { can_enter: true } : {}),
+      ...(contract ? { has_contract: true } : {}),
+    };
     return reply.code(200).send(body);
   });
 
