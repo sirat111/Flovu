@@ -12,6 +12,7 @@ import {
   seedUser,
   sha256Hex,
 } from '@fluvo/db/testing';
+import { searchableFor } from './helpers/control-values.js';
 
 // Anmelde-Befehl `signIn` (FA-19, ADR 0025 Punkt 3–6/8, ADR 0036). Person antippen + PIN am
 // registrierten Geraet; Sitzung OHNE Schicht (ADR 0036 D1); Sperre nach 5 Fehlversuchen je Geraet UND
@@ -371,8 +372,8 @@ describe('signIn — PIN login at a registered device', () => {
       JSON.stringify(failResult),
     ];
     for (const hay of haystacks) {
-      expect(hay.includes(PIN)).toBe(false);
-      expect(hay.includes(WRONG)).toBe(false);
+      expect(searchableFor(hay, PIN)).not.toContain(PIN);
+      expect(searchableFor(hay, WRONG)).not.toContain(WRONG);
       expect(hay.includes(s.deviceToken)).toBe(false);
     }
     // Das Sitzungs-Token des Erfolgs darf ebenfalls in keinem Ereignis-Payload stehen.

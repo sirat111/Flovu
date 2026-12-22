@@ -12,6 +12,7 @@ import {
   seedInvitation,
   seedUser,
 } from '@fluvo/db/testing';
+import { searchableFor } from './helpers/control-values.js';
 
 // Kern-Befehl `redeemInvitation(input, deps)` (ADR 0026 Teilentscheidung 4). Loest den
 // Token tenant-agnostisch auf und fuehrt ATOMAR in einer `withTenant`-Transaktion aus: `used_at` setzen
@@ -56,9 +57,15 @@ function sha256Hex(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
+// Eine sonst zufaellige UUID, deren letzte Stellen die gegebene Ziffernfolge tragen.
+function uuidEndingWith(digits: string): string {
+  return `${randomUUID().slice(0, -digits.length)}${digits}`;
+}
+
 interface Setup {
   readonly tenant: SeededTenant;
   readonly userId: string;
+  readonly invitationId: string;
   readonly token: string;
 }
 
@@ -78,6 +85,7 @@ describe('redeemInvitation — one-time redemption, device + code, no session', 
     readonly role?: 'owner' | 'annahme';
     readonly active?: boolean;
     readonly expiresAt?: Date;
+    readonly invitationId?: string;
   }): Promise<Setup> {
     const tenant = await seedTenant(migrator);
     const userId = await seedUser(migrator, tenant.id, {
@@ -87,13 +95,14 @@ describe('redeemInvitation — one-time redemption, device + code, no session', 
       email: 'inhaber@example.invalid',
     });
     const token = freshToken();
-    await seedInvitation(migrator, tenant.id, {
+    const invitationId = await seedInvitation(migrator, tenant.id, {
       purpose: 'owner_setup',
       userId,
       tokenHash: sha256Hex(token),
       expiresAt: opts?.expiresAt ?? FUTURE,
+      ...(opts?.invitationId === undefined ? {} : { id: opts.invitationId }),
     });
-    return { tenant, userId, token };
+    return { tenant, userId, invitationId, token };
   }
 
   async function invitationUsedAt(
@@ -312,17 +321,21 @@ describe('redeemInvitation — one-time redemption, device + code, no session', 
   });
 
   it('never leaks the invitation token or the PIN into events or results', async () => {
-    const s = await setup();
+    // Die Kennung der Einladung traegt hier bewusst die Ziffern der PIN: Eine Kennung, in der die Ziffernfolge
+    // zufaellig steht, ist kein Leck, und die Suche muss das in jedem Lauf unterscheiden.
+    const s = await setup({ invitationId: uuidEndingWith(PIN) });
     const result = await redeemInvitation({ token: s.token, pin: PIN }, deps);
     expect(result.ok).toBe(true);
     const events = await redeemEvents(s.tenant.id);
     const eventsJson = JSON.stringify(events);
     const resultJson = JSON.stringify(result);
+    // Die Kennung steht wirklich im durchsuchten Text, sonst bewiese die Suche darunter nichts.
+    expect(eventsJson).toContain(s.invitationId);
     // Einladungs-Token und PIN tauchen NIRGENDS auf; das (einmalig zurueckgegebene) Geraete-Token darf im
     // Ergebnis stehen, aber NICHT in einem Ereignis-Payload.
     for (const hay of [eventsJson, resultJson]) {
       expect(hay.includes(s.token)).toBe(false);
-      expect(hay.includes(PIN)).toBe(false);
+      expect(searchableFor(hay, PIN)).not.toContain(PIN);
     }
     if (result.ok) {
       expect(eventsJson.includes(result.device_token)).toBe(false);

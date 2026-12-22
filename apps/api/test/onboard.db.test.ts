@@ -23,6 +23,7 @@ import {
   TEST_CONTACT,
   TEST_TRANSFER_PHONE,
 } from './helpers/onboard-folder.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // `pnpm onboard` gegen echtes PostgreSQL: Restaurant anlegen (Migrator-Verbindung), Karte importieren und
 // Einladung ausstellen (beides als Laufzeitrolle `fluvo_app` über `withTenant`). Ein zweites Restaurant B
@@ -574,7 +575,7 @@ describe('pnpm onboard against the database', () => {
     );
     expect(r.code).toBe(0);
     expect(r.out + r.err).toContain(NOT_TAKEN);
-    expect(r.out + r.err).not.toContain('23125');
+    expect(searchableFor(r.out + r.err, '23125')).not.toContain('23125');
     expect(r.out + r.err).not.toMatch(/\+49\d/);
     expect(await transferPhoneOf(existing)).toEqual([{ transfer_phone: '+493023125931' }]);
     expect(await transferEvents(existing)).toEqual([]);
@@ -596,7 +597,7 @@ describe('pnpm onboard against the database', () => {
 
     const r = await onboard(['--dir', DIR, '--tenant', existing, '--apply']);
     expect(r.code).toBe(0);
-    expect(r.out + r.err).not.toContain('23125');
+    expect(searchableFor(r.out + r.err, '23125')).not.toContain('23125');
     expect(r.out + r.err).not.toContain(NOT_TAKEN);
     expect(await transferPhoneOf(existing)).toEqual([{ transfer_phone: '+493023125919' }]);
     // Gesetzt hat das Betreiber-Werkzeug, wie bei Adresse und Telefon; das Ereignis nennt die Nummer nicht.
@@ -619,7 +620,7 @@ describe('pnpm onboard against the database', () => {
     expect(r.err).toContain('same_as_main_phone');
     expect(r.err).toContain('Durchstellnummer');
     expect(r.err).not.toContain('Invariante');
-    expect(r.out + r.err).not.toContain('23125');
+    expect(searchableFor(r.out + r.err, '23125')).not.toContain('23125');
     expect(await snapshot(existing)).toEqual(before);
     expect(await transferPhoneOf(existing)).toEqual([{ transfer_phone: null }]);
   });
@@ -639,7 +640,7 @@ describe('pnpm onboard against the database', () => {
     expect(r.err).toContain('Telefon');
     expect(r.err).not.toContain('Invariante');
     expect(r.err).not.toContain('unklar');
-    expect(r.out + r.err).not.toContain('23125');
+    expect(searchableFor(r.out + r.err, '23125')).not.toContain('23125');
     expect(await snapshot(existing)).toEqual(before);
   });
 
@@ -657,7 +658,7 @@ describe('pnpm onboard against the database', () => {
     const r = await onboard(['--dir', DIR, '--tenant', existing, '--apply']);
     expect(r.err).toContain('menu_not_empty');
     expect(r.out + r.err).toContain('Durchstellnummer gesetzt');
-    expect(r.out + r.err).not.toContain('23125');
+    expect(searchableFor(r.out + r.err, '23125')).not.toContain('23125');
     expect(await transferPhoneOf(existing)).toEqual([{ transfer_phone: '+493023125919' }]);
     expect(await menuCounts(existing)).toEqual(menuBefore);
     expect(await transferPhoneOf(tenantB)).toEqual(neighbourBefore);
