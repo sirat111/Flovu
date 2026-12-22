@@ -21,7 +21,7 @@ describe('owner log areas', () => {
     for (const type of OwnerLogEventTypeSchema.options) {
       expect(OWNER_LOG_AREA[type]).toBeDefined();
     }
-    const all = ['orders', 'menu', 'hours_zones', 'ki_stop', 'people'] as const;
+    const all = ['orders', 'menu', 'hours_zones', 'ki_stop', 'people', 'operator_access'] as const;
     const covered = all.flatMap((area) => ownerLogTypesOf(area));
     expect(new Set(covered).size).toBe(covered.length);
     expect([...covered].sort()).toEqual([...ownerLogTypesOf()].sort());

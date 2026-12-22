@@ -205,11 +205,12 @@ async function enter(
   return accessValueOf(res);
 }
 
-// Eine Anfrage der Zugriffs-Sitzung ohne Datenbank: 403 heißt erkannt (nur lesen), 401 nicht (mehr) angemeldet.
+// Eine Anfrage der Zugriffs-Sitzung ohne Datenbank an eine Route, die für den Betreiber gesperrt bleibt (Person
+// anlegen, ADR 0075 Punkt 3): 403 heißt erkannt, 401 nicht (mehr) angemeldet.
 function useAccess(h: Harness, value: string): Promise<LightMyRequestResponse> {
   return h.app.inject({
     method: 'POST',
-    url: '/api/orders',
+    url: '/api/users',
     remoteAddress: SOURCE,
     headers: {
       host: RESTAURANT_HOST,

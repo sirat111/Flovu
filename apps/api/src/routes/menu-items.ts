@@ -25,7 +25,7 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, OPERATOR_MAY, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Kartenpflege je Gericht (FA-12): anlegen, Preis je Groesse, Name/Nummer/Kategorie, Allergene und Steuersatz (nur mit
@@ -61,8 +61,8 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
     opts.deps.now,
     'throttle.owner_menu',
   );
-  const ownerWrite = { preHandler: [requireOwner, throttle] };
-  const anyRoleWrite = { preHandler: [throttle] };
+  const ownerWrite = { ...OPERATOR_MAY, preHandler: [requireOwner, throttle] };
+  const anyRoleWrite = { ...OPERATOR_MAY, preHandler: [throttle] };
 
   // Nicht gedrosselt wie `GET /menu`: Lesen aendert nichts.
   app.get('/menu/maintenance', { preHandler: [requireOwner] }, async (request, reply) => {

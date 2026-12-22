@@ -13,6 +13,7 @@ import {
   NoteIcon,
   OfflineIcon,
   PhoneIcon,
+  ShieldIcon,
   TickIcon,
   UsersIcon,
 } from '../icons';
@@ -34,7 +35,8 @@ import './owner-log.css';
 
 // Protokoll des Inhabers (Prototyp inhaber-protokoll, FA-12, FA-18, FA-13, FA-23): wer wann was an Karte, Zeiten,
 // Zonen und Personen geändert hat, vor allem die Annahme mit ihren Betriebsrechten, und was an Bestellungen geschah
-// (Storno, Änderung, nicht abgeholt, Preis von Hand). Nur lesen; eine Bestell-Zeile öffnet die Bestellung zum Lesen.
+// (Storno, Änderung, nicht abgeholt, Preis von Hand), dazu, wann der Betreiber im Betrieb war (ADR 0075 Punkt 4). Nur
+// lesen; eine Bestell-Zeile öffnet die Bestellung zum Lesen.
 // Ältere Änderungen kommen seitenweise über „Mehr laden“.
 
 // Gewählter Bereich der Seite; der Rahmen merkt ihn sich für den Weg zurück aus einer Bestellung.
@@ -48,6 +50,7 @@ const AREAS: readonly { readonly id: AreaChoice; readonly label: string }[] = [
   { id: 'hours_zones', label: 'Zeiten und Zonen' },
   { id: 'ki_stop', label: 'KI und Stopp' },
   { id: 'people', label: 'Personen und Geräte' },
+  { id: 'operator_access', label: 'Betreiber-Zugriff' },
 ];
 
 const AREA_ICON: Readonly<Record<OwnerLogArea, ReactNode>> = {
@@ -56,6 +59,7 @@ const AREA_ICON: Readonly<Record<OwnerLogArea, ReactNode>> = {
   hours_zones: <ClockIcon />,
   ki_stop: <PhoneIcon />,
   people: <UsersIcon />,
+  operator_access: <ShieldIcon />,
 };
 
 const OFFLINE_WHY = 'Keine Verbindung: Älteres lädt erst wieder mit Verbindung.';
