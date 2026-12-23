@@ -1,14 +1,14 @@
 # AP-252 · Verklemmungs-Test des Umbaus: kein zufälliges Rot mehr
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-23 · **Zuletzt geändert:** 2026-12-23
 - **Herkunft:** Vorschlag Jarvis (Fund im Image-Lauf 51311085238 auf `main`)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — Auftrag vom 2026-12-23 (nur Testcode, kein Produktcode)
-- **Phase:** Sichern
+- **Phase:** —
 - **Rang:** 2.95414 — Notwendigkeit: zufälliges Rot hält den Merge-Wächter auf und verhindert auf `main` das Bauen der Images (ADR 0018)
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-23 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-23 · **Fertig am:** 2026-12-23
 
 ## Ziel
 
@@ -36,7 +36,7 @@ Eine Verklemmung heißt: Zwei Sitzungen warten gegenseitig aufeinander, und die 
 - [x] Nach Tests mit derselben Annahme gesucht
 - [x] Kein Produktcode geändert; nichts übersprungen, gelockert oder bloß wiederholt
 - [x] `pnpm check:throwaway` grün am 2026-12-23
-- [ ] CI grün
+- [x] CI grün am 2026-12-23, gemergt mit [Flovu#379](https://github.com/sirat111/Flovu/pull/379)
 
 ## Team
 
@@ -59,12 +59,12 @@ Eine Verklemmung heißt: Zwei Sitzungen warten gegenseitig aufeinander, und die 
 - [x] 3 · Bauen — neuer Ablauf grün, ganze Testdatei grün (89 Tests)
 - [x] 4 · Prüfen — `code-reviewer` und `database-reviewer` ohne Vorwissen, Blocker: keine; zwei Hinweise umgesetzt (sauberes Aufräumen nach einem Abbruch, größerer Abstand vor dem Öffnen des Tors)
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (21.176 Unit- und Oberflächen-, 8.503 Datenbank-Tests); keine Abhängigkeit geändert; `pnpm audit` und Abdeckungslauf nicht gefahren
-- [ ] 6 · Vorführen und Sichern — offen: Sirats Bestätigung, Pull Request, CI
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-23; keine eigene Übergabe-Notiz, Skills unverändert
 
 ## Braucht von Sirat
 
 - Commit, Push und Pull Request — angesagt 2026-12-23
-- Vorführung bestätigen
+- Vorführung — bestätigt 2026-12-23
 
 ## Ergebnis
 
