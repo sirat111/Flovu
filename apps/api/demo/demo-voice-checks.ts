@@ -1,6 +1,8 @@
 import { setTenantAreaCode } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
+  createCallRepeats,
+  type CallRepeats,
   checkAnswerBySchema,
   handleFunctionCall,
   tenantCheckPort,
@@ -149,11 +151,13 @@ interface Asked {
   readonly report: OrderCheckReport;
 }
 
-// Ein Aufruf wie von der KI: ueber den Handler, mit der Uhr und der Rufnummer des Servers.
+// Ein Aufruf wie von der KI: ueber den Handler, mit der Uhr und der Rufnummer des Servers. Ohne `repeats` jeder in einem
+// eigenen Gespraech.
 async function ask(
   tenantId: string,
   call: CheckCall,
   callerPhone: string | null = null,
+  repeats: CallRepeats = createCallRepeats().of(tenantId, CALL_ID),
 ): Promise<Asked> {
   const reports: OrderCheckReport[] = [];
   const ctx: CheckCallContext = { callId: CALL_ID, now: NOW, callerPhone };
@@ -164,6 +168,7 @@ async function ask(
     startedMs: performance.now(),
     checkAnswer: checkAnswerBySchema,
     expired: () => false,
+    repeats,
   });
   // Die Vorfuehrung ruft kein `create_order`; nur dort gibt es statt einer Antwort ein 503.
   if ('unavailable' in answer) throw new Error('Vorführung: Antwort erwartet');

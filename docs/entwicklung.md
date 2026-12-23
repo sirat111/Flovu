@@ -117,7 +117,7 @@ GitHub lässt einen Merge nach `main` nur über einen Pull Request zu (ohne verl
 - Reine Doku: jede geänderte Datei endet auf `.md` und liegt unter `docs/`, `.claude/` oder `retell-ai/` oder heißt `README.md` bzw. `CLAUDE.md` (Liste `DOCS_ONLY_PATHS` in `tools/merge-gate/merge-gate.mjs`). Dann läuft die Prüfkette nicht; `merge-gate` prüft trotzdem Doku-Größe (`check:docs`) und Ist-Architektur (`check:architektur`), nach Sekunden mergebar. Markdown anderswo formatiert die Kette mit Prettier, dafür läuft sie.
 - Pull Requests gegen andere Zweige als `main` laufen immer voll. Wird ein Pull Request nachträglich auf `main` umgehängt, startet kein neuer Lauf: danach einen neuen Commit pushen oder den Pull Request schließen und wieder öffnen.
 - Wird der Lauf eines Pull Requests abgebrochen (etwa durch einen neuen Push), ist das Tor rot, bis ein neuer Lauf grün ist; notfalls unter Actions „Re-run all jobs“.
-- Grenze: Die Regel schützt vor Versehen. Wer Verwaltungsrechte am Repo hat, kann sie ändern oder abschalten, und ein Pull Request kann die Abläufe oder `tools/merge-gate` selbst ändern. Deshalb Änderungen an `.github/**` und `tools/merge-gate/**` vor dem Merge ansehen.
+- Grenze: Die Regel schützt vor Versehen. Wer Verwaltungsrechte am Repo hat, kann sie ändern oder abschalten, und ein Pull Request kann die Abläufe oder `tools/merge-gate` selbst ändern. Deshalb Änderungen an `.github/**` und `tools/merge-gate/**` vor dem Merge ansehen; der Merge-Wächter (`.claude/rules/git.md`) lässt sie liegen.
 
 Die Befehle gelten aus dem Wurzelordner des Repos:
 

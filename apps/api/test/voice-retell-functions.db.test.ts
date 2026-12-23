@@ -163,7 +163,7 @@ beforeAll(async () => {
     priceCents: 990,
   });
   const treeB = await seedMenuTree(migrator, tenantB);
-  await seedOrderableItem(migrator, tenantB, treeB.categoryId, { name: 'Pasta Telefon B' });
+  await seedOrderableItem(migrator, tenantB, treeB.categoryId, { name: 'Lasagne Gegenstück' });
   agentA = (await seedVoiceAgent(migrator, tenantA)).providerAgentId;
   agentB = (await seedVoiceAgent(migrator, tenantB)).providerAgentId;
   revokedAgentA = (
@@ -404,6 +404,31 @@ describe('POST /api/voice/retell/functions — rejections', () => {
     // Nur das eine Angebot des Bestell-Agenten, keine Bestellung.
     expect(await countFor(tenantF, QUOTE_COUNT)).toBe(1);
     expect(await countFor(tenantF, ORDER_COUNT)).toBe(0);
+  });
+});
+
+describe('POST /api/voice/retell/functions — a conversation that goes round in circles', () => {
+  const invalid = { note: 'ohne Gericht' };
+
+  it('makes the AI talk to the caller after one silent retry, per call and restaurant', async () => {
+    const app = buildVoiceApp();
+    await app.ready();
+    const callId = fakeProviderId('call_loop');
+    const askInvalid = async (agentId: string, id: string): Promise<unknown> =>
+      (await ask(app, 'check_menu_item', invalid, agentId, { callId: id })).json();
+
+    expect(await askInvalid(agentA, callId)).toMatchObject({ next_step: 'retry_call', say: '' });
+    expect(await askInvalid(agentA, callId)).toMatchObject({
+      error: 'invalid_arguments',
+      next_step: 'ask_which_item',
+      say: expect.stringMatching(/\?$/),
+    });
+    // Weder ein anderes Gespräch noch dieselbe Kennung bei einem anderen Restaurant zählt mit.
+    expect(await askInvalid(agentA, fakeProviderId('call_loop'))).toMatchObject({
+      next_step: 'retry_call',
+    });
+    expect(await askInvalid(agentB, callId)).toMatchObject({ next_step: 'retry_call' });
+    await app.close();
   });
 });
 

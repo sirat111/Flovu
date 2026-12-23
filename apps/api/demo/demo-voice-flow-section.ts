@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { runAsTenant, seedAlwaysOpen } from '@fluvo/db/testing';
 import {
+  createCallRepeats,
   checkAnswerBySchema,
   handleFunctionCall,
   tenantCheckPort,
@@ -58,6 +59,7 @@ export async function demoVoiceFlow(
           startedMs: 0,
           checkAnswer: checkAnswerBySchema,
           expired: () => false,
+          repeats: createCallRepeats().of('tenant', 'call'),
         });
         if (!('unavailable' in answer)) {
           const outcome = fieldOf(answer, 'result.outcome') ?? fieldOf(answer, 'error');

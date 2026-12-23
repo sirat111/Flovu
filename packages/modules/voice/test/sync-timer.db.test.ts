@@ -126,10 +126,19 @@ function rig(
   return { registry, fake, deps, limits, mine };
 }
 
+// So viele Gerichte, dass ihre Namen nicht in die Anweisungen der KI passen.
+const LARGE_MENU: readonly Dish[] = Array.from({ length: 220 }, (_, i) => ({
+  name: `Gericht mit langem Namen ${i + 1} (erfunden)`,
+  priceCents: 900,
+}));
+
 // Ein Restaurant mit Agent und abgeglichenem Stand, angelegt zur Zeit `clock` ueber die Attrappe des Gestells.
-async function restaurant(r: Rig): Promise<{ readonly t: string; readonly agentId: string }> {
+async function restaurant(
+  r: Rig,
+  dishes: readonly Dish[] = DISHES,
+): Promise<{ readonly t: string; readonly agentId: string }> {
   label += 1;
-  const t = await seedRestaurant(migrator, `Trattoria Takt ${label} (erfunden)`, DISHES);
+  const t = await seedRestaurant(migrator, `Trattoria Takt ${label} (erfunden)`, dishes);
   const created = await createVoiceAgent(
     syncDeps(r.fake, () => clock),
     t,
@@ -187,6 +196,7 @@ function nextTemplate(fake: FakeAgentAdmin): VoiceAgentAdmin {
   return {
     provider: fake.provider,
     templateVersion: fake.templateVersion + 1,
+    menuNamesLeftOut: (spec) => fake.menuNamesLeftOut(spec),
     createAgent: (spec) => fake.createAgent(asToday(spec)),
     writeDraft: (ref, spec, options) => fake.writeDraft(ref, asToday(spec), options),
     publish: (ref, version) => fake.publish(ref, version),
@@ -200,6 +210,7 @@ function throwingWrites(fake: FakeAgentAdmin, agents: ReadonlySet<string>): Voic
   return {
     provider: fake.provider,
     templateVersion: fake.templateVersion,
+    menuNamesLeftOut: (spec) => fake.menuNamesLeftOut(spec),
     createAgent: (spec) => fake.createAgent(spec),
     writeDraft: (ref, spec, options) =>
       agents.has(ref.agentId)
@@ -965,6 +976,28 @@ describe('the sync timer and its log lines', () => {
         tenantId: t,
         level: 'warn',
         code: 'publish_pending',
+      },
+    ]);
+    expect(summary.notices).toEqual([]);
+  });
+
+  it('a menu too large for the instructions is logged as a warning when the timer writes it', async () => {
+    const r = rig({ autoPublish: 'data_only' });
+    const { t } = await restaurant(r, LARGE_MENU);
+    const published = await publishVoiceAgent(r.deps, t);
+    if (!published.ok) throw new Error('Testaufbau: Veröffentlichen scheiterte');
+    await renameDish(migrator, t, LARGE_MENU[0]?.name ?? '', 'Pizza Neu (erfunden)');
+    await markAt(migrator, t, T0);
+
+    const summary = await passAt(r, at(minutes(2)));
+
+    expect(summary.logs).toEqual([
+      {
+        moduleKey: 'voice',
+        timer: 'voice_sync',
+        tenantId: t,
+        level: 'warn',
+        code: 'menu_names_left_out',
       },
     ]);
     expect(summary.notices).toEqual([]);

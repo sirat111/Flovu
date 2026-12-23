@@ -118,6 +118,16 @@ describe('checkMenuItem with the name of a combo', () => {
     expect(JSON.stringify(result)).not.toMatch(/cents/);
   });
 
+  it('takes the offer the guest names, not the dish whose ID comes along', async () => {
+    const result = await check({ query: 'Abendrunde', item_id: chefDish });
+    expect(result).toMatchObject({ outcome: 'combo_found', offer_id: duo });
+    // Dasselbe Wort als Gericht: Die Kennung gehört dazu.
+    expect(await check({ query: 'Küchenchef', item_id: chefDish })).toMatchObject({
+      outcome: 'found',
+      item_id: chefDish,
+    });
+  });
+
   it.each(['das Angebot Abendrunde', 'die Abendrunde', 'Kombi Abendrunde', 'ABENDRUNDE', 'Abend'])(
     'finds it when the guest says „%s“',
     async (query) => {

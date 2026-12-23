@@ -83,12 +83,12 @@ beforeAll(async () => {
     priceCents: 950,
   });
   const treeB = await seedMenuTree(migrator, b);
-  await seedOrderableItem(migrator, b, treeB.categoryId, { name: 'Pasta Mandant B' });
+  await seedOrderableItem(migrator, b, treeB.categoryId, { name: 'Lasagne Gegenstück' });
   bOpen = (await seedTenant(migrator, { name: 'Restaurant B Prüfung geöffnet (erfunden)' })).id;
   await seedAlwaysOpen(migrator, bOpen);
   const treeBOpen = await seedMenuTree(migrator, bOpen);
   itemBOpen = await seedOrderableItem(migrator, bOpen, treeBOpen.categoryId, {
-    name: 'Pasta Mandant B',
+    name: 'Lasagne Gegenstück',
   });
   extraB = await seedOption(migrator, bOpen, itemBOpen.itemId, { name: 'Hauskäse B' });
   await seedOptionVariantPrice(migrator, bOpen, {
@@ -98,7 +98,7 @@ beforeAll(async () => {
     surchargeCents: 90,
   });
   itemBOff = await seedOrderableItem(migrator, bOpen, treeBOpen.categoryId, {
-    name: 'Pasta Mandant B aus',
+    name: 'Lasagne Gegenstück aus',
     available: false,
   });
 
@@ -166,6 +166,25 @@ describe('order checks between two restaurants', () => {
     const forA = await withTenant(a, (tx) => checkMenuItem(tx, { query: 'Pizza Vesuvio' }, CTX));
     expect(forB).toMatchObject({ outcome: 'found', item_id: vesuvioB.itemId });
     expect(forA).toEqual({ outcome: 'not_found', next_step: 'offer_alternative' });
+  });
+
+  it('checkMenuItem: a misheard name offers only dishes of the own menu', async () => {
+    const args = { query: 'Vesufio' };
+    const forB = await withTenant(bOpen, (tx) => checkMenuItem(tx, args, CTX));
+    const forA = await withTenant(a, (tx) => checkMenuItem(tx, args, CTX));
+    expect(forB).toEqual({
+      outcome: 'similar',
+      next_step: 'ask_which_item',
+      candidates: [{ item_id: vesuvioB.itemId, name: 'Vesuvio' }],
+    });
+    expect(forA).toEqual({ outcome: 'not_found', next_step: 'offer_alternative' });
+  });
+
+  it('checkMenuItem: a name next to an ID of the other restaurant goes by the own menu', async () => {
+    const forA = await withTenant(a, (tx) =>
+      checkMenuItem(tx, { query: 'Pizza Mandant A', item_id: vesuvioB.itemId }, CTX),
+    );
+    expect(forA).toMatchObject({ outcome: 'found', item_id: itemA.itemId });
   });
 
   it('checkMenuItem: only the kind gives A only dishes of A', async () => {

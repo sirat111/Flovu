@@ -2016,6 +2016,7 @@ export {
   GetCustomerByPhoneArgsSchema,
   type GetCustomerByPhoneArgs,
   MAX_ITEM_CANDIDATES,
+  MAX_SIMILAR_CANDIDATES,
   MAX_PLACE_CANDIDATES,
   MAX_EXTRA_CANDIDATES,
   MenuItemCheckSchema,
@@ -2124,6 +2125,9 @@ export {
 export { FallbackAgentSpecSchema, type FallbackAgentSpec } from './voice-fallback-agent-spec.js';
 export {
   RETELL_MAX_BOOSTED_KEYWORDS,
+  RETELL_MENU_DISH_PREFIX,
+  RETELL_MENU_SIZE_PREFIX,
+  RETELL_MENU_NAMES_PROMPT_MAX_CHARS,
   RETELL_GREETING,
   RETELL_PRIVACY_TEXT,
   RETELL_AGENT_NAME,

@@ -1,4 +1,5 @@
 import {
+  createCallRepeats,
   checkAnswerBySchema,
   handleFunctionCall,
   type CheckCallContext,
@@ -81,6 +82,7 @@ async function escalate(
     startedMs: 0,
     checkAnswer: checkAnswerBySchema,
     expired: () => false,
+    repeats: createCallRepeats().of('tenant', 'call'),
   });
   for (const entry of reports) expect(OrderCheckReportSchema.safeParse(entry).success).toBe(true);
   return { answer, requests, reports, errors };
