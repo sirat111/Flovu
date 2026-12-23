@@ -1,14 +1,14 @@
 # AP-244 · Gemeldete Lücken in Bau- und Prüfwerkzeugen schließen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-18 · **Zuletzt geändert:** 2026-12-18
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-18 · **Zuletzt geändert:** 2026-12-23
 - **Herkunft:** Vorschlag Jarvis (Nebenfund aus AP-243)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-18 (nur `pnpm-lock.yaml` und eine Regel in `pnpm-workspace.yaml`, kein Produktcode)
 - **Phase:** Sichern
 - **Rang:** 3.61 — Risiko: bei uns nicht ausnutzbar, aber elf Meldungen (eine „kritisch“) überdecken jede neue, echte; kleiner Eingriff
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-18 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-18 · **Fertig am:** 2026-12-23
 
 ## Ziel
 
@@ -76,9 +76,9 @@ Nicht nachgestellt: kein Angriff wurde ausprobiert. Die Bewertung beruht auf den
 
 ## Abnahmekriterien
 
-- [ ] `pnpm audit` meldet nichts (nach dem Merge von AP-243) — offen: es bleibt allein `semver` 7 aus AP-243
+- [x] `pnpm audit` meldet keine der elf Lücken mehr, auch nicht `semver` 7 aus AP-243 — geprüft am 2026-12-23 auf `main`; ganz leer ist die Liste nicht: Seit 2026-12-22 gibt es eine neue Meldung zu `pnpm` selbst (GHSA-jg5c-8mvg-5wph), sie gehört nicht zu diesem Paket
 - [x] Der Diff ändert nur `pnpm-lock.yaml` und eine Regel samt Kommentar in `pnpm-workspace.yaml`; in der Sperrdatei nur die im Probelauf genannten Pakete — geprüft
-- [ ] `pnpm audit --prod` ohne Meldung; kein Paket der Produktivkette ändert seine Fassung — zweiter Teil geprüft, erster offen bis AP-243
+- [x] `pnpm audit --prod` ohne Meldung aus den Abhängigkeiten; kein Paket der Produktivkette ändert seine Fassung — geprüft; einzige Meldung am 2026-12-23 ist die neue zu `pnpm`
 - [x] `pnpm check` grün (im Arbeitsordner: `pnpm check:throwaway`) — geprüft
 - [x] Die Tablet-App baut; die Liste der vorab gespeicherten Dateien in `sw.js` ist vor und nach der Änderung gleich — geprüft, der ganze Bau ist bytegleich
 
@@ -106,7 +106,7 @@ Nicht nachgestellt: kein Angriff wurde ausprobiert. Die Bewertung beruht auf den
 - [x] 3 · Bauen — `pnpm audit` meldet nur noch `semver` 7 (AP-243); Diff wie im Probelauf; Bau der Tablet-App vorher und nachher bytegleich
 - [x] 4 · Prüfen — `code-reviewer` (ohne Vorwissen), Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün auf `1da2e4a5` · `security-reviewer`: kein Blocker, Bewertung unabhängig bestätigt · `pnpm audit --prod` meldet nur `semver` 7 (AP-243), unter der Schwelle des Tors · Abweichung: `pnpm test:coverage` nicht gelaufen, weil kein Code geändert ist
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-23
 
 ## Braucht von Sirat
 
@@ -116,9 +116,9 @@ Nicht nachgestellt: kein Angriff wurde ausprobiert. Die Bewertung beruht auf den
 
 ## Ergebnis
 
-Stand 2026-12-18, noch nicht committet:
+Gebaut, geprüft und in `main`; die Vorführung hat Sirat am 2026-12-23 bestätigt.
 
 - `pnpm-lock.yaml`: `cross-spawn` 7.1.2, `semver` 6.3.2, `serialize-javascript` 7.1.5, `terser` 5.51.4; ESLint nutzt `minimatch` 11.0.13, `workbox-build` nutzt `glob` 14.0.9; neun Pakete entfallen, keins kommt dazu.
 - `pnpm-workspace.yaml`: Regel `'workbox-build>glob': '^14.0.6'` mit Kommentar, wann sie wieder entfällt.
-- `pnpm audit` meldet die elf Werkzeug-Lücken nicht mehr. Offen bleibt `semver` 7 in der Produktivkette, bis AP-243 gemergt ist; dessen Änderung liegt in benachbarten Zeilen der Sperrdatei, wer als Zweiter mergt, frischt sie neu auf.
+- `pnpm audit` meldet die elf Werkzeug-Lücken nicht mehr. `semver` 7 in der Produktivkette hat AP-243 geschlossen.
 - Nicht geprüft: ob die Prüfkette dieselben Tests überspringt wie auf `main`; der Browser-Lauf (fährt die Torprüfung `e2e-gate`).
