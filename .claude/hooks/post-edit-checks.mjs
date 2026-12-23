@@ -3,8 +3,8 @@
 // Exit 2 = Rückmeldung an das Modell (die Datei ist bereits geschrieben).
 import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { dirname, join, resolve } from 'node:path';
-import { readInput, projectDir, relPath, reject, findUp } from './lib.mjs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { readInput, projectDir, checkoutFile, reject, findUp } from './lib.mjs';
 import { PII_NAMES } from './lib/pii-names.mjs';
 
 // Die Bereinigung im Logger schwärzt nur Feldnamen nach `REDACTED_FIELDS` (apps/api/src/log-sanitize.ts) und
@@ -174,12 +174,15 @@ function piiFindings(lines) {
 }
 
 const input = readInput();
-const root = projectDir(input);
 const filePath = (input.tool_input || {}).file_path;
 if (!filePath) process.exit(0);
-const abs = resolve(root, filePath);
-const file = relPath(input, filePath);
-if (!existsSync(abs) || file.startsWith('.claude/') || file.includes('node_modules/')) process.exit(0);
+const abs = resolve(projectDir(input), filePath);
+const { root, file } = checkoutFile(input, filePath);
+// Typen und Modulgrenzen kosten je Änderung 5 bis 35 Sekunden. In Arbeitsordnern arbeiten mehrere Sitzungen
+// gleichzeitig; dort prüfen das `pnpm check` und die CI.
+const inWorktree = root !== projectDir(input);
+const outside = isAbsolute(file);
+if (outside || !existsSync(abs) || file.startsWith('.claude/') || file.includes('node_modules/')) process.exit(0);
 
 const isCode = /\.(ts|tsx|mts|cts|js|jsx|mjs)$/.test(file);
 const isFormattable = isCode || /\.(json|css|astro|md|ya?ml)$/.test(file);
@@ -219,7 +222,7 @@ if (isCode) {
 
   // 5) Typprüfung im nächstgelegenen Paket
   const tsc = bin('tsc');
-  if (tsc && /\.(ts|tsx|mts|cts)$/.test(file)) {
+  if (tsc && !inWorktree && /\.(ts|tsx|mts|cts)$/.test(file)) {
     const pkgDir = findUp(dirname(abs), 'tsconfig.json', root);
     if (pkgDir) {
       const r = run(tsc, ['--noEmit', '--pretty', 'false', '-p', pkgDir], root, 90000);
@@ -233,7 +236,7 @@ if (isCode) {
   // 6) Modulgrenzen mit dependency-cruiser
   const depcruise = bin('depcruise');
   const hasConfig = ['.dependency-cruiser.cjs', '.dependency-cruiser.js', '.dependency-cruiser.mjs'].some((f) => existsSync(join(root, f)));
-  if (depcruise && hasConfig && file.startsWith('packages/')) {
+  if (depcruise && hasConfig && !inWorktree && file.startsWith('packages/')) {
     const r = run(depcruise, ['--output-type', 'err', file], root, 60000);
     if (r.status) findings.push('dependency-cruiser meldet einen Verstoß gegen die Paketgrenzen:\n      ' + (r.stdout || r.stderr || '').trim().split(/\r?\n/).slice(0, 12).join('\n      '));
   }

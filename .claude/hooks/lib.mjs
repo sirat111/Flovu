@@ -45,6 +45,22 @@ export function relPath(input, filePath) {
   return rel.split(sep).join('/');
 }
 
+// Arbeitsordner liegen unter .claude/worktrees/ im Hauptordner, die Hooks laufen aus dem Hauptordner. Für die
+// Regeln zählt der Pfad im jeweiligen Arbeitsordner, sonst gälte dort jede Datei als Teil von .claude/.
+export function checkoutFile(input, filePath) {
+  const file = relPath(input, filePath);
+  const [worktree] = /^\.claude\/worktrees\/[^/]+\//.exec(file) ?? [''];
+  return { root: join(projectDir(input), worktree), file: file.slice(worktree.length) };
+}
+
+// Umgebungsdateien liest und schreibt nur Sirat; erlaubt ist die Vorlage mit Namen ohne Werte.
+export function isEnvFile(path) {
+  // Windows unterscheidet Groß- und Kleinschreibung nicht: .ENV ist dieselbe Datei.
+  const name = String(path || '').split(/[\\/]/).at(-1).toLowerCase();
+  return /^\.env(?:\*|(?:\.[\w*-]+)+)?$/.test(name) && name !== '.env.example';
+}
+export const ENV_ONLY_SIRAT = '.env-Dateien enthalten Zugangsdaten und gehören Sirat; was ein Agent liest, geht an den KI-Anbieter. Namen stehen in .env.example, laden darf sie nur das Programm selbst (node --env-file).';
+
 // Der Text, der durch Write/Edit/MultiEdit neu in die Datei kommt.
 export function newText(input) {
   const t = input.tool_input || {};
