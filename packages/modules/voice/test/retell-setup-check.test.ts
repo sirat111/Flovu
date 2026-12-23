@@ -1,5 +1,6 @@
 import { checkRetellSetup } from '@fluvo/module-voice';
 import {
+  RETELL_MENU_DISH_PREFIX,
   RETELL_SETUP_LIMITS,
   type AgentSpec,
   type RetellNode,
@@ -47,11 +48,13 @@ const appendToGlobalPrompt =
     s.flow.global_prompt = `${s.flow.global_prompt} ${text}`;
   };
 
+// Auf einer neuen Zeile, nicht angehängt: Der Aufnahme-Prompt endet seit Vorlage v10 mit den Namenszeilen der Karte, die
+// die Prüfliste aus ihren Text-Regeln ausblendet; ein Zusatz auf derselben Zeile fiele sonst mit heraus.
 const appendToNodePrompt =
   (text: string): Mutation =>
   (s) => {
     const node = firstPromptNode(s.flow);
-    node.instruction = { type: 'prompt', text: `${node.instruction?.text ?? ''} ${text}` };
+    node.instruction = { type: 'prompt', text: `${node.instruction?.text ?? ''}\n${text}` };
   };
 
 const nodeWith = (s: RetellSetup, id: string): RetellNode => {
@@ -502,6 +505,40 @@ describe('checkRetellSetup', () => {
       ],
     ])('boosted_keywords — %s', (_label, mutate) => {
       expect(findings(mutate)).toEqual(['boosted_keywords']);
+    });
+
+    // Die Namen der Karte stehen als Daten im Aufnahme-Knoten. Eine geschweifte Klammer darin ergäbe eine Retell-Variable;
+    // im globalen Prompt stünden sie bei jedem Knoten (ADR 0068 Nachtrag 2026-12-23).
+    it.each<[string, Mutation]>([
+      [
+        'a brace in a name line',
+        (s) => {
+          const take = nodeWith(s, 'take');
+          take.instruction = {
+            type: 'prompt',
+            text: (take.instruction?.text ?? '').replace(
+              RETELL_MENU_DISH_PREFIX,
+              `${RETELL_MENU_DISH_PREFIX}Klammer{ `,
+            ),
+          };
+        },
+      ],
+      [
+        'the name list in the global prompt',
+        appendToGlobalPrompt(`\n${RETELL_MENU_DISH_PREFIX}Pizza Extra (erfunden)`),
+      ],
+      [
+        'the name list in another node than the order-taking one',
+        (s) => {
+          const delivery = nodeWith(s, 'delivery');
+          delivery.instruction = {
+            type: 'prompt',
+            text: `${delivery.instruction?.text ?? ''}\n${RETELL_MENU_DISH_PREFIX}Pizza Extra (erfunden)`,
+          };
+        },
+      ],
+    ])('menu_names — %s', (_label, mutate) => {
+      expect(findings(mutate)).toEqual(['menu_names']);
     });
 
     it('language', () => {

@@ -14,6 +14,7 @@ import {
   at,
   currentFingerprint,
   fallbackBinding,
+  menuNamesLeftOutOf,
   orderBinding,
   providerError,
   specOrInvalid,
@@ -106,6 +107,7 @@ async function createBoth(
     provider_agent_id: orderAgent.summary.provider_agent_id,
     status: orderAgent.summary.status,
     ...readBackOf(orderAgent.summary),
+    ...(orderAgent.menuNamesLeftOut ? { menu_names_left_out: true as const } : {}),
     fallback: fallbackAgent.summary,
   };
 }
@@ -150,10 +152,14 @@ async function ensureAgent<S>(
   tenantId: string,
   exists: boolean,
 ): Promise<
-  | { readonly ok: true; readonly summary: AgentSummary }
+  | {
+      readonly ok: true;
+      readonly summary: AgentSummary;
+      readonly menuNamesLeftOut: boolean;
+    }
   | { readonly ok: false; readonly failure: CreateFailure }
 > {
-  if (exists) return { ok: true, summary: await existingAgent(tenantId, binding) };
+  if (exists) return { ok: true, ...(await existingAgent(tenantId, binding)) };
   const result = await createAgentForRole(deps, binding, tenantId);
   if (!result.ok) return { ok: false, failure: result };
   return {
@@ -167,15 +173,17 @@ async function ensureAgent<S>(
         ? {}
         : { read_back_http_status: result.read_back_http_status }),
     },
+    menuNamesLeftOut: result.menu_names_left_out === true,
   };
 }
 
-// Kennungen und Abgleich-Status eines schon vorhandenen aktiven Agenten; ein aktiver Agent hat immer einen Stand.
+// Kennungen und Abgleich-Status eines schon vorhandenen aktiven Agenten; ein aktiver Agent hat immer einen Stand. Dazu,
+// ob seine Karte für die Anweisungen zu groß ist.
 async function existingAgent(
   tenantId: string,
   binding: AgentRoleBinding<unknown>,
-): Promise<AgentSummary> {
-  return withTenant(tenantId, async (tx): Promise<AgentSummary> => {
+): Promise<{ readonly summary: AgentSummary; readonly menuNamesLeftOut: boolean }> {
+  return withTenant(tenantId, async (tx) => {
     const agent = await activeAgent(tx, binding);
     if (agent === undefined) throw new Error('createVoiceAgent: active agent vanished');
     const res = await tx.execute<{ status: VoiceAgentSyncStatus }>(
@@ -186,7 +194,11 @@ async function existingAgent(
     // Ein aktiver Agent hat nie einen widerrufenen Stand; sonst stimmt etwas nicht.
     if (status === undefined || status === 'retired')
       throw new Error('createVoiceAgent: agent without a usable sync state');
-    return { voice_agent_id: agent.id, provider_agent_id: agent.provider_agent_id, status };
+    const spec = await specOrInvalid(tx, binding);
+    return {
+      summary: { voice_agent_id: agent.id, provider_agent_id: agent.provider_agent_id, status },
+      menuNamesLeftOut: spec !== 'spec_invalid' && binding.admin.menuNamesLeftOut(spec),
+    };
   });
 }
 
@@ -312,6 +324,7 @@ async function registerCreated<S>(
       ...(verified.ok || verified.httpStatus === undefined
         ? {}
         : { read_back_http_status: verified.httpStatus }),
+      ...menuNamesLeftOutOf(binding, spec),
     };
   });
 }

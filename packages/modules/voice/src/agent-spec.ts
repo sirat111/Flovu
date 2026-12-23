@@ -6,6 +6,7 @@ import {
   compareMenuNames,
   type AgentSpec,
   type AgentSpecFingerprint,
+  type MenuNameKind,
   type MenuNames,
   type VoiceAgentRole,
 } from '@fluvo/schemas';
@@ -28,14 +29,32 @@ export class AgentSpecInvalidError extends Error {
   override readonly name = 'AgentSpecInvalidError';
 }
 
+// Die Namen einer Art für die Anweisungen: eindeutig und in der Reihenfolge, die `AgentSpecSchema` verlangt. `menuNames`
+// ist schon je Schlüssel ein Eintrag, also genügt das Übernehmen in fester Reihenfolge.
+function namesOfKinds(menuNames: MenuNames, kinds: readonly MenuNameKind[]): string[] {
+  return menuNames
+    .filter((entry) => entry.kinds.some((kind) => kinds.includes(kind)))
+    .map((entry) => entry.name)
+    .sort(compareMenuNames);
+}
+
+// Für die Anweisungen getrennt (ADR 0068 Nachtrag 2026-12-23): Gerichte mit Kombis, Größen eigens. Extras und Wahlen
+// bleiben draußen (Länge), ihre Erkennung trägt die Hörhilfe.
+export const promptNamesOf = (
+  menuNames: MenuNames,
+): Pick<AgentSpec, 'prompt_dish_names' | 'prompt_size_names'> => ({
+  prompt_dish_names: namesOfKinds(menuNames, ['item', 'combo']),
+  prompt_size_names: namesOfKinds(menuNames, ['size']),
+});
+
 // Prüft gegen `AgentSpecSchema`; eine ungültige Eingabe wird geworfen, ohne Werte.
 export function agentSpecOf(input: AgentSpecInput): AgentSpec {
   const parsed = AgentSpecSchema.safeParse({
     role: input.role,
     restaurant_name: input.restaurantName,
-    // Die Arten eines Namens ändern nichts an dem, was die KI hören soll; sie gehen nicht in die Spezifikation.
-    // In der Reihenfolge, die `AgentSpecSchema` verlangt.
+    // Die Hörhilfe braucht alle Namen; die Arten gehen hier nicht ein. In der Reihenfolge, die `AgentSpecSchema` verlangt.
     menu_names: input.menuNames.map((entry) => entry.name).sort(compareMenuNames),
+    ...promptNamesOf(input.menuNames),
     template_version: input.templateVersion,
     server_base_url: input.serverBaseUrl,
   });
@@ -54,6 +73,9 @@ export function agentSpecFingerprint(spec: AgentSpec): AgentSpecFingerprint {
     spec.role,
     spec.restaurant_name,
     spec.menu_names,
+    // Auch die Namen für die Anweisungen: Eine Umbenennung eines Gerichts oder einer Größe ändert den Prompt.
+    spec.prompt_dish_names,
+    spec.prompt_size_names,
     spec.template_version,
     spec.server_base_url,
   ]);

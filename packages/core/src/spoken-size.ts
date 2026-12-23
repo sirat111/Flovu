@@ -1,47 +1,11 @@
 import { normalizeSearchText } from '@fluvo/schemas';
+import { own, wordNumber } from './spoken-number.js';
+import { wordForm } from './spoken-words.js';
 
 // Eine Groesse, wie der Gast sie sagt („zweiunddreissig Zentimeter“, „null Komma drei drei Liter“), einer Groesse der
 // Karte („32 cm“, „0,33 l“) zuordnen. Verglichen wird das Mass, gerechnet in Tausendsteln, also ohne Rundung. Nie
 // raten: Nennt der Gast kein Mass oder mehrere, oder passen mehrere Groessen, gibt es keinen Treffer.
 
-const SMALL: Readonly<Record<string, number>> = {
-  null: 0,
-  ein: 1,
-  eins: 1,
-  eine: 1,
-  einen: 1,
-  einem: 1,
-  einer: 1,
-  zwei: 2,
-  zwo: 2,
-  drei: 3,
-  vier: 4,
-  fünf: 5,
-  sechs: 6,
-  sieben: 7,
-  acht: 8,
-  neun: 9,
-  zehn: 10,
-  elf: 11,
-  zwölf: 12,
-  dreizehn: 13,
-  vierzehn: 14,
-  fünfzehn: 15,
-  sechzehn: 16,
-  siebzehn: 17,
-  achtzehn: 18,
-  neunzehn: 19,
-};
-const TENS: Readonly<Record<string, number>> = {
-  zwanzig: 20,
-  dreissig: 30,
-  vierzig: 40,
-  fünfzig: 50,
-  sechzig: 60,
-  siebzig: 70,
-  achtzig: 80,
-  neunzig: 90,
-};
 // Auch ein Artikel; als Zahl zaehlt er nur vor einer Einheit oder einem Komma.
 const ARTICLES: ReadonlySet<string> = new Set(['ein', 'eine', 'einen', 'einem', 'einer']);
 const HALF: ReadonlySet<string> = new Set(['halb', 'halbe', 'halben', 'halber', 'halbes']);
@@ -87,35 +51,6 @@ interface Parsed {
   readonly measures: readonly Measure[];
   // Woerter, die weder zum Mass gehoeren noch Fuellwort sind.
   readonly words: readonly string[];
-}
-
-const own = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
-  Object.hasOwn(table, key) ? table[key] : undefined;
-
-// Ein Zahlwort von 0 bis 999 („zweiunddreissig“, „dreihundertdreissig“).
-export function wordNumber(word: string): number | undefined {
-  const hundred = word.indexOf('hundert');
-  if (hundred >= 0) {
-    const head = word.slice(0, hundred);
-    const tail = word.slice(hundred + 'hundert'.length);
-    const hundreds = head === '' ? 1 : own(SMALL, head);
-    const rest = tail === '' ? 0 : belowHundred(tail);
-    if (hundreds === undefined || hundreds < 1 || hundreds > 9 || rest === undefined) {
-      return undefined;
-    }
-    return hundreds * 100 + rest;
-  }
-  return belowHundred(word);
-}
-
-function belowHundred(word: string): number | undefined {
-  const direct = own(SMALL, word) ?? own(TENS, word);
-  if (direct !== undefined) return direct;
-  const and = word.indexOf('und');
-  if (and <= 0) return undefined;
-  const ones = own(SMALL, word.slice(0, and));
-  const tens = own(TENS, word.slice(and + 'und'.length));
-  return ones === undefined || ones < 1 || ones > 9 || tens === undefined ? undefined : tens + ones;
 }
 
 const tokensOf = (raw: string): string[] =>
@@ -408,3 +343,68 @@ export function pickBySizeWord<T extends { readonly name: string }>(
   if (level === 'small') return smallest.size;
   return level === 'medium' ? middle.size : largest.size;
 }
+
+// --- Name der Groesse -------------------------------------------------------------------------------
+
+// Woerter fuer das, was die Groesse hat: „Partygrösse“, „Partypizza“, „die Party Pizza“ meinen „Party“.
+const SIZED_NOUNS = ['grösse', 'pizza', 'blech', 'portion'] as const;
+const FAMILY: ReadonlySet<string> = new Set(['family', 'familie', 'familien']);
+const NAME_FILLERS: ReadonlySet<string> = new Set([...LEVEL_FILLERS, 'in']);
+const EDGE_UNITS: ReadonlySet<string> = new Set(['cm', 'zentimeter', 'zentimetern']);
+
+interface NamedSize {
+  // Zwei Kantenlaengen („60 x 40“), die kleinere zuerst.
+  readonly edges: string | undefined;
+  readonly words: readonly string[];
+}
+
+// Ein Wort im Namen einer Groesse, ohne Endung („normale“ wie „Normal“) und ohne angehaengtes „-grösse“ oder „-pizza“.
+function sizeWordOf(word: string): string {
+  const noun = SIZED_NOUNS.find((n) => word.endsWith(n) && word.length - n.length >= 3);
+  const bare = noun === undefined ? word : word.slice(0, -noun.length);
+  return FAMILY.has(bare) ? 'family' : wordForm(bare);
+}
+
+function namedSizeOf(raw: string, fillers: ReadonlySet<string>): NamedSize {
+  const tokens = tokensOf(raw.replace(/(\d)\s*[x×*]\s*(?=\d)/giu, '$1 mal '));
+  const at = tokens.findIndex(
+    (token, i) => token === 'mal' && isEdge(tokens[i - 1]) && isEdge(tokens[i + 1]),
+  );
+  const sides = at < 0 ? [] : [tokens[at - 1], tokens[at + 1]].map((t) => numberOf(t ?? '') ?? 0);
+  const others =
+    at < 0 ? tokens : tokens.filter((t, i) => (i < at - 1 || i > at + 1) && !EDGE_UNITS.has(t));
+  return {
+    edges: at < 0 ? undefined : sides.sort((a, b) => a - b).join('x'),
+    words: others.filter((t) => !fillers.has(t)),
+  };
+}
+
+// Eine Kantenlaenge hat mindestens zwei Stellen; „zwei mal drei“ zaehlt etwas anderes.
+const isEdge = (token: string | undefined): boolean => (numberOf(token ?? '') ?? 0) >= 10;
+
+// Die eine Groesse, deren Namen der Gast sagt („die Partygrösse“, „Familienpizza“) oder deren zwei Kantenlaengen er nennt
+// („sechzig mal vierzig“). Jedes seiner Woerter ausser Artikeln und Fuellseln muss im Namen stehen; ein weiteres
+// („nicht“, „zu“, ein Gericht) verhindert den Treffer. Stufen („die grosse“) entscheidet `pickBySizeWord`.
+export function pickBySizeName<T extends { readonly name: string }>(
+  sizes: readonly T[],
+  spoken: string,
+): T | null {
+  if (isQuestion(spoken)) return null;
+  const said = namedSizeOf(spoken, NAME_FILLERS);
+  if (said.words.some((word) => levelOf(word) !== undefined)) return null;
+  const named = sizes.map((size) => {
+    const onMenu = namedSizeOf(size.name, NO_WORDS);
+    return { size, edges: onMenu.edges, words: new Set(onMenu.words.map(sizeWordOf)) };
+  });
+  // „die Party Pizza“: Das Hauptwort allein zaehlt nur, wenn eine Groesse so heisst („Blech“).
+  const isNoun = (word: string): boolean =>
+    SIZED_NOUNS.some((n) => n === word) && !named.some(({ words }) => words.has(sizeWordOf(word)));
+  const wanted = said.words.filter((word) => !isNoun(word)).map(sizeWordOf);
+  if (wanted.length === 0 && said.edges === undefined) return null;
+  const [only, more] = named.filter(
+    ({ edges, words }) =>
+      (said.edges === undefined || said.edges === edges) && wanted.every((w) => words.has(w)),
+  );
+  return only === undefined || more !== undefined ? null : only.size;
+}
+const NO_WORDS: ReadonlySet<string> = new Set();

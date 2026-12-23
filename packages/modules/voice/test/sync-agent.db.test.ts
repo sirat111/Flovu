@@ -409,6 +409,32 @@ describe('createVoiceAgent', () => {
   });
 });
 
+// Passen die Namen der Karte nicht in die Anweisungen der KI, fehlen sie dort ganz. Das sagt jedes gelungene Ergebnis,
+// sonst fiele es niemandem auf.
+describe('a menu too large for the instructions of the agent', () => {
+  const LARGE: readonly Dish[] = Array.from({ length: 220 }, (_, i) => ({
+    name: `Gericht mit langem Namen ${i + 1} (erfunden)`,
+    priceCents: 900,
+  }));
+
+  it('is named by the create, by the write and by a run without a change', async () => {
+    const t = await seedRestaurant(migrator, 'Trattoria Große Karte (erfunden)', LARGE);
+    const deps = syncDeps(createFakeAgentAdmin(), () => clock);
+    expect(await createVoiceAgent(deps, t)).toMatchObject({ ok: true, menu_names_left_out: true });
+    expect(await syncVoiceAgent(deps, t, { trigger: 'command' })).toMatchObject({
+      ok: true,
+      outcome: 'unchanged',
+      menu_names_left_out: true,
+    });
+    await renameDish(migrator, t, LARGE[0]?.name ?? '', 'Pizza Neu (erfunden)');
+    expect(await syncVoiceAgent(deps, t, { trigger: 'command' })).toMatchObject({
+      ok: true,
+      outcome: 'written',
+      menu_names_left_out: true,
+    });
+  });
+});
+
 describe('syncVoiceAgent', () => {
   it('with the same fingerprint it calls the provider not at all and notes the check', async () => {
     const m = await managed('Gleich');

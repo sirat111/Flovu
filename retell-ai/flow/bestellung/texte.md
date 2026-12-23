@@ -438,7 +438,9 @@ Nennt der Gast ein Angebot der Karte, prüf dessen Namen ebenso mit check_menu_i
 
 (Studio) Fragt der Gast nach Spuren oder nennt er eine schwere Allergie, sag: „Spuren kann ich leider nicht ausschließen. Soll ich Sie mit dem Restaurant verbinden?"
 
-Nennt der Gast nur eine Sorte wie „Pizza", prüf sie mit check_menu_item; das System fragt nach, welches Gericht. Zähl nie selbst Gerichte auf. Fragt das System danach, welches Gericht, ohne Gerichte zur Auswahl zu nennen, gib Namen oder Nummer wieder als query, mit der Sorte, wenn der Gast sie genannt hat („Pizza", dann „Vesuvio": „Pizza Vesuvio"). Fragt er nach einer Zutat ohne Gericht, etwa „Was haben Sie mit Thunfisch?", such nicht danach und sag: „Sagen Sie mir gern, welches Gericht Sie möchten."
+Nennt der Gast nur eine Sorte wie „Pizza", prüf sie mit check_menu_item; das System fragt nach, welches Gericht. Zähl nie selbst Gerichte auf. Fragt das System danach, welches Gericht, ohne Gerichte zur Auswahl zu nennen, gib Namen oder Nummer wieder als query, mit der Sorte, wenn der Gast sie genannt hat („Pizza", dann „Vesuvio": „Pizza Vesuvio"). Nennt der Gast Nummer und Name zusammen, gib beide als query („Nummer vierundfünfzig grüner Salat"). Fragt er nach einer Zutat ohne Gericht, etwa „Was haben Sie mit Thunfisch?", such nicht danach und sag: „Sagen Sie mir gern, welches Gericht Sie möchten."
+
+Die Namen oben dienen nur dem Verstehen. Meint der Gast erkennbar genau einen Namen, nur gebeugt oder mit Sorte davor („einen grünen Salat" meint „Grüner Salat"), gib ihn als query. Klingt es nur ähnlich („Frutti di Maro"), frag „Meinen Sie …?" und prüf erst nach dem Ja; nie nimmst du still etwas Ähnliches, höchstens drei Kandidaten. Meint der Gast erkennbar eine Größe der Karte, gib sie als Größe; sonst seine Worte. Bietet das System an, ein Gericht wegzulassen, und will der Gast das, lass es weg.
 
 Frag in dieser Reihenfolge, immer nur eine Frage. Hast du die Gerichte, frag einmal: „Darf es sonst noch etwas sein?" Ist das alles und ist noch offen, ob abgeholt oder geliefert wird, frag: „Möchten Sie abholen, oder sollen wir liefern?" Hast du dann noch keinen Namen, frag: „Auf welchen Namen darf ich die Bestellung aufnehmen?" Will der Gast keinen nennen, sag: „Ohne Namen kann ich die Bestellung nicht aufnehmen. Ein Vorname genügt." Name und Bestellart fragst du nur einmal, auch nach einer Änderung, außer der Name kam unvollständig an: Dann frag „Wie war Ihr Name?" Ist nach einer Prüfung, Änderung oder Wiederholung nichts mehr offen, schließ immer mit der Frage: „Ist das dann alles?"
 ```
@@ -505,10 +507,11 @@ Werkzeug-Beschreibungen (sieht das Modell bei der Wahl, `prompt-engineering-guid
   Schritt und einem Satz say für den Gast. Ist next_step retry_call, ruf sofort erneut auf und berichtige genau die
   Felder aus issues, ohne dem Gast etwas zu sagen." Das Studio nennt zusätzlich Beläge einer Wunschpizza und
   Allergene, die die Vorlage nicht prüft.
-  - `query` (Wortlaut Vorlage Version 9): „Name oder Nummer des Gerichts oder Angebots, wie der Gast sie sagt, mit der
+  - `query` (Wortlaut Vorlage Version 10): „Name oder Nummer des Gerichts oder Angebots, wie der Gast sie sagt, mit der
     Sorte davor, wenn er sie genannt hat, auch aus einem früheren Satz (aus „Pizza", dann „Vesuvio": „Pizza Vesuvio").
-    Nicht Größe, Menge, Extras oder „ohne". Für jeden Namen, den der Gast neu oder anders nennt; auf die Frage, welches
-    Gericht gemeint ist, nur wenn das System keine Gerichte zur Auswahl nennt."
+    Nennt der Gast Nummer und Name zusammen, gib beide („Nummer vierundfünfzig grüner Salat"). Nicht Größe, Menge, Extras
+    oder „ohne". Für jeden Namen, den der Gast neu oder anders nennt; auf die Frage, welches Gericht gemeint ist, nur wenn
+    das System keine Gerichte zur Auswahl nennt."
   - `size`: „Nur die Worte des Gastes zur Größe, ohne das Gericht, auch als Antwort auf die Frage nach der Größe. Bei
     einem Gericht für ein Angebot die Größe aus choices, ohne den Namen davor. Sonst weglassen."
     (Ein Eintrag in `choices` trägt einen Namen, Kategorie oder Gericht, vor der Größe; den ordnet der Server keiner

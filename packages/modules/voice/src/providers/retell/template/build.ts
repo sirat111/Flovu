@@ -11,6 +11,9 @@ import {
   RETELL_FUNCTIONS_PATH,
   RETELL_GREETING,
   RETELL_MAX_BOOSTED_KEYWORDS,
+  RETELL_MENU_DISH_PREFIX,
+  RETELL_MENU_NAMES_PROMPT_MAX_CHARS,
+  RETELL_MENU_SIZE_PREFIX,
   RETELL_ORDER_REQUOTE_TEXT,
   RETELL_ORDER_RESPONSE_VARIABLES,
   RETELL_ORDER_SUMMARY_TEXT,
@@ -39,6 +42,7 @@ import {
   GLOBAL_PROMPT,
   HUMAN_CONDITION,
   HUMAN_EXAMPLES,
+  MENU_NAMES_INTRO,
   NOT_HUMAN_EXAMPLES,
   QUOTE_AGAIN,
   SERVER_HINT,
@@ -596,8 +600,40 @@ function comboNodes(): RetellNode[] {
   ];
 }
 
+// Die Namen der Karte für die Aufnahme (ADR 0068 Nachtrag 2026-12-23): Gerichte und Größen als Daten, je in einer Zeile
+// mit festem Anfang, damit die Prüfliste sie aus ihren Text-Regeln ausblendet. Der Einleitungstext steht nur davor, wenn
+// es Namen gibt. Passt die Liste nicht in die Grenze, entfällt sie ganz — nie halb, sonst hielte die KI fehlende Gerichte
+// für nicht vorhanden; der Aufnahme-Prompt ist dann wie ohne Liste. Steht nur im Aufnahme-Knoten, denn nur dort wird sie
+// gebraucht; so bläht sie nicht jede Anfrage an anderen Knoten auf.
+function menuNamesSection(spec: AgentSpec): string {
+  const data = menuNameLines(spec);
+  if (data === '' || menuNamesLeftOut(spec)) return '';
+  return `\n\n${MENU_NAMES_INTRO}\n${data}`;
+}
+
+type PromptNames = Pick<AgentSpec, 'prompt_dish_names' | 'prompt_size_names'>;
+
+function menuNameLines(names: PromptNames): string {
+  const lines: string[] = [];
+  if (names.prompt_dish_names.length > 0) {
+    lines.push(`${RETELL_MENU_DISH_PREFIX}${names.prompt_dish_names.join(', ')}`);
+  }
+  if (names.prompt_size_names.length > 0) {
+    lines.push(`${RETELL_MENU_SIZE_PREFIX}${names.prompt_size_names.join(', ')}`);
+  }
+  return lines.join('\n');
+}
+
+// Wie viele Zeichen die Namen der Karte in den Anweisungen brauchen.
+export const menuNamesPromptChars = (names: PromptNames): number => menuNameLines(names).length;
+
+// Die Karte ist zu groß, die Namen fehlen in den Anweisungen ganz. Eine leere Karte lässt nichts weg. Der Betrieb meldet
+// es (`voice:measure-menu`, `voice:sync-agent`, Takt), sonst fiele es niemandem auf.
+export const menuNamesLeftOut = (names: PromptNames): boolean =>
+  menuNamesPromptChars(names) > RETELL_MENU_NAMES_PROMPT_MAX_CHARS;
+
 // Von der KI-Ansage bis zur Zusammenfassung, dazu die Enden ohne Bestellung.
-function takingNodes(): RetellNode[] {
+function takingNodes(spec: AgentSpec): RetellNode[] {
   return [
     {
       id: NODE.start,
@@ -611,7 +647,7 @@ function takingNodes(): RetellNode[] {
       id: NODE.take,
       name: 'Bestellung aufnehmen',
       type: 'subagent',
-      instruction: prompted(TAKE_PROMPT),
+      instruction: prompted(`${TAKE_PROMPT}${menuNamesSection(spec)}`),
       tool_ids: [TOOL_IDS.checkMenuItem],
       responsiveness: LISTENING_RESPONSIVENESS,
       edges: [
@@ -763,7 +799,8 @@ const placed = (node: RetellNode): RetellNode => {
   return { ...node, display_position: { x: column * COLUMN_WIDTH, y: row * ROW_HEIGHT } };
 };
 
-const nodes = (): RetellNode[] => [...takingNodes(), ...orderingNodes()].map(placed);
+const nodes = (spec: AgentSpec): RetellNode[] =>
+  [...takingNodes(spec), ...orderingNodes()].map(placed);
 
 // Ein Platzhalter in einem Standardwert wird nicht ersetzt; der Name steht deshalb schon im Text.
 const withRestaurantName = (textValue: string, restaurantName: string): string =>
@@ -793,7 +830,7 @@ function flowOf(spec: AgentSpec): RetellFlow {
       ...Object.fromEntries(RESPONSE_VARIABLE_NAMES.map((name) => [name, ''])),
       [RETELL_COMBO_ANSWER_VARIABLE]: '',
     },
-    nodes: nodes(),
+    nodes: nodes(spec),
   };
 }
 

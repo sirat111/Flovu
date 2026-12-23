@@ -1,5 +1,6 @@
 import { resolveVoiceAgent } from '@fluvo/db';
 import {
+  createCallRepeats,
   createRetellProvider,
   handOverAnswer,
   readWebhookDecision,
@@ -161,6 +162,7 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
       ((tenantId, hooks) =>
         tenantCheckPort(tenantId, { provider: inputs.provider.name, ...hooks })),
     byCall: createKeyedThrottle(opts.tenantThrottle),
+    repeats: createCallRepeats(),
     elapsedMs: voice.elapsedMs ?? (() => performance.now()),
     deadlineMs: voice.functionDeadlineMs ?? DEFAULT_VOICE_FUNCTION_DEADLINE_MS,
     createOrderDeadlineMs: voice.createOrderDeadlineMs ?? DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS,

@@ -11,12 +11,17 @@ import {
   type OrderType,
 } from '@fluvo/schemas';
 import { checkChoices, hasForeignPart } from './choice-check.js';
-import { comboCheckOf, findCombosByName } from './combo-lookup.js';
+import { comboCheckOf, findCombosByName, type ComboNameMatches } from './combo-lookup.js';
 import type { OrderCheckContext } from './order-check-context.js';
 import { quoteOrder } from './order-quote.js';
 import { readOrderingMenu } from './ordering-menu.js';
-import { findSpokenItems, spokenItemName, type SpokenItemHit } from './spoken-item.js';
-import { pickBySizeWord, pickBySpokenSize } from './spoken-size.js';
+import {
+  findSpokenItems,
+  spokenItemName,
+  type SpokenItemHit,
+  type SpokenItems,
+} from './spoken-item.js';
+import { pickBySizeName, pickBySizeWord, pickBySpokenSize } from './spoken-size.js';
 import { readTenantClock } from './tenant-clock.js';
 
 // Artikel pruefen: nur bestellbare Artikel der Karte, Groesse, Extras und Zutaten, die weg sollen, per Namen zugeordnet
@@ -38,16 +43,18 @@ export async function checkMenuItem(
     item_name: item.name,
   } as const;
 
-  // Eine Groessen-ID gilt, wie sie ist; sonst loest `pickVariant` die Worte des Gastes auf, auch die Antwort auf
-  // `ask_size`, und fragt bei Zweifel erneut. Eine fremde Groessen-, Wahl-, Extra- oder Zutaten-ID hat Vorrang vor allem
-  // anderen, auch vor „aus“, wie in der Angebotspruefung.
-  const variant =
-    args.variant_id === undefined
-      ? pickVariant(item.variants, args.size)
-      : (item.variants.find((v) => v.id === args.variant_id) ?? 'not_on_item');
+  // Die Worte des Gastes loest `pickVariant` auf, auch die Antwort auf `ask_size`, und fragt bei Zweifel erneut; eine
+  // Groessen-ID daneben stammt von vorher und zaehlt nicht. Allein gilt sie, wie sie ist. Eine fremde Groessen-, Wahl-,
+  // Extra- oder Zutaten-ID hat Vorrang vor allem anderen, auch vor „aus“, wie in der Angebotspruefung.
+  const { variant_id: variantId, ...withoutVariantId } = args;
+  const bySizeWords = variantId === undefined || args.size !== undefined;
+  const variant = bySizeWords
+    ? pickVariant(item.variants, args.size)
+    : (item.variants.find((v) => v.id === variantId) ?? 'not_on_item');
   const choiceIds = args.choice_ids ?? [];
   const choices = checkChoices(item.choice_groups, choiceIds);
-  if (variant === 'not_on_item' || choices.foreign || hasForeignPart(item, args)) {
+  const parts = bySizeWords ? withoutVariantId : args;
+  if (variant === 'not_on_item' || choices.foreign || hasForeignPart(item, parts)) {
     return PART_NOT_ON_ITEM;
   }
   if (!item.available) return notAvailable;
@@ -73,11 +80,11 @@ export async function checkMenuItem(
     };
   }
 
-  const parts = checkParts(item, variant.id, args);
-  if ('result' in parts) return parts.result;
+  const picks = checkParts(item, variant.id, args);
+  if ('result' in picks) return picks.result;
   return pricedItem(
     tx,
-    { item, variant, choiceIds, parts },
+    { item, variant, choiceIds, parts: picks },
     args.order_type ?? 'delivery',
     ctx.now,
     notAvailable,
@@ -251,43 +258,55 @@ async function pricedItem(
 
 const NOT_FOUND = { outcome: 'not_found', next_step: 'offer_alternative' } as const;
 const KIND_ONLY = { outcome: 'kind_only', next_step: 'ask_which_item' } as const;
+const NO_COMBOS: ComboNameMatches = { exact: [], close: [] };
 const PART_NOT_ON_ITEM = { outcome: 'part_not_on_item', next_step: 'hand_to_human' } as const;
 
 type Picked = { readonly item: OrderingMenuItem } | { readonly result: MenuItemCheck };
 
 // Der Artikel der Anfrage oder schon die Antwort. Per ID nur ein bestellbarer Artikel der eigenen Karte; per Namen, wie
-// der Gast ihn sagt (`findSpokenItems`), ueber dieselbe Karte. Sie wird einmal gelesen; archivierte Artikel und solche
-// ohne Groesse stehen nicht darauf.
+// der Gast ihn sagt (`findSpokenItems`), ueber dieselbe Karte. Was nur aehnlich klingt, wird immer gefragt.
+// Die Karte wird einmal gelesen; archivierte Artikel und solche ohne Groesse stehen nicht darauf.
 async function pickedItem(tx: Tx, args: CheckMenuItemArgs, now: Date): Promise<Picked> {
   const { categories } = await readOrderingMenu(tx);
   const asHeard = (hit: SpokenItemHit<OrderingMenuItem>): OrderingMenuItem => ({
     ...hit.item,
     name: spokenItemName(categories, hit),
   });
-  if (args.item_id !== undefined) {
-    const hit = categories
-      .flatMap((c) => c.items.map((item) => ({ item, category: c.name })))
-      .find((h) => h.item.id === args.item_id);
-    return hit === undefined ? { result: NOT_FOUND } : { item: asHeard(hit) };
+  const byId = categories
+    .flatMap((c) => c.items.map((item) => ({ item, category: c.name })))
+    .find((h) => h.item.id === args.item_id);
+  if (args.query === undefined) {
+    // Das Schema verlangt mindestens eines von beiden; ohne beides ist das eine verletzte Invariante.
+    if (args.item_id === undefined) {
+      throw new Error('checkMenuItem: weder Anfrage noch Artikel-ID');
+    }
+    return byId === undefined ? { result: NOT_FOUND } : { item: asHeard(byId) };
   }
-  // Das Schema verlangt genau eines von beiden; ohne beides ist das eine verletzte Invariante.
-  if (args.query === undefined) throw new Error('checkMenuItem: weder Anfrage noch Artikel-ID');
   const found = findSpokenItems(categories, args.query);
-  const hits = found.kind === 'none' ? [] : found.hits;
   const exact = found.kind === 'items' && found.exact;
+  const combos = exact ? NO_COMBOS : await findCombosByName(tx, args.query);
+  if (byId !== undefined && combos.exact.length === 0 && idFitsName(found, byId.item.id)) {
+    return { item: asHeard(byId) };
+  }
+  const hits = found.kind === 'items' || found.kind === 'kind_only' ? found.hits : [];
   // Der ganze Name entscheidet, ein Gericht vor einer Kombi. Auf einen Teil des Namens hin gilt eine Kombi nur, wenn kein
   // Gericht passt: „Pizza“ fragt nach der Pizza, nicht nach dem Angebot.
-  if (!exact) {
-    const { exact: named, close } = await findCombosByName(tx, args.query);
-    const combos = named.length > 0 ? named : hits.length === 0 ? close : [];
-    if (combos.length > 0) return { result: await comboCheckOf(tx, combos, args.order_type, now) };
-  }
+  const offers = combos.exact.length > 0 ? combos.exact : hits.length === 0 ? combos.close : [];
+  if (offers.length > 0) return { result: await comboCheckOf(tx, offers, args.order_type, now) };
   const [only, second] = hits;
-  if (only === undefined) return { result: NOT_FOUND };
+  if (only === undefined) {
+    return { result: found.kind === 'similar' ? askSimilar(found.hits.map(asHeard)) : NOT_FOUND };
+  }
   if (second === undefined) return { item: asHeard(only) };
   // Mehr Gerichte einer Sorte, als eine Rueckfrage nennen kann: Fuenf davon herauszugreifen, klaenge wie die ganze Wahl.
   if (found.kind === 'kind_only' && hits.length > MAX_ITEM_CANDIDATES) return { result: KIND_ONLY };
   return { result: questionFor(hits.map(asHeard)) };
+}
+
+// Name und Kennung zugleich: Die Kennung waehlt unter den Gerichten, die der Name trifft oder die aehnlich klingen, und
+// gilt, wenn er keines trifft („ja genau“). Meint er nur andere, hat der Gast sich umentschieden.
+function idFitsName(found: SpokenItems<OrderingMenuItem>, itemId: string): boolean {
+  return found.kind === 'none' || found.hits.some((hit) => hit.item.id === itemId);
 }
 
 // Mehrere Treffer: die Rueckfrage mit IDs, oder eine Person, wenn der Name keine Wahl zulaesst.
@@ -304,6 +323,15 @@ function questionFor(items: readonly OrderingMenuItem[]): MenuItemCheck {
   };
 }
 
+// Aehnlich klingende Gerichte: immer die Rueckfrage, auch bei einem einzigen. Gleichnamige, die keine Antwort
+// unterscheidet, fallen weg; bleibt keines, ist nichts gefunden.
+function askSimilar(items: readonly OrderingMenuItem[]): MenuItemCheck {
+  const candidates = distinctByName(items).map((c) => ({ item_id: c.id, name: c.name }));
+  return candidates.length === 0
+    ? NOT_FOUND
+    : { outcome: 'similar', next_step: 'ask_which_item', candidates };
+}
+
 // Nur Artikel, deren Name auf der Liste einmalig ist: Wer einen von zwei gleichnamigen nennt, landete wieder bei
 // derselben Rueckfrage (dieselbe Regel wie bei gleichnamigen Zonen). Artikelnummern unterscheiden sie nicht, weil
 // die Karte sie nicht immer fuehrt und die KI sie nicht vorliest.
@@ -317,8 +345,8 @@ function distinctByName<T extends { readonly name: string }>(items: readonly T[]
 }
 
 // Ohne Groesse nur bei einer einzigen; sonst genau eine Groesse gleichen Namens, oder genau eine, deren Name mit der
-// Angabe beginnt. Passt kein Name, zaehlt das gesprochene Mass („zweiunddreissig Zentimeter“ fuer „32 cm“), zuletzt
-// eine Stufe („die grosse“). Mehrere oder keine: nachfragen, nie raten.
+// Angabe beginnt. Passt kein Name, zaehlt das gesprochene Mass („zweiunddreissig Zentimeter“ fuer „32 cm“), dann eine
+// Stufe („die grosse“), zuletzt der Name im Satz („die Partygrösse“). Mehrere oder keine: nachfragen, nie raten.
 function pickVariant(
   variants: readonly OrderingMenuVariant[],
   size: string | undefined,
@@ -334,7 +362,11 @@ function pickVariant(
   if (equal.length > 0) return equal.length === 1 ? (equal[0]?.v ?? null) : null;
   const prefixed = names.filter((n) => n.name.startsWith(wanted));
   if (prefixed.length > 0) return prefixed.length === 1 ? (prefixed[0]?.v ?? null) : null;
-  return pickBySpokenSize(variants, size) ?? pickBySizeWord(variants, size);
+  return (
+    pickBySpokenSize(variants, size) ??
+    pickBySizeWord(variants, size) ??
+    pickBySizeName(variants, size)
+  );
 }
 
 // Ein Extra oder eine Zutat des Gerichts, in der Reihenfolge der Karte.

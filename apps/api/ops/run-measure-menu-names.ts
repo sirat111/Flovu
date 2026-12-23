@@ -1,8 +1,10 @@
 import { parseArgs } from 'node:util';
 import { collectMenuNames, importPlanMenuNames, planMenuImport } from '@fluvo/core';
+import { menuNamesLeftOut, menuNamesPromptChars, promptNamesOf } from '@fluvo/module-voice';
 import {
   ImportSheetSchema,
   RETELL_MAX_BOOSTED_KEYWORDS,
+  RETELL_MENU_NAMES_PROMPT_MAX_CHARS,
   type MenuImportFiles,
   type MenuNameKind,
 } from '@fluvo/schemas';
@@ -114,6 +116,11 @@ export async function runMeasureMenuNames(
   io.out(`Doppelte: ${names.filter((entry) => entry.kinds.length > 1).length}`);
   io.out(
     `Über der Grenze von ${RETELL_MAX_BOOSTED_KEYWORDS} Hörhilfe-Wörtern: ${names.length > RETELL_MAX_BOOSTED_KEYWORDS ? 'ja' : 'nein'}`,
+  );
+  const inPrompt = promptNamesOf(names);
+  const chars = `${menuNamesPromptChars(inPrompt)} von ${RETELL_MENU_NAMES_PROMPT_MAX_CHARS} Zeichen`;
+  io.out(
+    `Namen in den Anweisungen der KI: ${menuNamesLeftOut(inPrompt) ? `nein, Karte zu groß (${chars}); die KI arbeitet ohne Namensliste` : `ja, ${chars}`}`,
   );
   return 0;
 }

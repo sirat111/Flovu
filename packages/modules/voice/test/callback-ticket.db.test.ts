@@ -1,5 +1,6 @@
 import { withTenant } from '@fluvo/db';
 import {
+  createCallRepeats,
   checkAnswerBySchema,
   handleFunctionCall,
   recordCallEndedDiscardingQuotes,
@@ -82,6 +83,7 @@ async function call(
     startedMs: 0,
     checkAnswer: checkAnswerBySchema,
     expired: () => false,
+    repeats: createCallRepeats().of('tenant', 'call'),
   });
   if ('unavailable' in answer) throw new Error('expected an answer');
   return answer;

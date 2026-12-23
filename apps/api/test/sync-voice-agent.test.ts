@@ -183,6 +183,36 @@ describe('runSyncVoiceAgent', () => {
     expect(r.out).toContain('erneut aufrufen');
   });
 
+  it('says when the menu is too large for the instructions, after every kind of run, and never otherwise', async () => {
+    const LEFT_OUT = 'Die Karte ist zu groß für die Anweisungen der KI';
+    const left = { menu_names_left_out: true } as const;
+    for (const result of [
+      { ok: true, outcome: 'unchanged' },
+      { ok: true, outcome: 'published', published_version: 3 },
+      { ok: true, outcome: 'written', status: 'synced', published: false },
+    ] as const) {
+      const large = await run(ARGS, { sync: syncAnswer({ ...result, ...left }) });
+      expect(large.code, result.outcome).toBe(0);
+      expect(large.out, result.outcome).toContain(LEFT_OUT);
+      expect((await run(ARGS, { sync: syncAnswer(result) })).out).not.toContain(LEFT_OUT);
+    }
+
+    const created = {
+      ok: true,
+      voice_agent_id: VOICE_AGENT_ID,
+      provider_agent_id: AGENT_ID,
+      status: 'synced',
+    } as const;
+    const { ok: _ok, ...fallback } = created;
+    for (const result of [created, { ...created, fallback }]) {
+      const argv = [...ARGS, '--create'];
+      const large = await run(argv, { create: async () => ({ ...result, ...left }) });
+      expect(large.code).toBe(0);
+      expect(large.out).toContain(LEFT_OUT);
+      expect((await run(argv, { create: async () => result })).out).not.toContain(LEFT_OUT);
+    }
+  });
+
   it('a create that is still pending says to call the command again', async () => {
     const r = await run([...ARGS, '--create'], {
       create: async () => ({
