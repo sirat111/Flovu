@@ -4,7 +4,7 @@ import { withTenant } from '@fluvo/db';
 import { ReviewIncompleteOrdersBodySchema } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, deviceThrottleKey, OPERATOR_MAY, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, operatorMay, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // „Gesehen“ an einem Hinweis auf unvollständig gespeicherte, schon beendete Bestellungen (ADR 0041, Ergänzung
@@ -34,7 +34,7 @@ export const incompleteOrderRoutes: FastifyPluginAsync<IncompleteOrderRoutesOpti
     ),
   );
 
-  app.post('/incomplete-orders/review', OPERATOR_MAY, async (request, reply) => {
+  app.post('/incomplete-orders/review', operatorMay('orders'), async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(ReviewIncompleteOrdersBodySchema, request.body, reply);
     if (body === undefined) return reply;

@@ -14,7 +14,7 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody } from '../http-result.js';
 import { createTenantNotes, logInvalidResponse } from '../maintenance-notes.js';
-import { authOf, deviceThrottleKey, OPERATOR_MAY } from '../plugins/auth.js';
+import { authOf, deviceThrottleKey, operatorMay } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Lesewege der Annahme fuer die Lieferadresse: die Orte des eigenen Liefergebiets (je Lieferzone einer, ADR 0053)
@@ -103,7 +103,7 @@ export const deliveryRoutes: FastifyPluginAsync<DeliveryRoutesOptions> = async (
   // gelesen. Kuerzer als zwei Zeichen → leere Liste.
   app.post(
     '/streets/search',
-    { ...OPERATOR_MAY, preHandler: throttleSearch },
+    { ...operatorMay('orders'), preHandler: throttleSearch },
     async (request, reply) => {
       const auth = authOf(request);
       const body = await parseBody(StreetSearchBodySchema, request.body, reply);

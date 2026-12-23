@@ -26,7 +26,7 @@ import {
   actorOf,
   authOf,
   deviceThrottleKey,
-  OPERATOR_MAY,
+  operatorMay,
   type RequestAuth,
 } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
@@ -131,7 +131,7 @@ export const orderChangedBonRoutes: FastifyPluginAsync<OrderChangedBonRoutesOpti
 
   app.post<{ readonly Params: { readonly id: string } }>(
     '/orders/:id/changed-bon',
-    { ...OPERATOR_MAY, preHandler: throttle },
+    { ...operatorMay('receipt'), preHandler: throttle },
     async (request, reply) => {
       const auth = authOf(request);
       const body = await parseBody(RequestChangedBonBodySchema, request.body, reply);

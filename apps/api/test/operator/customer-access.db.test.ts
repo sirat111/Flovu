@@ -23,6 +23,7 @@ import {
   sha256Hex,
   type DbClient,
 } from '@fluvo/db/testing';
+import { OPERATOR_PERMISSIONS } from '@fluvo/schemas';
 import { buildApp } from '../../src/app.js';
 import { COOKIE_NAME, STAFF_ACCESS_COOKIE_NAME } from '../../src/plugins/auth.js';
 import {
@@ -318,6 +319,8 @@ describe('GET /api/session with an operator access session', () => {
       access_ends_at: new Date(startedAt.getTime() + STAFF_ACCESS_ABSOLUTE_MS).toISOString(),
       // Rückweg zur Seite des eigenen Restaurants im Betreiber-Bereich.
       operator_return_url: `${ORIGIN}/kunden/${restaurantA.tenantId}`,
+      // Jede Befugnis, die eine Route der App freischaltet.
+      permissions: [...OPERATOR_PERMISSIONS],
     });
     for (const secret of [
       account.accountId,
@@ -336,6 +339,7 @@ describe('GET /api/session with an operator access session', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json<Record<string, unknown>>();
     expect(body).not.toHaveProperty('access');
+    expect(body).not.toHaveProperty('permissions');
     expect(body).toMatchObject({
       tenant_id: restaurantA.tenantId,
       user: { user_id: restaurantA.owner.userId, role: 'owner' },

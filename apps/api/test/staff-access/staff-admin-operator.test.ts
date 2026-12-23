@@ -29,7 +29,7 @@ const WRITES: readonly (readonly [string, Record<string, unknown>])[] = [
   ],
 ];
 
-// `liftHookLock`: Jede Route bekommt `operatorAccess: 'allow-write'` mit, als hätte eine spätere Freischaltung des
+// `liftHookLock`: Jede Route bekommt eine Befugnis (`operatorAccess`) mit, als hätte eine spätere Freischaltung des
 // Schreibens den Riegel „nur lesen“ des Sitzungs-Hooks für sie aufgehoben. Dazu eine Probe-Route ohne eigene Sperre.
 async function appWithOperatorSession({ liftHookLock = false } = {}) {
   const deps = {
@@ -42,7 +42,7 @@ async function appWithOperatorSession({ liftHookLock = false } = {}) {
   await app.register(authPlugin, { now: deps.now, resolveStaffAccess: store.resolve });
   if (liftHookLock) {
     app.addHook('onRoute', (route) => {
-      route.config = { ...route.config, operatorAccess: 'allow-write' };
+      route.config = { ...route.config, operatorAccess: 'orders' };
     });
     app.post('/probe', { preHandler: [app.requireSession] }, async () => ({ reached: true }));
   }

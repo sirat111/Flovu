@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { fastify, type FastifyInstance, type RouteOptions } from 'fastify';
+import { OPERATOR_PERMISSIONS, type OperatorPermission } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../../src/app.js';
 import { authPlugin, STAFF_ACCESS_COOKIE_NAME } from '../../src/plugins/auth.js';
@@ -11,8 +12,9 @@ import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Welche ändernden Routen die Zugriffs-Sitzung des Betreibers freischalten (ADR 0075 Punkt 3, Nachtrag 2026-12-14
 // Punkt 2). Der Standard bleibt im Sitzungs-Hook: abgewiesen. Freigeschaltet wird je Route über
-// `config: { operatorAccess: 'allow-write' }`, und zwar genau die Liste unten — alles, was der Inhaber im Betrieb
-// pflegt und bestellt. Gesperrt bleiben Personen, PINs und Geräte, Löschläufe und Fristen, Kassen- und
+// `operatorMay(<Befugnis>)`, und zwar genau die Liste unten — alles, was der Inhaber im Betrieb pflegt und bestellt. Die
+// Befugnis an der Route ist dieselbe, die die Sitzungsabfrage der App nennt (Nachtrag 2026-12-19): Öffnet die App eine
+// Handlung damit, nimmt der Server sie auch an. Gesperrt bleiben Personen, PINs und Geräte, Löschläufe und Fristen, Kassen- und
 // Abrechnungshandlungen, dazu die Kundensuche, der Rückruf-Zettel, der Fehler-Meldeweg der Tablets und die Feiertage
 // der Angebote (der Kern verlangt dort eine Person als Urheber). Ebenso gesperrt ist jede Route, über die für den
 // Betreiber nichts entschieden ist (Standard „abgewiesen“).
@@ -34,85 +36,88 @@ const TOTP_KEY = Buffer.alloc(32, 0x5a);
 
 type Key = `${'POST' | 'PUT' | 'PATCH' | 'DELETE'} ${string}`;
 
-// Freigeschaltet: Bestellungen, Karte, Liefergebiet, Angebote und Kombis, Öffnungszeiten, Kontaktdaten,
-// „unvollständig gesehen“, Bon-Wünsche und die Suchen der Annahme.
-const ALLOW_WRITE: readonly Key[] = [
-  // routes/orders.ts
-  'POST /api/orders',
-  'POST /api/orders/search',
-  'POST /api/orders/preview',
-  'POST /api/orders/:id/advance',
-  'POST /api/orders/:id/acknowledge',
-  'POST /api/orders/:id/delivery-address',
-  'POST /api/orders/:id/note',
-  'POST /api/orders/:id/time',
-  'POST /api/orders/:id/cancel',
-  'POST /api/orders/:id/amend',
-  // routes/menu-items.ts
-  'POST /api/menu/items',
-  'POST /api/menu/items/:id/prices',
-  'POST /api/menu/items/:id/details',
-  'POST /api/menu/items/:id/legal',
-  'POST /api/menu/items/:id/availability',
-  'POST /api/menu/items/:id/archive',
-  'POST /api/menu/items/:id/restore',
-  'POST /api/menu/items/:id/single-price',
-  'POST /api/menu/items/:id/single-price/size',
-  // routes/owner-menu.ts
-  'POST /api/menu/items/:id/ingredients',
-  'POST /api/menu/ingredients/:id',
-  'POST /api/menu/ingredients/:id/archive',
-  'POST /api/menu/items/:id/options',
-  'POST /api/menu/options/:id/prices',
-  'POST /api/menu/options/:id/archive',
-  'POST /api/menu/options/:id/restore',
-  'POST /api/menu/categories',
-  'POST /api/menu/categories/:id/name',
-  'POST /api/menu/categories/:id/position',
-  'POST /api/menu/categories/:id/archive',
-  'POST /api/menu/categories/:id/sizes',
-  'POST /api/menu/sizes/:id/name',
-  'POST /api/menu/sizes/:id/position',
-  'POST /api/menu/sizes/:id/archive',
-  'POST /api/menu/items/:id/size-price',
-  'POST /api/menu/items/:id/size-price/remove',
-  'POST /api/menu/items/:id/choice-groups',
-  'POST /api/menu/items/:id/choice-groups/copy',
-  'POST /api/menu/choice-groups/:id/name',
-  'POST /api/menu/choice-groups/:id/archive',
-  'POST /api/menu/choice-groups/:id/choices',
-  'POST /api/menu/choices/:id',
-  'POST /api/menu/choices/:id/archive',
-  // routes/owner-delivery-zones.ts
-  'POST /api/delivery-zones',
-  'POST /api/delivery-zones/:id',
-  'POST /api/delivery-zones/:id/archive',
-  'POST /api/pickup-time',
-  // routes/owner-offers.ts
-  'POST /api/offers',
-  'POST /api/offers/:id',
-  'POST /api/offers/:id/active',
-  'POST /api/offers/:id/archive',
-  // routes/owner-offer-combos.ts
-  'POST /api/offers/combos/toppings',
-  'POST /api/offers/combos',
-  'POST /api/offers/combos/:id',
-  // routes/owner-opening-hours.ts
-  'POST /api/opening-hours/:weekday',
-  'POST /api/closures',
-  'POST /api/closures/:id/remove',
-  // routes/owner-tenant-profile.ts
-  'POST /api/tenant-profile',
-  // routes/incomplete-orders.ts
-  'POST /api/incomplete-orders/review',
-  // routes/order-reprint.ts, order-reprint-decision.ts, order-changed-bon.ts
-  'POST /api/orders/:id/reprint',
-  'POST /api/orders/:id/reprint-decision',
-  'POST /api/orders/:id/changed-bon',
-  // routes/delivery.ts, routes/menu.ts
-  'POST /api/streets/search',
-  'POST /api/menu/search',
-];
+// Freigeschaltet, je Befugnis.
+const OPENED: Readonly<Record<OperatorPermission, readonly Key[]>> = {
+  // Dazu gehören die Suchen, die nur die Annahme benutzt (Karte, Straßen), und „unvollständig gesehen“.
+  orders: [
+    'POST /api/orders',
+    'POST /api/orders/search',
+    'POST /api/orders/preview',
+    'POST /api/orders/:id/advance',
+    'POST /api/orders/:id/acknowledge',
+    'POST /api/orders/:id/delivery-address',
+    'POST /api/orders/:id/note',
+    'POST /api/orders/:id/time',
+    'POST /api/orders/:id/cancel',
+    'POST /api/orders/:id/amend',
+    'POST /api/incomplete-orders/review',
+    'POST /api/streets/search',
+    'POST /api/menu/search',
+  ],
+  menu: [
+    'POST /api/menu/items',
+    'POST /api/menu/items/:id/prices',
+    'POST /api/menu/items/:id/details',
+    'POST /api/menu/items/:id/legal',
+    'POST /api/menu/items/:id/availability',
+    'POST /api/menu/items/:id/archive',
+    'POST /api/menu/items/:id/restore',
+    'POST /api/menu/items/:id/single-price',
+    'POST /api/menu/items/:id/single-price/size',
+    'POST /api/menu/items/:id/ingredients',
+    'POST /api/menu/ingredients/:id',
+    'POST /api/menu/ingredients/:id/archive',
+    'POST /api/menu/items/:id/options',
+    'POST /api/menu/options/:id/prices',
+    'POST /api/menu/options/:id/archive',
+    'POST /api/menu/options/:id/restore',
+    'POST /api/menu/categories',
+    'POST /api/menu/categories/:id/name',
+    'POST /api/menu/categories/:id/position',
+    'POST /api/menu/categories/:id/archive',
+    'POST /api/menu/categories/:id/sizes',
+    'POST /api/menu/sizes/:id/name',
+    'POST /api/menu/sizes/:id/position',
+    'POST /api/menu/sizes/:id/archive',
+    'POST /api/menu/items/:id/size-price',
+    'POST /api/menu/items/:id/size-price/remove',
+    'POST /api/menu/items/:id/choice-groups',
+    'POST /api/menu/items/:id/choice-groups/copy',
+    'POST /api/menu/choice-groups/:id/name',
+    'POST /api/menu/choice-groups/:id/archive',
+    'POST /api/menu/choice-groups/:id/choices',
+    'POST /api/menu/choices/:id',
+    'POST /api/menu/choices/:id/archive',
+  ],
+  // Mit der Abholzeit, die im selben Bereich gepflegt wird.
+  delivery_zones: [
+    'POST /api/delivery-zones',
+    'POST /api/delivery-zones/:id',
+    'POST /api/delivery-zones/:id/archive',
+    'POST /api/pickup-time',
+  ],
+  offers: [
+    'POST /api/offers',
+    'POST /api/offers/:id',
+    'POST /api/offers/:id/active',
+    'POST /api/offers/:id/archive',
+    'POST /api/offers/combos/toppings',
+    'POST /api/offers/combos',
+    'POST /api/offers/combos/:id',
+  ],
+  opening_hours: [
+    'POST /api/opening-hours/:weekday',
+    'POST /api/closures',
+    'POST /api/closures/:id/remove',
+  ],
+  receipt: [
+    'POST /api/orders/:id/reprint',
+    'POST /api/orders/:id/reprint-decision',
+    'POST /api/orders/:id/changed-bon',
+  ],
+  tenant_profile: ['POST /api/tenant-profile'],
+};
+const ALLOW_WRITE: readonly Key[] = Object.values(OPENED).flat();
 
 // Hinter der Sitzung, aber für den Betreiber gesperrt (ADR 0075 Punkt 3).
 const BLOCKED: readonly Key[] = [
@@ -184,7 +189,7 @@ const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 interface SeenRoute {
   readonly key: Key;
-  readonly allowWrite: boolean;
+  readonly permission: OperatorPermission | undefined;
 }
 
 function isKey(value: string): value is Key {
@@ -199,7 +204,7 @@ function recordWriteRoutes(app: FastifyInstance, seen: SeenRoute[]): void {
       if (!WRITE_METHODS.has(method)) continue;
       const key = `${method} ${route.url}`;
       if (!isKey(key)) throw new Error(`unexpected route key: ${key}`);
-      seen.push({ key, allowWrite: route.config?.operatorAccess === 'allow-write' });
+      seen.push({ key, permission: route.config?.operatorAccess });
     }
   });
 }
@@ -262,9 +267,16 @@ describe('write routes of the app and the operator access session', () => {
 
   it('opens exactly the decided write routes to the operator', () => {
     const opened = restaurantRoutes(seen)
-      .filter((route) => route.allowWrite)
+      .filter((route) => route.permission !== undefined)
       .map((route) => route.key);
     expect(sorted(opened)).toEqual(sorted(ALLOW_WRITE));
+  });
+
+  it.each(OPERATOR_PERMISSIONS)('opens exactly the routes of the permission %s with it', (name) => {
+    const opened = restaurantRoutes(seen)
+      .filter((route) => route.permission === name)
+      .map((route) => route.key);
+    expect(sorted(opened)).toEqual(sorted(OPENED[name]));
   });
 
   it('files every write route of the restaurant in exactly one list', () => {
@@ -278,7 +290,7 @@ describe('write routes of the app and the operator access session', () => {
   it('opens none of the blocked routes and none of the routes without session', () => {
     const blocked = new Set<Key>([...BLOCKED, ...WITHOUT_SESSION]);
     const leaks = restaurantRoutes(seen)
-      .filter((route) => route.allowWrite && blocked.has(route.key))
+      .filter((route) => route.permission !== undefined && blocked.has(route.key))
       .map((route) => route.key);
     expect(leaks).toEqual([]);
   });
@@ -286,13 +298,13 @@ describe('write routes of the app and the operator access session', () => {
   it('keeps the routes of the access session itself in their own list, none of them opened', () => {
     const own = seen.filter(inStaffAccess);
     expect(sorted(own.map((route) => route.key))).toEqual(sorted(STAFF_ACCESS_ROUTES));
-    expect(sorted(own.filter((route) => route.allowWrite).map((route) => route.key))).toEqual(
-      sorted(STAFF_ACCESS_ALLOW_WRITE),
-    );
+    expect(
+      sorted(own.filter((route) => route.permission !== undefined).map((route) => route.key)),
+    ).toEqual(sorted(STAFF_ACCESS_ALLOW_WRITE));
   });
 
   it('never opens a route of the operator area for the access session', () => {
-    const opened = seen.filter(inOperatorArea).filter((route) => route.allowWrite);
+    const opened = seen.filter(inOperatorArea).filter((route) => route.permission !== undefined);
     expect(opened).toEqual([]);
   });
 
@@ -331,7 +343,7 @@ describe('the dormant cash routes', () => {
     await app.ready();
     try {
       expect(sorted(seen.map((route) => route.key))).toEqual(sorted(BLOCKED_DORMANT));
-      expect(seen.filter((route) => route.allowWrite)).toEqual([]);
+      expect(seen.filter((route) => route.permission !== undefined)).toEqual([]);
     } finally {
       await app.close();
     }

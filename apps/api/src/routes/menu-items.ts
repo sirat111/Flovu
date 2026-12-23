@@ -25,8 +25,10 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, deviceThrottleKey, OPERATOR_MAY, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, operatorMay, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
+
+const OPERATOR_MAY = operatorMay('menu');
 
 // Kartenpflege je Gericht (FA-12): anlegen, Preis je Groesse, Name/Nummer/Kategorie, Allergene und Steuersatz (nur mit
 // bestaetigter Warnung, die der Kern gegen den gespeicherten Stand prueft), „momentan aus", von der Karte nehmen,

@@ -23,8 +23,10 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import type { createTenantNotes } from '../maintenance-notes.js';
-import { actorOf, authOf, OPERATOR_MAY } from '../plugins/auth.js';
+import { actorOf, authOf, operatorMay } from '../plugins/auth.js';
 import type { KeyedSend } from './owner-offer-keyed-send.js';
+
+const OPERATOR_MAY = operatorMay('offers');
 
 // Kombi-Angebote im Inhaberbereich (ADR 0065, Nachtrag 2026-11-19): lesen, anlegen, aendern, dazu die Belaege zur
 // Auswahl fuer einen Bestandteil, der noch nicht gespeichert ist. An/aus und Entfernen

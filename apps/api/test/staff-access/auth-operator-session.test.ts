@@ -135,7 +135,7 @@ async function buildTestApp(clock: Clock, store?: StaffAccessStore): Promise<Tes
   // Eine für die Zugriffs-Sitzung freigeschaltete ändernde Route.
   app.post(
     '/leave',
-    { preHandler: [app.requireSession], config: { operatorAccess: 'allow-write' } },
+    { preHandler: [app.requireSession], config: { operatorAccess: 'orders' } },
     async (request) => {
       reached.push('POST /leave');
       return view(authOf(request));

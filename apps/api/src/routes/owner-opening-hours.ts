@@ -11,8 +11,10 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, deviceThrottleKey, OPERATOR_MAY, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, operatorMay, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
+
+const OPERATOR_MAY = operatorMay('opening_hours');
 
 // Oeffnungszeiten und datierte Ausnahmen im Inhaberbereich (FA-18, Q47). Tenant, Akteur und Rolle kommen nur aus der
 // Sitzung; die strict Bodies kennen diese Felder nicht, ein mitgeschicktes ist 400. Das Gate laesst nur den Inhaber

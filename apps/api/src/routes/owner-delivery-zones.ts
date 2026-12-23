@@ -20,8 +20,10 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { createTenantNotes } from '../maintenance-notes.js';
-import { actorOf, authOf, deviceThrottleKey, OPERATOR_MAY, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, operatorMay, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
+
+const OPERATOR_MAY = operatorMay('delivery_zones');
 
 // Lieferzonen und Abholzeit im Inhaberbereich (FA-17, Q47, ADR 0053). Eine Zone ist ein benannter Ortsteil mit genau
 // einer PLZ; ein doppelter Name ist 409 `name_taken` mit der Zone, die ihn hat. Tenant, Akteur und Rolle kommen nur

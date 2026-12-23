@@ -31,8 +31,10 @@ import {
   type KeyConflictWatchConfig,
 } from '../key-conflict-watch.js';
 import { createTenantNotes } from '../maintenance-notes.js';
-import { actorOf, authOf, deviceThrottleKey, OPERATOR_MAY, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, operatorMay, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
+
+const OPERATOR_MAY = operatorMay('offers');
 
 // Tagespreis-Angebote im Inhaberbereich (ADR 0065 Punkt 2): lesen, anlegen, aendern, an/aus, entfernen, dazu ihre
 // Feiertage (owner-offer-holidays.ts) und die Kombis (owner-offer-combos.ts); an/aus und Entfernen gelten fuer beide
