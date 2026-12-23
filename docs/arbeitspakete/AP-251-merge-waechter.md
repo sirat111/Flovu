@@ -30,7 +30,8 @@
 - [x] Änderungen an der CI selbst (`.github/**`, `tools/merge-gate/**`) bleiben für Sirat liegen
 - [x] Liegt der Zweig zurück, holt er `main` herein, höchstens fünfmal
 - [x] Jedes Ende meldet er der Sitzung
-- [ ] Ein echter Pull Request wurde so gemergt
+- [x] Laufen die Hooks einer Sitzung in älterer Fassung als `main`, meldet das der Sitzungsstart
+- [ ] Ein echter Pull Request wurde so gemergt, ohne den Wächter von Hand zu starten
 
 ## Team
 
@@ -47,22 +48,25 @@
 ## Arbeitszyklus
 
 - [x] 1 · Planen — direkter Auftrag von Sirat am 2026-12-23
-- [x] 2 · Testen zuerst — `.claude/hooks/test/pr-merge.test.mjs`, war rot (Wächter fehlte)
+- [x] 2 · Testen zuerst — `.claude/hooks/test/pr-merge.test.mjs`, war rot (Wächter fehlte); für die Warnung `.claude/hooks/test/session-start.test.mjs`, war rot
 - [x] 3 · Bauen — Tests grün
-- [x] 4 · Prüfen — `silent-failure-hunter` ohne Vorwissen, keine Blocker; zwei Befunde behoben (Obergrenze für Merge-Versuche, Test des echten Merge-Befehls)
-- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-23; der Lauf davor war rot durch acht Zeitüberschreitungen in Tests ohne Bezug zum Wächter
+- [x] 4 · Prüfen — `silent-failure-hunter` ohne Vorwissen, keine Blocker; zwei Befunde behoben (Obergrenze für Merge-Versuche, Test des echten Merge-Befehls); die Warnung ebenso, keine Blocker, Hinweise eingearbeitet
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-23, erneut mit der Warnung; der Lauf davor war rot durch acht Zeitüberschreitungen in Tests ohne Bezug zum Wächter
 - [ ] 6 · Vorführen und Sichern
 
 ## Braucht von Sirat
 
+- Den Hauptordner auf einen Stand mit dem Wächter bringen (dort liegen uncommittete Dateien zu AP-234)
 - Bestätigung, sobald der erste Pull Request von selbst gemergt ist
 
 ## Ergebnis
 
-Entstanden: `.claude/hooks/pr-merge-guard.mjs`, Regeln in `.claude/hooks/lib/pr-merge.mjs`, Eintrag in `.claude/settings.json`, neue Regel in `.claude/rules/git.md`.
+Entstanden: `.claude/hooks/pr-merge-guard.mjs`, Regeln in `.claude/hooks/lib/pr-merge.mjs`, Eintrag in `.claude/settings.json`, Warnung in `.claude/hooks/session-start.mjs`, neue Regel in `.claude/rules/git.md`.
 
 Grenzen:
 
 - Der Wächter lebt nur, solange die Sitzung offen ist; danach von Hand neu starten.
-- Ein Arbeitsordner hat ihn erst, wenn er den Stand von `main` mit diesem Paket enthält.
-- Ungeprüft, bis der erste Pull Request durch ist: der echte Merge und das Hereinholen von `main` gegen GitHub.
+- Er startet nur, wenn der **Hauptordner** ihn enthält. Die Desktop-App lädt Einstellungen und Hooks auch für Sitzungen in Arbeitsordnern von dort ([Claude-Code-Doku](https://code.claude.com/docs/en/worktrees.md#what-worktrees-share-with-the-main-checkout)); gemessen am 2026-12-23. Deshalb sprang er bei Flovu#379 und Flovu#380 nicht an; von Hand gestartet hat er beide gemergt.
+- Seitdem warnt `.claude/hooks/session-start.mjs`, wenn dem Hauptordner Hook-Änderungen aus `main` fehlen, und `rules/git.md` nennt den Handstart. Auch die Warnung wirkt erst, wenn der Hauptordner sie enthält; die Regel wirkt sofort, sie kommt aus dem Arbeitsordner. Verglichen wird mit dem zuletzt geholten `origin/main`; ohne `git fetch` nach einem Merge bleibt sie still.
+- Geprüft: Mit aktuellen Hooks springt der Wächter in einer Test-Sitzung nach einem nachgestellten `gh pr create` von selbst an und meldet sich, mit dem heutigen Hauptordner nicht.
+- Ungeprüft: der Selbststart an einem echten Pull Request aus der Desktop-App und das Hereinholen von `main` gegen GitHub.

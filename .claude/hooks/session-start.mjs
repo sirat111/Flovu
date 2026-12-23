@@ -9,6 +9,28 @@ const root = projectDir(readInput());
 const read = (p) => (existsSync(join(root, p)) ? readFileSync(join(root, p), 'utf8') : '');
 const out = ['# flovu — Stand zu Sitzungsbeginn', ''];
 
+// Die Desktop-App startet Sitzungen in Arbeitsordnern mit den Einstellungen und Hooks des Hauptordners. Steht der
+// auf einem älteren Zweig, fehlen neuere Hooks ohne jede Meldung.
+const HOOK_FILES = ['.claude/settings.json', '.claude/hooks', ':(exclude).claude/hooks/test'];
+const missing = spawnSync('git', ['log', '--format=%h %s', 'HEAD..origin/main', '--', ...HOOK_FILES], { cwd: root, encoding: 'utf8' });
+if (missing.status !== 0) {
+  out.push(`Stand der Hooks nicht prüfbar (kein Vergleich mit origin/main in ${root}).`, '');
+} else if (missing.stdout.trim()) {
+  const commits = missing.stdout.trim().split(/\r?\n/);
+  const branch = (spawnSync('git', ['branch', '--show-current'], { cwd: root, encoding: 'utf8' }).stdout || '').trim();
+  out.push(
+    '## ACHTUNG: Hooks veraltet',
+    `Die Hooks dieser Sitzung laufen aus ${root} (${branch ? `Zweig ${branch}` : 'kein Zweig'}). Dort fehlt gegenüber main:`,
+    ...commits.slice(0, 5).map((c) => `- ${c}`),
+    ...(commits.length > 5 ? [`- … und ${commits.length - 5} weitere`] : []),
+    'Sirat melden; den Zweig dort nicht selbst umstellen.',
+    ...(read('.claude/settings.json').includes('pr-merge-guard')
+      ? []
+      : ['Den Merge-Wächter nach `gh pr create` von Hand starten, im Hintergrund: node .claude/hooks/pr-merge-guard.mjs <Nummer>']),
+    '',
+  );
+}
+
 out.push(existsSync(join(root, 'package.json'))
   ? 'Arbeitsmodus: Code existiert. Produktionscode trotzdem nur auf ausdrückliche Ansage von Sirat.'
   : 'Arbeitsmodus: Discovery-Phase — es gibt noch keinen Code. Produktionscode nur auf ausdrückliche Ansage von Sirat.');
