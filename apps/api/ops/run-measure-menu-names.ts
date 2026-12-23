@@ -62,6 +62,7 @@ const KIND_LABELS: readonly (readonly [MenuNameKind, string])[] = [
   ['choice', 'Wahlen'],
   ['extra', 'Extras'],
   ['combo', 'Kombis'],
+  ['category', 'Kategorien'],
 ];
 
 // 0: gemessen; 1: Ordner fehlt oder Karte nicht lesbar; 2: Aufruf falsch.

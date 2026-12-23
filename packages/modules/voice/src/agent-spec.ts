@@ -55,6 +55,7 @@ export function agentSpecOf(input: AgentSpecInput): AgentSpec {
     // Die Hörhilfe braucht alle Namen; die Arten gehen hier nicht ein. In der Reihenfolge, die `AgentSpecSchema` verlangt.
     menu_names: input.menuNames.map((entry) => entry.name).sort(compareMenuNames),
     ...promptNamesOf(input.menuNames),
+    category_names: namesOfKinds(input.menuNames, ['category']),
     template_version: input.templateVersion,
     server_base_url: input.serverBaseUrl,
   });
@@ -76,6 +77,7 @@ export function agentSpecFingerprint(spec: AgentSpec): AgentSpecFingerprint {
     // Auch die Namen für die Anweisungen: Eine Umbenennung eines Gerichts oder einer Größe ändert den Prompt.
     spec.prompt_dish_names,
     spec.prompt_size_names,
+    spec.category_names,
     spec.template_version,
     spec.server_base_url,
   ]);

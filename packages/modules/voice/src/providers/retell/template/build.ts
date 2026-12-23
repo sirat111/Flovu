@@ -10,7 +10,6 @@ import {
   RETELL_EVENTS_PATH,
   RETELL_FUNCTIONS_PATH,
   RETELL_GREETING,
-  RETELL_MAX_BOOSTED_KEYWORDS,
   RETELL_MENU_DISH_PREFIX,
   RETELL_MENU_NAMES_PROMPT_MAX_CHARS,
   RETELL_MENU_SIZE_PREFIX,
@@ -19,6 +18,7 @@ import {
   RETELL_ORDER_SUMMARY_TEXT,
   RETELL_ORDER_VARIABLES,
   RETELL_ORDER_WAIT_TEXT,
+  RETELL_PATIENT_RECOGNITION_NODE_IDS,
   RETELL_PRIVACY_TEXT,
   RETELL_QUOTE_OUTCOME_FIELDS,
   RETELL_QUOTE_VARIABLE_FIELDS,
@@ -34,6 +34,7 @@ import {
   type RetellNode,
   type RetellSetup,
 } from '@fluvo/schemas';
+import { hearingWordsOf } from './hearing-words.js';
 import {
   CONDITIONS,
   DELIVERY_PROMPT,
@@ -69,11 +70,22 @@ import { RETELL_MODEL, TEMPLATE_VERSION } from './version.js';
 
 // Wo der Gast Gerichte, Namen und Adresse sagt (`RETELL_LISTENING_NODE_IDS`), wartet die KI, nachdem er aufgehört hat
 // zu sprechen, damit sie in eine Pause nicht hineinspricht („Mein Name ist … Meier“). Überall sonst antwortet sie ohne
-// feste Pause. Die Spracherkennung bleibt bei Retells Standard: Der nächste Hebel wäre `stt_mode: accurate` an diesen
-// Knoten (`build/transcription-mode.md`, für abgeschnittene Sätze); dafür wählt Retell aber womöglich einen anderen
-// Erkennungs-Anbieter, also einen neuen Unterauftragsverarbeiter (ADR 0068, Nachtrag 2026-12-17). Werte in
-// `packages/schemas`.
+// feste Pause. Werte in `packages/schemas`.
 const LISTENING_RESPONSIVENESS = RETELL_SETUP_LIMITS.listeningResponsiveness;
+
+// Dort und wo der Gast ebenso frei antwortet (`RETELL_PATIENT_RECOGNITION_NODE_IDS`), wartet auch die Spracherkennung
+// auf weitere Worte, sonst zerfällt ein Satz mit einer Pause in Bruchstücke. Derselbe Anbieter wie ohne die
+// Einstellung; die genauere Erkennung (`stt_mode: accurate`) wählte womöglich einen anderen, also einen neuen
+// Unterauftragsverarbeiter (ADR 0068, Nachtrag „Version 11“).
+const PATIENT_RECOGNITION: ReadonlySet<string> = new Set(RETELL_PATIENT_RECOGNITION_NODE_IDS);
+const withRecognition = (node: RetellNode): RetellNode =>
+  PATIENT_RECOGNITION.has(node.id)
+    ? {
+        ...node,
+        stt_mode: 'custom',
+        custom_stt_config: { ...RETELL_SETUP_LIMITS.patientRecognition },
+      }
+    : node;
 
 // Stimme wie im Prüfstand; gewählt wird sie mit E9.
 const VOICE_ID = 'cartesia-Lina';
@@ -800,18 +812,11 @@ const placed = (node: RetellNode): RetellNode => {
 };
 
 const nodes = (spec: AgentSpec): RetellNode[] =>
-  [...takingNodes(spec), ...orderingNodes()].map(placed);
+  [...takingNodes(spec), ...orderingNodes()].map(withRecognition).map(placed);
 
 // Ein Platzhalter in einem Standardwert wird nicht ersetzt; der Name steht deshalb schon im Text.
 const withRestaurantName = (textValue: string, restaurantName: string): string =>
   textValue.replace('{{restaurant_name}}', () => restaurantName);
-
-// Hörhilfe (R14, ADR 0068 Punkt 3): höchstens so viele Namen, wie Retell je Liste nimmt. Bei mehr Namen gilt bis zur
-// Entscheidung von Q5 eine feste Regel: die ersten in der Reihenfolge der Spezifikation (nach `menuNameKey`). Dieselbe
-// Karte ergibt so immer dieselben Wörter.
-function boostedKeywords(spec: AgentSpec): string[] {
-  return spec.menu_names.slice(0, RETELL_MAX_BOOSTED_KEYWORDS);
-}
 
 function flowOf(spec: AgentSpec): RetellFlow {
   return {
@@ -852,7 +857,7 @@ function agentOf(spec: AgentSpec): RetellAgentSettings {
     reminder_max_count: limits.reminderMaxCount,
     end_call_after_silence_ms: limits.endCallAfterSilenceMs,
     enable_dynamic_responsiveness: limits.dynamicResponsiveness,
-    boosted_keywords: boostedKeywords(spec),
+    boosted_keywords: hearingWordsOf(spec),
     guardrail_config: {
       input_topics: [...limits.guardrailInputTopics],
       output_topics: [...limits.guardrailOutputTopics],

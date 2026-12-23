@@ -28,6 +28,7 @@ const TEMPLATE_NAMES = {
   sizes: ['26 cm', '32 cm', '0,33 l', '1,0 l'],
   choices: ['Spaghetti', 'Penne', 'Vollkorn-Penne', 'Tomate', 'Arrabbiata'],
   extras: ['Extra Käse', 'Oliven', 'Peperoni'],
+  categories: ['Pizza', 'Nudeln', 'Getränke'],
 } as const;
 const ALL_NAMES: readonly string[] = Object.values(TEMPLATE_NAMES).flat();
 const chars = (names: readonly string[]) => names.reduce((n, name) => n + [...name].length, 0);
@@ -106,7 +107,8 @@ describe('voice:measure-menu', () => {
     const run = await measure(['--dir', DIR]);
     expect(run.code).toBe(0);
     expect(run.dirs).toEqual([DIR]);
-    expect(line(run.out, 'Namen gesamt')).toBe('18');
+    expect(line(run.out, 'Namen gesamt')).toBe('21');
+    expect(line(run.out, 'Kategorien')).toBe('3');
     expect(line(run.out, 'Gerichte')).toBe('6');
     expect(line(run.out, 'Größen')).toBe('4');
     expect(line(run.out, 'Wahlen')).toBe('5');
@@ -135,7 +137,7 @@ describe('voice:measure-menu', () => {
     expect(run.code).toBe(0);
     expect(line(run.out, 'Extras')).toBe('3');
     expect(line(run.out, 'Wahlen')).toBe('5');
-    expect(line(run.out, 'Namen gesamt')).toBe('17');
+    expect(line(run.out, 'Namen gesamt')).toBe('20');
     expect(line(run.out, 'Doppelte')).toBe('1');
   });
 
