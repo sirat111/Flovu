@@ -206,6 +206,72 @@ a.btn {
   font-weight: var(--weight-semibold);
 }
 
+/* Vertrag je Kunde: Sätze im Block ohne eigenen Rand; im Formular ein Modul je Zeile, buchen links, Preis (und Anzahl)
+   rechts. Ein nicht gebuchtes Modul hat keine Felder. Schmal steht alles untereinander. */
+.op-line {
+  margin: 0;
+}
+.op-modules {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.op-module {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+/* Auf Höhe des Feldes statt seiner Beschriftung, auch wenn darunter eine Fehlermeldung steht */
+.op-module:has(.op-module__fields) > :first-child {
+  margin-top: calc(var(--text-sm) * var(--leading-normal) + var(--space-1));
+}
+.op-module__fields {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-3);
+}
+/* Basis lässt sich nicht abwählen: gleiche Fläche wie eine gewählte Zeile, aber kein Bedienelement */
+.op-module__fixed {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-min);
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  font-weight: var(--weight-bold);
+}
+/* Im Kontrastdesign fällt das helle Grau des gesperrten Kästchens weg; GrayText ist die Systemfarbe für „gesperrt“ */
+@media (forced-colors: active) {
+  .op-modules .check[aria-disabled='true'],
+  .op-modules .check[aria-disabled='true'] .check__part {
+    color: GrayText;
+  }
+  .op-modules .check[aria-disabled='true'] .check__box {
+    border-color: GrayText;
+  }
+}
+/* Eng oder bei 200 % Zoom braucht der Preis je Station mehr Platz, sonst bricht seine Beschriftung um und die beiden
+   Felder stehen auf verschiedener Höhe */
+@container (max-width: 720px) {
+  .op-module__fields {
+    grid-auto-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+@container (max-width: 560px) {
+  .op-module {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .op-module:has(.op-module__fields) > :first-child {
+    margin-top: 0;
+  }
+}
+
 /* Weg in den Betrieb: Knopf so breit wie sein Text, die Code-Abfrage so schmal wie die Anmeldung. Die Knöpfe stehen
    untereinander über die ganze Breite, damit „Wird geprüft …“ nichts verschiebt. */
 .op-enter {

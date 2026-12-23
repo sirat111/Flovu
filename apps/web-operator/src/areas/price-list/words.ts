@@ -60,7 +60,10 @@ export function formatMoment(moment: string): string {
 }
 
 // Zustand einer Fassung, wie der Server ihn nennt.
-export function statusWord({ status, valid_from }: PriceListVersion): string {
+export function statusWord({
+  status,
+  valid_from,
+}: Pick<PriceListVersion, 'status' | 'valid_from'>): string {
   switch (status) {
     case 'current':
       return 'gültig';

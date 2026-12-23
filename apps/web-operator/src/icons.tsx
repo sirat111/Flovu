@@ -75,3 +75,30 @@ export function TagIcon() {
     </Icon>
   );
 }
+
+export function CheckIcon() {
+  return (
+    <Icon>
+      <path d="M4 12.5l5 5L20 6.5" />
+    </Icon>
+  );
+}
+
+// Pfeil einer Auswahlliste; der Baustein `.field__chevron` dreht ihn nach unten.
+export function ChevronIcon() {
+  return (
+    <Icon className="icon field__chevron">
+      <path d="M9 5l7 7-7 7" />
+    </Icon>
+  );
+}
+
+// Ausrufezeichen im Kreis: Warnung, die nichts kaputt gemacht hat (Entwurf `prototyp/betreiber-vertrag`).
+export function WarningIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v6M12 16.5v.01" />
+    </Icon>
+  );
+}

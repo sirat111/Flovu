@@ -1,6 +1,7 @@
 import { BuildingIcon } from '../../icons';
 import type { AppArea } from '../types';
-import { CustomerPage } from './CustomerPage';
+import { customerHeading } from './contract/paths';
+import { CustomerDetailPage } from './CustomerDetailPage';
 import { CUSTOMERS_PATH, CustomersPage } from './CustomersPage';
 
 export const customersArea: AppArea = {
@@ -10,5 +11,5 @@ export const customersArea: AppArea = {
   icon: BuildingIcon,
   visible: true,
   Page: CustomersPage,
-  detail: { heading: 'Kunde', Page: CustomerPage },
+  detail: { heading: customerHeading, Page: CustomerDetailPage },
 };
