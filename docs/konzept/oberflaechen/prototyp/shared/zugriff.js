@@ -1,8 +1,7 @@
 // Betreiber-Zugriff in der Restaurant-App (ADR 0075), Entwurf: Hinweisbalken und Sperrgrund für den Stand, in dem die
 // App öffnet, was der Server erlaubt, und nur das Übrige sperrt. An ist er in den Vorführ-Zuständen, deren Schlüssel mit
 // „zugriff“ beginnt. Nur vorhandene Bausteine: Notice (`note--info`, Knopf in `.note__acts`), Button mit
-// `aria-disabled`, Sperrgrund `.blocked`. Zwei Abweichungen, beide als Entwurf in baustein-entwurf.css: der Rand am
-// Knopf im Hinweis und der Sperrgrund in der Farbe des Hinweises statt in der Fehlerfarbe (`blocked--info`).
+// `aria-disabled`, Sperrgrund `.blocked` in der Farbe des Hinweises (`blocked--info`).
 // Drei Fälle:
 // - eine Handlung gesperrt neben offenen: Knopf `aria-disabled`, der Grund steht direkt darüber und eng am Knopf;
 // - eine ganze Seite gesperrt: ein Hinweis unter dem Seitentitel, jeder Knopf der Seite `aria-disabled`;
@@ -14,11 +13,6 @@
   const WHY = 'Im Betreiber-Zugriff gesperrt.';
   const ENDS_AT = '20:30'; // erfunden; im Produkt das späteste Ende in der Zeitzone des Restaurants
   const esc = (s) => window.h.esc(s);
-
-  // Im Entwurf hat der Nebenknopf in Hinweisen einen Rand in der Farbe des Hinweises (baustein-entwurf.css): eine
-  // gewählte, noch nicht übernommene Änderung am Baustein Notice. Außerhalb der Entwurfs-Zustände gilt der Baustein,
-  // wie er ist.
-  if (on) document.documentElement.dataset.knopf = 'rand';
 
   // `page`: auf Seiten mit schmaler Spalte (Inhaber-Bereich) richtet sich der Balken an der Spalte aus.
   const banner = ({ restaurant = 'Pizzeria Beispiel', page = false } = {}) =>

@@ -76,7 +76,11 @@ const PAIRS = [
   ['color-ink-3', 'color-surface-3', 3, 'Rahmen des Kästchens auf gewählter Zeile'],
   ['color-ink-2', 'color-attention-bg', 4.5, 'Nebentext in gelber Fläche'],
   ['color-info', 'color-attention-bg', 4.5, 'Info-Marke („Vortag“, „Vorbestellung“) in gelber Zeile'],
-  ['color-info', 'color-surface-3', 3, 'Auswahl-Umriss Chip im Zonen-Blatt'],
+  ['color-info', 'color-surface-3', 3, 'Auswahl-Umriss Chip im Zonen-Blatt; Rand des Nebenknopfs im Hinweis, Finger drauf'],
+  ['color-attention', 'color-surface-3', 3, 'Rand des Nebenknopfs im gelben Hinweis, Finger drauf'],
+  ['color-error', 'color-surface-3', 3, 'Rand des Nebenknopfs im roten Hinweis, Finger drauf'],
+  ['color-info', 'color-surface-2', 4.5, 'Gewollte Sperre (blocked--info) in Formular-Gruppe'],
+  ['color-info', 'color-bg', 4.5, 'Gewollte Sperre (blocked--info) direkt auf der Seite'],
   ['color-info', 'color-primary-soft', 3, 'Umriss der gewählten Auswahl-Kachel im Blatt „Angebot“'],
   ['color-ink-2', 'color-surface', 3, 'Rand nicht gewählter Chip (Inhaber-Bereich)'],
   // Kombis im Inhaber-Bereich (Blatt „Kombi“, Liste „Angebote“)

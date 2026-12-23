@@ -1,6 +1,6 @@
 /* Betreiber-Zugriff in der Restaurant-App (ADR 0075), Entwurf — nur Seitenlayout. Balken und Sperrgrund sind die
-   Bausteine Notice (`note--info`) und `.blocked` aus ../../design-system/bausteine.css; die Farbe des Sperrgrunds
-   und die gesperrte Summenzeile stehen als Entwurf in baustein-entwurf.css.
+   Bausteine Notice (`note--info`) und `.blocked` aus ../../design-system/bausteine.css; die gesperrte
+   Summenzeile steht als Entwurf in baustein-entwurf.css.
 
    Regel für die Lage: Der Sperrgrund sitzt mit dem kleinsten Abstand am gesperrten Element und mit deutlich mehr
    Abstand zum nächsten anderen Element. */

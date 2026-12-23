@@ -1,47 +1,10 @@
-/* ENTWURF dreier Änderungen an Bausteinen. Die ersten beiden sind gewählt, die dritte folgt aus der Prüfung; keine ist
-   übernommen: Sie stehen weder in ../../design-system/bausteine.css noch im Design-System „flovu Fokus“, weil die
-   Bausteine in beiden Apps wirken. Sobald sie dort stehen, entfällt diese Datei.
+/* ENTWURF einer Änderung am Baustein der Summenzeile; noch nicht in ../../design-system/bausteine.css und nicht im
+   Design-System „flovu Fokus“. Sie gehört zum Sperren von „Gesamtpreis ändern“ beim Aufnehmen und Ändern einer
+   Bestellung im Betreiber-Zugriff. Sobald sie dort steht, entfällt diese Datei.
 
-   1. Baustein Notice: Der Nebenknopf (.btn) in einem Hinweis bekommt einen Rand in der Farbe des Hinweises.
-      Anlass: Die Knopffläche hebt sich in einem Hinweis nicht von dessen Fläche ab (hell rund 1,0:1, dunkel rund
-      1,2:1). Der Rand liegt gegen die Hinweisfläche bei 5,9:1 bis 8,9:1; diese Paare prüft pruefung/kontrast.mjs
-      schon. Fläche, Schrift und „Finger drauf“ des Knopfs bleiben. Haupt- und Aufmerksamkeitsknopf bleiben, wie sie
-      sind. Beim Übernehmen: in pruefung/kontrast.mjs den Rand gegen die Knopffläche bei „Finger drauf“ für Gelb und
-      Rot ergänzen (color-attention und color-error auf color-surface-3).
-      Gilt nur, wo data-knopf="rand" gesetzt ist: in den Entwurfs-Zuständen des Betreiber-Zugriffs und auf der
-      Vergleichsseite. Alle anderen Seiten des Prototyps zeigen den Baustein, wie er heute ist.
-
-   2. Sperrgrund `.blocked`: neue Art `blocked--info` für eine gewollte Sperre, die kein Fehler ist. Sie steht in der
-      Farbe des Hinweises `note--info`, nicht in der Fehlerfarbe. Schriftgröße und Gewicht bleiben. Im Entwurf steht
-      sie auf color-surface (Blatt, Bestellzettel): 8,1:1 hell, 9,8:1 dunkel; dieses Paar prüft pruefung/kontrast.mjs
-      schon. Beim Übernehmen: color-info auf color-surface-2 mit Schwelle 4,5 ergänzen, weil `.blocked` auch in
-      Formular-Gruppen steht (gemessen 7,1:1 hell, 10,6:1 dunkel). Ein eigener Zweig für das Kontrastdesign des
-      Systems ist nicht nötig: Dort fällt die Farbe weg, und der Wortlaut trägt die Bedeutung.
-
-   3. Summenzeile als Knopf (`.sum__tap`), gesperrt: Sie reagiert nicht mehr auf „Finger drauf“ und zeigt keinen
-      Zeiger, der Stift tritt zurück. Der Betrag bleibt voll lesbar, die Zeile bleibt fokussierbar und antippbar,
-      damit ihr Grund hörbar ist. Sonst verspricht sie eine Preisänderung, die es im Zugriff nicht gibt. */
-
-/* Nicht im Kontrastdesign des Systems: Dort hält weiter der Rand in ButtonText aus dem Baustein den Knopf erkennbar. */
-@media (forced-colors: none) {
-  [data-knopf='rand'] .note--info .note__acts .btn:not(.btn--primary, .btn--attention) {
-    border: 2px solid var(--color-info);
-  }
-  [data-knopf='rand'] .note--warning .note__acts .btn:not(.btn--primary, .btn--attention) {
-    border: 2px solid var(--color-attention);
-  }
-  [data-knopf='rand'] .note--error .note__acts .btn:not(.btn--primary, .btn--attention) {
-    border: 2px solid var(--color-error);
-  }
-  /* Gesperrt: Der Rand tritt zurück wie die Schrift, sonst wirkt der Knopf wie ein offener. */
-  [data-knopf='rand'] .note .note__acts .btn[aria-disabled='true']:not(.btn--primary, .btn--attention) {
-    border-color: var(--color-ink-3);
-  }
-}
-
-.blocked.blocked--info {
-  color: var(--color-info);
-}
+   Summenzeile als Knopf (`.sum__tap`), gesperrt: Sie reagiert nicht mehr auf „Finger drauf“ und zeigt keinen Zeiger,
+   der Stift tritt zurück. Der Betrag bleibt voll lesbar, die Zeile bleibt fokussierbar und antippbar, damit ihr Grund
+   hörbar ist. Sonst verspricht sie eine Preisänderung, die es im Zugriff nicht gibt. */
 
 .sum__tap[aria-disabled='true'] {
   cursor: default;
