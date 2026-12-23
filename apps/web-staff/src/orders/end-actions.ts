@@ -1,7 +1,6 @@
 import type { OrderDetail, OrderType, ReprintNotice } from '@fluvo/schemas';
 import type { OrderCommandResult } from '../api/orders';
 import { COMMANDS_BLOCKED_ID } from '../connectivity/outage-notice';
-import { ACCESS_REASON_ID, WRITE_LOCK_REASON } from '../operator/write-lock';
 
 // Wie eine offene Bestellung endet, je Bestellart (K3, Piloten-Schnitt: die Annahme löst die Enden
 // aus). Abholung und Mitnehmen enden mit der Übergabe; bezahlt wird an der Kasse des Restaurants
@@ -107,11 +106,10 @@ export interface CommandLock {
 
 export const UNLOCKED: CommandLock = { locked: false, acknowledgingId: null };
 
-// Wo der Grund einer Sperre der Befehlsknöpfe steht: bei Ausfall in der Papier-Meldung über der Liste, im
-// Betreiber-Zugriff im Balken (ADR 0075); nie an jeder Zeile.
+// Wo der Grund einer Sperre der Befehlsknöpfe steht: über der Liste (`ConnectionNotes`), in der Meldung zum Ausfall oder,
+// im Betreiber-Zugriff ohne diese Befugnis (ADR 0075), als eigene Zeile; nie an jeder Zeile der Liste.
 export function blockedReasonIdOf(lock: CommandLock): string | undefined {
-  if (lock.blockedReason === undefined) return undefined;
-  return lock.blockedReason === WRITE_LOCK_REASON ? ACCESS_REASON_ID : COMMANDS_BLOCKED_ID;
+  return lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID;
 }
 
 // Ein Knopf, der ein Blatt öffnet, kündigt es an (`aria-haspopup`). Sperrt ihn ein Grund (Ausfall, Betreiber-Zugriff),

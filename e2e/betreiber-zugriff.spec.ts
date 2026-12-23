@@ -11,7 +11,8 @@ import {
 
 // Der Betreiber im Betrieb eines Restaurants als Ganzes (ADR 0075), im echten Browser über beide Rechnernamen: von
 // der Kundenseite über die erneute Code-Abfrage in die Restaurant-App, dort durchgehend der Hinweisbalken und die
-// Bestellungen, alles nur ansehend, nichts auf dem Rechner abgelegt, kein Ausfall-Stand eines anderen Restaurants,
+// Bestellungen: Was der Server erlaubt, geht wie beim Personal und steht als „Betreiber“ im Verlauf; das Übrige ist mit
+// Grund gesperrt. Nichts auf dem Rechner abgelegt, kein Ausfall-Stand eines anderen Restaurants,
 // Beginn und Ende im Betreiber-Protokoll, „Zugriff beenden“, ein Ende von der Betreiber-Seite und ein zweites Einlösen
 // desselben Tickets. Keine festen Wartezeiten — nur Warten auf Zustand. Restaurants, Konten und Bestellungen sind
 // erfunden.
@@ -40,7 +41,8 @@ const B_TRACES = [
   'Pizza Salami (erfunden)',
 ];
 
-const LOCK_REASON = 'Im Betreiber-Zugriff nur ansehen.';
+const LOCK_REASON = 'Im Betreiber-Zugriff gesperrt.';
+const NOTE = 'Klingel geht nicht (erfunden)';
 const ACCESS_COOKIE = '__Host-flovu_staff_access';
 const STAFF_COOKIE = '__Host-fluvo_session';
 const MARK_COOKIE = '__Host-flovu_staff_access_mark';
@@ -93,8 +95,11 @@ const accessBar = (page: Page) => page.getByRole('region', { name: /^Betreiber-Z
 async function expectBar(page: Page, restaurant: string, where: string): Promise<void> {
   const bar = accessBar(page);
   await expect(bar, `Balken ${where}`).toBeVisible();
-  await expect(bar, `Balken ${where}`).toContainText(`Betreiber-Zugriff auf ${restaurant}`);
-  await expect(bar, `Balken ${where}`).toContainText('nur ansehen');
+  await expect(bar, `Balken ${where}`).toContainText(`Betreiber-Zugriff auf ${restaurant}.`);
+  await expect(bar, `Balken ${where}`).toContainText(
+    'Was du änderst, steht dort als „Betreiber“ im Verlauf.',
+  );
+  await expect(bar, `Balken ${where}`).not.toContainText(LOCK_REASON);
   await expect(bar, `Balken ${where}`).toContainText(/endet spätestens \d{1,2}:\d{2}/);
   await expect(bar.getByRole('button', { name: 'Zugriff beenden' })).toBeVisible();
 }
@@ -205,6 +210,13 @@ async function expectLocked(
   expect(mutating().slice(before)).toEqual([]);
 }
 
+// Offen wie beim Personal: nicht gesperrt und ohne Grund.
+async function expectOpen(button: ReturnType<Page['getByRole']>): Promise<void> {
+  await expect(button).toBeVisible();
+  await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(button).not.toHaveAccessibleDescription(new RegExp(LOCK_REASON.replace('.', '\\.')));
+}
+
 interface StorageState {
   readonly localStorage: number;
   readonly databases: readonly string[];
@@ -248,14 +260,18 @@ function storedSnapshot(page: Page): Promise<string | null> {
   });
 }
 
-// Eine Bestellung der Übersicht über ihren Öffnen-Knopf; das Blatt trägt ihre Nummer.
-async function openOrder(page: Page, text: string): Promise<ReturnType<Page['getByRole']>> {
+// Eine Bestellung der Übersicht (Liste) oder von „Heute“ (Tabelle) über ihren Öffnen-Knopf; das Blatt trägt ihre Nummer.
+async function openOrder(
+  page: Page,
+  text: string,
+  row: 'listitem' | 'row' = 'listitem',
+): Promise<ReturnType<Page['getByRole']>> {
   const open = page
-    .getByRole('listitem')
+    .getByRole(row)
     .filter({ hasText: text })
     .getByRole('button', { name: /öffnen$/ })
     .first();
-  const label = (await open.textContent()) ?? '';
+  const label = (await open.getAttribute('aria-label')) ?? (await open.textContent()) ?? '';
   const number = /^Bestellung (.+) öffnen$/.exec(label.trim())?.[1];
   if (number === undefined) throw new Error('Bestellnummer nicht lesbar');
   await open.click();
@@ -308,7 +324,7 @@ async function workAsRestaurantB(
 }
 
 test.describe('Betreiber im Betrieb eines Restaurants', () => {
-  test('Balken über alle Ansichten, Bestellungen nur ansehen, nichts auf dem Rechner, kein Ticket in Adresse oder Konsole, Protokoll, Zugriff beenden', async ({
+  test('Balken über alle Ansichten, Bestellungen bearbeiten, Übriges gesperrt, nichts auf dem Rechner, kein Ticket in Adresse oder Konsole, Protokoll, Zugriff beenden', async ({
     page,
     context,
     baseURL,
@@ -374,16 +390,39 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
     await expectLocked(page, newOrder.getByRole('button', { name: 'Lieferung' }), mutating);
     await axeBothSchemes(page, 'annahme');
 
-    // Detailblatt: Quittieren, Weiter und Stornieren gesperrt, mit Grund; nichts geht an den Server.
+    // Detailblatt: „Ändern“ ist einzeln gesperrt, mit Grund am Ort; die Handlungen daneben sind offen.
     const unacknowledged = await openOrder(page, UNACKNOWLEDGED);
-    await expectLocked(page, unacknowledged.getByRole('button', { name: /^Quittieren/ }), mutating);
-    await expectLocked(page, unacknowledged.getByRole('button', { name: 'Stornieren' }), mutating);
+    await expectLocked(
+      page,
+      unacknowledged.getByRole('button', { name: 'Ändern', exact: true }),
+      mutating,
+    );
+    await expect(unacknowledged.getByText(LOCK_REASON)).toHaveCount(2); // sichtbare Zeile und Ansage nach dem Tipp
+    await expectOpen(unacknowledged.getByRole('button', { name: 'Stornieren' }));
     await axeBothSchemes(page, 'blatt-quittieren');
+
+    // Quittieren: ein Tipp, eine Anfrage; die Bestellung wechselt in ihre Spalte.
+    const acknowledge = unacknowledged.getByRole('button', { name: /^Quittieren/ });
+    await expectOpen(acknowledge);
+    await acknowledge.click();
+    await expect(acknowledge).toBeHidden();
+    expect(writes).toEqual([
+      expect.stringMatching(/^POST \/api\/orders\/[0-9a-f-]+\/acknowledge$/),
+    ]);
     await page.keyboard.press('Escape');
     await expect(unacknowledged).toBeHidden();
+
+    // Notiz ändern: Die Ebene öffnet sich, gespeichert wird einmal.
     const acknowledged = await openOrder(page, ACKNOWLEDGED);
-    await expectLocked(page, acknowledged.getByRole('button', { name: /^Abgeholt/ }), mutating);
-    await expectLocked(page, acknowledged.getByRole('button', { name: 'Stornieren' }), mutating);
+    await expectOpen(acknowledged.getByRole('button', { name: /^Abgeholt/ }));
+    await acknowledged.getByRole('button', { name: 'Notiz ändern' }).click();
+    const note = page.getByRole('dialog', { name: 'Notiz ändern' });
+    await note.getByRole('textbox', { name: /Notiz/ }).fill(NOTE);
+    await note.getByRole('button', { name: 'Notiz speichern' }).click();
+    await expect(note).toBeHidden();
+    await expect(acknowledged.getByText(NOTE)).toBeVisible();
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toMatch(/^POST \/api\/orders\/[0-9a-f-]+\/note$/);
     await page.keyboard.press('Escape');
     await expect(acknowledged).toBeHidden();
 
@@ -417,6 +456,15 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
       .click();
     await expect(page).toHaveURL(`${origin}/heute`);
     await expectBar(page, RESTAURANT_B, 'auf /heute');
+    // Der Verlauf nennt den Betreiber, nicht eine Person des Restaurants.
+    const today = await openOrder(page, ACKNOWLEDGED, 'row');
+    await expect(
+      today.getByRole('listitem').filter({ hasText: 'Notiz' }).filter({ hasText: 'Betreiber' }),
+    ).toBeVisible();
+    await expectOpen(today.getByRole('button', { name: 'Bon drucken' }));
+    await axeBothSchemes(page, 'heute-blatt');
+    await page.keyboard.press('Escape');
+    await expect(today).toBeHidden();
 
     // Inhaber-Bereich über das Logo, ohne PIN.
     await page.getByRole('button', { name: /Zum Inhaber-Bereich/ }).click();
@@ -464,8 +512,8 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
       apiCacheEntries: [],
       workers: 0,
     });
-    // Bis hier keine ändernde Anfrage, auch nicht still im Hintergrund.
-    expect(writes).toEqual([]);
+    // Bis hier nur die beiden Handlungen, nichts still im Hintergrund.
+    expect(writes).toHaveLength(2);
 
     // Kein Ticket und kein Sitzungswert in einer Adresse oder in der Konsole.
     const cookies = await context.cookies(origin);
@@ -520,7 +568,7 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
         writes,
         `Antworten ab dem Tipp auf „Zugriff beenden“: ${answers.slice(answeredBefore).join(' | ')}`,
       )
-      .toEqual(['POST /api/staff-access/end']);
+      .toEqual([...writes.slice(0, 2), 'POST /api/staff-access/end']);
     await axeBothSchemes(page, 'zugriff-beendet');
     const after = await page.evaluate(async () => (await fetch('/api/session')).status);
     expect(after).toBe(401);

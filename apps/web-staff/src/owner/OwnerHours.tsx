@@ -40,6 +40,7 @@ import {
   SheetReasonScope,
   useWriteLock,
   useWriteLockReasonId,
+  PageAccessReason,
 } from '../operator/write-lock';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { formatCents, formatClock, ORDER_TYPE_LABEL } from '../orders/format';
@@ -289,7 +290,7 @@ function DayBar({
 
 // Die Woche, je Tag eine Zeile mit den Zeiten als Text und Balken; ein Tipp öffnet das Blatt des Tages. Die Zeile zeigt
 // alles, was gespeichert ist; im Betreiber-Zugriff (ADR 0075) öffnet sie deshalb kein Blatt, sondern nennt den Grund,
-// der im Balken des Zugriffs steht.
+// der unter dem Seitentitel steht.
 function WeekList({
   data,
   labelledBy,
@@ -870,6 +871,7 @@ export function OwnerHours({
             Öffnungszeiten und Urlaub
           </h1>
         </div>
+        <PageAccessReason />
         {notes.length === 0 ? null : <div className="notes">{notes}</div>}
         {load.kind === 'loading' ? (
           <section className="panel">

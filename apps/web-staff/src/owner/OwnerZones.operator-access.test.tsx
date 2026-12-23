@@ -5,7 +5,7 @@ import type { OwnerZonesApi } from '../api/owner-zones';
 import { OwnerZones } from './OwnerZones';
 import {
   expectLockedWithReason,
-  expectReasonOnlyInBanner,
+  expectReasonOnlyUnderTitle,
   renderLocked,
 } from './operator-access.test-support';
 
@@ -64,7 +64,7 @@ describe('Lieferzonen im Betreiber-Zugriff', () => {
     expect(within(card).getByText('2,50 €')).toBeDefined();
     expect(within(card).getByText('15,00 €')).toBeDefined();
     const pickup = screen.getByRole('group', { name: 'Abhol-Zeit' });
-    expectReasonOnlyInBanner();
+    expectReasonOnlyUnderTitle();
 
     const buttons = [
       screen.getByRole('button', { name: /^Neue Zone/ }),

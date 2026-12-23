@@ -6,7 +6,7 @@ import type { OrdersApi } from '../api/orders';
 import { OwnerClosing } from './OwnerClosing';
 import {
   expectLockedWithReason,
-  expectReasonOnlyInBanner,
+  expectReasonOnlyUnderTitle,
   renderLocked,
 } from './operator-access.test-support';
 
@@ -95,7 +95,7 @@ describe('Tagesabschluss im Betreiber-Zugriff', () => {
     await screen.findByRole('heading', { level: 2, name: 'Alles beendet' });
     expect(screen.getByText('Jana Test (erfunden)')).toBeDefined();
     const close = screen.getByRole('button', { name: /abschließen$/ });
-    expectReasonOnlyInBanner();
+    expectReasonOnlyUnderTitle();
 
     expectLockedWithReason(close);
     fireEvent.click(close);

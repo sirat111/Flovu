@@ -34,6 +34,7 @@ import './owner-offer-sheet.css';
 import './owner-combos.css';
 
 export type { OfferMenuApi } from './use-offer-menu';
+import { PageAccessReason } from '../operator/write-lock';
 
 // Tagespreis-Angebote des Inhabers (Prototyp inhaber-angebote, ADR 0065 Punkt 2): je Angebot eine Karte mit Name,
 // Zustand als Wort, Preis groß, Tagen, Bestellarten und der Auswahl in Kurzform, dazu Ein- und Ausschalten, Anlegen,
@@ -80,22 +81,25 @@ function PageTitle({
   readonly onShowOverview: (() => void) | undefined;
 }) {
   return (
-    <div className="page__title">
-      {onShowOverview === undefined ? null : (
-        <a
-          className="btn page__back"
-          href={pathForOwnerView('overview')}
-          onClick={withoutReload(onShowOverview)}
-        >
-          <BackIcon />
-          Übersicht
-        </a>
-      )}
-      <h1 ref={headingRef} tabIndex={-1} data-focus-key={PAGE_TITLE_KEY}>
-        Angebote
-      </h1>
-      <p className="page__sub">Tagespreise, Kombis und Feiertage</p>
-    </div>
+    <>
+      <div className="page__title">
+        {onShowOverview === undefined ? null : (
+          <a
+            className="btn page__back"
+            href={pathForOwnerView('overview')}
+            onClick={withoutReload(onShowOverview)}
+          >
+            <BackIcon />
+            Übersicht
+          </a>
+        )}
+        <h1 ref={headingRef} tabIndex={-1} data-focus-key={PAGE_TITLE_KEY}>
+          Angebote
+        </h1>
+        <p className="page__sub">Tagespreise, Kombis und Feiertage</p>
+      </div>
+      <PageAccessReason />
+    </>
   );
 }
 

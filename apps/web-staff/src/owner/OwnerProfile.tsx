@@ -98,7 +98,7 @@ export function OwnerProfile({
               </span>
               <div className="setrow__main">
                 <b>{name}</b>
-                <span>{`${operator ? 'nur ansehen' : 'Inhaber'} · ${restaurantName}`}</span>
+                <span>{`${operator ? 'Betreiber' : 'Inhaber'} · ${restaurantName}`}</span>
               </div>
             </div>
             {operator ? null : (

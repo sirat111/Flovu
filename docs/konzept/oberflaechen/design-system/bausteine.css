@@ -582,6 +582,11 @@ body {
   font-weight: var(--weight-semibold);
   font-size: var(--text-sm);
 }
+/* Gewollte Sperre, kein Fehler (z. B. Betreiber-Zugriff): in der Farbe des Hinweises note--info. Im Kontrastdesign des
+   Systems fällt die Farbe weg, dort trägt der Wortlaut. */
+.blocked.blocked--info {
+  color: var(--color-info);
+}
 .empty {
   margin: 0 var(--space-6) var(--space-6);
   background: var(--color-surface);
@@ -1570,6 +1575,23 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+/* Die Fläche des Nebenknopfs hebt sich in einem Hinweis nicht von dessen Fläche ab (rund 1,0:1 hell, 1,2:1 dunkel): Er
+   trägt einen Rand in der Farbe des Hinweises. Nicht im Kontrastdesign des Systems, dort hält der Rand in ButtonText. */
+@media (forced-colors: none) {
+  .note--info .note__acts .btn:not(.btn--primary, .btn--attention) {
+    border: 2px solid var(--color-info);
+  }
+  .note--warning .note__acts .btn:not(.btn--primary, .btn--attention) {
+    border: 2px solid var(--color-attention);
+  }
+  .note--error .note__acts .btn:not(.btn--primary, .btn--attention) {
+    border: 2px solid var(--color-error);
+  }
+  /* Gesperrt tritt der Rand zurück wie die Schrift, sonst wirkt der Knopf wie ein offener. */
+  .note .note__acts .btn[aria-disabled='true']:not(.btn--primary, .btn--attention) {
+    border-color: var(--color-ink-3);
+  }
 }
 
 /* ---------- Personenkachel (PersonTile): Person antippen vor dem PIN; Name groß, Rolle als Wort ---------- */

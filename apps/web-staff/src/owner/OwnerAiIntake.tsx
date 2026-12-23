@@ -7,7 +7,7 @@ import { useAiIntake, useRetry, type AiIntakeLoad } from '../ai-intake/use-ai-in
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { BackIcon, ClockIcon, NoteIcon, OfflineIcon, PhoneIcon } from '../icons';
 import { withoutReload } from '../link-click';
-import { useWriteLock } from '../operator/write-lock';
+import { useWriteLock, PageAccessReason } from '../operator/write-lock';
 import { formatClock } from '../orders/format';
 import { pathForOwnerView } from '../view-url';
 import './owner.css';
@@ -135,6 +135,7 @@ export function OwnerAiIntake({
             KI und Annahmestopp
           </h1>
         </div>
+        <PageAccessReason />
         {load.kind === 'ready' && text !== null ? (
           <section className="now now--calm" aria-labelledby={nowId}>
             {nowSymbol(load.state)}

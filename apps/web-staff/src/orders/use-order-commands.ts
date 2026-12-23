@@ -30,7 +30,7 @@ import type {
 } from '../api/orders';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { commandBlockedReason } from '../connectivity/outage-notice';
-import { useWriteLock } from '../operator/write-lock';
+import { useInOperatorAccess, useWriteLock } from '../operator/write-lock';
 import type { EndChoice } from './CancelSheet';
 import {
   alreadyEnded,
@@ -182,8 +182,8 @@ function storedAddressLine(order: OrderDetail): string | null {
 // gelesenen Detail, nie aus der eigenen Eingabe. Ohne Weg, die Wahl zu protokollieren, bleibt es beim Blatt.
 // `updateReprint`: Ein neu gelesenes Detail bringt Stand und Adresse des offenen Hinweises; ein älterer Stand ändert
 // nichts. Läuft ein Befehl, öffnet er nicht (`later`): Dessen Antwort schließt womöglich Blatt oder Ebene. Endet der
-// Befehl, ist `openReprint` ein neuer Handler, und wer ihn anbot, bietet ihn wieder an. Im Betreiber-Zugriff (ADR 0075)
-// öffnet er nie: Jede Wahl darin ändert etwas.
+// Befehl, ist `openReprint` ein neuer Handler, und wer ihn anbot, bietet ihn wieder an. Im Betreiber-Zugriff
+// (ADR 0075) öffnet er nur mit der Befugnis für Bons.
 function useReprintOpener(
   {
     layerRef,
@@ -199,7 +199,7 @@ function useReprintOpener(
   isBusy: () => boolean,
   locked: boolean,
 ) {
-  const writeLocked = useWriteLock() !== null;
+  const writeLocked = useWriteLock('receipt') !== null;
   const open = useCallback(
     (
       target: OrderTarget,
@@ -291,6 +291,24 @@ function dueNoticeOf(order: OrderDetail): [ReprintNotice | undefined, string | n
   return [dueNotice(order, order.reprint_notice), storedAddressLine(order)];
 }
 
+// „Ändern“ öffnet im Betreiber-Zugriff keine Befugnis; es bleibt einzeln gesperrt, ein Tipp sagt den Grund.
+function useAmendOpener(
+  openLayer: (make: () => Layer) => LayerOpening,
+  sayBlocked: (text: string, where: BlockedSaid['where']) => void,
+) {
+  const lock = useWriteLock();
+  return useCallback(
+    (target: OrderTarget, trigger: HTMLElement, detail: OrderDetail): LayerOpening => {
+      if (lock !== null) {
+        sayBlocked(lock, 'sheet');
+        return 'blocked';
+      }
+      return openLayer(() => ({ kind: 'amend', detail, ...newLayer(target, trigger) }));
+    },
+    [openLayer, sayBlocked, lock],
+  );
+}
+
 export function useOrderCommands(options: OrderCommandsOptions) {
   const {
     lock: running,
@@ -303,8 +321,10 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     showBlocked,
     dropStaleBlocked,
   } = useCommandLock();
-  // Im Betreiber-Zugriff sperrt die Sitzung jeden Befehl, unabhängig von der Verbindung (ADR 0075).
-  const blockedReason = useWriteLock() ?? commandBlockedReason(options.connection ?? 'online');
+  // Im Betreiber-Zugriff ohne diese Befugnis sperrt die Sitzung jeden Befehl, unabhängig von der Verbindung (ADR 0075).
+  const inAccess = useInOperatorAccess();
+  const blockedReason =
+    useWriteLock('orders') ?? commandBlockedReason(options.connection ?? 'online', !inAccess);
   const lock: CommandLock =
     blockedReason === null ? running : { ...running, locked: true, blockedReason };
   const [layer, setLayer] = useState<Layer | null>(null);
@@ -523,11 +543,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     [openLayer],
   );
 
-  const openAmend = useCallback(
-    (target: OrderTarget, trigger: HTMLElement, detail: OrderDetail) =>
-      openLayer(() => ({ kind: 'amend', detail, ...newLayer(target, trigger) })),
-    [openLayer],
-  );
+  const openAmend = useAmendOpener(openLayer, sayBlocked);
 
   const openNote = useCallback(
     (target: OrderTarget, trigger: HTMLElement, detail: NoteSheetDetail) =>

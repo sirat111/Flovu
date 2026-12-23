@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -66,9 +67,14 @@ import { CREATED_DURING_OUTAGE_TEXT } from './new-order/OrderConfirmation';
 import { hasVisibleOutageHint, NO_OUTAGE_MARKS, type OutageMarks } from './new-order/outage-marks';
 import type { DraftsStore } from './new-order/use-drafts-store';
 import { isNewOrderSheetEntry } from './new-order/use-sheet-history';
-import { AccessLockToast } from './operator/AccessLockToast';
 import { isOperatorSession } from './operator/session';
-import { ACCESS_REASON_ID, useWriteLock, writeLockedProps } from './operator/write-lock';
+import {
+  LockedHere,
+  useInOperatorAccess,
+  useWriteLock,
+  WRITE_LOCK_REASON,
+  writeLockedProps,
+} from './operator/write-lock';
 import { useReloadAnnouncement } from './pwa/AppVersionNote';
 import { useWorkHold } from './pwa/work-holds';
 import { SaidRegion } from './SaidRegion';
@@ -132,8 +138,8 @@ function navPersonOf(session: SessionResponse): NavPerson | 'operator' {
   };
 }
 
-// Im Betreiber-Zugriff bleiben die Knöpfe sichtbar und fokussierbar; ein Tipp sagt nur den Grund (kurz als Toast und
-// für Vorleser in der Status-Region der Hülle).
+// Im Betreiber-Zugriff bleiben die Knöpfe sichtbar und fokussierbar; ihr Grund steht direkt darüber, ein
+// Tipp sagt ihn Vorlesern in der Status-Region der Hülle.
 function NewOrderButtons({
   onStart,
   onLocked,
@@ -141,31 +147,32 @@ function NewOrderButtons({
   readonly onStart: (orderType: OrderType) => void;
   readonly onLocked: (reason: string) => void;
 }) {
+  const whyId = useId();
   const writeLock = useWriteLock();
   return (
-    <div className="seg seg--new" role="group" aria-label="Neue Bestellung">
-      {NEW_ORDER_TYPES.map((type) => (
-        <button
-          key={type}
-          type="button"
-          className="btn"
-          {...writeLockedProps(writeLock, ACCESS_REASON_ID)}
-          onClick={() => (writeLock === null ? onStart(type) : onLocked(writeLock))}
-        >
-          <PlusIcon />
-          <span>{ORDER_TYPE_LABEL[type]}</span>
-        </button>
-      ))}
-    </div>
+    <LockedHere why={writeLock} id={whyId}>
+      <div className="seg seg--new" role="group" aria-label="Neue Bestellung">
+        {NEW_ORDER_TYPES.map((type) => (
+          <button
+            key={type}
+            type="button"
+            className="btn"
+            {...writeLockedProps(writeLock, whyId)}
+            onClick={() => (writeLock === null ? onStart(type) : onLocked(writeLock))}
+          >
+            <PlusIcon />
+            <span>{ORDER_TYPE_LABEL[type]}</span>
+          </button>
+        ))}
+      </div>
+    </LockedHere>
   );
 }
 
-// Den Grund der Sperre im Betreiber-Zugriff zeigt dauernd der Balken; die Meldung beim Tipp auf einen gesperrten
-// Knopf steht deshalb nur kurz da: sichtbar als Toast über dem Inhalt (`AccessLockToast`), nicht im Fluss unter dem
-// Kopf, und in der Status-Region nur für Vorleser. Eine neuere Meldung räumt den Zeitgeber ab.
+// Der Grund der Sperre im Betreiber-Zugriff steht sichtbar am gesperrten Knopf; die Meldung beim Tipp hören nur Vorleser,
+// und sie steht nur kurz in der Status-Region. Eine neuere Meldung räumt den Zeitgeber ab.
 function useBriefLockNote(message: ShellMessage | null, silence: () => void): void {
-  const writeLock = useWriteLock();
-  const briefKey = message !== null && message.text === writeLock ? message.key : null;
+  const briefKey = message?.text === WRITE_LOCK_REASON ? message.key : null;
   useEffect(() => {
     if (briefKey === null) return undefined;
     const timer = setTimeout(silence, TOAST_MS);
@@ -173,16 +180,15 @@ function useBriefLockNote(message: ShellMessage | null, silence: () => void): vo
   }, [briefKey, silence]);
 }
 
-// Meldung der Hülle in ihrer Status-Region. Die Sperre des Betreiber-Zugriffs steht sichtbar als Toast über dem Inhalt
-// (`AccessLockToast`) und hier nur für Vorleser: So schiebt sie nichts zwischen Kopf und Inhalt.
+// Meldung der Hülle in ihrer Status-Region. Die Sperre des Betreiber-Zugriffs steht sichtbar am Knopf und hier nur für
+// Vorleser: So schiebt sie nichts zwischen Kopf und Inhalt.
 function ShellSaid({ message }: { readonly message: ShellMessage | null }) {
-  const writeLock = useWriteLock();
   return (
     <div role="status" className="shell__said">
       {message === null ? null : (
         <p
           key={message.key}
-          className={message.text === writeLock ? 'visually-hidden' : 'note note--info'}
+          className={message.text === WRITE_LOCK_REASON ? 'visually-hidden' : 'note note--info'}
         >
           {message.text}
         </p>
@@ -191,19 +197,20 @@ function ShellSaid({ message }: { readonly message: ShellMessage | null }) {
   );
 }
 
-function toastSaidOf(message: ShellMessage | null): { id: number; text: string } | null {
-  return message === null ? null : { id: message.key, text: message.text };
+// Im Betreiber-Zugriff keine Live-Meldung (ADR 0076): Leitung und Abfrage im Takt hielten den Leerlauf am Server wach
+// und könnten über das Ende des Zugriffs hinaus melden; auch mit Befugnissen lädt der Betreiber selbst neu.
+function useLiveOutsideAccess(live: LiveSetup | undefined): LiveSetup | undefined {
+  return useInOperatorAccess() ? undefined : live;
 }
 
-// Im Betreiber-Zugriff keine Live-Meldung (ADR 0076): Leitung und Abfrage im Takt hielten den Leerlauf am Server wach
-// und könnten über das Ende des Zugriffs hinaus melden; quittiert wird dort ohnehin nicht, also klingelt nichts.
-function useLiveOutsideAccess(live: LiveSetup | undefined): LiveSetup | undefined {
-  return useWriteLock() === null ? live : undefined;
+// Die Suche nach dem Ende der Rufnummer ist ein POST: im Betreiber-Zugriff nur mit der Befugnis für Bestellungen.
+function useSearchIfAllowed(api: DaySearchApi | undefined): DaySearchApi | undefined {
+  return useWriteLock('orders') === null ? api : undefined;
 }
 
 // Im Betreiber-Zugriff wird nichts nachgetragen.
-function backSaid(marked: boolean, view: ShellView, locked: boolean): string {
-  if (locked) return BACK_SAID;
+function backSaid(marked: boolean, view: ShellView, inAccess: boolean): string {
+  if (inAccess) return BACK_SAID;
   if (view === 'orders') return marked ? BACK_OVERVIEW_MARKED_SAID : BACK_OVERVIEW_SAID;
   return marked ? BACK_MARKED_SAID : BACK_SAID;
 }
@@ -384,7 +391,7 @@ function stillTrue(scope: MessageScope, state: DraftsState): boolean {
 const NEW_ORDER_TYPES = ['delivery', 'pickup', 'takeaway'] as const;
 
 export interface ShellProps {
-  // Sitzung einer Person oder des Betreibers im Betrieb (ADR 0075); der Betreiber sieht nur an (`useWriteLock`).
+  // Sitzung einer Person oder des Betreibers im Betrieb (ADR 0075); was der ändern darf, sagt seine Sitzung (`useWriteLock`).
   readonly session: SessionResponse;
   // Hinweisbalken über allem, etwa im Betreiber-Zugriff; inert, solange ein Blatt offen ist.
   readonly banner?: ReactNode;
@@ -550,9 +557,9 @@ export function Shell({
   snapshotNotSaved = false,
 }: ShellProps) {
   const offlineStatus = <OfflineStatus connection={connection} />;
-  // Im Betreiber-Zugriff ist jede ändernde Handlung gesperrt; „Neue Bestellung“ steht gesperrt da, `/neu` führt zur
-  // Übersicht.
-  const writeLock = useWriteLock();
+  // Im Betreiber-Zugriff steht „Neue Bestellung“ gesperrt da, `/neu` führt zur Übersicht.
+  const inAccess = useInOperatorAccess();
+  const searchApi = useSearchIfAllowed(daySearchApi);
   const liveSetup = useLiveOutsideAccess(liveGiven);
   // Sichtbar ist der aktive Entwurf; daneben stehen die anderen offenen Eingaben im Kopf.
   const {
@@ -586,7 +593,7 @@ export function Shell({
   const sessionExpiredWhileShown = useCallback(() => {
     if (shellMountedRef.current) onSessionExpiredRef.current();
   }, []);
-  const [view, setView] = useState<ShellView>(() => viewAtPath(writeLock !== null));
+  const [view, setView] = useState<ShellView>(() => viewAtPath(inAccess));
   // Auf „Neue Bestellung“ nimmt jemand an, auch bevor etwas getippt ist: ein Neuladen schlösse die Tastatur
   // und setzte eine gewählte Abholung still auf Lieferung zurück. Das schließt auch die Blätter der Seite ein.
   useWorkHold(view === 'new');
@@ -624,7 +631,8 @@ export function Shell({
     connection,
     speak,
     backSaid: () =>
-      backSaid(hasVisibleOutageHint(outageMarks, drafts.state.drafts), view, writeLock !== null),
+      backSaid(hasVisibleOutageHint(outageMarks, drafts.state.drafts), view, inAccess),
+    withPaper: !inAccess,
     mountDelayMs: outageSayDelayMs,
   });
   const pending = pendingOf(drafts.state.drafts);
@@ -861,13 +869,13 @@ export function Shell({
     // Bleibt die Ansicht gleich (etwa der Verlaufseintrag eines Blatts auf „Neue Bestellung“), gibt es
     // nichts zu betreten: Meldungen und „verdeckt“ bleiben, das Blatt regelt seinen Eintrag selbst.
     const onPopState = () => {
-      const next = viewAtPath(writeLock !== null);
+      const next = viewAtPath(inAccess);
       if (next === viewRef.current) return;
       enter(next);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [enter, writeLock]);
+  }, [enter, inAccess]);
 
   const { channel: sheetLive, shellLive } = useSheetLive(live, covered);
 
@@ -1032,7 +1040,6 @@ export function Shell({
       <p role="status" className="visually-hidden shell__sr">
         {spoken === null ? null : <span key={spoken.key}>{spoken.text}</span>}
       </p>
-      <AccessLockToast said={toastSaidOf(message)} />
       <SaidRegion said={callbacks.view.said} silent={covered || view !== 'orders'} />
       <LiveSheetContext value={liveSetup === undefined ? null : sheetLive}>
         {/* Nie inert; mit offenem Blatt sagt das Blatt die Störung an, damit sie trotz `aria-modal` zu hören ist. */}
@@ -1067,7 +1074,7 @@ export function Shell({
             <main className="day">
               <TodayView
                 api={dayOrdersApi}
-                searchApi={daySearchApi}
+                searchApi={searchApi}
                 sheetApi={todaySheetApi}
                 reprintApi={orderReprintApi}
                 changedBonApi={orderChangedBonApi}

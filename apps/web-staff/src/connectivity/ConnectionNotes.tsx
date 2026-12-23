@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { NoteIcon, OfflineIcon, TickIcon } from '../icons';
-import { useWriteLock } from '../operator/write-lock';
+import { BlockedLine, useInOperatorAccess, useWriteLock } from '../operator/write-lock';
 import type { ConnectionStatus } from './connectivity';
 import {
   COMMANDS_BLOCKED_ID,
@@ -106,12 +106,14 @@ export function ConnectionNotes({
   // Der Knopf „Übergaben nachgetragen“ verschwand, während er den Fokus hatte.
   readonly onFocusLost: () => void;
 }) {
-  const writeLock = useWriteLock();
+  const inAccess = useInOperatorAccess();
+  // Ohne die Befugnis für Bestellungen steht hier einmal, warum die Knöpfe der Liste gesperrt sind.
+  const ordersLock = useWriteLock('orders');
   const titleId = useId();
   const textId = useId();
   const stepsId = useId();
   const showsButton =
-    reconnected && writeLock === null && connection !== 'offline' && connection !== 'degraded';
+    reconnected && !inAccess && connection !== 'offline' && connection !== 'degraded';
   const buttonHadFocusRef = useRef(false);
   const onFocusLostRef = useRef(onFocusLost);
   useLayoutEffect(() => {
@@ -124,14 +126,14 @@ export function ConnectionNotes({
   }, [showsButton]);
   if (connection === 'offline' || connection === 'degraded') {
     // Im Zugriff nur Titel und Stand: Die Schritte auf Papier sind Anweisungen an das Personal.
-    const withSteps = writeLock === null;
+    const withSteps = !inAccess;
     return (
       <div className="notes" inert={inert}>
         <div
           className="note note--error"
           role="group"
           aria-labelledby={titleId}
-          aria-describedby={withSteps ? `${textId} ${stepsId}` : textId}
+          aria-describedby={`${textId} ${withSteps ? stepsId : COMMANDS_BLOCKED_ID}`}
         >
           <OfflineIcon />
           <div>
@@ -146,13 +148,24 @@ export function ConnectionNotes({
                   {COMMANDS_BLOCKED_REST}
                 </li>
               </ol>
-            ) : null}
+            ) : ordersLock === null ? (
+              <span id={COMMANDS_BLOCKED_ID}>{`${COMMANDS_BLOCKED_SHORT}.`}</span>
+            ) : (
+              <span id={COMMANDS_BLOCKED_ID}>{ordersLock}</span>
+            )}
           </div>
         </div>
       </div>
     );
   }
-  if (!reconnected || writeLock !== null) return null;
+  if (ordersLock !== null) {
+    return (
+      <div className="notes" inert={inert}>
+        <BlockedLine why={ordersLock} id={COMMANDS_BLOCKED_ID} />
+      </div>
+    );
+  }
+  if (!reconnected || inAccess) return null;
   return (
     <div className="notes" inert={inert}>
       <div className="note note--info">

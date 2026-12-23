@@ -1,18 +1,18 @@
 import { render, type RenderResult } from '@testing-library/react';
 import { expect } from 'vitest';
 import type { ReactNode } from 'react';
-import type { OperatorSessionInfo } from '@fluvo/schemas';
+import type { OperatorPermission, OperatorSessionInfo } from '@fluvo/schemas';
 import { AccessBanner } from '../operator/AccessBanner';
-import { WriteLockProvider } from '../operator/write-lock';
+import { ACCESS_REASON_ID, WriteLockProvider } from '../operator/write-lock';
 
 // Seiten des Inhaber-Bereichs im Betreiber-Zugriff (ADR 0075): alles lesbar, jede ändernde Handlung sichtbar gesperrt,
-// fokussierbar, mit Grund; ein Tipp schickt nichts. Der Grund steht genau einmal sichtbar da: im Balken des Zugriffs,
-// der in der App über jeder Seite steht; die gesperrten Knöpfe verweisen darauf. Ein offenes Blatt trägt den Grund
-// einmal selbst in seinem Kopf (`.sheet__access`), denn hinter ihm ist der Balken `inert` und auf dem Handy verdeckt;
+// fokussierbar, mit Grund; ein Tipp schickt nichts. Der Grund steht genau einmal sichtbar da: unter dem Seitentitel; die
+// gesperrten Knöpfe verweisen darauf. Der Balken des Zugriffs nennt ihn nicht. Ein offenes Blatt trägt den Grund einmal
+// selbst in seinem Kopf (`.sheet__access`), denn hinter ihm ist die Seite `inert` und auf dem Handy verdeckt;
 // gesperrte Elemente im Blatt verweisen dorthin. Sichtbar steht er dort nur, wenn das Blatt die volle Breite hat
 // (styles.css); jsdom rechnet keine Media Query, hier gilt der breite Bildschirm.
 
-export const LOCK_REASON = 'Im Betreiber-Zugriff nur ansehen.';
+export const LOCK_REASON = 'Im Betreiber-Zugriff gesperrt.';
 
 const SESSION: OperatorSessionInfo = {
   access: 'operator',
@@ -31,7 +31,7 @@ const NO_END = () => undefined;
 // Sperre und Balken, wie die App sie im Zugriff um eine Seite legt.
 export function LockedAccess({ children }: { readonly children: ReactNode }) {
   return (
-    <WriteLockProvider locked>
+    <WriteLockProvider locked reasonOnPage>
       <AccessBanner session={SESSION} ending="idle" returnsAfterEnd={false} onEnd={NO_END} />
       {children}
     </WriteLockProvider>
@@ -42,10 +42,35 @@ export function renderLocked(ui: ReactNode): RenderResult {
   return render(<LockedAccess>{ui}</LockedAccess>);
 }
 
-function accessBanner(): HTMLElement {
-  const banner = document.querySelector('section[aria-label="Betreiber-Zugriff"]');
-  if (!(banner instanceof HTMLElement)) throw new Error('Balken des Zugriffs fehlt');
-  return banner;
+// Wie die App im Zugriff die Annahme umgibt: ohne gemeinsame Stelle, der Grund steht am Ort. Ohne `permissions` ist alles
+// gesperrt.
+export function renderInAnnahme(
+  ui: ReactNode,
+  permissions?: readonly OperatorPermission[],
+): RenderResult {
+  return render(
+    <WriteLockProvider locked permissions={permissions}>
+      {ui}
+    </WriteLockProvider>,
+  );
+}
+
+// Gesperrt, fokussierbar, der Grund steht sichtbar direkt über der Handlung, in der Farbe eines Hinweises; der Verweis
+// führt genau dorthin.
+export function expectLockedAtPlace(button: HTMLElement): void {
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(button.hasAttribute('disabled')).toBe(false);
+  const line = button.closest('.access-lock')?.querySelector(':scope > .blocked--info');
+  expect(line?.textContent).toBe(LOCK_REASON);
+  const ids = (button.getAttribute('aria-describedby') ?? '').split(' ');
+  expect(ids).toContain(line?.id);
+  for (const id of ids) expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
+}
+
+function pageReason(): HTMLElement {
+  const note = document.getElementById(ACCESS_REASON_ID);
+  if (note === null) throw new Error('Grund unter dem Seitentitel fehlt');
+  return note;
 }
 
 // Der Text, den ein Element über `aria-describedby` nennt.
@@ -54,8 +79,8 @@ export function describedText(element: HTMLElement): string {
   return ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
 }
 
-// Gesperrt mit Grund: `aria-disabled`, nie `disabled`, fokussierbar, der Grund ist verbunden (Balken oder Kopf des
-// Blatts, `expectVisibleReason`).
+// Gesperrt mit Grund: `aria-disabled`, nie `disabled`, fokussierbar, der Grund ist verbunden (Seitentitel oder Kopf
+// des Blatts, `expectVisibleReason`).
 export function expectLockedWithReason(button: HTMLElement): void {
   expect(button.getAttribute('aria-disabled')).toBe('true');
   expect(button.hasAttribute('disabled')).toBe(false);
@@ -75,7 +100,7 @@ export function sheetReasons(sheet: Element): HTMLElement[] {
 }
 
 // Das Element verweist über `aria-describedby` auf den Grund, an genau einer Stelle im Dokument: außerhalb eines Blatts
-// auf den Balken des Zugriffs, in einem Blatt auf dessen eigenen Text im Kopf. Nie auf ein Ziel hinter `inert`, wenn
+// auf den Grund unter dem Seitentitel, in einem Blatt auf dessen eigenen Text im Kopf. Nie auf ein Ziel hinter `inert`, wenn
 // das Element selbst bedienbar ist.
 export function expectVisibleReason(element: HTMLElement): void {
   expect(describedText(element)).toContain(LOCK_REASON);
@@ -89,7 +114,7 @@ export function expectVisibleReason(element: HTMLElement): void {
   expect(document.querySelectorAll(`[id="${note.id}"]`)).toHaveLength(1);
   const sheet = element.closest('[role="dialog"]');
   if (sheet === null) {
-    expect(accessBanner().contains(note)).toBe(true);
+    expect(note).toBe(pageReason());
   } else {
     expect(note.closest('[role="dialog"]')).toBe(sheet);
     expect(sheetReasons(sheet)).toEqual([note]);
@@ -109,10 +134,11 @@ export function visibleReasonCount(scope: HTMLElement = document.body): number {
   return copy.textContent.split(LOCK_REASON).length - 1;
 }
 
-// In Ruhe steht der Grund genau einmal sichtbar da, im Balken; keine rote Zeile (`.blocked`) wiederholt ihn.
-export function expectReasonOnlyInBanner(): void {
+// In Ruhe steht der Grund genau einmal sichtbar da, direkt unter dem Seitentitel; keine Zeile am Ort wiederholt ihn.
+export function expectReasonOnlyUnderTitle(): void {
   expect(visibleReasonCount()).toBe(1);
-  expect(visibleReasonCount(accessBanner())).toBe(1);
+  expect(visibleReasonCount(pageReason())).toBe(1);
+  expect(pageReason().previousElementSibling?.querySelector('h1')).not.toBeNull();
   expect(document.querySelectorAll('.blocked')).toHaveLength(0);
 }
 

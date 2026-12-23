@@ -76,6 +76,7 @@ import {
   type OperatorSignInLimits,
 } from './operator/sign-in-limits.js';
 import { authPlugin, type AuthPluginOptions } from './plugins/auth.js';
+import { collectOperatorPermissions } from './plugins/operator-permissions.js';
 import {
   corsOriginsFromEnv,
   securityHeadersPlugin,
@@ -1106,15 +1107,21 @@ function authPluginOptions(
   };
 }
 
-// Die Sitzungsabfrage nennt dem Betreiber im Zugriff den Rueckweg in den Betreiber-Bereich; dafuer braucht sie dessen
-// Herkunft, nur wenn der Zugriff an ist.
+// Die Sitzungsabfrage nennt dem Betreiber im Zugriff den Rueckweg in den Betreiber-Bereich und was er aendern darf;
+// dafuer braucht sie dessen Herkunft und die Befugnisse der Routen, nur wenn der Zugriff an ist. Vor den Routen aufrufen.
 function sessionRoutesOptions(
+  app: FastifyInstance,
   deps: ApiDeps,
   staffAccess: StaffAccessWiring | undefined,
 ): SessionRoutesOptions {
   return {
     deps,
-    ...(staffAccess === undefined ? {} : { operatorOrigin: staffAccess.operatorOrigin }),
+    ...(staffAccess === undefined
+      ? {}
+      : {
+          operatorOrigin: staffAccess.operatorOrigin,
+          operatorPermissions: collectOperatorPermissions(app),
+        }),
   };
 }
 
@@ -1405,7 +1412,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     async (api) => {
       api.register(healthRoutes, { deps, throttle: healthThrottle });
       api.register(authRoutes, { deps, throttle, throttleByIp: throttleSignInByIp });
-      api.register(sessionRoutes, sessionRoutesOptions(deps, staffAccess));
+      api.register(sessionRoutes, sessionRoutesOptions(api, deps, staffAccess));
       api.register(clientErrorRoutes, { deps, throttle: clientErrorThrottle, point: errorReport });
       api.register(invitationRoutes, {
         deps,

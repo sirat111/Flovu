@@ -60,8 +60,10 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, deviceThrottleKey, OPERATOR_MAY, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, operatorMay, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
+
+const OPERATOR_MAY = operatorMay('menu');
 
 // Zutaten, Extras, Kategorien und ihre Groessen (ADR 0054), Wahlgruppen (ADR 0055) im Inhaberbereich (ADR 0049 Punkt 8, ADR 0050 Punkt 5, FA-12). Tenant, Akteur und Rolle kommen nur aus
 // der Sitzung; die strict Bodies kennen diese Felder nicht, ein mitgeschicktes ist 400. Der Kern prueft die Rolle

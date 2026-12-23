@@ -29,7 +29,7 @@ import {
   UserIcon,
 } from '../icons';
 import { withoutReload } from '../link-click';
-import { describedByOf, useWriteLockReasonId } from '../operator/write-lock';
+import { describedByOf, useWriteLockReasonId, PageAccessReason } from '../operator/write-lock';
 import { formatClock } from '../orders/format';
 import { Toast } from '../orders/Toast';
 import { useWorkHold } from '../pwa/work-holds';
@@ -134,7 +134,7 @@ function focusOwnerKey(root: HTMLElement | null, key: string): boolean {
 }
 
 // Knopf, der gesperrt antippbar bleibt und den Grund sagt (nie stumm deaktiviert). Im Betreiber-Zugriff (ADR 0075) steht
-// der Grund im Balken des Zugriffs; der Knopf verweist darauf.
+// der Grund unter dem Seitentitel; der Knopf verweist darauf.
 function PageButton({
   label,
   srLabel,
@@ -494,6 +494,7 @@ export function OwnerStaff({
             Mitarbeiter und Geräte
           </h1>
         </div>
+        <PageAccessReason />
         {offline && ready !== null ? (
           <div className="note note--error" role="status">
             <OfflineIcon />

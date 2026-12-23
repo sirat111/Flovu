@@ -15,8 +15,13 @@
     ['geraet', 'Gerät einrichten'],
     ['sperren', 'Gerät sperren'],
     ['offline', 'Offline'],
+    ['zugriff', 'Betreiber-Zugriff · Seite gesperrt'],
   ];
   const s = O.preset ?? 'normal';
+  // Betreiber-Zugriff (ADR 0075, Entwurf): Personen, PIN und Geräte bleiben gesperrt, die Seite ist nur lesbar. Der
+  // Grund steht einmal unter dem Seitentitel; jeder Knopf verweist darauf.
+  const access = window.fluvoAccess;
+  const PAGE_LOCK = 'page-lock';
 
   const people = [
     { id: 'u1', name: 'Sven', role: 'owner', active: true, hasPin: true },
@@ -35,7 +40,8 @@
   const PIN_MAX = 6;
 
   const ui = { sheet: null, online: s !== 'offline' };
-  const why = () => (ui.online ? null : O.OFFLINE_WHY);
+  const why = () => (access.on ? access.WHY : ui.online ? null : O.OFFLINE_WHY);
+  const btn = (o) => O.btn(access.on && o.why ? { ...o, describedBy: PAGE_LOCK } : o);
 
   const openPin = (id, back) => {
     ui.sheet = { kind: 'pin', id, back, pin: '', error: null };
@@ -51,8 +57,8 @@
     const acts = owner
       ? ''
       : p.active
-        ? `${O.btn({ label: 'PIN neu', act: 'pin', data: { id: p.id }, key: `pin-${p.id}`, why: why(), popup: true, srLabel: p.name })}${O.btn({ label: 'Deaktivieren', act: 'off', data: { id: p.id }, key: `off-${p.id}`, why: why(), popup: true, srLabel: p.name })}`
-        : O.btn({ label: 'Wieder aktivieren', act: 'on', data: { id: p.id }, key: `on-${p.id}`, why: why(), srLabel: p.name });
+        ? `${btn({ label: 'PIN neu', act: 'pin', data: { id: p.id }, key: `pin-${p.id}`, why: why(), popup: true, srLabel: p.name })}${btn({ label: 'Deaktivieren', act: 'off', data: { id: p.id }, key: `off-${p.id}`, why: why(), popup: true, srLabel: p.name })}`
+        : btn({ label: 'Wieder aktivieren', act: 'on', data: { id: p.id }, key: `on-${p.id}`, why: why(), srLabel: p.name });
     return `<li class="setrow setrow--icon${p.active ? '' : ' setrow--off'}">
       <span class="setrow__ic">${I(p.active ? 'user' : 'close')}</span>
       <div class="setrow__main">
@@ -67,7 +73,7 @@
     <section class="panel" aria-labelledby="h-people">
       <div class="panel__head">
         <h2 id="h-people">Personen ${O.gap('Liste aller Personen fehlt (POST /auth/people zeigt nur aktive fürs Gerät); Wieder-Aktivieren fehlt ganz.')}</h2>
-        ${O.btn({ label: 'Person anlegen', act: 'newperson', icon: 'plus', why: why(), popup: true })}
+        ${btn({ label: 'Person anlegen', act: 'newperson', icon: 'plus', why: why(), popup: true })}
       </div>
       <ul class="setrows">${people.map(person).join('')}</ul>
     </section>`;
@@ -78,14 +84,14 @@
         <b>${esc(d.label)}</b>
         <span>${KIND[d.kind]}${d.revoked ? ' · <span class="is-error">Gesperrt</span>' : ''}</span>
       </div>
-      ${d.revoked ? '' : `<div class="setrow__acts">${O.btn({ label: 'Sperren', act: 'revoke', data: { id: d.id }, key: `rev-${d.id}`, why: why(), popup: true, srLabel: d.label })}</div>`}
+      ${d.revoked ? '' : `<div class="setrow__acts">${btn({ label: 'Sperren', act: 'revoke', data: { id: d.id }, key: `rev-${d.id}`, why: why(), popup: true, srLabel: d.label })}</div>`}
     </li>`;
 
   const devicesPanel = () => `
     <section class="panel" aria-labelledby="h-devices">
       <div class="panel__head">
         <h2 id="h-devices">Geräte ${O.gap('Geräte-Liste fehlt; wie das Token vom Server aufs neue Gerät kommt, ist noch ungeklärt.')}</h2>
-        ${O.btn({ label: 'Gerät einrichten', act: 'newdevice', icon: 'plus', why: why(), popup: true })}
+        ${btn({ label: 'Gerät einrichten', act: 'newdevice', icon: 'plus', why: why(), popup: true })}
       </div>
       <ul class="setrows">${devices.map(device).join('')}</ul>
     </section>`;
@@ -115,7 +121,7 @@
       title: 'Person anlegen',
       sub: 'Arbeitet in der Annahme.',
       body: O.field({ id: 'p-name', bind: 'name', label: 'Name', value: f.name, error: f.errors.name, maxlength: 100 }),
-      actions: O.btn({ label: 'Weiter zum PIN', act: 'personsave', kind: 'primary', big: true, why: why() }),
+      actions: btn({ label: 'Weiter zum PIN', act: 'personsave', kind: 'primary', big: true, why: why() }),
     });
   };
 
@@ -125,7 +131,7 @@
       title: `${p.name} deaktivieren?`,
       line: false,
       body: `<ul class="consequences"><li>${esc(p.name)} kann sich nicht mehr anmelden.</li><li>Eine laufende Anmeldung endet.</li><li>Der Verlauf aller Bestellungen bleibt erhalten, gelöscht wird nichts.</li></ul>`,
-      actions: O.btn({ label: 'Deaktivieren', act: 'offyes', kind: 'primary', big: true, why: why() }),
+      actions: btn({ label: 'Deaktivieren', act: 'offyes', kind: 'primary', big: true, why: why() }),
     });
   };
 
@@ -138,7 +144,7 @@
         sub: 'Nur jetzt sichtbar.',
         body: `<p class="kicode" aria-label="Einrichtungs-Code">${esc(f.code)}</p>
           <p class="panel__hint">${O.gap('Die Seite am neuen Gerät, auf der man den Code eingibt, gibt es noch nicht. Heute richtet der Betreiber Geräte ein.')} Am neuen Gerät flovu öffnen und den Code eingeben.</p>`,
-        actions: O.btn({ label: 'Fertig', act: 'devicedone', kind: 'primary', big: true }),
+        actions: btn({ label: 'Fertig', act: 'devicedone', kind: 'primary', big: true }),
       });
     return O.sheet({
       title: 'Gerät einrichten',
@@ -150,7 +156,7 @@
             .join('')}</div>
         </div>
         ${O.field({ id: 'd-label', bind: 'label', label: 'Name des Geräts', opt: true, value: f.label, hint: 'Zum Beispiel „Tablet Tresen“', maxlength: 100 })}`,
-      actions: O.btn({ label: 'Code erzeugen', act: 'devicesave', kind: 'primary', big: true, why: why() }),
+      actions: btn({ label: 'Code erzeugen', act: 'devicesave', kind: 'primary', big: true, why: why() }),
     });
   };
 
@@ -160,15 +166,27 @@
       title: `${d.label} sperren?`,
       line: false,
       body: `<ul class="consequences"><li>Auf diesem Gerät kann sich niemand mehr anmelden.</li><li>Eine laufende Anmeldung endet.</li><li>Sperren lässt sich nicht zurücknehmen. Soll es wieder laufen, richtest du es neu ein.</li></ul>`,
-      actions: O.btn({ label: 'Gerät sperren', act: 'revokeyes', kind: 'primary', big: true, why: why() }),
+      actions: btn({ label: 'Gerät sperren', act: 'revokeyes', kind: 'primary', big: true, why: why() }),
     });
   };
 
   const SHEETS = { pin: pinSheet, newperson: newPersonSheet, deactivate: deactivateSheet, newdevice: newDeviceSheet, revoke: revokeSheet };
 
+  // Im Zugriff ist keine Person des Restaurants angemeldet: Der Kopf nennt nur das Restaurant.
+  const head = () => {
+    const html = O.head({ title: 'Mitarbeiter und Geräte' });
+    return access.on ? html.replace(' · Inhaber Sven', '') : html;
+  };
+  const lockNote = () =>
+    access.on
+      ? `<div class="notes"><div class="note note--info">${I('info')}<div><b id="${PAGE_LOCK}">${access.WHY}</b><span>Personen und Geräte kannst du ansehen, aber nicht ändern.</span></div></div></div>`
+      : '';
+
   const render = () => `
-    ${O.head({ title: 'Mitarbeiter und Geräte' })}
+    ${access.banner({ page: true })}
+    ${head()}
     <main class="page">
+      ${lockNote()}
       ${ui.online ? '' : `<div class="notes">${O.offlineNote()}</div>`}
       <div class="page__grid">
         ${peoplePanel()}

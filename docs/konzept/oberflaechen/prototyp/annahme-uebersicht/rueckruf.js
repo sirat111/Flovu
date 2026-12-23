@@ -98,7 +98,13 @@
     rueckrufofflinedetail: { base: 'offline', ids: ALL, open: 'z1' },
     rueckruferledigt: { base: 'normal', ids: [] },
     rueckrufleer: { base: 'leer', ids: ['z1'] },
+    // Betreiber-Zugriff (ADR 0075, Entwurf): Bestellungen sind offen, „Erledigt“ am Rückruf bleibt gesperrt. Ohne
+    // Zettel mit Entwurf: Was „In Annahme übernehmen“ im Zugriff tut, ist noch nicht entworfen.
+    zugriff: { base: 'normal', ids: ['z2', 'z4'] },
+    zugriffrueckruf: { base: 'normal', ids: ['z2', 'z4'], open: 'z2' },
+    zugriffrueckrufnur: { base: 'normal', ids: ['z2', 'z4'], open: 'z4' },
   };
+  const access = window.fluvoAccess;
   const state = new URLSearchParams(location.search).get('state');
   const scene = SCENES[state] ?? null;
   const offline = scene?.base === 'offline';
@@ -158,8 +164,10 @@
   // Haupthandlung: mit Entwurf „In Annahme übernehmen“, mit Bestellung „Bestellung ansehen“, sonst „Erledigt“.
   const actions = (t) => {
     const off = offline ? ' aria-disabled="true" aria-describedby="cb-why"' : '';
+    // Im Betreiber-Zugriff ist nur „Erledigt“ gesperrt; Grund und Knopf stehen als Paar eng beieinander.
+    const paired = (html) => (offline ? html : access.pair('cb-lock', html));
     const resolve = (big) =>
-      `<button type="button" class="btn${big ? ' btn--primary btn--big' : ''}" data-act="cb-done" data-cb="${t.id}" data-focus-key="cb-done"${off}>${I('check')}Erledigt</button>`;
+      `<button type="button" class="btn${big ? ' btn--primary btn--big' : ''}" data-act="cb-done" data-cb="${t.id}" data-focus-key="cb-done"${off || access.lock('cb-lock')}>${I('check')}Erledigt</button>`;
     const main = t.order
       ? `<button type="button" class="btn btn--primary btn--big" data-act="cb-order" data-order="${t.order}" data-focus-key="cb-order">Bestellung ${t.order} ansehen</button>`
       : t.draft
@@ -167,8 +175,8 @@
         : '';
     return `
       <div class="sheet__actions">
-        ${main || resolve(true)}
-        ${main ? `<div class="secondary">${resolve(false)}</div>` : ''}
+        ${main || paired(resolve(true))}
+        ${main ? paired(`<div class="secondary">${resolve(false)}</div>`) : ''}
       </div>`;
   };
 
@@ -284,7 +292,7 @@
       }
       if (act === 'cb-close') sheetId = null;
       if (el.getAttribute('aria-disabled') === 'true') {
-        app().announce(offlineWhy(open.find((x) => x.id === sheetId)));
+        app().announce(offline ? offlineWhy(open.find((x) => x.id === sheetId)) : access.WHY);
         return;
       }
       if (act === 'cb-take') {
@@ -336,6 +344,9 @@
       ['rueckrufofflinedetail', 'Rückruf · kein Netz, Blatt'],
       ['rueckruferledigt', 'Rückruf · alle erledigt'],
       ['rueckrufleer', 'Rückruf · sonst nichts offen'],
+      ['zugriff', 'Betreiber-Zugriff · Balken'],
+      ['zugriffrueckruf', 'Betreiber-Zugriff · eine Handlung gesperrt'],
+      ['zugriffrueckrufnur', 'Betreiber-Zugriff · einzige Handlung gesperrt'],
     ],
     section,
     waiting: () => open.length > 0,

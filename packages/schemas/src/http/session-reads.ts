@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BusinessDateSchema } from '../business-date.js';
 import { OperatorReturnUrlSchema } from '../operator-customers.js';
+import { OperatorPermissionListSchema } from '../operator-permissions.js';
 import { StaffAccessTicketSchema } from '../staff-access-ticket.js';
 import { UserRoleSchema } from '../user-role.js';
 
@@ -72,6 +73,9 @@ export const OperatorSessionInfoSchema = z
     // Rueckweg zur Seite dieses Restaurants im Betreiber-Bereich, vom Server gebildet. Der Server sendet ihn immer;
     // optional, damit eine Antwort ohne ihn (aelterer Server, Testdaten) die strikte Pruefung nicht scheitern laesst.
     operator_return_url: OperatorReturnUrlSchema.optional(),
+    // Was der Betreiber hier aendern darf (ADR 0075, Nachtrag 2026-12-19). Der Server sendet die Liste immer; fehlt sie
+    // oder ist sie leer, bleibt in der App alles gesperrt.
+    permissions: OperatorPermissionListSchema.optional(),
   })
   .strict();
 export type OperatorSessionInfo = z.infer<typeof OperatorSessionInfoSchema>;

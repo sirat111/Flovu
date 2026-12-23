@@ -45,7 +45,7 @@ const PHONE_MAX = 30;
 const ORDER_NUMBER_MAX = 10;
 
 // Knopf, der gesperrt antippbar bleibt und den Grund sagt (nie stumm deaktiviert). Im Betreiber-Zugriff (ADR 0075) steht
-// der Grund im Balken des Zugriffs; der Knopf verweist darauf.
+// der Grund unter dem Seitentitel; der Knopf verweist darauf.
 export function PageButton({
   label,
   srLabel,

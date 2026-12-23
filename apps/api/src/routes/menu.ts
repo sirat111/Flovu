@@ -10,7 +10,7 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody } from '../http-result.js';
 import { createTenantNotes, logInvalidResponse } from '../maintenance-notes.js';
-import { authOf, deviceThrottleKey, OPERATOR_MAY } from '../plugins/auth.js';
+import { authOf, deviceThrottleKey, operatorMay } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Lesewege der Annahme zum Bestellen: die Karte und die Artikelsuche. Tenant kommt nur aus der Sitzung;
@@ -97,7 +97,7 @@ export const menuRoutes: FastifyPluginAsync<MenuRoutesOptions> = async (app, opt
   // wird nur, was auf der Karte bestellbar steht.
   app.post(
     '/menu/search',
-    { ...OPERATOR_MAY, preHandler: throttleSearch },
+    { ...operatorMay('orders'), preHandler: throttleSearch },
     async (request, reply) => {
       const auth = authOf(request);
       const body = await parseBody(MenuSearchBodySchema, request.body, reply);

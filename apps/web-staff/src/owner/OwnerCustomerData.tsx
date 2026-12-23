@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { PageAccessReason } from '../operator/write-lock';
 import type { RetentionSettings } from '@fluvo/schemas';
 import type { OwnerCustomerDataApi } from '../api/owner-customer-data';
 import type { OwnerRetentionApi } from '../api/owner-retention';
@@ -146,22 +147,25 @@ function PageTitle({
   readonly onShowOverview: (() => void) | undefined;
 }) {
   return (
-    <div className="page__title">
-      {onShowOverview === undefined ? null : (
-        <a
-          className="btn page__back"
-          href={pathForOwnerView('overview')}
-          onClick={withoutReload(onShowOverview)}
-        >
-          <BackIcon />
-          Übersicht
-        </a>
-      )}
-      <h1 ref={headingRef} tabIndex={-1}>
-        Kundendaten
-      </h1>
-      <p className="page__sub">Auskunft und Löschung · nur Inhaber</p>
-    </div>
+    <>
+      <div className="page__title">
+        {onShowOverview === undefined ? null : (
+          <a
+            className="btn page__back"
+            href={pathForOwnerView('overview')}
+            onClick={withoutReload(onShowOverview)}
+          >
+            <BackIcon />
+            Übersicht
+          </a>
+        )}
+        <h1 ref={headingRef} tabIndex={-1}>
+          Kundendaten
+        </h1>
+        <p className="page__sub">Auskunft und Löschung · nur Inhaber</p>
+      </div>
+      <PageAccessReason />
+    </>
   );
 }
 

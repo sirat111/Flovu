@@ -9,7 +9,7 @@ import {
   LOCK_REASON,
   expectLockedWithReason,
   expectReadOnly,
-  expectReasonOnlyInBanner,
+  expectReasonOnlyUnderTitle,
   expectVisibleReason,
   renderLocked,
   sheetReasons,
@@ -170,13 +170,13 @@ function renderMenu(locked = true) {
   return fake;
 }
 
-// Ein offenes Blatt zeigt den Grund auf breitem Bildschirm nicht noch einmal und keine rote Zeile; er steht im Balken.
+// Ein offenes Blatt zeigt den Grund auf breitem Bildschirm nicht noch einmal und keine rote Zeile; er steht unter dem Seitentitel.
 function expectNoReasonIn(sheet: HTMLElement): void {
   expect(visibleReasonCount(sheet)).toBe(0);
   expect(sheet.querySelectorAll('.blocked')).toHaveLength(0);
 }
 
-// Kein leerer Fuß: Steht dort nur der Grund des Zugriffs, der schon im Balken steht, fehlt der Fuß ganz.
+// Kein leerer Fuß: Steht dort nur der Grund des Zugriffs, der schon im Kopf steht, fehlt der Fuß ganz.
 function expectNoEmptyActions(sheet: HTMLElement): void {
   for (const actions of sheet.querySelectorAll('.sheet__actions')) {
     expect(actions.children.length).toBeGreaterThan(0);
@@ -222,7 +222,7 @@ describe('Speisekarte im Betreiber-Zugriff', () => {
     const { writes } = renderMenu();
 
     expect(await screen.findByText(FUNGHI_NAME)).toBeDefined();
-    expectReasonOnlyInBanner();
+    expectReasonOnlyUnderTitle();
     expectEachLocked(
       [
         screen.getByRole('button', { name: /^Momentan aus/ }),

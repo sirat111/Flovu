@@ -7,10 +7,10 @@ import { AccessBanner, type AccessEnding } from './AccessBanner';
 import { WriteLockProvider } from './write-lock';
 
 // Betreiber im Betrieb (ADR 0075): dieselbe Annahme und derselbe Inhaber-Bereich wie beim Restaurant, darüber der
-// Balken, alles nur ansehend (`WriteLockProvider`). Ohne Personenwechsel, ohne Suche nach der Rufnummer (sie ist ein
-// POST), ohne Auffrischen des Stands für den Ausfall und ohne Live-Meldung (ADR 0076: keine Leitung, kein Klingeln);
-// 401 heißt „Zugriff beendet“, nie Anmeldung. Nach einer
-// Störung gibt es nichts nachzutragen: Die Erinnerung „Verbindung wieder da“ entfällt sofort, sonst hielte sie neue
+// Balken. Offen ist, was die Sitzung als Befugnis nennt, der Rest gesperrt (`WriteLockProvider`): im Inhaber-Bereich steht
+// der Grund unter dem Seitentitel, in der Annahme am Ort. Ohne Personenwechsel, ohne Auffrischen des Stands für den
+// Ausfall und ohne Live-Meldung (ADR 0076: keine Leitung, kein Klingeln); 401 heißt „Zugriff beendet“, nie Anmeldung.
+// Nach einer Störung gibt es nichts nachzutragen: Die Erinnerung „Verbindung wieder da“ entfällt sofort, sonst hielte sie neue
 // App-Fassungen auf, bis jemand einen Knopf tippt, den es im Zugriff nicht gibt.
 
 export type AccessShellProps = Omit<
@@ -20,7 +20,6 @@ export type AccessShellProps = Omit<
   | 'onSwitchPerson'
   | 'onSessionExpired'
   | 'onShowAreaChoice'
-  | 'daySearchApi'
   | 'onOpenListLoaded'
   | 'snapshotNotSaved'
   | 'live'
@@ -72,7 +71,7 @@ export function OperatorAccess({
     />
   );
   return (
-    <WriteLockProvider locked>
+    <WriteLockProvider locked permissions={session.permissions} reasonOnPage={area === 'owner'}>
       {area === 'owner' ? (
         <OwnerArea
           {...owner}

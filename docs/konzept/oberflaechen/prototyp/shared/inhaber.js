@@ -58,12 +58,14 @@
   const OFFLINE_WHY = 'Keine Verbindung: Ändern geht erst wieder mit Verbindung.';
 
   // Knopf. `why` sperrt ihn sichtbar, er bleibt antippbar und nennt den Grund (nie stumm deaktiviert).
-  const btn = ({ label, act, data = {}, key, kind = '', big = false, icon, why, popup = false, srLabel }) => {
+  // `describedBy`: Steht der Grund sichtbar auf der Seite, verweist der gesperrte Knopf dorthin, statt ihn zu wiederholen.
+  const btn = ({ label, act, data = {}, key, kind = '', big = false, icon, why, popup = false, srLabel, describedBy }) => {
     const cls = ['btn', kind && `btn--${kind}`, big && 'btn--big'].filter(Boolean).join(' ');
     const attrs = Object.entries(data)
       .map(([k, v]) => `data-${k}="${esc(v)}"`)
       .join(' ');
-    return `<button type="button" class="${cls}" data-act="${act}" ${attrs} data-focus-key="${esc(key ?? act)}"${why ? ` aria-disabled="true" data-why="${esc(why)}"` : ''}${popup ? ' aria-haspopup="dialog"' : ''}>${icon ? I(icon) : ''}${esc(label)}${srLabel ? `<span class="visually-hidden">: ${esc(srLabel)}</span>` : ''}${why ? `<span class="visually-hidden">. Gesperrt. ${esc(why)}</span>` : ''}</button>`;
+    const there = why && describedBy;
+    return `<button type="button" class="${cls}" data-act="${act}" ${attrs} data-focus-key="${esc(key ?? act)}"${why ? ` aria-disabled="true" data-why="${esc(why)}"` : ''}${there ? ` aria-describedby="${esc(describedBy)}"` : ''}${popup ? ' aria-haspopup="dialog"' : ''}>${icon ? I(icon) : ''}${esc(label)}${srLabel ? `<span class="visually-hidden">: ${esc(srLabel)}</span>` : ''}${why && !there ? `<span class="visually-hidden">. Gesperrt. ${esc(why)}</span>` : ''}</button>`;
   };
 
   // Auswahl mit Häkchen: „gewählt“ darf nicht nur an Fläche oder Sky-Rahmen hängen.

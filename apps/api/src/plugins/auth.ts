@@ -6,7 +6,7 @@ import type {
   preHandlerAsyncHookHandler,
 } from 'fastify';
 import { resolveSession } from '@fluvo/db';
-import type { UserRole } from '@fluvo/schemas';
+import type { OperatorPermission, UserRole } from '@fluvo/schemas';
 import type { StaffAccess } from '../staff-access/session-store.js';
 import type { KeyedThrottleKey } from '../throttle.js';
 
@@ -90,8 +90,9 @@ declare module 'fastify' {
     requireSession: preHandlerAsyncHookHandler;
   }
   interface FastifyContextConfig {
-    // Schaltet eine aendernde Route fuer die Zugriffs-Sitzung des Betreibers frei; ohne Angabe liest er nur.
-    operatorAccess?: 'allow-write';
+    // Befugnis, mit der sich eine aendernde Route fuer die Zugriffs-Sitzung des Betreibers freischaltet; ohne Angabe
+    // liest er nur.
+    operatorAccess?: OperatorPermission;
   }
 }
 
@@ -156,10 +157,15 @@ export function staffAuthOf(request: FastifyRequest): StaffAuth {
 const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
 
 // Routen-Option, mit der sich eine aendernde Route fuer die Zugriffs-Sitzung des Betreibers freischaltet (ADR 0075
-// Punkt 3). Eine Route mit eigenen Optionen nimmt sie dazu: `{ ...OPERATOR_MAY, preHandler: … }`. Hat die Route ein
-// eigenes `config`, gehoert die Freischaltung dort hinein (`config: { ...OPERATOR_MAY.config, … }`), weil das flache
+// Punkt 3). Die Befugnis ist Pflicht: Sie geht ueber die Sitzungsabfrage an die App (Nachtrag 2026-12-19). Eine Route
+// mit eigenen Optionen nimmt sie dazu: `{ ...operatorMay('orders'), preHandler: … }`. Hat die Route ein eigenes
+// `config`, gehoert die Freischaltung dort hinein (`config: { ...operatorMay('orders').config, … }`), weil das flache
 // Zusammenfuehren sie sonst mit dem eigenen `config` ueberschreibt und die Route fuer den Betreiber gesperrt bleibt.
-export const OPERATOR_MAY = { config: { operatorAccess: 'allow-write' } } as const;
+export function operatorMay(permission: OperatorPermission): {
+  readonly config: { readonly operatorAccess: OperatorPermission };
+} {
+  return { config: { operatorAccess: permission } };
+}
 
 export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (app, opts) => {
   // Unsigniert: das Sitzungs-Token ist selbst 256 Bit Zufall und wird serverseitig nachgeschlagen.
@@ -218,7 +224,7 @@ export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (app, opt
     if (
       auth.kind === 'operator' &&
       !READ_METHODS.has(request.method) &&
-      request.routeOptions.config.operatorAccess !== 'allow-write'
+      request.routeOptions.config.operatorAccess === undefined
     ) {
       await reply.code(403).send({ error: 'forbidden' });
     }

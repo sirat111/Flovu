@@ -70,10 +70,18 @@ const COMMAND_BLOCKED_REASON: Record<'offline' | 'degraded', string> = {
   degraded: `Server gestört: ${COMMANDS_PAPER}`,
 };
 
-export function commandBlockedReason(connection: ConnectionStatus): string | null {
-  return connection === 'offline' || connection === 'degraded'
-    ? COMMAND_BLOCKED_REASON[connection]
-    : null;
+// Im Betreiber-Zugriff (ADR 0075) ohne den Weg auf Papier: Der ist eine Anweisung an das Personal.
+const COMMAND_BLOCKED_REASON_NO_PAPER: Record<'offline' | 'degraded', string> = {
+  offline: 'Offline: Ändern geht erst wieder mit Verbindung.',
+  degraded: 'Server gestört: Ändern geht erst wieder, wenn der Server antwortet.',
+};
+
+export function commandBlockedReason(
+  connection: ConnectionStatus,
+  withPaper = true,
+): string | null {
+  if (connection !== 'offline' && connection !== 'degraded') return null;
+  return (withPaper ? COMMAND_BLOCKED_REASON : COMMAND_BLOCKED_REASON_NO_PAPER)[connection];
 }
 
 // Der Grund für Zeilen und Jetzt-Leiste steht als ein Schritt in der Papier-Meldung über der Liste, nicht
@@ -91,14 +99,17 @@ export function outageTitle(connection: 'offline' | 'degraded'): string {
 // Hinweis einer Seite in der Hülle, die nur zeigt („Heute“): offline oder gestört der Weg auf Papier,
 // sonst keiner. „Wird geprüft“ zeigt sie nicht; das entscheidet sich gleich. Ist ein Neuladen gescheitert,
 // nennt der Hinweis den Stand der angezeigten Liste (`shownAt`, Uhrzeit in der Zeitzone des Restaurants)
-// — ein Kasten statt eines zweiten.
+// — ein Kasten statt eines zweiten. Im Betreiber-Zugriff ohne den Weg auf Papier.
 export function pageOutageNoticeOf(
   connection: ConnectionStatus,
   shownAt: string | null = null,
+  withPaper = true,
 ): OutageNotice | null {
   if (connection !== 'offline' && connection !== 'degraded') return null;
-  const detail =
-    shownAt === null ? PAPER_STEP : `${PAPER_STEP} Angezeigt ist der Stand von ${shownAt}.`;
+  const shown = shownAt === null ? null : `Angezeigt ist der Stand von ${shownAt}.`;
+  const detail = withPaper
+    ? [PAPER_STEP, shown].filter((text) => text !== null).join(' ')
+    : (shown ?? 'Es wird nachgeladen, sobald die Verbindung wieder da ist.');
   return { title: NOTICE[connection].title, detail, retryUseful: false };
 }
 
@@ -107,6 +118,7 @@ const OFFLINE_SAID = 'Keine Verbindung — auf Papier aufnehmen.';
 const DEGRADED_SAID = 'Server gestört — auf Papier aufnehmen.';
 export const BACK_SAID = 'Verbindung wieder da.';
 
-export function outageSaid(connection: 'offline' | 'degraded'): string {
+export function outageSaid(connection: 'offline' | 'degraded', withPaper = true): string {
+  if (!withPaper) return outageTitle(connection);
   return connection === 'degraded' ? DEGRADED_SAID : OFFLINE_SAID;
 }

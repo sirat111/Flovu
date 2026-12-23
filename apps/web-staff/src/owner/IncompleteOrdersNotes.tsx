@@ -2,7 +2,13 @@ import { useId, type ReactNode } from 'react';
 import type { OwnerIncompleteOrder, OwnerIncompleteOrders } from '@fluvo/schemas';
 import { NoteIcon } from '../icons';
 import { withoutReload } from '../link-click';
-import { describedByOf, useWriteLock, useWriteLockReasonId } from '../operator/write-lock';
+import {
+  describedByOf,
+  LockedHere,
+  ReasonAtPlace,
+  useBlockedReasonId,
+  useWriteLock,
+} from '../operator/write-lock';
 import { formatBusinessDay } from '../orders/format';
 import { pathForOwnerClosing } from '../view-url';
 import { useBlockedNotice } from './blocked-notice';
@@ -115,7 +121,7 @@ function byDay(orders: readonly OwnerIncompleteOrder[]): Map<string, OwnerIncomp
 // bei sich und in der Annahme. Der Knopf nennt Vorlesern dazu den Hinweis, auf den er sich bezieht, und einen Fehler
 // dieses Hinweises. Läuft seine Anfrage, bleibt er antippbar und sagt es (`aria-busy`); die Übersicht nimmt den
 // zweiten Tipp nicht an. Schlüssel des Hinweises ist sein Geschäftstag. Im Betreiber-Zugriff (ADR 0075) ist er gesperrt
-// und verweist auf den Grund im Balken des Zugriffs: „Gesehen“ ändert, was die Annahme anzeigt.
+// und verweist auf den Grund direkt darüber: „Gesehen“ ändert, was die Annahme anzeigt.
 function EndedNote({
   orders,
   day,
@@ -133,7 +139,8 @@ function EndedNote({
   const failedId = useId();
   const failed = review.failed?.key === day ? review.failed.text : undefined;
   const writeLock = useWriteLock();
-  const lockId = useWriteLockReasonId(writeLock);
+  const whyId = useId();
+  const lockId = useBlockedReasonId(writeLock, whyId);
   const notice = useBlockedNotice();
   return (
     <IncompleteNote
@@ -144,28 +151,30 @@ function EndedNote({
       detailId={failedId}
       action={
         <>
-          <button
-            type="button"
-            className="btn"
-            data-focus-key={reviewFocusKey(day)}
-            aria-describedby={describedByOf(
-              titleId,
-              failed === undefined ? undefined : failedId,
-              lockId,
-            )}
-            aria-disabled={writeLock === null ? undefined : true}
-            aria-busy={review.busyKey === day ? true : undefined}
-            onClick={() =>
-              writeLock === null
-                ? review.review(
-                    day,
-                    orders.map((order) => order.id),
-                  )
-                : notice(writeLock)
-            }
-          >
-            Gesehen
-          </button>
+          <LockedHere why={writeLock} id={whyId}>
+            <button
+              type="button"
+              className="btn"
+              data-focus-key={reviewFocusKey(day)}
+              aria-describedby={describedByOf(
+                titleId,
+                failed === undefined ? undefined : failedId,
+                lockId,
+              )}
+              aria-disabled={writeLock === null ? undefined : true}
+              aria-busy={review.busyKey === day ? true : undefined}
+              onClick={() =>
+                writeLock === null
+                  ? review.review(
+                      day,
+                      orders.map((order) => order.id),
+                    )
+                  : notice(writeLock)
+              }
+            >
+              Gesehen
+            </button>
+          </LockedHere>
           <ClosingLink day={day === today ? null : day} onShowDay={onShowDay} />
         </>
       }
@@ -203,15 +212,11 @@ export function IncompleteOrdersNotes({
   // Ist der Hinweis, an dem es scheiterte, nach dem Neuladen verschwunden, steht der Fehler allgemein über allen.
   const strayFailure =
     review.failed !== null && !endedDays.has(review.failed.key) ? review.failed.text : null;
+  // Auf der Übersicht ist nur „Gesehen“ gesperrt (Betreiber-Zugriff): Der Grund steht dort, nicht unter dem Seitentitel.
   const endedNotes = [...endedDays].map(([day, orders]) => (
-    <EndedNote
-      key={`ended-${day}`}
-      orders={orders}
-      day={day}
-      today={today}
-      review={review}
-      onShowDay={onShowDay}
-    />
+    <ReasonAtPlace key={`ended-${day}`}>
+      <EndedNote orders={orders} day={day} today={today} review={review} onShowDay={onShowDay} />
+    </ReasonAtPlace>
   ));
   return (
     <IncompleteNotesRegion>

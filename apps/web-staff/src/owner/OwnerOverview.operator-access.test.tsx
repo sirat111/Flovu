@@ -7,8 +7,8 @@ import type { OwnerLogApi } from '../api/owner-log';
 import type { OwnerStaffApi } from '../api/owner-staff';
 import { OwnerOverview } from './OwnerOverview';
 import {
-  expectLockedWithReason,
-  expectReasonOnlyInBanner,
+  expectLockedAtPlace,
+  visibleReasonCount,
   LOCK_REASON,
   renderLocked,
 } from './operator-access.test-support';
@@ -107,9 +107,10 @@ describe('Übersicht im Betreiber-Zugriff', () => {
     const note = title.closest('.note');
     if (!(note instanceof HTMLElement)) throw new Error('Hinweis fehlt');
     const seen = within(note).getByRole('button', { name: 'Gesehen' });
-    expectReasonOnlyInBanner();
 
-    expectLockedWithReason(seen);
+    // Sonst ist auf der Übersicht nichts gesperrt: Der Grund steht am Knopf, nicht unter dem Titel.
+    expectLockedAtPlace(seen);
+    expect(visibleReasonCount()).toBe(1);
     fireEvent.click(seen);
 
     expect(reviewIncompleteOrders).not.toHaveBeenCalled();
@@ -118,21 +119,23 @@ describe('Übersicht im Betreiber-Zugriff', () => {
 });
 
 describe('Übersicht im Betreiber-Zugriff: Tipp auf „Gesehen“', () => {
-  it('sagt den Grund an und zeigt ihn als Meldung', async () => {
+  it('sagt den Grund an, einmal je Tipp', async () => {
     const { api } = dayApi();
     renderOverview(api);
     const title = await screen.findByText('1 beendete Bestellung heute unvollständig gespeichert');
     const note = title.closest('.note');
     if (!(note instanceof HTMLElement)) throw new Error('Hinweis fehlt');
     const said = () =>
-      screen.getAllByRole('status').filter((region) => region.textContent.includes(LOCK_REASON));
+      [...document.querySelectorAll('.visually-hidden[role="status"]')].filter((region) =>
+        region.textContent.includes(LOCK_REASON),
+      );
     expect(said()).toHaveLength(0);
 
     fireEvent.click(within(note).getByRole('button', { name: 'Gesehen' }));
 
     expect(said()).toHaveLength(1);
     expect(screen.getAllByText(LOCK_REASON).length).toBeGreaterThan(1);
-    expect(document.querySelectorAll('.blocked')).toHaveLength(0);
+    expect(document.querySelectorAll('.blocked:not(.blocked--info)')).toHaveLength(0);
   });
 });
 

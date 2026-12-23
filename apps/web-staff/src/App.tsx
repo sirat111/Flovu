@@ -431,7 +431,7 @@ function personStartAction(session: SessionInfo): Action {
   return { type: 'start_ok', session, area: staysInOwnerArea ? 'owner' : 'annahme' };
 }
 
-// Der Betreiber-Zugriff kennt `/neu` nicht (nur ansehen); im Inhaber-Bereich trägt der Eintrag die Marke des Zugriffs,
+// Der Betreiber-Zugriff kennt `/neu` nicht; im Inhaber-Bereich trägt der Eintrag die Marke des Zugriffs,
 // damit Zurück wie beim Inhaber zwischen den Seiten wechselt.
 function operatorAreaAtStart(session: OperatorSessionInfo): AccessArea {
   const { pathname } = window.location;
@@ -1500,6 +1500,7 @@ function AppScreens({
     const shellProps = {
       ordersApi,
       dayOrdersApi,
+      daySearchApi,
       orderHistoryApi,
       newOrderApi,
       orderAmendApi,
@@ -1659,7 +1660,6 @@ function AppScreens({
           {...shellProps}
           session={state.session}
           onSwitchPerson={() => dispatch({ type: 'switch_person' })}
-          daySearchApi={daySearchApi}
           live={live}
           onSessionExpired={sessionExpired}
           onShowAreaChoice={() => dispatch({ type: 'open_choice' })}

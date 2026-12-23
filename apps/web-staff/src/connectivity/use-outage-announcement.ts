@@ -22,6 +22,8 @@ export interface OutageAnnouncementOptions {
   readonly speak: (text: string) => void;
   // Satz zur Rückkehr; erst beim Wechsel gefragt, damit er den Stand dieses Zeichnens nennt.
   readonly backSaid: () => string;
+  // Ob die Ansage den Weg auf Papier nennt; im Betreiber-Zugriff nicht.
+  readonly withPaper?: boolean;
   readonly mountDelayMs?: number;
   readonly alreadyHeard?: () => boolean;
 }
@@ -36,6 +38,7 @@ export function useOutageAnnouncement({
   connection,
   speak,
   backSaid,
+  withPaper = true,
   mountDelayMs = MOUNT_OUTAGE_SAY_DELAY_MS,
   alreadyHeard,
 }: OutageAnnouncementOptions): void {
@@ -44,7 +47,8 @@ export function useOutageAnnouncement({
   if (seenConnection !== connection) {
     setSeenConnection(connection);
     let text: string | null = null;
-    if (connection === 'offline' || connection === 'degraded') text = outageSaid(connection);
+    if (connection === 'offline' || connection === 'degraded')
+      text = outageSaid(connection, withPaper);
     else if (connection === 'online' && isOffline(seenConnection)) text = backSaid();
     if (text !== null) {
       if (alreadyHeard === undefined) speak(text);
@@ -59,6 +63,7 @@ export function useOutageAnnouncement({
   }
   const mountConnectionRef = useRef(connection);
   const mountDelayRef = useRef(mountDelayMs);
+  const withPaperRef = useRef(withPaper);
   const speakRef = useRef(speak);
   const alreadyHeardRef = useRef(alreadyHeard);
   useLayoutEffect(() => {
@@ -85,7 +90,7 @@ export function useOutageAnnouncement({
     if (atMount !== 'offline' && atMount !== 'degraded') return;
     const timer = setTimeout(() => {
       if (alreadyHeardRef.current?.() === true) return;
-      speakRef.current(outageSaid(atMount));
+      speakRef.current(outageSaid(atMount, withPaperRef.current));
     }, mountDelayRef.current);
     mountTimerRef.current = timer;
     return () => clearTimeout(timer);

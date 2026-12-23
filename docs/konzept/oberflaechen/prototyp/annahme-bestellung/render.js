@@ -18,6 +18,10 @@
   const M = window.fluvoMenu;
   const I = window.fluvoIcon;
   const { esc } = window.h;
+  // Betreiber-Zugriff (ADR 0075, Entwurf): Aufnehmen geht, „Gesamtpreis ändern“ bleibt gesperrt, und gemerkte
+  // Kunden werden nicht vorgeschlagen (die Kundensuche ist dem Betreiber am Server verwehrt).
+  const A = window.fluvoAccess;
+  if (A.on) M.customerSuggestions = () => [];
 
   // Zustände der Explorations-Leiste (shared/switcher.js liest sie).
   window.fluvoStates = [
@@ -86,6 +90,7 @@
     ['wartet', 'Live · 3 warten aufs Quittieren'],
     ['tonaus', 'Live · Ton gesperrt'],
     ['standalt', 'Live · Stand nicht abrufbar'],
+    ['zugriff', 'Betreiber-Zugriff · Gesamtpreis gesperrt'],
   ];
   const TODAY_ISO = '2026-10-16'; // Prototyp-Uhr wie shared/data.js: Fr 16.10., 19:42
   // Vorführ-Zustände der Zeitwahl: Bestellart, Wahl im Zeit-Abschnitt, Restaurant zu, schon angelegt.
@@ -471,6 +476,7 @@
       'angelegt',
       'preis',
       'stopp',
+      'zugriff',
     ].includes(preset)
   ) {
     first.type = 'delivery';
@@ -487,7 +493,7 @@
       floor: '2. OG',
       remember: 'ja',
     };
-    if (['fertig', 'abgelehnt', 'angelegt', 'preis', 'stopp'].includes(preset))
+    if (['fertig', 'abgelehnt', 'angelegt', 'preis', 'stopp', 'zugriff'].includes(preset))
       Object.assign(c, filled);
     if (preset === 'stopp') S.sheet = 'empty';
     // Reklamation vom letzten Mal: der Kunde zahlt diesmal 20,00 € statt des Kartenpreises.
@@ -943,9 +949,10 @@
 
   // Die fette Summenzeile ist selbst der Weg zur Preisänderung (Sirat 2026-10-18): antippen öffnet
   // „Gesamtpreis ändern“. Der Stift zeigt, dass sie antippbar ist.
+  // Im Betreiber-Zugriff gesperrt: Die Zeile bleibt lesbar und antippbar, der Grund steht direkt darunter.
   const totalRow = (d, label, cents) =>
     d.lines.length && !d.amend
-      ? `<button type="button" class="sum__tap" data-act="total-open" data-focus-key="total-open"><span class="total">${label}</span><span class="total sum__amount">${M.euro(cents)}${I('pencil')}</span><span class="visually-hidden">, Gesamtpreis ändern</span></button>`
+      ? `<button type="button" class="sum__tap" data-act="total-open" data-focus-key="total-open"${A.lock('total-lock')}><span class="total">${label}</span><span class="total sum__amount">${M.euro(cents)}${I('pencil')}</span><span class="visually-hidden">, Gesamtpreis ändern</span></button>${A.line('total-lock')}`
       : `<span class="total">${label}</span><span class="total">${M.euro(cents)}</span>`;
   const changedHint = (d) =>
     d.total
@@ -2467,6 +2474,7 @@
 
   const root = document.getElementById('app');
   root.innerHTML = `
+    ${A.banner()}
     <header class="top" id="r-head"></header>
     <div id="r-notes"></div>
     <main class="order" id="r-main">
@@ -3042,6 +3050,10 @@
       focusKey(`piece-${S.lineId}`);
       return;
     } else if (act === 'total-open') {
+      if (el.getAttribute('aria-disabled') === 'true') {
+        announce(A.WHY);
+        return;
+      }
       const reason = d.total?.reason ?? '';
       const known = !reason || PRICE_REASONS.includes(reason);
       S.priceDraft = {

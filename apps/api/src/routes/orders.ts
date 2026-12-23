@@ -61,9 +61,11 @@ import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { logInvalidResponse } from '../maintenance-notes.js';
 import { createSeenOnce } from '../seen-once.js';
-import { actorOf, authOf, deviceThrottleKey, OPERATOR_MAY } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, operatorMay } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 import { answerOrderPreview } from './order-preview.js';
+
+const OPERATOR_MAY = operatorMay('orders');
 
 // Tenant, Rolle und Akteur kommen nur aus der Sitzung; die Body-Schemas sind strict und kennen diese
 // Felder nicht, sodass ein Client sie nicht unterschieben kann. `channel='manual'` setzt der Server,

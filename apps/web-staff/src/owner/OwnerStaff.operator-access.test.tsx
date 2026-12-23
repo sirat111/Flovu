@@ -5,7 +5,7 @@ import type { OwnerStaffApi } from '../api/owner-staff';
 import { OwnerStaff } from './OwnerStaff';
 import {
   expectLockedWithReason,
-  expectReasonOnlyInBanner,
+  expectReasonOnlyUnderTitle,
   renderLocked,
 } from './operator-access.test-support';
 
@@ -77,7 +77,7 @@ describe('Mitarbeiter und Geräte im Betreiber-Zugriff', () => {
     expect(within(people).getByText(/PIN gesetzt/)).toBeDefined();
     const devices = screen.getByRole('region', { name: 'Geräte' });
     expect(within(devices).getByText('Tablet Tresen (erfunden)')).toBeDefined();
-    expectReasonOnlyInBanner();
+    expectReasonOnlyUnderTitle();
 
     const buttons = [
       screen.getByRole('button', { name: /^Person anlegen/ }),

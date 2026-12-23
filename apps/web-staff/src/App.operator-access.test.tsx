@@ -32,24 +32,24 @@ import type { LoadOwnerShell } from './owner/OwnerArea';
 import { OwnerPages, type OwnerPagesProps } from './owner/OwnerPages';
 import { createWorkHolds } from './pwa/work-holds';
 import {
+  expectLockedAtPlace,
   expectLockedWithReason,
-  expectReasonOnlyInBanner,
-  expectVisibleReason,
-  sheetReasons,
+  expectReasonOnlyUnderTitle,
   visibleReasonCount,
 } from './owner/operator-access.test-support';
 import { TOAST_MS } from './orders/Toast';
 import { fakeHealth } from '../test/health-doubles';
 
-// Der Betreiber im Betrieb eines Restaurants (ADR 0075): Er kommt per Einmal-Ticket in die App, nur ansehend. Über
-// Annahme und Inhaber-Bereich steht durchgehend ein Hinweisbalken mit „Zugriff beenden“; jede ändernde Handlung ist
-// sichtbar gesperrt, fokussierbar und nennt den Grund, ein Tipp schickt nichts. Liegt der Merker des Zugriffs vor,
+// Der Betreiber im Betrieb eines Restaurants (ADR 0075): Er kommt per Einmal-Ticket in die App. Über Annahme und
+// Inhaber-Bereich steht durchgehend ein Hinweisbalken mit „Zugriff beenden“. Hier nennt die Sitzung keine Befugnisse (so
+// antwortet ein älterer Server): Jede ändernde Handlung ist sichtbar gesperrt, fokussierbar und nennt den Grund am Ort,
+// ein Tipp schickt nichts. Was Befugnisse öffnen, prüft `App.operator-access.actions.test.tsx`. Liegt der Merker des Zugriffs vor,
 // legt die App auf dem Rechner nichts an und liest nichts. Endet der Zugriff, steht eine eigene Seite da, nie die
 // Anmeldung eines Restaurants. Scheitert das Einlösen, leitet der Server auf eine Seite unter `/zugriff/`, die ohne
 // Sitzungsabfrage erscheint. APIs hereingereicht, erfundene Testdaten.
 
 const RESTAURANT = 'Pizzeria Vorführung (erfunden)';
-const REASON = 'Im Betreiber-Zugriff nur ansehen.';
+const REASON = 'Im Betreiber-Zugriff gesperrt.';
 const BANNER = { name: 'Betreiber-Zugriff' } as const;
 const END = { name: 'Zugriff beenden' } as const;
 
@@ -347,25 +347,26 @@ afterEach(() => {
 });
 
 describe('Betreiber-Zugriff: Hinweisbalken', () => {
-  it('steht über der Übersicht mit Restaurant, „nur ansehen“ und dem spätesten Ende', async () => {
+  it('nennt über der Übersicht Restaurant, die Spur im Verlauf und das späteste Ende', async () => {
     renderApp();
 
     await findOverview();
     const bar = banner();
-    expect(bar.textContent).toContain(`Betreiber-Zugriff auf ${RESTAURANT}`);
-    expect(bar.textContent).toContain('nur ansehen');
-    expect(bar.textContent).toContain('endet spätestens 13:00');
+    expect(bar.textContent).toContain(
+      `Betreiber-Zugriff auf ${RESTAURANT}. Was du änderst, steht dort als „Betreiber“ im Verlauf. Der Zugriff endet spätestens 13:00.`,
+    );
     expect(within(bar).getByRole('button', END)).toBeDefined();
     // Ein dauernder Hinweis, keine Alarmmeldung.
     expect(bar.getAttribute('role')).toBeNull();
     expect(within(bar).queryByRole('alert')).toBeNull();
   });
 
-  it('trennt im sichtbaren Text „nur ansehen“ und das Ende', async () => {
+  it('nennt im Balken keine Sperre: Die steht am Ort', async () => {
     renderApp();
     await findOverview();
 
-    expect(banner().textContent).toContain(`${REASON} Der Zugriff endet spätestens 13:00.`);
+    expect(banner().textContent).not.toContain(REASON);
+    expect(banner().textContent).not.toContain('nur ansehen');
   });
 
   it('sagt nach dem spätesten Ende, dass der Zugriff mit der Anmeldung des Betreibers früher endet', async () => {
@@ -570,7 +571,22 @@ describe('Betreiber-Zugriff: Zugriff beenden', () => {
   });
 });
 
-describe('Betreiber-Zugriff: Annahme nur lesend', () => {
+// Gesperrt, fokussierbar; der Verweis führt auf genau eine sichtbare Zeile mit dem Grund, in der Farbe eines Hinweises.
+function expectReasonLine(button: HTMLElement): void {
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(button.hasAttribute('disabled')).toBe(false);
+  const ids = (button.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
+  const lines = ids.map((id) => {
+    const found = document.querySelectorAll(`[id="${id}"]`);
+    expect(found).toHaveLength(1);
+    return found[0];
+  });
+  const line = lines.find((found) => found?.textContent === REASON);
+  expect(line?.classList.contains('blocked--info')).toBe(true);
+  expect(line?.closest('.visually-hidden')).toBeNull();
+}
+
+describe('Betreiber-Zugriff ohne Befugnisse: Annahme gesperrt', () => {
   it('zeigt die Bestellungen der Übersicht', async () => {
     renderApp();
 
@@ -584,7 +600,7 @@ describe('Betreiber-Zugriff: Annahme nur lesend', () => {
 
     const group = screen.getByRole('group', { name: 'Neue Bestellung' });
     const delivery = within(group).getByRole('button', { name: /Lieferung/ });
-    expectLockedWithReason(delivery);
+    expectLockedAtPlace(delivery);
 
     fireEvent.click(delivery);
 
@@ -600,7 +616,7 @@ describe('Betreiber-Zugriff: Annahme nur lesend', () => {
     const lane = await screen.findByRole('region', { name: /^Quittieren/ });
     const acknowledge = within(lane).getByRole('button', { name: /^Quittieren/ });
 
-    expectLockedWithReason(acknowledge);
+    expectReasonLine(acknowledge);
     fireEvent.click(acknowledge);
 
     expect(await screen.findAllByText(REASON)).not.toHaveLength(0);
@@ -615,10 +631,9 @@ describe('Betreiber-Zugriff: Annahme nur lesend', () => {
     await within(sheet).findByRole('list', { name: 'Positionen' });
 
     const cancel = within(sheet).getByRole('button', { name: 'Stornieren' });
-    expectLockedWithReason(cancel);
-    expectLockedWithReason(within(sheet).getByRole('button', { name: /^Quittieren/ }));
-    expect(visibleReasonCount(sheet)).toBe(0);
-    expect(document.querySelectorAll('.blocked')).toHaveLength(0);
+    expectReasonLine(cancel);
+    expectReasonLine(within(sheet).getByRole('button', { name: /^Quittieren/ }));
+    expect(visibleReasonCount(sheet)).toBe(1);
 
     fireEvent.click(cancel);
 
@@ -636,7 +651,7 @@ describe('Betreiber-Zugriff: Annahme nur lesend', () => {
     const sheet = await screen.findByRole('dialog');
     const done = within(sheet).getByRole('button', { name: /Erledigt/ });
 
-    expectLockedWithReason(done);
+    expectLockedAtPlace(done);
     fireEvent.click(done);
 
     expect(callbacks.resolved).toEqual([]);
@@ -651,30 +666,24 @@ describe('Betreiber-Zugriff: Annahme nur lesend', () => {
   });
 });
 
-// Im Zugriff steht der Grund genau einmal sichtbar da: im Balken. Er ist ein gewollter Zustand, kein Fehler — keine
-// rote Zeile (`.blocked`) und kein Hinweis je Seite wiederholt ihn; die gesperrten Knöpfe verweisen auf den Balken.
-describe('Betreiber-Zugriff: Grund der Sperre genau einmal', () => {
+// In der Annahme steht der Grund am Ort: einmal über der Liste für alle ihre Knöpfe, einmal bei „Neue Bestellung“. Er ist
+// ein gewollter Zustand, kein Fehler — keine rote Zeile. Im Inhaber-Bereich steht er unter dem Seitentitel.
+describe('Betreiber-Zugriff ohne Befugnisse: Ort des Grundes', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it('steht in der Übersicht nur im Balken, ohne rote Zeile', async () => {
+  it('steht in der Übersicht einmal über der Liste und einmal bei „Neue Bestellung“, nie rot', async () => {
     renderApp();
     await findOverview();
     await screen.findByRole('button', { name: 'Bestellung 0512 öffnen' });
 
-    expectReasonOnlyInBanner();
+    expect(visibleReasonCount()).toBe(2);
+    expect(visibleReasonCount(screen.getByRole('main'))).toBe(1);
+    expect(document.querySelectorAll('.blocked:not(.blocked--info)')).toHaveLength(0);
   });
 
-  it('steht auf „Heute“ nur im Balken, ohne rote Zeile', async () => {
-    renderApp({ path: '/heute' });
-    await screen.findByRole('heading', { level: 1, name: 'Bestellungen heute' });
-    await screen.findByRole('searchbox', { name: 'Suchen' });
-
-    expectReasonOnlyInBanner();
-  });
-
-  it('steht im Inhaber-Bereich nur im Balken, ohne rote Zeile', async () => {
+  it('steht im Inhaber-Bereich nur unter dem Seitentitel, ohne rote Zeile', async () => {
     const retentionApi: OwnerRetentionApi = {
       read: () =>
         Promise.resolve({
@@ -695,18 +704,18 @@ describe('Betreiber-Zugriff: Grund der Sperre genau einmal', () => {
     const retention = await screen.findByRole('region', { name: 'Löschfristen' });
     await within(retention).findByText(/^18 Monate/);
 
-    expectReasonOnlyInBanner();
+    expectReasonOnlyUnderTitle();
     expectLockedWithReason(screen.getByRole('button', { name: /^Suchen/ }));
   });
 
-  it('verbindet die gesperrten Knöpfe der Übersicht mit dem Balken', async () => {
+  it('verbindet jeden gesperrten Knopf der Übersicht mit der Zeile, die den Grund nennt', async () => {
     renderApp();
     await findOverview();
     await screen.findByRole('button', { name: 'Bestellung 0512 öffnen' });
 
     const locked = [...document.querySelectorAll<HTMLElement>('main [aria-disabled="true"]')];
     expect(locked.length).toBeGreaterThan(0);
-    for (const button of locked) expectVisibleReason(button);
+    for (const button of locked) expectReasonLine(button);
   });
 
   it('sagt den Grund beim Tipp auf „Neue Bestellung“ in einer Status-Region an, kurz und nicht rot', async () => {
@@ -720,12 +729,15 @@ describe('Betreiber-Zugriff: Grund der Sperre genau einmal', () => {
     fireEvent.click(within(group).getByRole('button', { name: /Lieferung/ }));
 
     expect(said()).toHaveLength(1);
-    expect(document.querySelectorAll('.blocked')).toHaveLength(0);
+    // Der Grund steht schon sichtbar am Knopf: keine zweite Meldung, nichts schiebt sich zwischen Kopf und Inhalt.
+    expect(document.querySelector('.toast')).toBeNull();
+    const notes = screen.getByRole('region', { name: 'Hinweise zur Annahme' });
+    expect(notes.querySelector('.note')).toBeNull();
     await act(async () => {
       vi.advanceTimersByTime(TOAST_MS);
     });
     expect(said()).toHaveLength(0);
-    expect(visibleReasonCount()).toBe(1);
+    expect(visibleReasonCount()).toBe(2);
   });
 
   it('sagt den Grund beim Tipp auf „Quittieren“ in einer Status-Region an, nicht rot', async () => {
@@ -739,13 +751,13 @@ describe('Betreiber-Zugriff: Grund der Sperre genau einmal', () => {
       .getAllByRole('status')
       .filter((region) => region.textContent.includes(REASON));
     expect(said).toHaveLength(1);
-    expect(document.querySelectorAll('.blocked')).toHaveLength(0);
+    // Die Zeile über der Liste kann aus dem Bild gerollt sein: Der Grund steht dazu kurz als Meldung da.
+    expect(document.querySelector('.toast')?.textContent).toBe(REASON);
   });
 });
 
-// Ein offenes Blatt verdeckt auf dem Handy den Balken, und hinter ihm ist der Balken `inert`. Das Blatt trägt den Grund
-// deshalb einmal selbst in seinem Kopf; gesperrte Knöpfe im Blatt verweisen dorthin, alles außerhalb weiter auf den
-// Balken.
+// Hinter einem offenen Blatt ist alles `inert` und auf dem Handy verdeckt. Das Blatt trägt den Grund deshalb einmal selbst
+// über seinen Knöpfen; gesperrte Knöpfe im Blatt verweisen dorthin.
 describe('Betreiber-Zugriff: Grund im offenen Blatt', () => {
   const PERSON: SessionInfo = {
     user: {
@@ -773,18 +785,18 @@ describe('Betreiber-Zugriff: Grund im offenen Blatt', () => {
     vi.useRealTimers();
   });
 
-  it('verbindet die gesperrten Knöpfe im Detailblatt mit dem Grund im Kopf des Blatts, nicht mit dem Balken', async () => {
+  it('verbindet die gesperrten Knöpfe im Detailblatt mit dem Grund im Blatt', async () => {
     renderApp();
     const sheet = await openDetail();
 
     expect(banner().closest('[inert]')).not.toBeNull();
     const locked = [...sheet.querySelectorAll<HTMLElement>('[aria-disabled="true"]')];
     expect(locked.length).toBeGreaterThan(2);
-    for (const button of locked) expectVisibleReason(button);
-    expect(sheetReasons(sheet).map((note) => note.textContent)).toEqual([REASON]);
+    for (const button of locked) expectReasonLine(button);
+    expect(visibleReasonCount(sheet)).toBe(1);
   });
 
-  it('verbindet nach dem Schließen die gesperrten Knöpfe der Übersicht wieder mit dem Balken', async () => {
+  it('verbindet nach dem Schließen die gesperrten Knöpfe der Übersicht wieder mit der Zeile über der Liste', async () => {
     renderApp();
     const sheet = await openDetail();
 
@@ -794,59 +806,27 @@ describe('Betreiber-Zugriff: Grund im offenen Blatt', () => {
     expect(banner().closest('[inert]')).toBeNull();
     const locked = [...document.querySelectorAll<HTMLElement>('main [aria-disabled="true"]')];
     expect(locked.length).toBeGreaterThan(0);
-    for (const button of locked) expectVisibleReason(button);
+    for (const button of locked) expectReasonLine(button);
   });
 
   it('nennt ohne Betreiber-Zugriff im Blatt keinen Grund einer Sperre', async () => {
     renderApp({ session: PERSON, mark: false });
     const sheet = await openDetail();
 
-    expect(sheetReasons(sheet)).toEqual([]);
     expect(document.body.textContent).not.toContain(REASON);
   });
 
-  it('zeigt beim Tipp auf einen gesperrten Knopf im Blatt den Grund kurz als Meldung und sagt ihn im Blatt an', async () => {
+  it('sagt beim Tipp auf einen gesperrten Knopf im Blatt den Grund im Blatt an, ohne zweite sichtbare Meldung', async () => {
     renderApp();
     const sheet = await openDetail();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
     fireEvent.click(within(sheet).getByRole('button', { name: 'Stornieren' }));
 
-    const toast = document.querySelector('.toast');
-    expect(toast?.textContent).toBe(REASON);
-    expect(toast?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(document.querySelector('.toast')).toBeNull();
     const said = within(sheet)
       .getAllByRole('status')
       .filter((region) => region.textContent.includes(REASON));
     expect(said).toHaveLength(1);
-    expect(document.querySelectorAll('.blocked')).toHaveLength(0);
-    await act(async () => {
-      vi.advanceTimersByTime(TOAST_MS);
-    });
-    expect(document.querySelector('.toast')).toBeNull();
-  });
-});
-
-// Die kurze Meldung beim Tipp auf „Neue Bestellung“ schwebt über dem Inhalt; sie schiebt nichts zwischen Kopf und
-// Übersicht.
-describe('Betreiber-Zugriff: Meldung der Hülle beim Tipp auf Gesperrtes', () => {
-  it('steht als Meldung über dem Inhalt, nicht im Fluss unter dem Kopf; angesagt wird sie weiter', async () => {
-    renderApp();
-    await findOverview();
-
-    const group = screen.getByRole('group', { name: 'Neue Bestellung' });
-    fireEvent.click(within(group).getByRole('button', { name: /Lieferung/ }));
-
-    const notes = screen.getByRole('region', { name: 'Hinweise zur Annahme' });
-    expect(visibleReasonCount(notes)).toBe(0);
-    expect(notes.querySelector('.note')).toBeNull();
-    const said = screen
-      .getAllByRole('status')
-      .filter((region) => region.textContent.includes(REASON));
-    expect(said).toHaveLength(1);
-    const toast = document.querySelector('.toast');
-    expect(toast?.textContent).toBe(REASON);
-    expect(toast?.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 });
 
@@ -880,20 +860,18 @@ describe('Seiten nach gescheitertem Einlösen', () => {
 });
 
 describe('Betreiber-Zugriff: Suche auf „Heute“', () => {
-  // Die Suche nach dem Ende der Rufnummer ist ein POST; der Zugriff reicht dafür gar keinen Weg herein. Nummer, Name
-  // und Straße sucht die Seite in der geladenen Liste weiter.
-  it('behält das Feld; dass die Rufnummer nicht durchsucht wird, steht sichtbar da, der Grund im Balken', async () => {
+  // Die Suche nach dem Ende der Rufnummer ist ein POST, den der Server ohne Befugnis ablehnt. Nummer, Name und Straße sucht die Seite in der geladenen Liste weiter.
+  it('behält das Feld; dass die Rufnummer nicht durchsucht wird, steht mit dem Grund sichtbar da', async () => {
     renderApp({ path: '/heute' });
     await screen.findByRole('heading', { level: 1, name: 'Bestellungen heute' });
 
     const field = screen.getByRole('searchbox', { name: 'Suchen' });
     expect(field.getAttribute('aria-disabled')).toBeNull();
     expect(field.hasAttribute('readonly')).toBe(false);
-    expectVisibleReason(field);
     const search = screen.getByRole('search', { name: 'Bestellungen durchsuchen' });
-    const note = within(search).getByText('Rufnummer nicht durchsucht.');
+    const note = within(search).getByText(`Rufnummer nicht durchsucht. ${REASON}`);
     expect(note.closest('.visually-hidden')).toBeNull();
-    expect(describedText(field)).toContain('Rufnummer nicht durchsucht.');
+    expect(describedText(field)).toContain(note.textContent);
     expect(search.querySelectorAll('.blocked')).toHaveLength(0);
     expect(field.getAttribute('placeholder') ?? '').not.toContain('Rufnummer');
   });
@@ -1269,7 +1247,7 @@ describe('Betreiber-Zugriff: Wechsel in einem anderen Tab', () => {
     await returnToTab();
 
     await waitFor(() =>
-      expect(banner().textContent).toContain('Betreiber-Zugriff auf Imbiss Probe (erfunden)'),
+      expect(banner().textContent).toContain('Betreiber-Zugriff auf Imbiss Probe (erfunden).'),
     );
     await waitFor(() => expect(h.calls.listOrders).toBeGreaterThan(ordersBefore));
   });
@@ -1309,14 +1287,14 @@ describe('Betreiber-Zugriff: Wechsel in einem anderen Tab', () => {
       await returnToTab();
       await waitFor(() => expect(h.calls.listOrders).toBeGreaterThan(ordersBefore));
       await waitFor(() =>
-        expect(banner().textContent).toContain('Betreiber-Zugriff auf Imbiss Probe (erfunden)'),
+        expect(banner().textContent).toContain('Betreiber-Zugriff auf Imbiss Probe (erfunden).'),
       );
 
       await act(async () => end.resolve(outcome));
 
       expect(screen.queryByRole('heading', { name: 'Zugriff beendet' })).toBeNull();
       expect(window.location.pathname.startsWith('/zugriff/')).toBe(false);
-      expect(banner().textContent).toContain('Betreiber-Zugriff auf Imbiss Probe (erfunden)');
+      expect(banner().textContent).toContain('Betreiber-Zugriff auf Imbiss Probe (erfunden).');
       expect(banner().textContent).not.toMatch(/hat nicht geklappt/);
       // Der neuere Zugriff lässt sich danach selbst beenden.
       h.endReply = { status: 'ended' };
@@ -1599,7 +1577,8 @@ describe('Betreiber-Zugriff: Verbindung wieder da', () => {
     const lane = await screen.findByRole('region', { name: /^Quittieren/ });
     const acknowledge = within(lane).getByRole('button', { name: /^Quittieren/ });
 
-    expectLockedWithReason(acknowledge);
+    expect(acknowledge.getAttribute('aria-disabled')).toBe('true');
+    expect(describedText(acknowledge)).toContain(REASON);
     expect(describedText(acknowledge)).not.toMatch(/Statuswechsel gehen gerade nicht/);
   });
 });
@@ -1642,14 +1621,6 @@ describe('Betreiber-Zugriff: „Zugriff beenden“ für alle erkennbar', () => {
     await returnToTab();
 
     await waitFor(() => expect(banner().textContent).not.toMatch(/hat nicht geklappt/));
-  });
-
-  it('zeigt den Grund der Sperre sichtbar im Balken', async () => {
-    renderApp();
-    await findOverview();
-
-    const reason = within(banner()).getByText(REASON);
-    expect(reason.closest('.visually-hidden')).toBeNull();
   });
 
   it('stellt „Betreiber“ in der Leiste als Text dar, nicht wie einen Knopf', async () => {

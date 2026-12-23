@@ -1,0 +1,33 @@
+/* Betreiber-Zugriff in der Restaurant-App (ADR 0075), Entwurf — nur Seitenlayout. Balken und Sperrgrund sind die
+   Bausteine Notice (`note--info`) und `.blocked` aus ../../design-system/bausteine.css; die gesperrte
+   Summenzeile steht als Entwurf in baustein-entwurf.css.
+
+   Regel für die Lage: Der Sperrgrund sitzt mit dem kleinsten Abstand am gesperrten Element und mit deutlich mehr
+   Abstand zum nächsten anderen Element. */
+
+/* Hinweisbalken ganz oben über dem Kopf: Abstand zum Rand wie zwischen Hinweisen (wie in der App). */
+.access-bar {
+  padding-top: var(--space-3);
+}
+/* Inhaber-Bereich: an der Spalte der Seite ausgerichtet (Breite und Rand wie `.top` in inhaber.css). */
+.access-bar--page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding-inline: var(--space-5);
+}
+/* Sperrgrund und gesperrte Handlung als Paar: eng beieinander, mit Abstand zur offenen Handlung darüber. Der Abstand
+   im Paar lässt dem Fokus-Umriss des Knopfs (3 px Linie, 3 px Abstand) Platz, ohne dass er den Satz berührt. */
+.access-lock {
+  display: grid;
+  gap: var(--space-2);
+}
+.access-lock:not(:first-child) {
+  margin-top: var(--space-4);
+}
+/* Sperrgrund unter der Summenzeile des Zettels: über die volle Breite des Rasters, nah an der Zeile, mit Abstand zur
+   Zeile danach. */
+.sum > .blocked {
+  grid-column: 1 / -1;
+  margin-top: var(--space-1);
+  margin-bottom: var(--space-4);
+}
