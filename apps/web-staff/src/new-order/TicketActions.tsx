@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from 'react';
 import { NoteIcon } from '../icons';
+import { useInOperatorAccess } from '../operator/write-lock';
 import { formatBusinessDay } from '../orders/format';
 import { describedBy } from './described-by';
 import { isUnclearLock, type DraftStep, type LockReason, type OrderDraft } from './order-draft';
@@ -28,6 +29,16 @@ const LOCK_TEXT: Readonly<Record<LockReason, { readonly title: string; readonly 
         'Der Server hat die Bestellung abgelehnt; sie ist nicht angelegt. Eine Bestellung vom Vortag wird nicht mehr gesendet — bei Bedarf neu aufnehmen.',
     },
   };
+
+// Im Betreiber-Zugriff (ADR 0075) ohne den Weg auf Papier.
+const REPLAY_REJECTED_NO_PAPER =
+  'Der Server lehnt die Wiederholung ab. In der Übersicht prüfen, ob die Bestellung schon da ist. Sonst die Eingabe verwerfen und neu aufnehmen.';
+
+function lockDetail(reason: LockReason, withPaper: boolean): string {
+  return reason === 'replay_rejected' && !withPaper
+    ? REPLAY_REJECTED_NO_PAPER
+    : LOCK_TEXT[reason].detail;
+}
 
 // Gesperrt und vom Vortag: nicht mehr senden — eine Bestellung von gestern gehört nicht in den neuen Tag.
 // Die Übersicht zeigt offene Bestellungen jedes Tages, ältere mit „Vortag“; erledigte vom Vortag zeigt
@@ -64,6 +75,7 @@ export function LockNote({
   readonly onShowOverview: () => void;
   readonly onDiscard: () => void;
 }) {
+  const withPaper = !useInOperatorAccess();
   return (
     <div className="note note--error">
       <NoteIcon />
@@ -77,7 +89,7 @@ export function LockNote({
         </b>
         <span>
           {carriedFrom === null
-            ? LOCK_TEXT[reason].detail
+            ? lockDetail(reason, withPaper)
             : isUnclearLock(reason)
               ? CARRIED_DETAIL
               : CARRIED_NOT_CREATED_DETAIL}
@@ -144,6 +156,7 @@ export function TicketActions({
   connectionReason,
   createWhyId,
   blockReason,
+  blockedByAccess,
   minimumHint,
   createRef,
   unavailable,
@@ -167,6 +180,8 @@ export function TicketActions({
   readonly connectionReason: string | null;
   readonly createWhyId: string;
   readonly blockReason: string | null;
+  // Die Sperre des Betreiber-Zugriffs ist gewollt und steht in der Farbe eines Hinweises.
+  readonly blockedByAccess: boolean;
   readonly minimumHint: string | null;
   readonly createRef: RefObject<HTMLButtonElement | null>;
   readonly unavailable: boolean;
@@ -214,7 +229,7 @@ export function TicketActions({
       ) : (
         <>
           {blockReason !== null ? (
-            <p className="blocked" id={createWhyId}>
+            <p className={blockedByAccess ? 'blocked blocked--info' : 'blocked'} id={createWhyId}>
               {blockReason}
             </p>
           ) : minimumHint !== null ? (

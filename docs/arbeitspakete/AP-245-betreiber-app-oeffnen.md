@@ -32,7 +32,7 @@ Baut auf AP-223 und [AP-224](AP-224-betreiber-kundenzugriff-haertung.md) auf. Be
 - [x] Die App erfährt vom Server, was der Betreiber darf; ein Test hält, dass diese Auskunft genau dem entspricht, was die Sitzungsprüfung durchlässt (jeder freigeschaltete Weg trägt eine Befugnis, kein gesperrter)
 - [x] Standard bleibt „gesperrt“: Ohne Auskunft oder mit leerer Auskunft ist im Zugriff jede ändernde Handlung gesperrt; ein Bedienelement ohne zugeordnete Befugnis bleibt im Zugriff immer gesperrt
 - [x] Schritt 1: Der Betreiber kann eine Bestellung weiterschalten, quittieren, stornieren, Notiz und Zeit ändern, die Adresse nachtragen, nachdrucken und über die Tagessuche finden; im Verlauf steht jede dieser Handlungen als „Betreiber“
-- [ ] Schritt 2: Der Betreiber kann eine Bestellung aufnehmen (Abholung, Mitnehmen, Lieferung, mit Kombi) und eine bestehende ändern; Gesamtpreis von Hand, Mindestbestellwert erlassen und offene Straße oder Hausnummer sind gesperrt und stehen in keiner Anfrage; es gibt keinen Kundenvorschlag und keine Anfrage an die Kundensuche
+- [x] Schritt 2: Der Betreiber kann eine Bestellung aufnehmen (Abholung, Mitnehmen, Lieferung, mit Kombi) und eine bestehende ändern; Gesamtpreis von Hand, Mindestbestellwert erlassen und offene Straße oder Hausnummer sind gesperrt und stehen in keiner Anfrage; es gibt keinen Kundenvorschlag und keine Anfrage an die Kundensuche
 - [ ] Schritt 3: Der Betreiber kann die Karte pflegen (Artikel, Preise, Pflichtangaben, Verfügbarkeit, Archiv, Zutaten, Optionen, Kategorien, Größen, Wahlgruppen)
 - [ ] Schritt 4: Der Betreiber kann Angebote und Kombis, Liefergebiete und Abholzeit, Öffnungszeiten und Schließtage pflegen und den Hinweis auf unvollständige Bestellungen als gesehen markieren
 - [ ] Weiter gesperrt, je mit dem sichtbaren Satz „Im Betreiber-Zugriff gesperrt.“ und einem Test „Tipp sendet nichts“: Personen, PIN und Geräte; Auskunft und Löschung von Kundendaten; Aufbewahrungsfristen; Rückruf-Zettel erledigen; Tagesabschluss; Feiertage für Angebote; KI-Annahme schalten
@@ -171,11 +171,19 @@ Offen:
 
 **Schritt 1 gebaut und geprüft (2026-12-23), Vorführung steht aus.** Die Sitzungsantwort nennt dem Betreiber seine Befugnisse; die App öffnet damit die Bestell-Handlungen samt Nachdruck und Suche in „Heute“ und sperrt alles Übrige mit dem Grund am Ort. Inhaber-Seiten tragen den Grund unter dem Titel. „Im Zugriff“ und „darf ich das“ sind getrennt: kein Takt, keine Live-Meldung, nichts auf dem Rechner.
 
+**Schritt 2 gebaut und geprüft (2026-12-23), Vorführung steht aus.** Der Betreiber nimmt Bestellungen auf (Abholung, Mitnehmen, Lieferung, mit Kombi), ändert sie und druckt den geänderten Bon; einen Rückruf-Zettel kann er in die Annahme übernehmen, erledigen nicht. Gesamtpreis von Hand, Mindestbestellwert und offene Adresse sind gesperrt, nach derselben Regel im Schema-Paket, die der Server prüft. Entwürfe leben nur im Zugriff; endet er, während eine Anlage ohne Bestätigung blieb, sagt „Zugriff beendet“ das und bleibt stehen. Am Server änderte sich nichts. Alle sieben Prüfer ohne Blocker.
+
+Reste aus Schritt 2:
+
+- Bei wenig Höhe (1280 × 800) rollt die Aufnahme um die Höhe des Balkens; alles bleibt erreichbar.
+- „Zugriff beenden“ verwirft eine offene, nicht abgeschickte Eingabe ohne Rückfrage. Bleibt eine *Änderung* ohne Bestätigung, gibt es am Ende keinen Hinweis.
+- „Adresse merken?“ ist im Zugriff offen wie am Server; ob der Betreiber die Einwilligung festhalten darf, gehört zu Q116.
+- Ungeprüft: Vorleser (NVDA, TalkBack), echter Drucker.
+
 Punkte der Abnahme, die mehrere Schritte betreffen, bleiben offen, bis der letzte sie erfüllt.
 
 **Reste:**
 
-- „Neue Bestellung“ ist bis Schritt 2 gesperrt; der Sperrgrund macht den Kopf der Annahme höher.
 - Im Artifact „flovu Fokus“ fehlen ältere Bausteine der Live-Meldung (pulsierender Knopf, Zähler in der Leiste, „1 Minute stumm“), auch ihre Beschreibung. Nicht Teil dieses Pakets.
 
 **Vorab-Entwurf im Prototyp (2026-12-22), Knopf im Hinweis, Sperrgrund und zweiter Satz sind entschieden.** Startseite des Prototyps, Abschnitt „Betreiber-Zugriff in der Restaurant-App · Entwurf“: Hinweisbalken mit dem neuen Text, eine gesperrte Handlung neben offenen und als einzige Handlung (Rückruf-Zettel „Erledigt“), ganz gesperrte Seite (Mitarbeiter und Geräte), gesperrtes Feld der Aufnahme (Gesamtpreis). Nur vorhandene Bausteine, bis auf den gewählten Rand am Knopf im Hinweis und die Farbe des Sperrgrunds; beide sind mit Schritt 1 Bausteine geworden. Gemeinsames Stück: `prototyp/shared/zugriff.js` und `zugriff.css` (nur Seitenlayout).

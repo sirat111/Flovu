@@ -406,10 +406,24 @@ describe('createNewOrderApi: createOrder — Antworten einordnen', () => {
     });
   });
 
-  it('ist bei einem anderen 403 unklar', async () => {
+  // Die Befugnis prüft der Server vor jeder Verarbeitung: sicher nichts angelegt.
+  it('liefert bei 403 „forbidden“ eine sichere Ablehnung', async () => {
     const { fetchImpl } = stubFetch(() => jsonResponse(403, { error: 'forbidden' }));
 
-    expect(await createNewOrderApi(fetchImpl).createOrder(BODY)).toEqual({ status: 'unclear' });
+    expect(await createNewOrderApi(fetchImpl).createOrder(BODY)).toEqual({
+      status: 'rejected',
+      error: 'forbidden',
+      paths: [],
+    });
+  });
+
+  it('ist bei einem 403 ohne den Code des Servers unklar', async () => {
+    const other = stubFetch(() => jsonResponse(403, { message: 'blocked by a proxy' }));
+    const empty = stubFetch(() => new Response('', { status: 403 }));
+
+    for (const { fetchImpl } of [other, empty]) {
+      expect(await createNewOrderApi(fetchImpl).createOrder(BODY)).toEqual({ status: 'unclear' });
+    }
   });
 
   it('liefert bei 404 ohne „not_found“ eine allgemeine Ablehnung, nicht „Artikel unbekannt“', async () => {

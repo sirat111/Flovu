@@ -150,6 +150,8 @@ export function usePhoneSuggestion(input: {
   readonly places: readonly DeliveryPlace[] | null;
   readonly onSessionExpired: () => void;
   readonly delayMs: number | undefined;
+  // Nur das Personal des Restaurants bekommt gemerkte Kunden vorgeschlagen; im Betreiber-Zugriff fragt die Seite nicht.
+  readonly allowed: boolean;
   readonly say: (text: string) => void;
   readonly onPick: (customer: RememberedCustomer) => void;
 }): PhoneSuggestion {
@@ -157,7 +159,9 @@ export function usePhoneSuggestion(input: {
   const phone = draft.customer.phone;
   // Mitnehmen hat keine Rufnummer (Gast am Tresen).
   const search =
-    draft.orderType === 'takeaway' || input.locked ? undefined : input.api.searchRememberedCustomer;
+    draft.orderType === 'takeaway' || input.locked || !input.allowed
+      ? undefined
+      : input.api.searchRememberedCustomer;
   const lookup = useRememberedCustomer(search, phone, {
     offline: input.offline,
     onSessionExpired: input.onSessionExpired,

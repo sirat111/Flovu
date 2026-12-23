@@ -2,6 +2,7 @@ import type { Cents, OrderPreviewResponse } from '@fluvo/schemas';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { formatCents } from '../orders/format';
 import { placeSaid, placeSentence } from './delivery-format';
+import { minimumLockText, openAddressLockText } from './person-exceptions';
 import {
   addressGaps,
   canWaiveMinimum,
@@ -32,6 +33,8 @@ export interface BlockReason {
   readonly said: string;
   // Sperrt eine abgelehnte Kombi: die Kennung ihrer Gruppe.
   readonly comboRelease?: string;
+  // Sperrt eine Ausnahme, die nur eine Person des Restaurants geben darf: was sie auflöst.
+  readonly exception?: 'address' | 'minimum';
 }
 
 function blockOf(text: string): BlockReason {
@@ -111,16 +114,20 @@ export function isAddressGap(field: MissingField['field']): field is AddressGapF
 // Ohne gesicherte Verbindung kein Anlegen (ADR 0013: auf Papier, keine Warteschlange); der Grund steht
 // am Knopf und geht jedem anderen vor. Bei gestörtem Server (5xx) ebenso, mit eigenem Grund. Während der
 // Prüfung nur kurz warten.
-export const OFFLINE_REASON = 'Offline: diese Bestellung auf Papier aufnehmen.';
+const OFFLINE_REASON = 'Offline: diese Bestellung auf Papier aufnehmen.';
 const DEGRADED_REASON = 'Server gestört: diese Bestellung auf Papier aufnehmen.';
 const CHECKING_REASON = 'Verbindung wird geprüft — einen Moment.';
+// Im Betreiber-Zugriff (ADR 0075) ohne den Weg auf Papier: Der ist eine Anweisung an das Personal.
+const OFFLINE_REASON_NO_PAPER = 'Offline: Anlegen geht erst wieder mit Verbindung.';
+const DEGRADED_REASON_NO_PAPER =
+  'Server gestört: Anlegen geht erst wieder, wenn der Server antwortet.';
 
-export function connectionReasonOf(connection: ConnectionStatus): string | null {
+export function connectionReasonOf(connection: ConnectionStatus, withPaper = true): string | null {
   switch (connection) {
     case 'offline':
-      return OFFLINE_REASON;
+      return withPaper ? OFFLINE_REASON : OFFLINE_REASON_NO_PAPER;
     case 'degraded':
-      return DEGRADED_REASON;
+      return withPaper ? DEGRADED_REASON : DEGRADED_REASON_NO_PAPER;
     case 'checking':
       return CHECKING_REASON;
     case 'online':
@@ -140,11 +147,14 @@ export function outageTextOf(
   draft: OrderDraft,
   openDuringOutage: boolean,
   offline: boolean,
+  withPaper = true,
 ): string | null {
   if (!openDuringOutage || offline) return null;
   const { submission } = draft;
   if (submission.kind === 'locked') return BACK_ONLINE_LOCKED_TEXT;
-  return submission.kind === 'editing' && hasContent(draft) ? OPEN_DURING_OUTAGE_TEXT : null;
+  return withPaper && submission.kind === 'editing' && hasContent(draft)
+    ? OPEN_DURING_OUTAGE_TEXT
+    : null;
 }
 
 // Gründe, die schon vor dem Anlegen feststehen; die Reihenfolge ist der Vorrang.
@@ -159,6 +169,7 @@ interface BlockInput {
   readonly unavailableLine: number | null;
   readonly unavailableName: string;
   readonly preview: OrderPreviewState;
+  readonly exceptionBlock: BlockReason | null;
 }
 
 function createBlockOf(input: BlockInput): BlockReason | null {
@@ -174,7 +185,25 @@ function createBlockOf(input: BlockInput): BlockReason | null {
   if (input.unavailableLine !== null) {
     return blockOf(`${input.unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`);
   }
-  return input.preview.kind === 'ready' ? deliveryBlockOf(input.preview.preview) : null;
+  const place = input.preview.kind === 'ready' ? deliveryBlockOf(input.preview.preview) : null;
+  return place ?? input.exceptionBlock;
+}
+
+// Was nur als Ausnahme einer Person des Restaurants ginge und hier gesperrt ist: erst die leeren Adressfelder, dann der
+// Mindestbestellwert.
+function exceptionBlockOf(
+  draft: OrderDraft,
+  belowMinimum: boolean,
+  shortfall: MinimumShortfall | null,
+): BlockReason | null {
+  const gaps = draft.orderType === 'delivery' ? addressGaps(draft.address) : [];
+  if (gaps.length > 0) return { ...blockOf(openAddressLockText(gaps)), exception: 'address' };
+  if (!belowMinimum) return null;
+  return {
+    shown: minimumLockText(shortfall?.minimumCents ?? null),
+    said: minimumLockText(null),
+    exception: 'minimum',
+  };
 }
 
 // Unter dem Mindestbestellwert, laut Vorschau oder letzter sicherer Ablehnung: Anlegen nur als
@@ -226,6 +255,8 @@ export interface CreateFactsInput {
   readonly itemNameOf: (variantId: string) => string | undefined;
   // Eine Kombi, deren Wahl die Vorschau ablehnt (ADR 0065 Punkt 6): Mit ihr legt `createOrder` nichts an.
   readonly rejectedCombo?: { readonly comboId: string; readonly text: string } | null;
+  // Ob die Ausnahmen einer Person erlaubt sind; ohne Angabe ja. Sonst sperren sie, statt nachzufragen.
+  readonly exceptionsAllowed?: boolean;
 }
 
 // Was am Knopf „Bestellung anlegen“ steht und was ein Tipp darauf entscheidet.
@@ -256,6 +287,9 @@ export function createFactsOf(input: CreateFactsInput): CreateFacts {
     unavailableEntry === undefined
       ? 'Ein Artikel'
       : (input.itemNameOf(unavailableEntry.variantId) ?? 'Ein Artikel');
+  const shortfall = delivery ? minimumShortfallOf(preview) : null;
+  const underMinimum = isBelowMinimum(draft, shortfall);
+  const allowed = input.exceptionsAllowed ?? true;
   const block = createBlockOf({
     connectionReason: input.connectionReason,
     lineCount: draft.lines.length,
@@ -267,10 +301,10 @@ export function createFactsOf(input: CreateFactsInput): CreateFacts {
     unavailableLine,
     unavailableName,
     preview,
+    exceptionBlock: allowed ? null : exceptionBlockOf(draft, underMinimum, shortfall),
   });
   const blockReason = block?.shown ?? null;
-  const shortfall = delivery ? minimumShortfallOf(preview) : null;
-  const belowMinimum = isBelowMinimum(draft, shortfall);
+  const belowMinimum = allowed && underMinimum;
   const minimumHint = minimumHintOf(belowMinimum, shortfall);
   // Ob der Server einen Namen erwartet, sagt die Vorschau; ohne sie gilt er als erwartet (nur ein Hinweis).
   const nameExpected = preview.kind === 'ready' ? preview.preview.contact_name_expected : true;

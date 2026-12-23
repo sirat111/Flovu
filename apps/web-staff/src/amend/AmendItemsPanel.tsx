@@ -1,7 +1,7 @@
 import type { MouseEvent, RefObject } from 'react';
 import type { MenuItemSuggestion, OrderingMenuItem, OrderingMenuVariant } from '@fluvo/schemas';
 import { ItemSearchField, ItemSearchResults, NO_SELECTABLE_TEXT } from '../new-order/ItemSearch';
-import { ItemRow, MENU_OFFLINE_TEXT, MenuPanel, unavailableHint } from '../new-order/MenuPanel';
+import { ItemRow, menuOfflineText, MenuPanel, unavailableHint } from '../new-order/MenuPanel';
 import {
   SEARCH_OFFLINE_TEXT,
   hitStateText,
@@ -9,6 +9,7 @@ import {
   type useMenu,
 } from '../new-order/NewOrderPage';
 import type { MenuSearch, MenuSearchState } from '../new-order/use-menu-search';
+import { useInOperatorAccess } from '../operator/write-lock';
 
 // Schritt „Artikel“ der Ansicht „Bestellung ändern“: Suchfeld, darunter die Karte oder die Treffer. Den Zustand
 // (Begriff, Kategorie, gesperrter Artikel) hält die Ansicht: Er bleibt stehen, während der Schritt „Adresse“ offen
@@ -92,6 +93,7 @@ export function AmendItemsPanel({
     }
   };
 
+  const withPaper = !useInOperatorAccess();
   return (
     <section aria-labelledby={headingId} className="panel">
       <h3 id={headingId} className="visually-hidden">
@@ -137,7 +139,7 @@ export function AmendItemsPanel({
             rows={(suggestions) => suggestions.map(hitRow)}
             menuNote={
               menuState.state.kind === 'failed' && offline ? (
-                <p className="results__head">{MENU_OFFLINE_TEXT}</p>
+                <p className="results__head">{menuOfflineText(withPaper)}</p>
               ) : null
             }
             onRetry={() => {

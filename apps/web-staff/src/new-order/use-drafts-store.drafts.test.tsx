@@ -391,7 +391,9 @@ describe('useDraftsStore: Neu-Einrichten mit mehreren Eingaben', () => {
     fillActive(store);
     openNew(store);
 
-    act(() => store.result.current.clear());
+    act(() => {
+      store.result.current.clear();
+    });
 
     expect(idsOf(store)).toHaveLength(1);
     expect(store.result.current.active.lines).toEqual([]);

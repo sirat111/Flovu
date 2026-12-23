@@ -372,7 +372,7 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
       { action: 'operator.customer_access_started', customer: seedTenantId },
     ]);
 
-    // Annahme: die Bestellungen des Restaurants, „Neue Bestellung“ gesperrt.
+    // Annahme: die Bestellungen des Restaurants; „Neue Bestellung“ ist offen (`betreiber-zugriff-aufnahme.spec.ts`).
     await expect(page.getByRole('heading', { name: 'Quittieren', exact: true })).toBeVisible();
     await expect(
       page.getByRole('listitem').filter({ hasText: UNACKNOWLEDGED }).first(),
@@ -382,22 +382,14 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
     ).toBeVisible();
     const newOrder = page.getByRole('group', { name: 'Neue Bestellung' });
     for (const type of ['Lieferung', 'Abholung', 'Mitnehmen']) {
-      await expect(newOrder.getByRole('button', { name: type })).toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
+      await expectOpen(newOrder.getByRole('button', { name: type }));
     }
-    await expectLocked(page, newOrder.getByRole('button', { name: 'Lieferung' }), mutating);
     await axeBothSchemes(page, 'annahme');
 
-    // Detailblatt: „Ändern“ ist einzeln gesperrt, mit Grund am Ort; die Handlungen daneben sind offen.
+    // Detailblatt: „Ändern“ ist offen wie die Handlungen daneben, ohne Sperrgrund.
     const unacknowledged = await openOrder(page, UNACKNOWLEDGED);
-    await expectLocked(
-      page,
-      unacknowledged.getByRole('button', { name: 'Ändern', exact: true }),
-      mutating,
-    );
-    await expect(unacknowledged.getByText(LOCK_REASON)).toHaveCount(2); // sichtbare Zeile und Ansage nach dem Tipp
+    await expectOpen(unacknowledged.getByRole('button', { name: 'Ändern', exact: true }));
+    await expect(unacknowledged.getByText(LOCK_REASON)).toHaveCount(0);
     await expectOpen(unacknowledged.getByRole('button', { name: 'Stornieren' }));
     await axeBothSchemes(page, 'blatt-quittieren');
 

@@ -291,22 +291,11 @@ function dueNoticeOf(order: OrderDetail): [ReprintNotice | undefined, string | n
   return [dueNotice(order, order.reprint_notice), storedAddressLine(order)];
 }
 
-// „Ändern“ öffnet im Betreiber-Zugriff keine Befugnis; es bleibt einzeln gesperrt, ein Tipp sagt den Grund.
-function useAmendOpener(
-  openLayer: (make: () => Layer) => LayerOpening,
-  sayBlocked: (text: string, where: BlockedSaid['where']) => void,
-) {
-  const lock = useWriteLock();
-  return useCallback(
-    (target: OrderTarget, trigger: HTMLElement, detail: OrderDetail): LayerOpening => {
-      if (lock !== null) {
-        sayBlocked(lock, 'sheet');
-        return 'blocked';
-      }
-      return openLayer(() => ({ kind: 'amend', detail, ...newLayer(target, trigger) }));
-    },
-    [openLayer, sayBlocked, lock],
-  );
+// Im Betreiber-Zugriff ohne die Befugnis für Bestellungen sperrt die Sitzung jeden Befehl, unabhängig von der Verbindung
+// (ADR 0075).
+function useCommandBlock(connection: ConnectionStatus): string | null {
+  const inAccess = useInOperatorAccess();
+  return useWriteLock('orders') ?? commandBlockedReason(connection, !inAccess);
 }
 
 export function useOrderCommands(options: OrderCommandsOptions) {
@@ -321,10 +310,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     showBlocked,
     dropStaleBlocked,
   } = useCommandLock();
-  // Im Betreiber-Zugriff ohne diese Befugnis sperrt die Sitzung jeden Befehl, unabhängig von der Verbindung (ADR 0075).
-  const inAccess = useInOperatorAccess();
-  const blockedReason =
-    useWriteLock('orders') ?? commandBlockedReason(options.connection ?? 'online', !inAccess);
+  const blockedReason = useCommandBlock(options.connection ?? 'online');
   const lock: CommandLock =
     blockedReason === null ? running : { ...running, locked: true, blockedReason };
   const [layer, setLayer] = useState<Layer | null>(null);
@@ -543,7 +529,11 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     [openLayer],
   );
 
-  const openAmend = useAmendOpener(openLayer, sayBlocked);
+  const openAmend = useCallback(
+    (target: OrderTarget, trigger: HTMLElement, detail: OrderDetail) =>
+      openLayer(() => ({ kind: 'amend', detail, ...newLayer(target, trigger) })),
+    [openLayer],
+  );
 
   const openNote = useCallback(
     (target: OrderTarget, trigger: HTMLElement, detail: NoteSheetDetail) =>

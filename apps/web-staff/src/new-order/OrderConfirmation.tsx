@@ -3,6 +3,7 @@ import type { Cents, OrderDetail, PrinterState } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
 import type { PrintingStatusApi } from '../api/printing';
 import { CalendarIcon, NoteIcon, PlusIcon } from '../icons';
+import { useInOperatorAccess } from '../operator/write-lock';
 import { printerFaultCause } from '../printing/print-status-texts';
 import { usePrinterOnce } from '../printing/use-printer-once';
 import { NO_ADDRESS_TEXT, formatCents, formatClock, formatStreetLine } from '../orders/format';
@@ -40,6 +41,11 @@ function printSentence(printer: PrinterState | null): string {
 
 export const CREATED_DURING_OUTAGE_TEXT =
   'Während der Störung angelegt — Papierzettel nicht zusätzlich weitergeben.';
+
+function notFoundText(withPaper: boolean): string {
+  const otherwise = withPaper ? 'auf Papier aufnehmen' : 'neu aufnehmen';
+  return `Der Server hat sie eben angelegt, findet sie jetzt aber nicht. In der Übersicht prüfen, ob sie dasteht; sonst ${otherwise}.`;
+}
 
 type TotalState =
   | { readonly kind: 'loading' }
@@ -147,6 +153,9 @@ export function OrderConfirmation({
 }: OrderConfirmationProps) {
   const titleId = useId();
   const outageId = useId();
+  const withPaper = !useInOperatorAccess();
+  // Der Hinweis gilt dem Papierzettel aus der Störung.
+  const paperNote = createdDuringOutage && withPaper;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [total, setTotal] = useState<TotalState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -208,7 +217,7 @@ export function OrderConfirmation({
         id={titleId}
         ref={headingRef}
         tabIndex={-1}
-        aria-describedby={createdDuringOutage ? outageId : undefined}
+        aria-describedby={paperNote ? outageId : undefined}
       >
         Bestellung {order.orderNumber} angelegt
       </h2>
@@ -233,7 +242,7 @@ export function OrderConfirmation({
       <p aria-live="polite" aria-atomic="true">
         {printSentence(printer)}
       </p>
-      {createdDuringOutage ? (
+      {paperNote ? (
         <div className="note note--warning">
           <NoteIcon />
           <div>
@@ -271,10 +280,7 @@ export function OrderConfirmation({
           <NoteIcon />
           <div>
             <b>Bestellung {order.orderNumber} ist beim Lesen nicht zu finden</b>
-            <span>
-              Der Server hat sie eben angelegt, findet sie jetzt aber nicht. In der Übersicht
-              prüfen, ob sie dasteht; sonst auf Papier aufnehmen.
-            </span>
+            <span>{notFoundText(withPaper)}</span>
           </div>
         </div>
       )}

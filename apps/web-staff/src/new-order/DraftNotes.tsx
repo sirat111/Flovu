@@ -1,5 +1,6 @@
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { ClockIcon, NoteIcon, OfflineIcon } from '../icons';
+import { useInOperatorAccess } from '../operator/write-lock';
 import { CLOSED_TITLE, closedDetailText, type OpeningKnown } from './opening-text';
 
 // Hinweis offline oder gestört (Prototyp annahme-bestellung): dauerhaft; den Wechsel sagt die Hülle an.
@@ -7,6 +8,9 @@ const OFFLINE_TITLE = 'Keine Verbindung.';
 const DEGRADED_TITLE = 'Server gestört.';
 const OFFLINE_DETAIL =
   'Diese Bestellung auf Papier aufnehmen; die Eingabe bleibt zum Abschreiben stehen.';
+// Im Betreiber-Zugriff (ADR 0075) ohne den Weg auf Papier.
+const OFFLINE_DETAIL_NO_PAPER =
+  'Anlegen geht gerade nicht. Die Eingabe bleibt stehen, solange dieser Tab offen ist.';
 
 // Hinweise oben auf der Seite „Neue Bestellung“: geschlossen (mit der nächsten Öffnung), offline oder
 // gestört, und nach der Rückkehr der Hinweis für eine Eingabe, die während der Störung offen war (er
@@ -31,6 +35,7 @@ export function DraftNotes({
   // Ein Blatt ist offen.
   readonly inert: boolean;
 }) {
+  const withPaper = !useInOperatorAccess();
   if (!offline && outageText === null && nextOpening === null) return null;
   return (
     <div className="notes" inert={inert}>
@@ -48,7 +53,7 @@ export function DraftNotes({
           <OfflineIcon />
           <div>
             <b>{connection === 'degraded' ? DEGRADED_TITLE : OFFLINE_TITLE}</b>
-            <span>{OFFLINE_DETAIL}</span>
+            <span>{withPaper ? OFFLINE_DETAIL : OFFLINE_DETAIL_NO_PAPER}</span>
           </div>
         </div>
       ) : null}

@@ -81,7 +81,8 @@ export interface DraftsStore {
   readonly replaceWithNew: (id: string, orderType: OrderType) => void;
   readonly observeBusinessDay: (day: string) => void;
   // Gerät neu eingerichtet: alles verwerfen, ein frischer leerer Entwurf steht bereit.
-  readonly clear: () => void;
+  // `true`: Eine der verworfenen Eingaben war noch unterwegs oder ihr Ausgang unklar.
+  readonly clear: () => boolean;
   // Beim letzten `clear` war eine Anlage unterwegs oder ungeklärt: erst in der Übersicht prüfen.
   readonly clearedWhilePending: boolean;
 }
@@ -247,11 +248,13 @@ export function useDraftsStore(createDraftId: () => string): DraftsStore {
   const [clearedWhilePending, setClearedWhilePending] = useState(false);
   const clear = useCallback(() => {
     const nextId = createDraftId();
-    setClearedWhilePending(hasPendingSubmission(stateRef.current));
+    const pending = hasPendingSubmission(stateRef.current);
+    setClearedWhilePending(pending);
     commit((now) => ({
       ...openDraft(emptyDrafts(), nextId, DEFAULT_ORDER_TYPE),
       businessDay: now.businessDay,
     }));
+    return pending;
   }, [commit, createDraftId]);
 
   const warn = signalOf(state) !== 'none';

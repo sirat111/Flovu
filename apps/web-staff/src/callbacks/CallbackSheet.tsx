@@ -260,8 +260,9 @@ function SheetActions({
   gone,
   taking,
   refusal,
-  accessLock,
-  blockedBy,
+  takeLock,
+  resolveLock,
+  offlineBy,
   onShowOrder,
   onTake,
   onResolve,
@@ -270,21 +271,24 @@ function SheetActions({
   readonly gone: boolean;
   readonly taking: boolean;
   readonly refusal: SheetSaid;
-  // Sperre des Betreiber-Zugriffs: Sie gilt für alles außer dem Ansehen der Bestellung, ihr Grund steht direkt darüber.
-  readonly accessLock: string | null;
-  // Element mit dem Grund der Sperre; ohne Sperre `undefined`.
-  readonly blockedBy: string | undefined;
+  // Sperren des Betreiber-Zugriffs, je Handlung; der Grund steht einmal direkt über dem, was gesperrt ist.
+  readonly takeLock: string | null;
+  readonly resolveLock: string | null;
+  // Element mit dem Grund ohne Verbindung; mit Verbindung `undefined`.
+  readonly offlineBy: string | undefined;
   readonly onShowOrder: CallbackSheetProps['onShowOrder'];
   readonly onTake: () => void;
   readonly onResolve: () => void;
 }) {
+  const lockId = useId();
   const { order } = ticket;
   if (gone && order === null) return null;
   const main = mainActionOf(ticket);
-  const lock =
-    blockedBy === undefined
-      ? {}
-      : ({ 'aria-disabled': true, 'aria-describedby': blockedBy } as const);
+  const lockOf = (accessLock: string | null) => {
+    const by = accessLock === null ? offlineBy : lockId;
+    return by === undefined ? {} : ({ 'aria-disabled': true, 'aria-describedby': by } as const);
+  };
+  const mainLock = { order: null, take: takeLock, resolve: resolveLock }[main];
   const run = {
     order: () => {
       if (order !== null) onShowOrder(order);
@@ -297,7 +301,7 @@ function SheetActions({
     <button
       type="button"
       className="btn btn--primary btn--big"
-      {...(main === 'order' ? {} : lock)}
+      {...(main === 'order' ? {} : lockOf(mainLock))}
       aria-busy={taking || undefined}
       onClick={run[main]}
     >
@@ -307,7 +311,7 @@ function SheetActions({
   const resolveButton =
     main === 'resolve' || gone ? null : (
       <div className="secondary">
-        <button type="button" className="btn" {...lock} onClick={onResolve}>
+        <button type="button" className="btn" {...lockOf(resolveLock)} onClick={onResolve}>
           {RESOLVE_LABEL}
         </button>
       </div>
@@ -320,17 +324,17 @@ function SheetActions({
         </p>
       )}
       {/* Beim Personal immer derselbe Aufbau, sonst entstünde der Knopf beim Wechsel seiner Aufgabe neu. */}
-      {accessLock === null ? (
+      {resolveLock === null ? (
         <>
           {mainButton}
           {resolveButton}
         </>
       ) : (
         <>
-          {main === 'order' ? mainButton : null}
-          {main === 'order' && resolveButton === null ? null : (
-            <LockedHere why={accessLock} id={blockedBy ?? ''}>
-              {main === 'order' ? null : mainButton}
+          {mainLock === null ? mainButton : null}
+          {mainLock === null && resolveButton === null ? null : (
+            <LockedHere why={resolveLock} id={lockId}>
+              {mainLock === null ? null : mainButton}
               {resolveButton}
             </LockedHere>
           )}
@@ -399,14 +403,17 @@ export function CallbackSheet({
     offline,
     onTakeOver,
   );
-  // Im Betreiber-Zugriff ist der Zettel nur zu lesen (ADR 0075); der Grund geht der Störung vor und steht bei den Knöpfen.
-  const writeLock = useWriteLock();
-  const blocked = offline || writeLock !== null;
-  const why = writeLock ?? offlineText(ticket);
-  const blockedBy = blocked ? whyId : undefined;
-  const whenOnline = (run: () => void) => () => {
-    if (blocked) setSaid((last) => ({ id: (last?.id ?? 0) + 1, text: why }));
-    else run();
+  // Im Betreiber-Zugriff (ADR 0075) öffnet die Befugnis für Bestellungen das Übernehmen; erledigen darf den Zettel nur das
+  // Restaurant. Die Sperre geht der Störung vor und steht bei den Knöpfen.
+  const takeLock = useWriteLock('orders');
+  const resolveLock = useWriteLock();
+  const offlineMatters =
+    resolveLock === null || (takeLock === null && mainActionOf(ticket) === 'take');
+  const offlineWhy = offline && offlineMatters ? offlineText(ticket, resolveLock === null) : null;
+  const unlessBlocked = (lock: string | null, run: () => void) => () => {
+    const why = lock ?? offlineWhy;
+    if (why === null) run();
+    else setSaid((last) => ({ id: (last?.id ?? 0) + 1, text: why }));
   };
   return (
     <>
@@ -438,7 +445,7 @@ export function CallbackSheet({
           ) : null}
         </p>
         {gone ? <GoneNote /> : null}
-        {gone || writeLock !== null ? null : <BlockedLine why={offline ? why : null} id={whyId} />}
+        {gone ? null : <BlockedLine why={offlineWhy} id={whyId} />}
         <PhoneBlock phone={ticket.callback_phone} />
         {ticket.incomplete ? <IncompleteNote /> : null}
         <TicketContent ticket={ticket} menu={menu} />
@@ -447,15 +454,16 @@ export function CallbackSheet({
           gone={gone}
           taking={taking}
           refusal={refusal}
-          accessLock={writeLock}
-          blockedBy={blockedBy}
+          takeLock={takeLock}
+          resolveLock={resolveLock}
+          offlineBy={offlineWhy === null ? undefined : whyId}
           onShowOrder={onShowOrder}
-          onTake={whenOnline(take)}
-          onResolve={whenOnline(onResolve)}
+          onTake={unlessBlocked(takeLock, take)}
+          onResolve={unlessBlocked(resolveLock, onResolve)}
         />
         {/* Die Ansagen stehen im Blatt: Was außerhalb von `aria-modal` liegt, hört ein Vorleser nicht. */}
         <p className="visually-hidden" role="status">
-          {gone ? GONE_TEXT : offline && writeLock === null ? why : null}
+          {gone ? GONE_TEXT : offlineWhy}
         </p>
         <BlockedSaidRegion said={said === null ? null : { ...said, where: 'sheet' }} />
         <SheetPrintSaidRegion />

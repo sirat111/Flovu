@@ -144,6 +144,7 @@ export type AmendRejectionCode =
   | ComboChoiceError
   | ComboCarryRejection['error']
   | 'forbidden_origin'
+  | 'forbidden'
   | 'unknown';
 
 export type AmendOrderOutcome =
@@ -508,6 +509,10 @@ async function addressCompletedOf(res: Response): Promise<CompleteDeliveryAddres
   return { status: 'ok', changed, ...(notice === undefined ? {} : { reprintNotice: notice }) };
 }
 
+function refusedAtTheDoor(error: string | undefined): 'forbidden_origin' | 'forbidden' | null {
+  return error === 'forbidden_origin' || error === 'forbidden' ? error : null;
+}
+
 // Nur was sicher verstanden ist, gilt als Ausgang; alles andere ist `unclear`.
 async function amendOutcomeOf(res: Response): Promise<AmendOrderOutcome> {
   if (res.status === 401) return { status: 'session_expired' };
@@ -534,12 +539,10 @@ async function amendOutcomeOf(res: Response): Promise<AmendOrderOutcome> {
     const error = body?.error === 'not_found' ? 'not_found' : 'unknown';
     return { status: 'rejected', error, paths: [] };
   }
-  // Herkunftsprüfung: vor jeder Verarbeitung abgelehnt. Jedes andere 403 bleibt unklar.
+  // Herkunft und Befugnis prüft der Server vor jeder Verarbeitung: sicher abgelehnt. Jedes andere 403 bleibt unklar.
   if (res.status === 403) {
-    const body = await readParsed(res, ErrorCodeResponseSchema);
-    return body?.error === 'forbidden_origin'
-      ? { status: 'rejected', error: 'forbidden_origin', paths: [] }
-      : { status: 'unclear' };
+    const error = refusedAtTheDoor((await readParsed(res, ErrorCodeResponseSchema))?.error);
+    return error === null ? { status: 'unclear' } : { status: 'rejected', error, paths: [] };
   }
   if (res.status === 400) {
     const result = await readParsed(res, InvalidInputResponseSchema);

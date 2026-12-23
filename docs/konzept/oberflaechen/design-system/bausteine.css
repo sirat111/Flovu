@@ -1526,6 +1526,23 @@ body {
   height: 18px;
   color: var(--color-ink-2);
 }
+/* Gesperrt (z. B. Betreiber-Zugriff): verspricht keine Preisänderung mehr — kein Zeiger, keine Fläche bei „Finger drauf“,
+   der Stift tritt zurück. Der Betrag bleibt voll lesbar, die Zeile fokussierbar und antippbar, damit ihr Grund hörbar
+   ist; er steht als `.blocked` direkt darunter: über die volle Breite, nah an der Zeile, mit Abstand zur nächsten. */
+.sum__tap[aria-disabled='true'] {
+  cursor: default;
+}
+.sum__tap[aria-disabled='true']:hover {
+  background: none;
+}
+.sum__tap[aria-disabled='true'] .icon {
+  color: var(--color-ink-3);
+}
+.sum__tap + .blocked {
+  grid-column: 1 / -1;
+  margin-top: var(--space-1);
+  margin-bottom: var(--space-4);
+}
 /* Untereinander: im schmalen Blatt würde der Grund neben dem Preis abgeschnitten. */
 .price__fields {
   display: grid;

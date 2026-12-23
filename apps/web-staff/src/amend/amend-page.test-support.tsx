@@ -6,6 +6,7 @@ import {
   OrderingMenuSchema,
   type AmendOrderBody,
   type MenuItemSuggestion,
+  type OperatorPermission,
   type OrderDetail,
   type OrderPreviewBody,
 } from '@fluvo/schemas';
@@ -13,6 +14,7 @@ import type { NewOrderApi, PreviewOrderResult, SearchMenuResult } from '../api/n
 import type { AmendOrderOutcome, GetOrderDetailResult } from '../api/orders';
 import { formatCents } from '../orders/format';
 import { LINE_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
+import { WriteLockProvider } from '../operator/write-lock';
 import { AmendPage, type AmendPageProps } from './AmendPage';
 
 // Die Ansicht „Bestellung ändern“ ohne Übersicht darum: Karte, Orte, Vorschau, Suche und das Lesen des Stands
@@ -281,6 +283,8 @@ export interface PageOptions {
   readonly props?: Partial<AmendPageProps>;
   // Verändert je Zeile die angenommene Vorschau; ohne Angabe bleibt sie, wie sie ist.
   readonly previewLine?: (line: PreviewLine, index: number) => object;
+  // Im Betreiber-Zugriff mit diesen Befugnissen; ohne Angabe wie beim Personal.
+  readonly permissions?: readonly OperatorPermission[];
 }
 
 export function renderPage(options: PageOptions = {}) {
@@ -339,15 +343,20 @@ export function renderPage(options: PageOptions = {}) {
     ...spies,
     ...options.props,
   };
-  const view = render(<AmendPage {...props} />);
+  const permissions = options.permissions ?? null;
+  const ui = (changed: Partial<AmendPageProps>) => (
+    <WriteLockProvider locked={permissions !== null} permissions={permissions ?? []}>
+      <AmendPage {...props} {...changed} />
+    </WriteLockProvider>
+  );
+  const view = render(ui({}));
   return {
     ...spies,
     sent,
     searches,
     previews: () => previews,
     reads: () => reads,
-    rerender: (changed: Partial<AmendPageProps>) =>
-      view.rerender(<AmendPage {...props} {...changed} />),
+    rerender: (changed: Partial<AmendPageProps>) => view.rerender(ui(changed)),
   };
 }
 

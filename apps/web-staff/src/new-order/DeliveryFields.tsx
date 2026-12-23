@@ -2,6 +2,7 @@ import { useId, useState, type RefObject } from 'react';
 import { isAwaitingPlace, type DeliveryPlace, type StreetSuggestion } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
 import { ChevronIcon, InfoIcon, NoteIcon, TickIcon } from '../icons';
+import { useInOperatorAccess } from '../operator/write-lock';
 import type { LoadFailureKind } from '../orders/OverviewNotes';
 import { formatCents } from '../orders/format';
 import {
@@ -66,8 +67,14 @@ export const OUTSIDE_AREA_HINT = `Nicht im Liefergebiet? ${TO_PICKUP_TEXT}`;
 
 export const PLACES_FAILED_TEXT = 'Zonen nicht geladen.';
 
-export const PLACES_OFFLINE_TEXT =
-  'Zonenliste ohne Verbindung nicht verfügbar — auf Papier aufnehmen.';
+const PLACES_OFFLINE_TEXT = 'Zonenliste ohne Verbindung nicht verfügbar — auf Papier aufnehmen.';
+// Im Betreiber-Zugriff (ADR 0075) ohne den Weg auf Papier.
+const PLACES_OFFLINE_TEXT_NO_PAPER =
+  'Zonenliste ohne Verbindung nicht verfügbar. Sie lädt, sobald die Verbindung wieder da ist.';
+
+export function placesOfflineText(withPaper: boolean): string {
+  return withPaper ? PLACES_OFFLINE_TEXT : PLACES_OFFLINE_TEXT_NO_PAPER;
+}
 
 // Eintrag der Auswahl: der Name der Zone, die PLZ dahinter (Prototyp). Die Adresse einer Bestellung ohne Ortsteil
 // heißt schon nach ihrer PLZ; die PLZ steht dann nicht doppelt da.
@@ -505,6 +512,7 @@ function PlacesNote({
   readonly offline: boolean;
   readonly onRetry: () => void;
 }) {
+  const withPaper = !useInOperatorAccess();
   if (state.kind === 'ready') {
     const text = placesNoteText(state);
     return text === null ? null : (
@@ -528,9 +536,9 @@ function PlacesNote({
         <b>{PLACES_FAILED_TEXT}</b>
         <span>
           {offline
-            ? PLACES_OFFLINE_TEXT
+            ? placesOfflineText(withPaper)
             : state.kind === 'failed'
-              ? 'Ohne Zone keine Endsumme. Erneut laden oder auf Papier aufnehmen.'
+              ? `Ohne Zone keine Endsumme. Erneut laden${withPaper ? ' oder auf Papier aufnehmen' : ''}.`
               : 'Nach der Anmeldung werden die Zonen neu geladen.'}
         </span>
       </div>

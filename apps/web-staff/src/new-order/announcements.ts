@@ -5,7 +5,7 @@ import {
   searchFailedText,
 } from './ItemSearch';
 import { menuAnnouncement, type MenuState } from './MenuPanel';
-import { PLACES_FAILED_TEXT, PLACES_OFFLINE_TEXT } from './DeliveryFields';
+import { PLACES_FAILED_TEXT, placesOfflineText } from './DeliveryFields';
 import type { MenuSearchState } from './use-menu-search';
 
 // Ansagen der Seite „Neue Bestellung“ für Vorleser: was in welcher Lage gesagt wird, als reine
@@ -125,13 +125,19 @@ function searchStateText(
 }
 
 // Offline hilft „Erneut laden“ nicht; nach der Rückkehr lädt die Seite selbst neu.
-export function placesFailedText(offline: boolean): string {
-  return offline
-    ? PLACES_OFFLINE_TEXT
-    : `${PLACES_FAILED_TEXT} Erneut laden oder auf Papier aufnehmen.`;
+export function placesFailedText(offline: boolean, withPaper = true): string {
+  if (offline) return placesOfflineText(withPaper);
+  return `${PLACES_FAILED_TEXT} Erneut laden${withPaper ? ' oder auf Papier aufnehmen' : ''}.`;
 }
 
 // Stand der Karte; lädt sie nach der Rückkehr still neu, wird nichts gesagt.
-export function menuSaidText(state: MenuState, quietLoading: boolean, offline: boolean): string {
-  return state.kind === 'loading' && quietLoading ? '' : menuAnnouncement(state, offline);
+export function menuSaidText(
+  state: MenuState,
+  quietLoading: boolean,
+  offline: boolean,
+  withPaper = true,
+): string {
+  return state.kind === 'loading' && quietLoading
+    ? ''
+    : menuAnnouncement(state, offline, withPaper);
 }

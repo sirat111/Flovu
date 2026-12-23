@@ -84,6 +84,8 @@ export interface ManualTotal {
   readonly setWithoutSum: boolean;
   // Der Betrag lässt sich zurücknehmen (am Zettel, ohne Blatt).
   readonly canRevert: boolean;
+  // Warum der Summen-Knopf nichts öffnet; `null`: er öffnet das Blatt.
+  readonly lockedWhy: string | null;
   readonly open: () => void;
   readonly apply: (cents: Cents) => ManualTotalOutcome;
   readonly revert: () => void;
@@ -94,6 +96,7 @@ export function useManualTotal({
   draft,
   preview,
   offline,
+  lockedWhy,
   applyEdit,
   say,
   onOpen,
@@ -102,6 +105,8 @@ export function useManualTotal({
   readonly draft: OrderDraft;
   readonly preview: OrderPreviewState;
   readonly offline: boolean;
+  // Sperre des Betreiber-Zugriffs (`person-exceptions.ts`); sonst `null`.
+  readonly lockedWhy: string | null;
   // Änderung am Entwurf übernehmen (Seite: Hinweis bei Sperre); `null`: nicht übernommen.
   readonly applyEdit: (edit: DraftEdit) => OrderDraft | null;
   readonly say: (text: string) => void;
@@ -115,6 +120,10 @@ export function useManualTotal({
   const sumState = sumStateOf(preview, ready, offline);
 
   const open = () => {
+    if (lockedWhy !== null) {
+      say(lockedWhy);
+      return;
+    }
     if (facts !== null) onOpen(facts);
   };
 
@@ -150,6 +159,7 @@ export function useManualTotal({
     sumState,
     setWithoutSum: isSetWithoutSum(draft, preview),
     canRevert: editable && draft.manualTotalCents !== null,
+    lockedWhy,
     open,
     apply,
     revert,

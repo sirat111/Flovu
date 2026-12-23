@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import type { Cents } from '@fluvo/schemas';
+import { personExceptionsOf, type Cents, type PersonException } from '@fluvo/schemas';
 import type { CreateOrderOutcome, NewOrderApi } from '../api/new-order';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import {
@@ -26,16 +26,19 @@ interface CreateOrderHandlers {
   readonly onSessionExpired: () => void;
   // Nur online geht eine Anlage hinaus; sonst bleibt der Entwurf änderbar (ADR 0013: auf Papier).
   readonly connection: ConnectionStatus;
+  // Ob die Anfrage Ausnahmen einer Person des Restaurants tragen darf (`person-exceptions.ts`).
+  readonly exceptionsAllowed: boolean;
 }
+
+// Warum nichts hinausging; `exceptions`: Die fertige Anfrage trüge Ausnahmen, die hier niemand geben darf.
+export type SendRefusal =
+  SubmitFailure | 'stale' | 'offline' | { readonly exceptions: readonly PersonException[] };
 
 export function useCreateOrder(
   api: NewOrderApi,
   draft: OrderDraft,
   handlers: CreateOrderHandlers,
-): (
-  submittedTotal: Cents | null,
-  options?: SubmitOptions,
-) => SubmitFailure | 'stale' | 'offline' | null {
+): (submittedTotal: Cents | null, options?: SubmitOptions) => SendRefusal | null {
   const draftRef = useRef(draft);
   const handlersRef = useRef(handlers);
   const apiRef = useRef(api);
@@ -45,10 +48,7 @@ export function useCreateOrder(
     apiRef.current = api;
   });
   return useCallback(
-    (
-      submittedTotal: Cents | null,
-      options: SubmitOptions = {},
-    ): SubmitFailure | 'stale' | 'offline' | null => {
+    (submittedTotal: Cents | null, options: SubmitOptions = {}): SendRefusal | null => {
       // Ohne gesicherte Verbindung (offline oder in der Prüfung) geht nichts hinaus und nichts wird
       // gesperrt — gleich, wer sendet.
       if (handlersRef.current.connection !== 'online') return 'offline';
@@ -56,6 +56,9 @@ export function useCreateOrder(
       const submitted = submitDraft(expected, submittedTotal, options);
       if (!submitted.ok) return submitted.reason;
       const { draft: sending, body } = submitted;
+      // Die letzte Schranke liest die fertige Anfrage mit derselben Regel wie der Server.
+      const exceptions = personExceptionsOf(body);
+      if (!handlersRef.current.exceptionsAllowed && exceptions.length > 0) return { exceptions };
       // Der Speicher entscheidet synchron: nur wenn dort noch genau dieser Stand liegt, wird gesendet.
       // `stale`: der Entwurf beim Aufrufer ist nicht mehr dieser Stand; nichts ging hinaus.
       if (!handlersRef.current.onBeginSend(expected.id, expected, sending)) return 'stale';

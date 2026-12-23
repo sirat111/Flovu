@@ -1,4 +1,5 @@
 import { ConfirmSheet } from './ConfirmSheet';
+import { useInOperatorAccess } from '../operator/write-lock';
 import { articleCount, draftLabel } from './draft-label';
 import type { LockReason, OrderDraft } from './order-draft';
 
@@ -24,6 +25,17 @@ const DISCARD_TEXT: Readonly<Record<LockReason, string>> = {
   rejected: 'Sicher nicht angelegt. Die Angaben gehen verloren; bei Bedarf auf Papier aufnehmen.',
 };
 
+// Im Betreiber-Zugriff (ADR 0075) ohne den Weg auf Papier.
+const NOT_CREATED_NO_PAPER = 'Sicher nicht angelegt. Die Angaben gehen verloren.';
+const UNCLEAR_NO_PAPER =
+  'Erst in der Übersicht nachsehen, ob die Bestellung schon da ist. Sonst neu aufnehmen.';
+const DISCARD_TEXT_NO_PAPER: Readonly<Record<LockReason, string>> = {
+  unclear: UNCLEAR_NO_PAPER,
+  replay_rejected: UNCLEAR_NO_PAPER,
+  session_expired: NOT_CREATED_NO_PAPER,
+  rejected: NOT_CREATED_NO_PAPER,
+};
+
 // Rückfrage vor dem Verwerfen der Eingabe, mit Text je Stand des Entwurfs.
 export function DiscardSheet({
   draft,
@@ -35,6 +47,7 @@ export function DiscardSheet({
   readonly onBack: () => void;
 }) {
   const { submission } = draft;
+  const lockedText = useInOperatorAccess() ? DISCARD_TEXT_NO_PAPER : DISCARD_TEXT;
   return (
     <ConfirmSheet
       title={`${draftLabel(draft)} verwerfen?`}
@@ -47,10 +60,10 @@ export function DiscardSheet({
     >
       <p className="sheet__hint">
         {submission.kind === 'locked'
-          ? DISCARD_TEXT[submission.reason]
+          ? lockedText[submission.reason]
           : submission.kind === 'editing'
             ? editingDiscardText(articleCount(draft))
-            : DISCARD_TEXT.unclear}
+            : lockedText.unclear}
       </p>
     </ConfirmSheet>
   );
