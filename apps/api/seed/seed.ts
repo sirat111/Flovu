@@ -1,12 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import {
-  assertLocalTestDatabase,
-  closeQuietly,
-  connectOrFail,
-  newMigratorClient,
-  resetDatabase,
-} from '@fluvo/db/testing';
-import { runSeed } from './run-seed.js';
+import { assertLocalTestDatabase } from '@fluvo/db/testing/assert-local-db';
 import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
@@ -22,6 +15,11 @@ const print = (text: string): void => {
 };
 
 assertLocalTestDatabase(process.env);
+// Alles Weitere erst nach dem Schutz laden, damit er vor der Anwendung greift.
+const { closeQuietly, connectOrFail, newMigratorClient, resetDatabase } =
+  await import('@fluvo/db/testing');
+const { runSeed } = await import('./run-seed.js');
+
 const closedNow = process.argv.includes('--closed');
 const printer = process.argv.includes('--printer');
 const callbacks = process.argv.includes('--callbacks');

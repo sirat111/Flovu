@@ -28,6 +28,15 @@ async function gh(...args) {
 
 const github = createGitHub(gh);
 
+function reasonList(reasons) {
+  const byReason = Map.groupBy(reasons, (entry) => entry.reason);
+  return [...byReason].map(([reason, entries]) => {
+    const paths = [...new Set(entries.map((entry) => entry.path))];
+    const more = paths.length > 3 ? ` und ${paths.length - 3} weitere` : '';
+    return `${reason} (${paths.slice(0, 3).join(', ')}${more})`;
+  }).join('; ');
+}
+
 const AGAIN = (number) => `Danach den Wächter neu starten (im Hintergrund): node .claude/hooks/pr-merge-guard.mjs ${number}`;
 const TEXT = {
   merged: (r) =>
@@ -36,7 +45,7 @@ const TEXT = {
   red: (r) => `NICHT gemergt, rot: ${r.failed.join(', ')}. Ursache beheben und pushen. ${AGAIN(r.number)}`,
   conflict: (r) => `NICHT gemergt: Konflikt mit main. Auflösen und pushen. ${AGAIN(r.number)}`,
   protected: (r) =>
-    `CI grün, aber NICHT gemergt: Der Pull Request ändert die Prüfung selbst (${r.files.slice(0, 5).join(', ')}). Sirat ansehen und selbst mergen lassen.`,
+    `CI grün, aber NICHT gemergt, Stufe „hoch“: ${reasonList(r.reasons)}. Sirat in Alltagssprache sagen, was sich dort ändert, und ihn selbst mergen lassen.`,
   draft: () => 'Entwurf, wird nicht gemergt. `gh pr ready` startet den Wächter.',
   closed: () => 'Ohne Merge geschlossen, Wächter beendet.',
   fork: () => 'Kommt aus einem fremden Repo, wird nie automatisch gemergt.',
