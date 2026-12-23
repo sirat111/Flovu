@@ -97,7 +97,6 @@ function NewItemSheetBody({
   const nameId = `${baseId}-name`;
   const numberId = `${baseId}-no`;
   const catId = `${baseId}-cat`;
-  const taxId = `${baseId}-tax`;
   const sheetRef = useRef<HTMLDivElement>(null);
   const guard = useSheetTapGuard();
   const [key, setKey] = useState(newKey);
@@ -396,28 +395,10 @@ function NewItemSheetBody({
               </p>
             )}
           </div>
-          <div className="sheet__group">
-            <h3 id={taxId}>Steuersatz</h3>
-            <div className="chips" role="group" aria-labelledby={taxId}>
-              {TAX_RATES.map((rate) => {
-                const on = rate.id === tax;
-                return (
-                  <button
-                    key={rate.id}
-                    type="button"
-                    className="btn"
-                    aria-pressed={on}
-                    onClick={() => setTax(rate.id)}
-                  >
-                    {on ? <TickIcon /> : null}
-                    {rate.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <TaxChips tax={tax} onPick={setTax} />
           <ChoiceChips<Allergen>
             title="Allergene"
+            permission="menu"
             options={ALLERGENS}
             isOn={(id) => allergens.includes(id)}
             onPick={(id) => setAllergens((current) => toggleAllergen(current, id))}
@@ -452,5 +433,37 @@ function NewItemSheetBody({
         </p>
       </div>
     </>
+  );
+}
+
+function TaxChips({
+  tax,
+  onPick,
+}: {
+  readonly tax: TaxRate;
+  readonly onPick: (tax: TaxRate) => void;
+}) {
+  const titleId = useId();
+  return (
+    <div className="sheet__group">
+      <h3 id={titleId}>Steuersatz</h3>
+      <div className="chips" role="group" aria-labelledby={titleId}>
+        {TAX_RATES.map((rate) => {
+          const on = rate.id === tax;
+          return (
+            <button
+              key={rate.id}
+              type="button"
+              className="btn"
+              aria-pressed={on}
+              onClick={() => onPick(rate.id)}
+            >
+              {on ? <TickIcon /> : null}
+              {rate.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

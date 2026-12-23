@@ -946,13 +946,13 @@ describe('Antwort des Servers', () => {
     expect(within(sheet()).getByLabelText('Name')).toHaveProperty('value', CORN);
   });
 
-  it('sagt bei einer Ablehnung, dass das nur der Inhaber darf', async () => {
+  it('sagt bei einer Ablehnung, dass man das nicht darf', async () => {
     renderPage(fakeApi({ create: () => ({ status: 'forbidden' }) }));
     await openNewForm();
     type('Name', CORN);
     save();
     const alert = await within(sheet()).findByRole('alert');
-    expect(alert.textContent).toBe('Das darf nur der Inhaber.');
+    expect(alert.textContent).toBe('Das darfst du nicht.');
   });
 
   it('räumt eine Zutat weg, die es nicht mehr gibt, und sagt es', async () => {

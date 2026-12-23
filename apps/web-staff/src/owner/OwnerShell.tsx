@@ -15,6 +15,7 @@ import type {
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
 import { missingItemCount } from '../menu-incomplete';
+import { PageAccessScope } from '../operator/write-lock';
 import { Toast } from '../orders/Toast';
 import { useWorkHold } from '../pwa/work-holds';
 import { ARCHIVE_TOGGLE_KEY, ArchivedPanel } from './ArchivedPanel';
@@ -106,7 +107,17 @@ function focusOwnerKey(root: HTMLElement | null, key: string): boolean {
   return true;
 }
 
-export function OwnerShell({
+// Im Betreiber-Zugriff (ADR 0075) öffnet die Befugnis `menu` die ganze Seite samt ihren Blättern; ohne sie steht der Grund
+// der Sperre unter dem Titel und im Kopf jedes Blatts.
+export function OwnerShell(props: OwnerShellProps) {
+  return (
+    <PageAccessScope permission="menu">
+      <OwnerShellPage {...props} />
+    </PageAccessScope>
+  );
+}
+
+function OwnerShellPage({
   api,
   connection,
   timezone,
@@ -171,7 +182,7 @@ export function OwnerShell({
     pendingFocusRef.current = { key, untilLoad };
   }, []);
 
-  const blockedReason = useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY);
+  const blockedReason = useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY, 'menu');
   const { backCount } = useOutageChanges(connection);
 
   const priceTarget =

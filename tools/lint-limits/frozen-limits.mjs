@@ -38,7 +38,7 @@ export const FROZEN_LIMITS = {
   'apps/web-staff/src/owner/ExtrasSection.tsx': { maxLines: 359 },
   'apps/web-staff/src/owner/IngredientsSheet.tsx': { complexity: 26, maxLines: 493 },
   'apps/web-staff/src/owner/ItemSheet.tsx': { complexity: 82, maxLines: 774 },
-  'apps/web-staff/src/owner/NewItemSheet.tsx': { complexity: 26, maxLines: 371 },
+  'apps/web-staff/src/owner/NewItemSheet.tsx': { complexity: 25, maxLines: 352 },
   'apps/web-staff/src/owner/OwnerArea.tsx': { maxLines: 206 },
   'apps/web-staff/src/owner/OwnerClosing.tsx': { complexity: 65, maxLines: 503 },
   'apps/web-staff/src/owner/OwnerHours.tsx': { complexity: 37, maxLines: 655 },

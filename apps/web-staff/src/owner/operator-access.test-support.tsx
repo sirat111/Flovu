@@ -67,6 +67,7 @@ export function allPermissionsBut(
 export function expectOpen(scope: HTMLElement = document.body): void {
   expect(document.getElementById(ACCESS_REASON_ID)).toBeNull();
   expect(scope.querySelectorAll(SHEET_REASON)).toHaveLength(0);
+  expect(scope.querySelectorAll('.page__access, .blocked--info')).toHaveLength(0);
   expect(scope.textContent).not.toContain(LOCK_REASON);
   expectReferencesResolve(scope);
 }

@@ -1,12 +1,15 @@
 import { useId, type ReactNode } from 'react';
+import type { OperatorPermission } from '@fluvo/schemas';
 import { TickIcon } from '../icons';
 import { useWriteLock, useWriteLockReasonId } from '../operator/write-lock';
 
 // Auswahl als Chips mit Überschrift (Baustein `.chips`): gewählt heißt `aria-pressed` und Häkchen, nie nur Farbe.
-// Für Kategorie, Allergene und Steuersatz in den Blättern der Speisekarte. Im Betreiber-Zugriff (ADR 0075) zeigen sie nur,
-// was gespeichert ist: jeder Chip gesperrt, die Gruppe verweist einmal auf den Grund im Kopf des Blatts.
+// Für Kategorie, Allergene und Steuersatz in den Blättern der Speisekarte. Im Betreiber-Zugriff (ADR 0075) ohne die
+// Befugnis zeigen sie nur, was gespeichert ist: jeder Chip gesperrt, die Gruppe verweist einmal auf den Grund im Kopf
+// des Blatts.
 export function ChoiceChips<T extends string>({
   title,
+  permission,
   options,
   isOn,
   onPick,
@@ -16,6 +19,8 @@ export function ChoiceChips<T extends string>({
   onBlocked,
 }: {
   readonly title: string;
+  // Mit welcher Befugnis im Betreiber-Zugriff gewählt werden kann.
+  readonly permission: OperatorPermission;
   readonly options: readonly { readonly id: T; readonly label: string }[];
   readonly isOn: (id: T) => boolean;
   readonly onPick: (id: T) => void;
@@ -27,7 +32,7 @@ export function ChoiceChips<T extends string>({
   readonly onBlocked?: (why: string) => void;
 }) {
   const titleId = useId();
-  const lockedWhy = useWriteLock() ?? ownWhy;
+  const lockedWhy = useWriteLock(permission) ?? ownWhy;
   const lockId = useWriteLockReasonId(lockedWhy);
   return (
     <div className="sheet__group">

@@ -33,7 +33,7 @@ Baut auf AP-223 und [AP-224](AP-224-betreiber-kundenzugriff-haertung.md) auf. Be
 - [x] Standard bleibt „gesperrt“: Ohne Auskunft oder mit leerer Auskunft ist im Zugriff jede ändernde Handlung gesperrt; ein Bedienelement ohne zugeordnete Befugnis bleibt im Zugriff immer gesperrt
 - [x] Schritt 1: Der Betreiber kann eine Bestellung weiterschalten, quittieren, stornieren, Notiz und Zeit ändern, die Adresse nachtragen, nachdrucken und über die Tagessuche finden; im Verlauf steht jede dieser Handlungen als „Betreiber“
 - [x] Schritt 2: Der Betreiber kann eine Bestellung aufnehmen (Abholung, Mitnehmen, Lieferung, mit Kombi) und eine bestehende ändern; Gesamtpreis von Hand, Mindestbestellwert erlassen und offene Straße oder Hausnummer sind gesperrt und stehen in keiner Anfrage; es gibt keinen Kundenvorschlag und keine Anfrage an die Kundensuche
-- [ ] Schritt 3: Der Betreiber kann die Karte pflegen (Artikel, Preise, Pflichtangaben, Verfügbarkeit, Archiv, Zutaten, Optionen, Kategorien, Größen, Wahlgruppen)
+- [x] Schritt 3: Der Betreiber kann die Karte pflegen (Artikel, Preise, Pflichtangaben, Verfügbarkeit, Archiv, Zutaten, Optionen, Kategorien, Größen, Wahlgruppen)
 - [x] Schritt 4: Der Betreiber kann Angebote und Kombis, Liefergebiete und Abholzeit, Öffnungszeiten und Schließtage pflegen und den Hinweis auf unvollständige Bestellungen als gesehen markieren
 - [ ] Weiter gesperrt, je mit dem sichtbaren Satz „Im Betreiber-Zugriff gesperrt.“ und einem Test „Tipp sendet nichts“: Personen, PIN und Geräte; Auskunft und Löschung von Kundendaten; Aufbewahrungsfristen; Rückruf-Zettel erledigen; Tagesabschluss; Feiertage für Angebote; KI-Annahme schalten
 - [ ] Kein geöffnetes Bedienelement spricht einen Weg an, den der Server sperrt; lehnt der Server eine geöffnete Handlung trotzdem ab (403), sagt die App das sichtbar und als Ansage; endet der Zugriff mitten in einer Eingabe (401), erscheint „Zugriff beendet“
@@ -180,6 +180,8 @@ Reste aus Schritt 2:
 - „Zugriff beenden“ verwirft eine offene, nicht abgeschickte Eingabe ohne Rückfrage. Bleibt eine *Änderung* ohne Bestätigung, gibt es am Ende keinen Hinweis.
 - „Adresse merken?“ ist im Zugriff offen wie am Server; ob der Betreiber die Einwilligung festhalten darf, gehört zu Q116.
 - Ungeprüft: Vorleser (NVDA, TalkBack), echter Drucker.
+
+**Schritt 3 (Karte) gebaut (2026-12-23), Vorführung steht aus.** Die Seite „Speisekarte“ und ihre Blätter fragen die Befugnis `menu` und sind damit offen wie beim Inhaber, ohne Sperrgrund. Der Server ist unverändert. `pnpm check:throwaway` und 35 Browser-Läufe (Betreiber und Karte) sind grün, die Prüfer melden keine Blocker. Eine Ablehnung heißt in der Karte jetzt „Das darfst du nicht.“ statt „Das darf nur der Inhaber.“ Rest, auch beim Inhaber: Scheitert das Nachladen der Pflegedaten nach dem Speichern, bleiben Allergene, Größen und „Von der Karte genommen“ ohne Hinweis auf altem Stand.
 
 Punkte der Abnahme, die mehrere Schritte betreffen, bleiben offen, bis der letzte sie erfüllt.
 
