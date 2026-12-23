@@ -17,11 +17,17 @@ import { quoteOrder } from './order-quote.js';
 import { readOrderingMenu } from './ordering-menu.js';
 import {
   findSpokenItems,
+  itemNameWithKind,
   spokenItemName,
   type SpokenItemHit,
   type SpokenItems,
 } from './spoken-item.js';
-import { pickBySizeName, pickBySizeWord, pickBySpokenSize } from './spoken-size.js';
+import {
+  pickBySizeName,
+  pickBySizeWord,
+  pickBySpokenSize,
+  splitSpokenSize,
+} from './spoken-size.js';
 import { readTenantClock } from './tenant-clock.js';
 
 // Artikel pruefen: nur bestellbare Artikel der Karte, Groesse, Extras und Zutaten, die weg sollen, per Namen zugeordnet
@@ -35,7 +41,7 @@ export async function checkMenuItem(
 ): Promise<MenuItemCheck> {
   const picked = await pickedItem(tx, args, ctx.now);
   if ('result' in picked) return picked.result;
-  const { item } = picked;
+  const { item, sizeInName } = picked;
   const notAvailable = {
     outcome: 'unavailable',
     next_step: 'offer_alternative',
@@ -47,9 +53,10 @@ export async function checkMenuItem(
   // Groessen-ID daneben stammt von vorher und zaehlt nicht. Allein gilt sie, wie sie ist. Eine fremde Groessen-, Wahl-,
   // Extra- oder Zutaten-ID hat Vorrang vor allem anderen, auch vor „aus“, wie in der Angebotspruefung.
   const { variant_id: variantId, ...withoutVariantId } = args;
-  const bySizeWords = variantId === undefined || args.size !== undefined;
+  const bySizeWords =
+    variantId === undefined || args.size !== undefined || sizeInName !== undefined;
   const variant = bySizeWords
-    ? pickVariant(item.variants, args.size)
+    ? pickSpokenVariant(item.variants, args.size, sizeInName)
     : (item.variants.find((v) => v.id === variantId) ?? 'not_on_item');
   const choiceIds = args.choice_ids ?? [];
   const choices = checkChoices(item.choice_groups, choiceIds);
@@ -261,7 +268,13 @@ const KIND_ONLY = { outcome: 'kind_only', next_step: 'ask_which_item' } as const
 const NO_COMBOS: ComboNameMatches = { exact: [], close: [] };
 const PART_NOT_ON_ITEM = { outcome: 'part_not_on_item', next_step: 'hand_to_human' } as const;
 
-type Picked = { readonly item: OrderingMenuItem } | { readonly result: MenuItemCheck };
+type Picked =
+  | {
+      readonly item: OrderingMenuItem;
+      // Die Groesse, die der Gast im Namen mitgesagt hat („Tonno in klein“).
+      readonly sizeInName?: string;
+    }
+  | { readonly result: MenuItemCheck };
 
 // Der Artikel der Anfrage oder schon die Antwort. Per ID nur ein bestellbarer Artikel der eigenen Karte; per Namen, wie
 // der Gast ihn sagt (`findSpokenItems`), ueber dieselbe Karte. Was nur aehnlich klingt, wird immer gefragt.
@@ -282,11 +295,12 @@ async function pickedItem(tx: Tx, args: CheckMenuItemArgs, now: Date): Promise<P
     }
     return byId === undefined ? { result: NOT_FOUND } : { item: asHeard(byId) };
   }
-  const found = findSpokenItems(categories, args.query);
+  const { found, sizeInName } = findWithSize(categories, args.query);
+  const size = sizeInName === undefined ? {} : { sizeInName };
   const exact = found.kind === 'items' && found.exact;
   const combos = exact ? NO_COMBOS : await findCombosByName(tx, args.query);
   if (byId !== undefined && combos.exact.length === 0 && idFitsName(found, byId.item.id)) {
-    return { item: asHeard(byId) };
+    return { item: asHeard(byId), ...size };
   }
   const hits = found.kind === 'items' || found.kind === 'kind_only' ? found.hits : [];
   // Der ganze Name entscheidet, ein Gericht vor einer Kombi. Auf einen Teil des Namens hin gilt eine Kombi nur, wenn kein
@@ -294,13 +308,42 @@ async function pickedItem(tx: Tx, args: CheckMenuItemArgs, now: Date): Promise<P
   const offers = combos.exact.length > 0 ? combos.exact : hits.length === 0 ? combos.close : [];
   if (offers.length > 0) return { result: await comboCheckOf(tx, offers, args.order_type, now) };
   const [only, second] = hits;
-  if (only === undefined) {
-    return { result: found.kind === 'similar' ? askSimilar(found.hits.map(asHeard)) : NOT_FOUND };
-  }
-  if (second === undefined) return { item: asHeard(only) };
+  if (only === undefined) return { result: withoutHit(found, asHeard) };
+  if (second === undefined) return { item: asHeard(only), ...size };
   // Mehr Gerichte einer Sorte, als eine Rueckfrage nennen kann: Fuenf davon herauszugreifen, klaenge wie die ganze Wahl.
   if (found.kind === 'kind_only' && hits.length > MAX_ITEM_CANDIDATES) return { result: KIND_ONLY };
   return { result: questionFor(hits.map(asHeard)) };
+}
+
+// Kein Gericht passt: die aehnlich klingenden zur Wahl oder „nicht gefunden“. War auch die Sorte verhoert, gehoert sie in
+// die Frage: Ein „ja“ auf „Meinen Sie Tonno?“ koennte dem Salat gelten.
+function withoutHit(
+  found: SpokenItems<OrderingMenuItem>,
+  asHeard: (hit: SpokenItemHit<OrderingMenuItem>) => OrderingMenuItem,
+): MenuItemCheck {
+  if (found.kind !== 'similar') return NOT_FOUND;
+  return askSimilar(
+    found.hits.map((hit) =>
+      found.misheardKind ? { ...hit.item, name: itemNameWithKind(hit) } : asHeard(hit),
+    ),
+  );
+}
+
+// Das Gericht in den Worten des Gastes. Steht die Groesse mit im Namen („Tonno in klein“), zaehlt sie nur dann eigens,
+// wenn kein Gericht so heisst: „Grosser Salat“ kann ein Name der Karte sein. Klingt das Ganze nach einem Gericht
+// („kleine Pomes“ nach „Kleine Pommes“), gilt das, ausser ohne die Groesse gleicht der Rest einem Gericht genau.
+function findWithSize(
+  categories: readonly { readonly name: string; readonly items: readonly OrderingMenuItem[] }[],
+  query: string,
+): { readonly found: SpokenItems<OrderingMenuItem>; readonly sizeInName?: string } {
+  const found = findSpokenItems(categories, query);
+  if (found.kind !== 'none' && found.kind !== 'similar') return { found };
+  const split = splitSpokenSize(query);
+  if (split === undefined) return { found };
+  const dish = findSpokenItems(categories, split.query);
+  const isBetter =
+    found.kind === 'none' ? dish.kind !== 'none' : dish.kind === 'items' && dish.exact;
+  return isBetter ? { found: dish, sizeInName: split.size } : { found };
 }
 
 // Name und Kennung zugleich: Die Kennung waehlt unter den Gerichten, die der Name trifft oder die aehnlich klingen, und
@@ -342,6 +385,18 @@ function distinctByName<T extends { readonly name: string }>(items: readonly T[]
     count.set(key, (count.get(key) ?? 0) + 1);
   }
   return items.filter((item) => count.get(normalizeSearchText(item.name)) === 1);
+}
+
+// Die Groesse aus dem eigenen Feld und aus dem Namen. Meinen beide verschiedene, wird gefragt.
+function pickSpokenVariant(
+  variants: readonly OrderingMenuVariant[],
+  size: string | undefined,
+  sizeInName: string | undefined,
+): OrderingMenuVariant | null {
+  const picked = pickVariant(variants, size ?? sizeInName);
+  if (size === undefined || sizeInName === undefined) return picked;
+  const inName = pickVariant(variants, sizeInName);
+  return inName !== null && inName !== picked ? null : picked;
 }
 
 // Ohne Groesse nur bei einer einzigen; sonst genau eine Groesse gleichen Namens, oder genau eine, deren Name mit der

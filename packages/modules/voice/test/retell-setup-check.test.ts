@@ -57,6 +57,12 @@ const appendToNodePrompt =
     node.instruction = { type: 'prompt', text: `${node.instruction?.text ?? ''}\n${text}` };
   };
 
+const sttOf = (s: RetellSetup, id: string) => {
+  const config = nodeWith(s, id).custom_stt_config;
+  if (config === undefined) throw new Error(`Testaufbau: ${id} ohne eigene Spracherkennung`);
+  return config;
+};
+
 const nodeWith = (s: RetellSetup, id: string): RetellNode => {
   const node = s.flow.nodes.find((n) => n.id === id);
   if (node === undefined) throw new Error(`Testaufbau: Knoten ${id} fehlt`);
@@ -730,19 +736,65 @@ describe('checkRetellSetup', () => {
       [
         'a speech recognition mode at the agent',
         (s) => {
-          s.agent['stt_mode'] = 'accurate';
+          s.agent.stt_mode = 'accurate';
         },
       ],
       [
-        'a speech recognition mode in the order round',
+        'the long pause for the whole agent',
         (s) => {
-          nodeWith(s, 'take')['stt_mode'] = 'accurate';
+          s.agent.stt_mode = 'custom';
+          s.agent.custom_stt_config = structuredClone(nodeWith(s, 'take').custom_stt_config);
+        },
+      ],
+      [
+        'another speech recognition mode in the order round',
+        (s) => {
+          nodeWith(s, 'take').stt_mode = 'accurate';
+        },
+      ],
+      [
+        'the default speech recognition in the order round',
+        (s) => {
+          delete nodeWith(s, 'take').stt_mode;
+          delete nodeWith(s, 'take').custom_stt_config;
+        },
+      ],
+      [
+        'another provider of speech recognition',
+        (s) => {
+          sttOf(s, 'take').provider = 'soniox';
+        },
+      ],
+      [
+        'another model of speech recognition',
+        (s) => {
+          sttOf(s, 'delivery').model = 'stt-rt-v6';
+        },
+      ],
+      [
+        'no fixed model of speech recognition',
+        (s) => {
+          delete sttOf(s, 'delivery').model;
+        },
+      ],
+      [
+        'a shorter pause than the template sets',
+        (s) => {
+          sttOf(s, 'start').endpointing_ms = 100;
+        },
+      ],
+      [
+        'the long pause where the guest only says yes or no',
+        (s) => {
+          const summary = nodeWith(s, 'summary');
+          summary.stt_mode = 'custom';
+          summary.custom_stt_config = structuredClone(sttOf(s, 'take'));
         },
       ],
       [
         'an own speech recognition setting in a node with a fixed sentence',
         (s) => {
-          nodeWith(s, 'summary')['custom_stt_config'] = { provider: 'azure', endpointing_ms: 1500 };
+          nodeWith(s, 'summary').custom_stt_config = { provider: 'azure', endpointing_ms: 1500 };
         },
       ],
       [

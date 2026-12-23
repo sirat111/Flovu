@@ -37,6 +37,9 @@ const isDish = (name: string) => (result: MenuItemCheck) =>
 const isSimilarTo = (name: string) => (result: MenuItemCheck) =>
   result.outcome === 'similar' && result.candidates[0]?.name === name;
 
+const inSize = (name: string, size: string) => (result: MenuItemCheck) =>
+  isDish(name)(result) && result.outcome === 'found' && result.variant_name === size;
+
 const MIXED_SALAD = 'Gemischter Salat';
 // Den Namen gibt es zweimal, deshalb hoert der Gast ihn mit der Kategorie.
 const RUSTICA_PIZZA = 'Pizza Rustica';
@@ -62,6 +65,13 @@ const CALLS: readonly (readonly [string, (result: MenuItemCheck) => boolean])[] 
   // Verhört: immer nur die Rückfrage, nie still übernommen.
   ['Pizza Vesufio', isSimilarTo('Vesuvio')],
   ['Ordolana', isSimilarTo('Ortolana')],
+  // Auch die Sorte verhört: Die Rückfrage nennt sie.
+  ['die Pisek Vesuvio', isSimilarTo('Pizza Vesuvio')],
+  ['Pisek Edna in kleiner', isSimilarTo('Pizza Etna')],
+  ['vegane Vesuvio', (result) => result.outcome === 'not_found'],
+  // Die Größe im selben Atemzug.
+  ['Pizza Etna in klein', inSize('Etna', 'klein')],
+  ['die Etna als große', inSize('Etna', 'groß')],
 ];
 
 const SIZES = ['Family', 'Party 60 x 40 cm'] as const;
@@ -96,6 +106,10 @@ export async function demoDishNames<A extends Asked>(
     const itemId = await seedItem(migrator, id, category, dish);
     await seedVariant(migrator, id, itemId, { name: 'Standard', priceCents: 900 });
   }
+  const etna = await seedItem(migrator, id, pizza, { name: 'Etna', itemNumber: '33' });
+  for (const [sortOrder, name] of ['klein', 'groß'].entries()) {
+    await seedVariant(migrator, id, etna, { name, priceCents: 800 + 200 * sortOrder, sortOrder });
+  }
   const tray = await seedItem(migrator, id, trays, { name: 'Blech Vulkano' });
   for (const [sortOrder, name] of SIZES.entries()) {
     await seedVariant(migrator, id, tray, { name, priceCents: 2000 + 500 * sortOrder, sortOrder });
@@ -103,8 +117,8 @@ export async function demoDishNames<A extends Asked>(
 
   ui.print(
     '\n   Pizzeria Telefon C (erfunden) führt „Vesuvio“ (Nr. 29) und „Rustica“ (Nr. 23a) in der Kategorie Pizza,\n' +
-      '   dazu „Pizza Rustica Spezial“, drei weitere Pizzen, eine „Rustica“ bei Pasta, Pizzabrötchen „Spinat“ und\n' +
-      '   „Gemischter Salat“ (Nr. 61). Der Gast sagt:',
+      '   dazu „Pizza Rustica Spezial“, drei weitere Pizzen, „Etna“ in klein und groß, eine „Rustica“ bei Pasta,\n' +
+      '   Pizzabrötchen „Spinat“ und „Gemischter Salat“ (Nr. 61). Der Gast sagt:',
   );
   for (const [query, expected] of CALLS) {
     const asked = await ask(id, { name: 'check_menu_item', args: { query } });

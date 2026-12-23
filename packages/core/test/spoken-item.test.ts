@@ -685,3 +685,97 @@ describe('findSpokenItems: misheard names', () => {
     expect(heard(query)).toEqual(NONE);
   });
 });
+
+// Die Spracherkennung verhört auch das Wort davor („Pisek Tuno“ für „Pizza Tonno“). Klingt es wie eine Sorte der Karte,
+// zählt der Name dahinter, aber nur als Rückfrage.
+describe('findSpokenItems: a misheard kind', () => {
+  const tuna = item('tuna-pizza', 'Tonno', '27');
+  const tunaOnion = item('tuna-onion', 'Speciale Tonno', '28');
+  const mushrooms = item('mushrooms', 'Funghi', '29');
+  const tunaSalad = item('tuna-salad', 'Tonno');
+  const mixed = item('mixed', 'Gemischt');
+  const menu = [
+    { name: 'Pizza', items: [tunaOnion, tuna, mushrooms] },
+    { name: 'Salate', items: [mixed] },
+  ];
+  const ask = (query: string) => summary(findSpokenItems(menu, query));
+
+  it.each([
+    ['Pisek Tuno', tuna],
+    ['die Pisek Tuno', tuna],
+    ['Pisek Tonno', tuna],
+    ['Tonno Pisek', tuna],
+    ['Bizza Funghi', mushrooms],
+    ['Piz za Funghi', mushrooms],
+    ['Pisek Fungi', mushrooms],
+    ['Zalat gemischt', mixed],
+  ])('„%s“ is asked about, never taken', (query, expected) => {
+    const result = ask(query);
+    expect(result.kind).toBe('similar');
+    expect(result.ids?.[0]).toBe(expected.id);
+  });
+
+  it('names the dish itself before one that only contains the word', () => {
+    expect(ask('Pisek Tuno')).toEqual(similarTo(tuna, tunaOnion));
+  });
+
+  it('offers only dishes of the kind that sounds alike', () => {
+    const both = [...menu, { name: 'Antipasti', items: [tunaSalad] }];
+    expect(summary(findSpokenItems(both, 'Pisek Tuno'))).toEqual(similarTo(tuna, tunaOnion));
+  });
+
+  // „Piza Funghi“ klingt als Ganzes auch wie „Pasta Funghi“; näher ist die Pizza.
+  it('puts the closest kind first when the whole phrase also sounds like another dish', () => {
+    const pasta = item('pasta-mushrooms', 'Pasta Funghi');
+    const both = [{ name: 'Pasta', items: [pasta] }, ...menu];
+    expect(summary(findSpokenItems(both, 'Piza Funghi'))).toEqual(similarTo(mushrooms));
+    expect(summary(findSpokenItems(both, 'Pasti Funghi'))).toEqual(similarTo(pasta));
+  });
+
+  it('also finds a short name behind it', () => {
+    const short = item('short', 'Mia');
+    const one = [{ name: 'Pizza', items: [short] }];
+    expect(summary(findSpokenItems(one, 'Pisek Mia'))).toEqual(similarTo(short));
+  });
+
+  it('never takes the word of a size for a misheard kind', () => {
+    const noodles = { ...item('noodles', 'Tonno'), variants: [{ name: 'Party (60 x 40 cm)' }] };
+    const one = [{ name: 'Pasta', items: [noodles] }];
+    expect(summary(findSpokenItems(one, 'Party Tonno'))).toEqual(NONE);
+    expect(summary(findSpokenItems(one, 'Pasti Tonno'))).toEqual(similarTo(noodles));
+  });
+
+  // Eine Eigenschaft bleibt eine Eigenschaft, auch wenn sie zufällig wie eine Sorte klingt.
+  it.each([
+    'vegane Tonno',
+    'vegan Tonno',
+    'glutenfreie Tonno',
+    'halal Tonno',
+    'nussfrei Tonno',
+    'laktosearme Tonno',
+  ])('„%s“ never turns into a kind that sounds alike', (query) => {
+    const alike = ['Vegano', 'Glutenfreio', 'Halalo', 'Nussfreio', 'Laktosearmo'].map((name) => ({
+      name,
+      items: [item(name, 'Tonno')],
+    }));
+    expect(summary(findSpokenItems(alike, query))).toEqual(NONE);
+  });
+
+  // Ein Wort, das keiner Sorte ähnlich klingt, kann etwas bedeuten. Es still zu übergehen, wäre gefährlich.
+  it.each([
+    'vegane Tonno',
+    'glutenfreie Tonno',
+    'laktosefreie Funghi',
+    'Lasagne Tonno',
+    'Pisek mit Tonno',
+    'Pisek ohne Tonno',
+    'Pisek',
+    'Pisek Gibtsnicht',
+  ])('„%s“ is similar to nothing', (query) => {
+    expect(ask(query)).toEqual(NONE);
+  });
+
+  it('keeps a kind of the menu that has no such dish', () => {
+    expect(ask('Salat Funki')).toEqual(NONE);
+  });
+});

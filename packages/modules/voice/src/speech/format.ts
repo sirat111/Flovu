@@ -10,6 +10,9 @@ export function euro(cents: number): string {
   return EURO.format(cents / 100);
 }
 
+// Statt „0,00 € Liefergebühr“, was die KI als „null Euro“ vorliest.
+export const FREE_DELIVERY = 'Die Lieferung ist kostenlos.';
+
 // Eine Uhrzeit des Restaurants („22:00" oder „22:00:00") ohne Sekunden.
 export function clock(timeOfDay: string): string {
   return timeOfDay.slice(0, 5);
