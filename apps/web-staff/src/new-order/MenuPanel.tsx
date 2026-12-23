@@ -6,6 +6,7 @@ import type {
   OrderingMenuVariant,
 } from '@fluvo/schemas';
 import { PlusIcon, TickIcon } from '../icons';
+import { useInOperatorAccess } from '../operator/write-lock';
 import { failureTitle, type LoadFailureKind } from '../orders/OverviewNotes';
 import { formatCents } from '../orders/format';
 import { missingItemCount } from '../menu-incomplete';
@@ -37,12 +38,19 @@ export function unavailableHint(item: Pick<OrderingMenuItem, 'name'>): string {
 }
 
 // Offline nicht geladen: neu laden hilft nicht, nach der Rückkehr lädt die Seite selbst neu.
-export const MENU_OFFLINE_TEXT = 'Karte ohne Verbindung nicht verfügbar — auf Papier aufnehmen.';
+// Im Betreiber-Zugriff (ADR 0075) ohne den Weg auf Papier.
+const MENU_OFFLINE_TEXT = 'Karte ohne Verbindung nicht verfügbar — auf Papier aufnehmen.';
+const MENU_OFFLINE_TEXT_NO_PAPER =
+  'Karte ohne Verbindung nicht verfügbar. Sie lädt, sobald die Verbindung wieder da ist.';
 
-export function menuAnnouncement(state: MenuState, offline = false): string {
+export function menuOfflineText(withPaper: boolean): string {
+  return withPaper ? MENU_OFFLINE_TEXT : MENU_OFFLINE_TEXT_NO_PAPER;
+}
+
+export function menuAnnouncement(state: MenuState, offline = false, withPaper = true): string {
   if (state.kind === 'loading') return 'Karte wird geladen…';
   if (state.kind === 'failed') {
-    if (offline) return MENU_OFFLINE_TEXT;
+    if (offline) return menuOfflineText(withPaper);
     return `${failureTitle(state.failure)}. Die Karte ließ sich nicht laden.`;
   }
   return '';
@@ -70,12 +78,13 @@ export function MenuPanel({
   readonly onAdd: (item: OrderingMenuItem, variant: OrderingMenuVariant) => void;
   readonly onRetry: () => void;
 }) {
+  const withPaper = !useInOperatorAccess();
   if (state.kind === 'loading') {
     return <p className="menu__state">Karte wird geladen…</p>;
   }
   if (state.kind === 'expired') return null;
   if (state.kind === 'failed' && offline) {
-    return <p className="menu__state">{MENU_OFFLINE_TEXT}</p>;
+    return <p className="menu__state">{menuOfflineText(withPaper)}</p>;
   }
   if (state.kind === 'failed') {
     return (

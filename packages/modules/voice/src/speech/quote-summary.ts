@@ -1,5 +1,6 @@
 import {
   MAX_SUMMARY_LENGTH,
+  SINGLE_PRICE_VARIANT_NAME,
   type SavedOrderQuoteCheck,
   type SavedQuoteDraft,
 } from '@fluvo/schemas';
@@ -115,9 +116,13 @@ function shortText(quote: SavedQuote, named: boolean): string {
   return `${positions} mit ${combos.length === 1 ? 'einem Angebot' : `${combos.length} Angeboten`}`;
 }
 
-// Gericht, Groesse, inbegriffene Belaege, Extras und „ohne“, mit `withChoices` auch die Wahl.
+// Gericht, Groesse, inbegriffene Belaege, Extras und „ohne“, mit `withChoices` auch die Wahl. Der Name des Einheitspreises
+// („Standard“) ist keine Groesse.
 function lineText(line: SavedLine, withChoices: boolean): string {
-  const variant = line.variant_name === null ? '' : ` ${line.variant_name}`;
+  const variant =
+    line.variant_name === null || line.variant_name === SINGLE_PRICE_VARIANT_NAME
+      ? ''
+      : ` ${line.variant_name}`;
   const parts = partsText(line.option_names, line.removed_names, [
     ...(withChoices ? line.choice_names : []),
     ...(line.included_names ?? []),
@@ -142,9 +147,11 @@ function recipientOf(draft: SavedQuoteDraft): string[] {
 }
 
 function totalOf(quote: SavedQuote): string {
-  return quote.delivery_fee_cents === null
-    ? `zusammen ${euro(quote.total_cents)}`
-    : `zusammen ${euro(quote.total_cents)} inklusive ${euro(quote.delivery_fee_cents)} Liefergebühr`;
+  const total = `zusammen ${euro(quote.total_cents)}`;
+  if (quote.delivery_fee_cents === null) return total;
+  return quote.delivery_fee_cents === 0
+    ? `${total} bei kostenloser Lieferung`
+    : `${total} inklusive ${euro(quote.delivery_fee_cents)} Liefergebühr`;
 }
 
 function timeOf(quote: SavedQuote): string[] {

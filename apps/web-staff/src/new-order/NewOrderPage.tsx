@@ -56,12 +56,7 @@ import {
 } from './DraftSheets';
 import { PLACE_REJECTION_TEXT, TO_PICKUP_TEXT, placeSentence } from './delivery-format';
 import { opensKeyboard } from './keyboard-open';
-import {
-  closedBlockText,
-  closedDetailText,
-  nextOpeningKnown,
-  recheckDelayMs,
-} from './opening-text';
+import { closedBlockText, closedDetailText, nextOpeningKnown } from './opening-text';
 import { choiceBlockText } from './line-choices';
 import { timeTextsOf, todayIn, whenOf } from './time-text';
 import { useTicketCombos } from './use-ticket-combos';
@@ -97,6 +92,7 @@ import {
   useRefocusAfterLoss,
   type FocusTarget,
 } from './use-draft-focus';
+import { useClosedRecheck, useDraftAccess } from './use-draft-access';
 import { useCreateOrder } from './use-create-order';
 import {
   useItemsStepState,
@@ -167,7 +163,14 @@ function addressErrorsOf(
 
 // Grund einer sicheren Ablehnung, mit nächstem Schritt; vollständig je Code. Nie ein Wert aus der
 // Eingabe (Regel 8) — nur Feldname oder Nummer der Position.
-function rejectionReason(rejection: DraftRejection, preorder: boolean): string {
+// `withPaper`: im Betreiber-Zugriff (ADR 0075) ohne den Weg auf Papier und ohne die Ausnahmen einer Person.
+function rejectionReason(
+  rejection: DraftRejection | null,
+  preorder: boolean,
+  withPaper: boolean,
+  exceptions: boolean,
+): string | null {
+  if (rejection === null) return null;
   switch (rejection.error) {
     case 'item_unavailable':
       return 'eine Position ist momentan aus. Entfernen oder ersetzen, dann erneut anlegen.';
@@ -198,15 +201,15 @@ function rejectionReason(rejection: DraftRejection, preorder: boolean): string {
     case 'closed':
       return preorder
         ? 'zur Wunschzeit hat das Restaurant geschlossen. Datum oder Uhrzeit ändern, dann erneut anlegen.'
-        : 'das Restaurant hat gerade geschlossen. Auf Papier aufnehmen oder später erneut anlegen.';
+        : `das Restaurant hat gerade geschlossen. ${withPaper ? 'Auf Papier aufnehmen oder später' : 'Später'} erneut anlegen.`;
     case 'requested_time_past':
       return 'die Wunschzeit ist schon vorbei. Datum oder Uhrzeit ändern, dann erneut anlegen.';
     case 'day_closed':
       return preorder
         ? 'der Tag der Wunschzeit ist schon abgeschlossen. Datum oder Uhrzeit ändern, dann erneut anlegen.'
-        : 'der Tag ist schon abgeschlossen. Auf Papier aufnehmen und beim Inhaber melden.';
+        : `der Tag ist schon abgeschlossen. ${withPaper ? 'Auf Papier aufnehmen und beim' : 'Beim'} Inhaber melden.`;
     case 'below_minimum_order':
-      return 'unter dem Mindestbestellwert. Artikel ergänzen oder als Ausnahme anlegen.';
+      return `unter dem Mindestbestellwert. Artikel ergänzen${exceptions ? ' oder als Ausnahme anlegen' : ', dann erneut anlegen'}.`;
     case 'outside_delivery_area':
       return `${PLACE_REJECTION_TEXT.outside_delivery_area.inSentence}. ${TO_PICKUP_TEXT}`;
     case 'delivery_unavailable':
@@ -236,8 +239,10 @@ function rejectionReason(rejection: DraftRejection, preorder: boolean): string {
       return 'die gewählte Kombi gilt so nicht. Anpassen oder „Kombi lösen“, dann erneut anlegen.';
     case 'forbidden_origin':
       return 'die Anfrage kam nicht von dieser Seite. Seite neu laden, dann erneut anlegen.';
+    case 'forbidden':
+      return 'das darfst du nicht.';
     case 'unknown':
-      return 'der Server hat die Anfrage abgelehnt. Erneut anlegen; hilft das nicht, auf Papier aufnehmen.';
+      return `der Server hat die Anfrage abgelehnt. Erneut anlegen; hilft das nicht, ${withPaper ? 'auf Papier aufnehmen' : 'beim Inhaber melden'}.`;
     default: {
       const unknown: never = rejection.error;
       return unknown;
@@ -516,7 +521,8 @@ function DraftPage({
   printingApi,
 }: DraftPageProps) {
   const offline = isOffline(connection);
-  const connectionReason = connectionReasonOf(connection);
+  const { withPaper, remembersCustomers, exceptionsAllowed, exceptionsLock } = useDraftAccess();
+  const connectionReason = connectionReasonOf(connection, withPaper);
   const menuHeadingId = useId();
   const createWhyId = useId();
   const nextWhyId = useId();
@@ -545,18 +551,8 @@ function DraftPage({
       : closedBlockText(nextOpening.reopensAt, timezone, now());
   const today = todayIn(now(), timezone);
   useClosedAnnouncement(nextOpening, connection, timezone, now, setSaid);
-  // Solange geschlossen ist, fragt die Seite wieder: zur genannten Öffnung, sonst gilt der stehende
-  // Zettel erst, wenn jemand ihn ändert. Der Knopf bliebe gesperrt, obwohl längst geöffnet ist.
   const { retry: retryPreview } = preview;
-  const closedAnswer =
-    preview.state.kind === 'ready' && !preview.state.preview.time.now.open
-      ? preview.state.preview.time.now
-      : null;
-  useEffect(() => {
-    if (closedAnswer === null) return;
-    const timer = setTimeout(retryPreview, recheckDelayMs(closedAnswer.reopens_at, now()));
-    return () => clearTimeout(timer);
-  }, [closedAnswer, retryPreview, now]);
+  const recheckClosed = useClosedRecheck(preview.state, retryPreview, now);
   // Angelegt, während diese Eingabe zu sehen war (oder über „… öffnen“ hierher): dann bekommt die
   // Bestätigung den Fokus. Beim bloßen Umschalten auf eine angelegte Eingabe bleibt er am Umschalter.
   const [createdHere] = useState(draft.submission.kind !== 'created');
@@ -630,6 +626,7 @@ function DraftPage({
     onDraftUpdate,
     onSessionExpired,
     connection,
+    exceptionsAllowed,
   });
 
   const { entries, menuItems } = useMenuEntries(menu.state, draft, onDraftChange);
@@ -713,6 +710,7 @@ function DraftPage({
     draft,
     preview: preview.state,
     offline,
+    lockedWhy: exceptionsLock,
     applyEdit: apply,
     say,
     onOpen: (facts) => setSheet({ total: facts }),
@@ -868,6 +866,7 @@ function DraftPage({
     preorderBlock,
     itemNameOf: (variantId) => entries.get(variantId)?.item.name,
     rejectedCombo: combos.rejectedCombo,
+    exceptionsAllowed,
   });
   const { placeMissing, nameExpected, missing } = createFacts;
 
@@ -919,6 +918,7 @@ function DraftPage({
     places: listedPlaces,
     onSessionExpired,
     delayMs: customerSearchDelayMs,
+    allowed: remembersCustomers,
     say,
     onPick: customerEdits.takeOver,
   });
@@ -943,6 +943,8 @@ function DraftPage({
     moreItems: customerEdits.moreItems,
     backToFill,
     dismissCreateSheet,
+    withPaper,
+    recheckClosed,
   });
 
   // „Eingabe verwerfen“ wie „Abbrechen“ im Prototyp: eine leere Eingabe ohne Rückfrage, sonst mit.
@@ -974,7 +976,7 @@ function DraftPage({
     );
   }
 
-  const outageText = outageTextOf(draft, openDuringOutage, offline);
+  const outageText = outageTextOf(draft, openDuringOutage, offline, withPaper);
   const rejection = submission.kind === 'editing' ? submission.rejection : null;
 
   const phoneField =
@@ -1008,7 +1010,7 @@ function DraftPage({
       ids={{ createWhyId, nextWhyId, outageId }}
       focus={draftFocus}
       facts={createFacts}
-      rejectionText={rejection === null ? null : rejectionReason(rejection, when === 'preorder')}
+      rejectionText={rejectionReason(rejection, when === 'preorder', withPaper, exceptionsAllowed)}
       lockKnownAtMount={lockKnownAtMount}
       onRetry={retry}
       onShowOverview={onShowOverview}
@@ -1144,6 +1146,7 @@ function DraftPage({
           timeHint={timeHint}
           manualTotal={{
             onEdit: manualTotal.facts === null ? undefined : manualTotal.open,
+            lockedWhy: manualTotal.lockedWhy,
             setWithoutSum: manualTotal.setWithoutSum,
             onRevert: manualTotal.canRevert ? manualTotal.revert : undefined,
           }}

@@ -57,9 +57,12 @@ function focusOnOutageNote(): boolean {
 // mit den Sätzen der Hülle. Die Hülle hat ihre eigene; beim Übergang in die Hülle hängt diese aus.
 export function OutageAnnouncer({
   connection,
+  withPaper = true,
   mountDelayMs = MOUNT_OUTAGE_SAY_DELAY_MS,
 }: {
   readonly connection: ConnectionStatus;
+  // Ob die Ansage den Weg auf Papier nennt; im Betreiber-Zugriff nicht.
+  readonly withPaper?: boolean;
   readonly mountDelayMs?: number;
 }) {
   const [spoken, setSpoken] = useState<{ readonly text: string; readonly key: number } | null>(
@@ -73,6 +76,7 @@ export function OutageAnnouncer({
     connection,
     speak,
     backSaid: () => BACK_SAID,
+    withPaper,
     mountDelayMs,
     alreadyHeard: focusOnOutageNote,
   });

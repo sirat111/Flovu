@@ -65,6 +65,8 @@ function setup(overrides: Partial<CreateActionsInput> = {}, refusal: Refusal = n
     moreItems: () => log.push('more items'),
     backToFill: (missing) => log.push(`back ${missing.field}`),
     dismissCreateSheet: (shown) => log.push(`dismiss ${String(shown.belowMinimum)}`),
+    withPaper: true,
+    recheckClosed: null,
     ...overrides,
   };
   return { actions: createActionsOf(input), log, sendDraft };

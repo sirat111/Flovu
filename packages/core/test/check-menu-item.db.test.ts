@@ -1784,6 +1784,71 @@ describe('checkMenuItem: a dish named as people talk', () => {
   });
 });
 
+describe('checkMenuItem: a misheard kind and a size within the name', () => {
+  it('asks with the kind in the name, so that a yes cannot mean a dish of another kind', async () => {
+    expect(await check({ query: 'Pisek Vesuvio' }, kindShop.tenantId)).toEqual({
+      outcome: 'similar',
+      next_step: 'ask_which_item',
+      candidates: [{ item_id: kindShop.vesuvio, name: 'Pizza Vesuvio' }],
+    });
+  });
+
+  it.each([
+    ['Pizza Margherita in klein', 'small'],
+    ['Pizza Margherita in kleiner', 'small'],
+    ['Pizza Margherita als große', 'large'],
+    ['die große Pizza Margherita', 'large'],
+  ] as const)('takes the size out of „%s“', async (query, size) => {
+    expect(await check({ query })).toMatchObject({
+      outcome: 'found',
+      item_id: shop.margherita.itemId,
+      variant_id: shop.margherita[size],
+    });
+  });
+
+  it('asks about a dish that sounds alike, also when the size stands behind it', async () => {
+    expect(await check({ query: 'Pisek Margerita in kleiner' })).toMatchObject({
+      outcome: 'similar',
+      candidates: [
+        { item_id: shop.margherita.itemId, name: 'Pizza Margherita' },
+        { item_id: shop.margheritaSpecial.itemId, name: 'Pizza Margherita Spezial' },
+      ],
+    });
+  });
+
+  it('still asks which dish when the size stands behind a name two dishes share', async () => {
+    expect(await check({ query: 'Margherita in klein' })).toMatchObject({
+      outcome: 'ambiguous',
+      next_step: 'ask_which_item',
+    });
+  });
+
+  it('finds the dish by its number when the size stands behind it', async () => {
+    expect(await check({ query: 'Nummer 29 klein' }, kindShop.tenantId)).toMatchObject({
+      item_id: kindShop.vesuvio,
+    });
+  });
+
+  it('asks for the size when the name and the size field contradict each other', async () => {
+    expect(await check({ query: 'Pizza Margherita groß', size: 'klein' })).toMatchObject({
+      outcome: 'size_unknown',
+      item_id: shop.margherita.itemId,
+    });
+    expect(await check({ query: 'Pizza Margherita groß', size: 'die große' })).toMatchObject({
+      outcome: 'found',
+      variant_id: shop.margherita.large,
+    });
+  });
+
+  it('goes by the size in the name, not by the size ID of before', async () => {
+    const args = { query: 'Pizza Margherita groß', variant_id: shop.margherita.small };
+    expect(await check(args)).toMatchObject({
+      outcome: 'found',
+      variant_id: shop.margherita.large,
+    });
+  });
+});
+
 describe('checkMenuItem: name and ID in one call', () => {
   const inKindShop = (args: CheckMenuItemArgs): Promise<MenuItemCheck> =>
     check(args, kindShop.tenantId);

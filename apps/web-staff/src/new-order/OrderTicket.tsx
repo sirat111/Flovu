@@ -8,6 +8,7 @@ import type {
   QuoteLine,
 } from '@fluvo/schemas';
 import { MinusIcon, NoteIcon, PenIcon, PlusIcon, TrashIcon } from '../icons';
+import { BlockedLine, describedByOf } from '../operator/write-lock';
 import { ORDER_TYPE_LABEL, formatCents } from '../orders/format';
 import {
   belowMinimumText,
@@ -133,6 +134,8 @@ function articles(count: number): string {
 export interface TicketManualTotal {
   // Summenzeile als Knopf; fehlt er, ist sie kein Knopf.
   readonly onEdit: (() => void) | undefined;
+  // Warum der Knopf nichts öffnet; fehlt es oder `null`, ist er offen.
+  readonly lockedWhy?: string | null;
   // Gesetzt, aber keine Summe: das Merkmal steht für sich.
   readonly setWithoutSum: boolean;
   // „Zurücknehmen“ am Merkmal; fehlt er (gesperrte Eingabe), gibt es den Knopf nicht.
@@ -303,6 +306,7 @@ export function OrderTicket({
           orderType={draft.orderType}
           onRetry={onRetryPreview}
           onEditTotal={manualTotal.onEdit}
+          totalLockedWhy={manualTotal.lockedWhy ?? null}
           reasonNamedBeside={reasonNamedBeside}
           manualUnconfirmed={manualTotal.setWithoutSum}
           totalLabel={totalLabel}
@@ -543,17 +547,21 @@ function ManualTotalMark({ onRevert }: { readonly onRevert: (() => void) | undef
 
 // Fette Summenzeile; mit `onEdit` ein Knopf „…, Gesamtpreis ändern“ (Stift).
 // `describedBy`: der Hinweis mit beiden Beträgen, solange ein Betrag gesetzt ist.
+// `lockedWhy`: gesperrt mit Grund darunter; ein Tipp sagt ihn nur.
 function TotalRow({
   cents,
   onEdit,
+  lockedWhy,
   describedBy,
   label,
 }: {
   readonly cents: Cents;
   readonly label: string;
   readonly onEdit: (() => void) | undefined;
+  readonly lockedWhy: string | null;
   readonly describedBy: string | undefined;
 }) {
+  const whyId = useId();
   if (onEdit === undefined) {
     return (
       <>
@@ -563,20 +571,24 @@ function TotalRow({
     );
   }
   return (
-    <button
-      type="button"
-      className="sum__tap"
-      data-sum-tap=""
-      aria-describedby={describedBy}
-      onClick={onEdit}
-    >
-      <span className="total">{label}</span>{' '}
-      <span className="total sum__amount">
-        {formatCents(cents)}
-        <PenIcon />
-      </span>
-      <span className="visually-hidden">, Gesamtpreis ändern</span>
-    </button>
+    <>
+      <button
+        type="button"
+        className="sum__tap"
+        data-sum-tap=""
+        aria-disabled={lockedWhy === null ? undefined : true}
+        aria-describedby={describedByOf(describedBy, lockedWhy === null ? null : whyId)}
+        onClick={onEdit}
+      >
+        <span className="total">{label}</span>{' '}
+        <span className="total sum__amount">
+          {formatCents(cents)}
+          <PenIcon />
+        </span>
+        <span className="visually-hidden">, Gesamtpreis ändern</span>
+      </button>
+      <BlockedLine why={lockedWhy} id={whyId} />
+    </>
   );
 }
 
@@ -586,6 +598,7 @@ function TicketSum({
   orderType,
   onRetry,
   onEditTotal,
+  totalLockedWhy,
   reasonNamedBeside,
   manualUnconfirmed,
   totalLabel,
@@ -597,6 +610,7 @@ function TicketSum({
   readonly orderType: OrderType;
   readonly onRetry: () => void;
   readonly onEditTotal: (() => void) | undefined;
+  readonly totalLockedWhy: string | null;
   readonly reasonNamedBeside: boolean;
   // Ein Betrag von Hand ist gesetzt, der Server bestätigt ihn nicht: keine Zeile fett.
   readonly manualUnconfirmed: boolean;
@@ -691,6 +705,7 @@ function TicketSum({
             <TotalRow
               cents={manual?.total_cents ?? quote.charge.computed_total_cents}
               onEdit={onEditTotal}
+              lockedWhy={totalLockedWhy}
               describedBy={manual === null ? undefined : changedId}
               label={totalLabel}
             />

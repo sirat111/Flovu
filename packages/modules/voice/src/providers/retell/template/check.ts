@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   NextStepSchema,
   RETELL_AGENT_NAME,
@@ -9,6 +10,7 @@ import {
   RETELL_MAX_BOOSTED_KEYWORDS,
   RETELL_MENU_DISH_PREFIX,
   RETELL_MENU_SIZE_PREFIX,
+  RETELL_PATIENT_RECOGNITION_NODE_IDS,
   RETELL_PRIVACY_TEXT,
   RETELL_SETUP_LIMITS,
   RETELL_SETUP_RULES,
@@ -98,9 +100,22 @@ const NOT_HANDOVER_STEPS: ReadonlySet<string> = new Set(
 const LISTENING_NODE_IDS: ReadonlySet<string> = new Set(RETELL_LISTENING_NODE_IDS);
 
 // Ein eigener Erkennungsmodus (`stt_mode`, `custom_stt_config`) kann einen anderen Erkennungs-Anbieter wählen, also einen
-// neuen Unterauftragsverarbeiter (ADR 0068, Nachtrag 2026-12-17); weder Agent noch Knoten tragen ihn.
-const keepsDefaultRecognition = (settings: Readonly<Record<string, unknown>>): boolean =>
-  settings['stt_mode'] === undefined && settings['custom_stt_config'] === undefined;
+// neuen Unterauftragsverarbeiter (ADR 0068, Nachtrag „Version 11“). Darum tragen ihn genau diese Knoten, mit genau dem
+// Anbieter, dem Modell und der Pause der Vorlage; der Agent und jeder andere Knoten keinen.
+const PATIENT_RECOGNITION_NODE_IDS: ReadonlySet<string> = new Set(
+  RETELL_PATIENT_RECOGNITION_NODE_IDS,
+);
+type Recognition = Pick<RetellNode, 'stt_mode' | 'custom_stt_config'>;
+const keepsDefaultRecognition = (settings: Recognition): boolean =>
+  settings.stt_mode === undefined && settings.custom_stt_config === undefined;
+const isPatientRecognition = ({ stt_mode, custom_stt_config }: Recognition): boolean =>
+  stt_mode === 'custom' &&
+  custom_stt_config !== undefined &&
+  isDeepStrictEqual({ ...custom_stt_config }, { ...LIMITS.patientRecognition });
+const recognizesAsTemplate = (node: RetellNode): boolean =>
+  PATIENT_RECOGNITION_NODE_IDS.has(node.id)
+    ? isPatientRecognition(node)
+    : keepsDefaultRecognition(node);
 
 // Genau diese Knoten tragen die Wartezeit der Vorlage, jeder andere keine.
 const waitsAsTemplate = (node: RetellNode): boolean =>
@@ -272,12 +287,13 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
     agent.end_call_after_silence_ms <= LIMITS.endCallAfterSilenceMs,
   // Wartezeit nach dem Satz des Gastes nur, wo er spricht und Pausen macht, und dort genau die der Vorlage; überall
   // sonst, auch für den ganzen Agenten, keine feste Pause, damit Ansage, Zusammenfassung und Anlegen zügig bleiben. Dazu
-  // passt Retell die Wartezeit dem Tempo des Gastes an. Die Spracherkennung bleibt bei Retells Standard.
+  // passt Retell die Wartezeit dem Tempo des Gastes an. Auch die Spracherkennung wartet nur dort auf weitere Worte.
   turn_taking: ({ flow, agent }) =>
     agent.enable_dynamic_responsiveness === LIMITS.dynamicResponsiveness &&
     agent.responsiveness === undefined &&
     flow.nodes.every(waitsAsTemplate) &&
-    [agent, ...flow.nodes].every(keepsDefaultRecognition),
+    keepsDefaultRecognition(agent) &&
+    flow.nodes.every(recognizesAsTemplate),
   function_endpoint: ({ flow, agent }) => {
     const urls = new Set(flow.tools.map((t) => t.url));
     // Alle Funktionen an einem Eingang, beim selben Server wie die Ereignisse.

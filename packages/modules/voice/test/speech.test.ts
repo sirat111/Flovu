@@ -427,6 +427,26 @@ describe('check_menu_item sentences', () => {
     expect(sizes).toContain('Welche Größe?');
   });
 
+  // Der Gast nennt eine Größe, das Gericht hat nur eine: „Es gibt Standard. Welche Größe?“ wäre keine Wahl.
+  it('says that there is only one size instead of offering a choice', () => {
+    const only = (name: string) => ({
+      ...MENU.size_unknown,
+      sizes: [{ variant_id: VARIANT, name }],
+    });
+    for (const call of [FIRST_ASK_ORDER_TYPE_KNOWN, FOLLOW_UP_ORDER_TYPE_KNOWN]) {
+      expect(speakMenuItemCheck(only('Standard'), call)).toBe(
+        'Pizza Margherita gibt es nur in einer Größe. Passt das?',
+      );
+      expect(speakMenuItemCheck(only('0,33 l'), call)).toBe(
+        'Pizza Margherita gibt es nur in 0,33 l. Passt das?',
+      );
+    }
+    expectSpeakable(
+      speakMenuItemCheck({ ...only(LONG), item_name: LONG }, FOLLOW_UP_ORDER_TYPE_KNOWN),
+      'size_unknown',
+    );
+  });
+
   it('stays short with long size names when it names the sizes', () => {
     const result = {
       ...MENU.size_unknown,
@@ -691,4 +711,39 @@ describe('get_customer_by_phone sentences', () => {
     const withName = { ...CUSTOMERS.found, name: 'Testkunde Geheim (erfunden)' };
     expect(speakCustomerCheck(withName)).not.toContain('Testkunde Geheim');
   });
+});
+
+describe('amounts of zero are said in words', () => {
+  it('validate_address calls a delivery without a fee free of charge', () => {
+    const text = speakAddressCheck({ ...ADDRESS.in_area, delivery_fee_cents: 0 });
+    expect(text).toContain('Die Lieferung ist kostenlos.');
+    expect(text).toMatch(/Mindestbestellwert 15,00\s?€/);
+    expect(text).not.toMatch(/0,00|Liefergebühr/);
+  });
+
+  it('validate_address leaves out a minimum order of zero', () => {
+    const paid = speakAddressCheck({ ...ADDRESS.in_area, min_order_cents: 0 });
+    expect(paid).toMatch(/Liefergebühr 2,50\s?€\./);
+    expect(paid).not.toMatch(/0,00|Mindestbestellwert/);
+    const free = speakAddressCheck({
+      ...ADDRESS.in_area,
+      delivery_fee_cents: 0,
+      min_order_cents: 0,
+      delivery_time_minutes: null,
+    });
+    expect(free).toBe(
+      'Wir liefern nach Testviertel-Mitte (erfunden). Die Lieferung ist kostenlos.',
+    );
+  });
+
+  it('quote_order calls a delivery without a fee free of charge', () => {
+    const text = speakOrderQuoteCheck({ ...QUOTE.ok, delivery_fee_cents: 0 });
+    expect(text).toContain('Die Lieferung ist kostenlos.');
+    expect(text).not.toMatch(/0,00|Liefergebühr/);
+  });
+});
+
+// Die Straße fehlt im Verzeichnis auch dann, wenn der Gast sie richtig nennt; mit der Postleitzahl geht es weiter.
+it('validate_address asks for the postal code without blaming the street', () => {
+  expect(speakAddressCheck(ADDRESS.street_not_found)).toBe('Wie ist die Postleitzahl?');
 });

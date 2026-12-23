@@ -76,6 +76,7 @@ describe('readAgentSpec', () => {
       restaurant_name: 'Trattoria Spec A (erfunden)',
       menu_names: [
         'klein',
+        'Pizza (erfunden)',
         'Pizza Muster (erfunden)',
         'Pizza Probe (erfunden)',
         'Pizza Weg (erfunden)',
@@ -87,6 +88,7 @@ describe('readAgentSpec', () => {
         'Pizza Weg (erfunden)',
       ],
       prompt_size_names: ['klein'],
+      category_names: ['Pizza (erfunden)'],
       template_version: 1,
       server_base_url: 'https://fluvo-test.invalid',
     });
@@ -97,6 +99,7 @@ describe('readAgentSpec', () => {
     expect(seenByB.restaurant_name).toBe('Trattoria Spec B (erfunden)');
     expect(seenByB.menu_names).toEqual([
       'klein',
+      'Pizza (erfunden)',
       'Pizza Fremd (erfunden)',
       'Pizza Probe (erfunden)',
     ]);
@@ -150,6 +153,7 @@ describe('readAgentSpec', () => {
     expect(await fingerprint(other)).toBe(beforeOther);
     expect((await spec(other)).menu_names).toEqual([
       'klein',
+      'Pizza (erfunden)',
       'Pizza Muster (erfunden)',
       'Pizza Probe (erfunden)',
       'Pizza Weg (erfunden)',

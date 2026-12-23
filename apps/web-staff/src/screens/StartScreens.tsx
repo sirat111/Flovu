@@ -14,9 +14,11 @@ const ENTERING_CONTEXT_ID = 'entering-context';
 
 export function LoadingScreen({
   connection,
+  noticeOf,
   statusRef,
 }: {
   readonly connection: ConnectionStatus;
+  readonly noticeOf: (connection: ConnectionStatus) => OutageNotice | null;
   readonly statusRef: RefObject<HTMLParagraphElement | null>;
 }) {
   return (
@@ -25,8 +27,8 @@ export function LoadingScreen({
         <Brand />
       </header>
       <main className="empty">
-        {/* Ohne Verbindung den Weg auf Papier schon zeigen, statt bis zum Zeitlimit zu warten. */}
-        {isOffline(connection) ? <OutageNote connection={connection} /> : null}
+        {/* Ohne Verbindung den Hinweis schon zeigen, statt bis zum Zeitlimit zu warten. */}
+        {isOffline(connection) ? <OutageNote connection={connection} noticeOf={noticeOf} /> : null}
         <p role="status" ref={statusRef} tabIndex={-1}>
           Einen Moment…
         </p>

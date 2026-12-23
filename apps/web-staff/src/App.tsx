@@ -27,7 +27,7 @@ import { createHealthApi, type HealthApi } from './api/health';
 import { createStaffAccessApi, type StaffAccessApi } from './api/staff-access';
 import { DEFAULT_TIMEOUT_MS } from './api/http';
 import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
-import { outageNoticeOf } from './connectivity/outage-notice';
+import { accessStartNoticeOf, outageNoticeOf } from './connectivity/outage-notice';
 import { OutageAnnouncer } from './connectivity/OutageNote';
 import { createTransportSignal, type TransportSignal } from './connectivity/transport-signal';
 import { useConnectivity, type ConnectivityTicker } from './connectivity/use-connectivity';
@@ -84,6 +84,7 @@ import {
   type AccessOwnerProps,
   type AccessShellProps,
 } from './operator/OperatorAccess';
+import { useAccessDrafts } from './operator/use-access-drafts';
 import {
   assignLocation,
   defaultAccessEndTimer,
@@ -431,16 +432,14 @@ function personStartAction(session: SessionInfo): Action {
   return { type: 'start_ok', session, area: staysInOwnerArea ? 'owner' : 'annahme' };
 }
 
-// Der Betreiber-Zugriff kennt `/neu` nicht; im Inhaber-Bereich trägt der Eintrag die Marke des Zugriffs,
-// damit Zurück wie beim Inhaber zwischen den Seiten wechselt.
+// Im Inhaber-Bereich trägt der Eintrag die Marke des Zugriffs, damit Zurück wie beim Inhaber zwischen den Seiten
+// wechselt. Ob `/neu` offen ist, entscheidet die Hülle an der Befugnis.
 function operatorAreaAtStart(session: OperatorSessionInfo): AccessArea {
   const { pathname } = window.location;
   if (isOwnerPath(pathname)) {
     window.history.replaceState(ownerAreaEntry(session.access_started_at), '', pathname);
     return 'owner';
   }
-  if (viewFromPath(pathname) === 'new')
-    window.history.replaceState(null, '', pathForView('orders'));
   return 'annahme';
 }
 
@@ -815,7 +814,8 @@ function AppScreens({
     dispatch({ type: 'connection_changed' });
     if (connection === 'online' && isOffline(seenConnection)) dispatch({ type: 'connection_back' });
   }
-  const notice = outageNoticeOf(connection);
+  const startNoticeOf = staffAccessMark ? accessStartNoticeOf : outageNoticeOf;
+  const notice = startNoticeOf(connection);
   const outage = isOffline(connection);
   // Muss das Tablet neu eingerichtet werden, gehören die Eingaben zu keinem Gerät mehr: verwerfen. Ein
   // Personenwechsel oder eine neue Anmeldung lässt sie stehen.
@@ -850,15 +850,8 @@ function AppScreens({
     dropSnapshot();
   }, [deviceReset, clearDrafts, dropSnapshot]);
   useWorkHold(screenHoldsWork(state) || resetWhilePending);
-  // Eingaben mit Kundenangaben bleiben höchstens bis zum Ende des Geschäftstags. Den Tag meldet der
-  // Server mit jeder Sitzung (Start, Anmeldung, Rückkehr ans Tablet); eine eigene Uhr gibt es dafür nicht.
-  const { observeBusinessDay } = drafts;
   const businessDay = state.screen === 'shell' ? state.session.business_day : null;
   const sessionTenant = state.screen === 'shell' ? state.session.tenant_id : null;
-  useEffect(() => {
-    if (businessDay === null) return;
-    observeBusinessDay(businessDay);
-  }, [businessDay, observeBusinessDay]);
   // Der Stand prüft Tag und Tenant der Sitzung selbst und löscht sich, wenn sie nicht mehr passen. Das Ergebnis
   // (auch ein gescheitertes Löschen) wertet der Baustein aus und meldet es über seinen Zustand.
   useEffect(() => {
@@ -868,7 +861,7 @@ function AppScreens({
   const bootedRef = useRef(false);
 
   // Betreiber-Zugriff (ADR 0075): Seiten zum Zugriff, „Zugriff beenden“ und der Wechsel der Bereiche ohne PIN.
-  const access = useOperatorAccess(accessPorts, state, dispatch);
+  const access = useOperatorAccess(useAccessDrafts(state, drafts, accessPorts), state, dispatch);
   const { accessExpired, onAccessCheck } = access;
 
   // Fokus-Ziele je Fläche (fluvo-accessibility: Fokus bei jedem Flächenwechsel führen).
@@ -1472,6 +1465,7 @@ function AppScreens({
       {shellShown ? null : (
         <OutageAnnouncer
           connection={connection}
+          withPaper={!staffAccessMark && state.screen !== 'access_page'}
           {...(outageSayDelayMs === undefined ? {} : { mountDelayMs: outageSayDelayMs })}
         />
       )}
@@ -1524,7 +1518,8 @@ function AppScreens({
       connection,
     } satisfies AccessOwnerProps;
 
-    if (state.screen === 'access_page') return <AccessPageView {...state} />;
+    if (state.screen === 'access_page')
+      return <AccessPageView {...state} orderUnclear={drafts.clearedWhilePending} />;
 
     if (state.screen === 'operator') {
       return (
@@ -1532,7 +1527,7 @@ function AppScreens({
           session={state.session}
           area={state.area}
           ending={state.ending}
-          returnsAfterEnd={access.returnsAfterEnd}
+          returnsAfterEnd={access.returnsAfterEnd && !hasPendingSubmission(drafts.state)}
           onEnd={access.endAccess}
           onToOwner={access.toOwner}
           onToAnnahme={access.toAnnahme}
@@ -1544,7 +1539,9 @@ function AppScreens({
     }
 
     if (state.screen === 'loading') {
-      return <LoadingScreen connection={connection} statusRef={loadingRef} />;
+      return (
+        <LoadingScreen connection={connection} noticeOf={startNoticeOf} statusRef={loadingRef} />
+      );
     }
 
     if (state.screen === 'start_error') {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { pickBySizeName, pickBySizeWord, pickBySpokenSize } from '../src/spoken-size.js';
+import {
+  pickBySizeName,
+  pickBySizeWord,
+  pickBySpokenSize,
+  splitSpokenSize,
+} from '../src/spoken-size.js';
 
 // Erfundene Größen einer Karte; gewählt wird per Maß, wie die Spracherkennung es schreibt.
 const named = (...names: string[]) => names.map((name) => ({ name }));
@@ -113,6 +118,18 @@ describe('pickBySizeWord', () => {
     [PIZZA, 'ich würde die große nehmen', '32 cm'],
     [PIZZA, 'eher die kleine', '26 cm'],
     [PIZZA, 'nur die kleine', '26 cm'],
+    // „in“ und „als“ leiten eine Größe nur ein.
+    [PIZZA, 'in klein', '26 cm'],
+    [PIZZA, 'in groß bitte', '32 cm'],
+    [PIZZA, 'als große', '32 cm'],
+    [THREE, 'in klein', '26 cm'],
+    [THREE, 'in der großen', '40 cm'],
+    [THREE, 'in mittlerem', '32 cm'],
+    // „in kleiner“ ist die gebeugte Grundform („in kleiner Größe“), keine Steigerung.
+    [THREE, 'in kleiner', '26 cm'],
+    [THREE, 'in kleiner bitte', '26 cm'],
+    [THREE, 'in einer kleiner', '26 cm'],
+    [named('Klein (26 cm)', 'Mittel (32 cm)', 'Groß (40 cm)'), 'in kleiner', 'Klein (26 cm)'],
   ])('%j: „%s“ is %s', (sizes, spoken, expected) => {
     expect(pickBySizeWord(sizes, spoken)?.name).toBe(expected);
   });
@@ -161,11 +178,13 @@ describe('pickBySizeWord', () => {
     [PIZZA, 'von der großen'],
     [PIZZA, 'die große ohne'],
     [PIZZA, 'die große Pizza'],
-    [THREE, 'in mittlerem'],
     // Bei drei Größen kann die Steigerung „eine Nummer anders“ heißen.
     [THREE, 'kleiner'],
     [THREE, 'kleiner bitte'],
     [THREE, 'die kleinere'],
+    [THREE, 'in kleinerer'],
+    [THREE, 'in kleinere'],
+    [THREE, 'kleiner als die große'],
     [THREE, 'größer'],
     [THREE, 'die größere'],
     [THREE, 'die größeren'],
@@ -244,5 +263,35 @@ describe('pickBySizeName', () => {
     [named('Klein (26 cm)', 'Groß (32 cm)'), 'nicht groß'],
   ])('%j: „%s“ is never guessed', (sizes, spoken) => {
     expect(pickBySizeName(sizes, spoken)).toBeNull();
+  });
+});
+
+// Schickt die KI die Größe im Namen mit („Pizza Tonno in klein“), werden beide getrennt.
+describe('splitSpokenSize', () => {
+  it.each([
+    ['Pizza Tonno in klein', 'Pizza Tonno', 'in klein'],
+    ['Pisek Tuno in kleiner', 'Pisek Tuno', 'in kleiner'],
+    ['Pizza Tonno groß', 'Pizza Tonno', 'groß'],
+    ['Pizza Tonno als große bitte', 'Pizza Tonno', 'als große bitte'],
+    ['Pizza Tonno, die kleine', 'Pizza Tonno', 'die kleine'],
+    ['Pizza Tonno in der kleinen Größe', 'Pizza Tonno', 'in der kleinen Größe'],
+    ['eine kleine Pizza Tonno', 'Pizza Tonno', 'eine kleine'],
+    ['große Tonno', 'Tonno', 'große'],
+  ])('„%s“ is „%s“ in „%s“', (query, name, size) => {
+    expect(splitSpokenSize(query)).toEqual({ query: name, size });
+  });
+
+  it.each([
+    'Pizza Tonno',
+    'Pizza Tonno mit kleinem Salat',
+    'in klein',
+    'die große',
+    'klein',
+    '',
+    'Pizza Tonno in',
+    'Pizza Tonno nicht groß',
+    'kleine Pizza Tonno groß',
+  ])('„%s“ carries no size to split off', (query) => {
+    expect(splitSpokenSize(query)).toBeUndefined();
   });
 });

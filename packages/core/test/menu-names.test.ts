@@ -5,7 +5,7 @@ import { templatePlan } from './helpers/menu-import-template.js';
 
 // Die Namensliste der Karte, rein: Gleiche Namen (ohne Groß/klein und überzählige Leerzeichen) werden ein Eintrag mit
 // allen Arten, die Reihenfolge folgt dem Vergleichsschlüssel und hängt nicht von der Eingabe ab. Aus einem Import-Plan
-// kommen die Namen von Gerichten, Größen, Wahlen und Extras, nicht die von Kategorien, Gruppen und Zutaten. Von gleichen
+// kommen die Namen von Gerichten, Größen, Wahlen, Extras und Kategorien, nicht die von Gruppen und Zutaten. Von gleichen
 // Namen bleibt die Schreibweise, die nach Zeichencode zuerst kommt („Oliven“ vor „oliven“). Erfundene Namen.
 
 const RAW: readonly RawMenuName[] = [
@@ -115,12 +115,19 @@ describe('importPlanMenuNames', () => {
     );
     expect(byKind('extra').sort()).toEqual(['Extra Käse', 'Oliven', 'Peperoni'].sort());
     expect(byKind('combo')).toEqual([]);
-    expect(names).toHaveLength(18);
+    expect(names).toHaveLength(21);
   });
 
-  it('leaves out categories, choice groups and ingredients', () => {
+  it('lists the kinds of the menu, which a guest says along with the dish', () => {
+    const names = collectMenuNames(importPlanMenuNames(templatePlan()));
+    for (const name of ['Pizza', 'Nudeln', 'Getränke']) {
+      expect(names).toContainEqual({ name, kinds: ['category'] });
+    }
+  });
+
+  it('leaves out choice groups and ingredients', () => {
     const names = collectMenuNames(importPlanMenuNames(templatePlan())).map((e) => e.name);
-    for (const absent of ['Pizza', 'Nudeln', 'Getränke', 'Nudelsorte', 'Soße', 'Mozzarella']) {
+    for (const absent of ['Nudelsorte', 'Soße', 'Mozzarella']) {
       expect(names).not.toContain(absent);
     }
   });

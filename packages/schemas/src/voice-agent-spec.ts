@@ -58,6 +58,9 @@ export const AgentSpecSchema = z
     // Zutaten oder Nummern. Teilmenge von `menu_names`; der volle Fingerabdruck trägt sie, der Rahmen nicht.
     prompt_dish_names: sortedUniqueNames,
     prompt_size_names: sortedUniqueNames,
+    // Die Kategorien („Pizza“), ebenfalls aus `menu_names`: Der Gast sagt sie fast immer mit, und die Hörhilfe braucht sie
+    // auch, wenn nicht alle Namen hineinpassen.
+    category_names: sortedUniqueNames,
     template_version: z.number().int().positive(),
     server_base_url: ServerBaseUrlSchema,
   })

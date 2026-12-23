@@ -22,6 +22,7 @@ describe('the deadlines of the server against the limits of the setup at Retell'
         menu_names: [],
         prompt_dish_names: [],
         prompt_size_names: [],
+        category_names: [],
         template_version: RETELL_TEMPLATE_VERSION,
         server_base_url: 'https://fluvo-test.invalid',
       }),

@@ -25,7 +25,7 @@ import { AgentSpecSchema, MenuNamesSchema, type MenuNames } from '@fluvo/schemas
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // Die Namensliste der Karte gegen echtes PostgreSQL als `fluvo_app` (ADR 0068 Punkt 3): Namen von Gerichten, Größen,
-// Wahlen, Extras und Kombis, ohne Preise, Verfügbarkeit, Beschreibungen und Allergene. Archiviertes fehlt, „gerade nicht
+// Wahlen, Extras, Kombis und Kategorien, ohne Preise, Verfügbarkeit, Beschreibungen und Allergene. Archiviertes fehlt, „gerade nicht
 // verfügbar“ und ausgeschaltete Kombis bleiben. Gleiche Namen sind ein Eintrag, die Reihenfolge ist fest. Restaurant B
 // mit einem gleich benannten Gericht sieht nur seine Karte. Erfundene Namen und Daten.
 
@@ -46,6 +46,17 @@ async function seedRestaurantA(): Promise<string> {
     name: 'Getränke (erfunden)',
     sortOrder: 1,
   });
+
+  // Eine entfernte Kategorie und eine ohne Gericht sagt kein Gast.
+  const old = await seedCategory(migrator, t, menu, { name: 'Altes (erfunden)', sortOrder: 2 });
+  await seedItem(migrator, t, old, { name: 'Altes Gericht (erfunden)', archivedAt: ARCHIVED });
+  await runAsTenant(migrator, t, async () => {
+    await migrator.query(`update menu_categories set archived_at = $1 where id = $2`, [
+      ARCHIVED,
+      old,
+    ]);
+  });
+  await seedCategory(migrator, t, menu, { name: 'Leeres (erfunden)', sortOrder: 3 });
 
   const salami = await seedItem(migrator, t, pizza, {
     name: 'Pizza Salami (erfunden)',
@@ -162,11 +173,13 @@ describe('readMenuNames', () => {
     expect(await read(a)).toEqual([
       { name: 'dünn (erfunden)', kinds: ['choice'] },
       { name: 'Extra Käse (erfunden)', kinds: ['extra'] },
+      { name: 'Getränke (erfunden)', kinds: ['category'] },
       { name: 'groß', kinds: ['size'] },
       { name: 'klein', kinds: ['size'] },
       { name: 'Kombi Abend (erfunden)', kinds: ['combo'] },
       { name: 'Kombi Pause (erfunden)', kinds: ['combo'] },
       { name: 'Oliven (erfunden)', kinds: ['choice', 'extra'] },
+      { name: 'Pizza (erfunden)', kinds: ['category'] },
       { name: 'Pizza Salami (erfunden)', kinds: ['item'] },
       { name: 'Pizza Tonno (erfunden)', kinds: ['item'] },
       { name: 'Wasser (erfunden)', kinds: ['item'] },
@@ -199,7 +212,8 @@ describe('readMenuNames', () => {
       'Käserand (erfunden)',
       'Kombi Alt (erfunden)',
       'Pizzatag (erfunden)',
-      'Pizza (erfunden)',
+      'Altes (erfunden)',
+      'Leeres (erfunden)',
       'Teig (erfunden)',
       'Champignons (erfunden)',
       'Standard',
@@ -230,6 +244,7 @@ describe('readMenuNames', () => {
       { name: 'Extra Fremd (erfunden)', kinds: ['extra'] },
       { name: 'Kombi Fremd (erfunden)', kinds: ['combo'] },
       { name: 'mittel (erfunden)', kinds: ['size'] },
+      { name: 'Pizza (erfunden)', kinds: ['category'] },
       { name: 'Pizza Fremd (erfunden)', kinds: ['item'] },
       { name: 'Pizza Salami (erfunden)', kinds: ['item'] },
     ]);
@@ -268,6 +283,7 @@ describe('readMenuNames', () => {
         'menu_item_choice_groups',
         'menu_item_choices',
         'offers',
+        'menu_categories',
       ]),
     );
     expect(bindings.flatMap((binding) => binding.unbound.map((r) => r.table))).toEqual([]);
@@ -337,6 +353,7 @@ describe('readMenuNames — the same names archived at one restaurant and active
       { name: 'Extra Eins (erfunden)', kinds: ['extra'] },
       { name: 'Größe Eins (erfunden)', kinds: ['size'] },
       { name: 'Kombi Eins (erfunden)', kinds: ['combo'] },
+      { name: 'Pizza (erfunden)', kinds: ['category'] },
       { name: 'Pizza Gleich (erfunden)', kinds: ['item'] },
       { name: 'Wahl Eins (erfunden)', kinds: ['choice'] },
     ]);
@@ -347,6 +364,7 @@ describe('readMenuNames — the same names archived at one restaurant and active
       { name: 'Extra Zwei (erfunden)', kinds: ['extra'] },
       { name: 'Größe Zwei (erfunden)', kinds: ['size'] },
       { name: 'Kombi Zwei (erfunden)', kinds: ['combo'] },
+      { name: 'Pizza (erfunden)', kinds: ['category'] },
       { name: 'Pizza Gleich (erfunden)', kinds: ['item'] },
       { name: 'Wahl Zwei (erfunden)', kinds: ['choice'] },
     ]);
@@ -368,6 +386,7 @@ describe('readMenuNames — invisible characters in stored names', () => {
     expect(names).toEqual([
       { name: 'Extra Käse (erfunden)', kinds: ['extra'] },
       { name: 'klein', kinds: ['size'] },
+      { name: 'Pizza (erfunden)', kinds: ['category'] },
       { name: 'Pizza Weich (erfunden)', kinds: ['item'] },
     ]);
     expect(AgentSpecSchema.shape.menu_names.safeParse(names.map((e) => e.name)).success).toBe(true);

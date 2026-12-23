@@ -119,6 +119,26 @@ describe('speakQuoteSummary with the remembered address', () => {
   });
 });
 
+describe('speakQuoteSummary without empty phrases', () => {
+  // Ein Gericht ohne Größen trägt seinen einen Preis unter „Standard“; das ist keine Größe.
+  it('never says the name of a single price', () => {
+    const quote: SavedQuote = {
+      ...PICKUP_QUOTE,
+      lines: [{ ...LEMONADE, item_index: 0, variant_name: 'Standard' }],
+    };
+    expect(speakQuoteSummary(quote, pickupArgs())).toContain('1 Limonade (erfunden),');
+  });
+
+  it('calls a delivery without a fee free of charge', () => {
+    const summary = speakQuoteSummary(
+      { ...DELIVERY_QUOTE, delivery_fee_cents: 0, total_cents: 2400 },
+      deliveryArgs(),
+    );
+    expect(summary).toContain(`zusammen ${euro(2400)} bei kostenloser Lieferung`);
+    expect(summary).not.toMatch(/0,00\s?€ Liefer|Liefergebühr/);
+  });
+});
+
 describe('speakQuoteSummary with extras and removed ingredients', () => {
   it('names the choice with „mit“, extras as „extra …“ and removed ingredients as „ohne …“', () => {
     const quote: SavedQuote = {

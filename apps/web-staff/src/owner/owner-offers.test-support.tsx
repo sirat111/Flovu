@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 import type {
   CreateOfferBody,
@@ -335,10 +336,13 @@ export function renderOffers(
     menuApi = fakeMenuApi(),
     // Die Wartezeit vor einer Wiederholung: ohne Angabe sofort vorbei, aber gezählt.
     wait = vi.fn<Wait>(() => Promise.resolve()),
+    // Was die App um die Seite legt, etwa den Betreiber-Zugriff.
+    frame = (page) => page,
   }: {
     readonly connection?: ConnectionStatus;
     readonly menuApi?: MenuApi;
     readonly wait?: ReturnType<typeof vi.fn<Wait>>;
+    readonly frame?: (page: ReactNode) => ReactNode;
   } = {},
 ) {
   const onShowOverview = vi.fn();
@@ -346,21 +350,22 @@ export function renderOffers(
   const onSheetChange = vi.fn();
   // Ob die Seite ein Neuladen der App aufhält (offene Eingabe, laufendes Speichern).
   const holds = createWorkHolds();
-  const view = (status: ConnectionStatus) => (
-    <WorkHoldsProvider value={holds}>
-      <OwnerOffers
-        api={api}
-        menuApi={menuApi}
-        connection={status}
-        timezone={TZ}
-        now={() => NOW}
-        wait={wait}
-        onSessionExpired={onSessionExpired}
-        onShowOverview={onShowOverview}
-        onSheetChange={onSheetChange}
-      />
-    </WorkHoldsProvider>
-  );
+  const view = (status: ConnectionStatus) =>
+    frame(
+      <WorkHoldsProvider value={holds}>
+        <OwnerOffers
+          api={api}
+          menuApi={menuApi}
+          connection={status}
+          timezone={TZ}
+          now={() => NOW}
+          wait={wait}
+          onSessionExpired={onSessionExpired}
+          onShowOverview={onShowOverview}
+          onSheetChange={onSheetChange}
+        />
+      </WorkHoldsProvider>,
+    );
   const { rerender, unmount } = render(view(connection));
   return {
     onShowOverview,

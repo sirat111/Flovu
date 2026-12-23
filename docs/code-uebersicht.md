@@ -78,7 +78,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 - *Grundausstattung:* Einrichtungsseite, **Bereichswahl**, Person + PIN; jede Server-Antwort mit Zod geprüft; **Verbindungs-Ampel**; **Ausfall-Lesestand**.
 - *Die Annahme:* **Übersicht** mit **„Zurückrufen“** (`callbacks/`); **„Bestellung ändern"** als neue Fassung; **„Heute"** mit Suche und Verlauf; **„Ausdrucken"**; **„Neue Bestellung"** (Straßenvorschläge, Vorbestellung, **Stammkunden-Vorschlag**) mit **Idempotenz-Schlüssel**; **KI-Annahme**-Schalter (`ai-intake/`); `live/` **klingelt**.
 - *Der Inhaberbereich* (`owner/`): **Übersicht** mit Tageszahlen; **Tagesabschluss**; **Speisekarte**, **Lieferzonen**, **Öffnungszeiten**; **Tagespreis-Angebote** (mit **Feiertagen**); **Löschfristen**; **Mitarbeiter und Geräte**; **KI und Annahmestopp** (nur An/Aus); **Protokoll**.
-- *Im Betreiber-Zugriff* (`operator/`): mit Hinweisbalken, nichts im Gerät; „Zugriff beenden“ führt über eine Zwischenseite zurück in den Betreiber-Bereich.
+- *Im Betreiber-Zugriff* (`operator/`): mit Hinweisbalken, nichts im Gerät; offen ist nur, was der Server erlaubt.
 - *Regeln:* Regel 2 (nur `@fluvo/schemas`, nie der Kern); Regel 5 (rechnet nie); Regel 8; Regel 9 (Karte nur vom Server).
 
 ### `apps/web-operator` — der Betreiber-Bereich

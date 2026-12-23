@@ -911,6 +911,25 @@ describe('createRetellAgentAdmin: read back', () => {
       },
     ],
     [
+      'another speech recognition at the agent',
+      (e, ref) => {
+        e.tamperAgent(ref.agentId, 0, (agent) => {
+          agent['stt_mode'] = 'accurate';
+        });
+      },
+    ],
+    [
+      'another speech recognition at a node fluvo sends none for',
+      (e, ref) => {
+        e.tamperFlow(ref.flowId, 0, (flow) => {
+          const node = recordsOf(flow['nodes']).find((n) => n['id'] === 'summary');
+          if (node === undefined) throw new Error('Testaufbau: keine Zusammenfassung');
+          node['stt_mode'] = 'custom';
+          node['custom_stt_config'] = { provider: 'soniox', endpointing_ms: 800 };
+        });
+      },
+    ],
+    [
       'an analysis after the call',
       (e, ref) => {
         e.tamperAgent(ref.agentId, 0, (agent) => {
@@ -961,6 +980,14 @@ describe('createRetellAgentAdmin: read back', () => {
       const nodes: unknown = flow['nodes'];
       if (!Array.isArray(nodes) || !isRecord(nodes[0])) throw new Error('Testaufbau: kein Knoten');
       nodes[0]['display_position'] = { x: 12, y: 34.5 };
+    });
+    expect(await admin.readBack(ref, 0, specWith())).toEqual({ ok: true });
+  });
+
+  it('the default speech recognition written out by Retell is no mismatch', async () => {
+    const ref = await created();
+    emu.tamperAgent(ref.agentId, 0, (agent) => {
+      agent['stt_mode'] = 'fast';
     });
     expect(await admin.readBack(ref, 0, specWith())).toEqual({ ok: true });
   });

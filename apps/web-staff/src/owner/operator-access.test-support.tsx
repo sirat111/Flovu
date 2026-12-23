@@ -1,7 +1,11 @@
 import { render, type RenderResult } from '@testing-library/react';
 import { expect } from 'vitest';
 import type { ReactNode } from 'react';
-import type { OperatorPermission, OperatorSessionInfo } from '@fluvo/schemas';
+import {
+  OperatorPermissionSchema,
+  type OperatorPermission,
+  type OperatorSessionInfo,
+} from '@fluvo/schemas';
 import { AccessBanner } from '../operator/AccessBanner';
 import { ACCESS_REASON_ID, WriteLockProvider } from '../operator/write-lock';
 
@@ -28,18 +32,56 @@ const SESSION: OperatorSessionInfo = {
 
 const NO_END = () => undefined;
 
-// Sperre und Balken, wie die App sie im Zugriff um eine Seite legt.
-export function LockedAccess({ children }: { readonly children: ReactNode }) {
+// Sperre und Balken, wie die App sie im Zugriff um eine Seite legt. Ohne `permissions` ist alles gesperrt.
+export function LockedAccess({
+  permissions,
+  children,
+}: {
+  readonly permissions?: readonly OperatorPermission[] | undefined;
+  readonly children: ReactNode;
+}) {
   return (
-    <WriteLockProvider locked reasonOnPage>
+    <WriteLockProvider locked permissions={permissions} reasonOnPage>
       <AccessBanner session={SESSION} ending="idle" returnsAfterEnd={false} onEnd={NO_END} />
       {children}
     </WriteLockProvider>
   );
 }
 
-export function renderLocked(ui: ReactNode): RenderResult {
-  return render(<LockedAccess>{ui}</LockedAccess>);
+export function renderLocked(
+  ui: ReactNode,
+  permissions?: readonly OperatorPermission[],
+): RenderResult {
+  return render(<LockedAccess permissions={permissions}>{ui}</LockedAccess>);
+}
+
+// Alle Befugnisse außer den genannten: Damit bleibt eine Seite zu, die an einer davon hängt.
+export function allPermissionsBut(
+  ...missing: readonly OperatorPermission[]
+): readonly OperatorPermission[] {
+  return OperatorPermissionSchema.options.filter((permission) => !missing.includes(permission));
+}
+
+// Die Seite oder das Blatt ist offen: kein Sperrgrund unter dem Titel, keiner im Kopf eines Blatts, keiner am Ort; kein
+// Knopf nennt ihn, kein Verweis führt ins Leere.
+export function expectOpen(scope: HTMLElement = document.body): void {
+  expect(document.getElementById(ACCESS_REASON_ID)).toBeNull();
+  expect(scope.querySelectorAll(SHEET_REASON)).toHaveLength(0);
+  expect(scope.querySelectorAll('.page__access, .blocked--info')).toHaveLength(0);
+  expect(scope.textContent).not.toContain(LOCK_REASON);
+  expectReferencesResolve(scope);
+}
+
+// Jede ID in `aria-describedby` und `aria-labelledby` steht genau einmal im Dokument.
+export function expectReferencesResolve(scope: HTMLElement = document.body): void {
+  for (const attribute of ['aria-describedby', 'aria-labelledby']) {
+    for (const element of scope.querySelectorAll(`[${attribute}]`)) {
+      const ids = (element.getAttribute(attribute) ?? '').split(' ').filter(Boolean);
+      for (const id of ids) {
+        expect(document.querySelectorAll(`[id="${id}"]`), `${attribute} → ${id}`).toHaveLength(1);
+      }
+    }
+  }
 }
 
 // Wie die App im Zugriff die Annahme umgibt: ohne gemeinsame Stelle, der Grund steht am Ort. Ohne `permissions` ist alles
@@ -65,6 +107,11 @@ export function expectLockedAtPlace(button: HTMLElement): void {
   const ids = (button.getAttribute('aria-describedby') ?? '').split(' ');
   expect(ids).toContain(line?.id);
   for (const id of ids) expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
+}
+
+// Der zweite Satz einer Seite, auf der im Zugriff nie etwas offen ist, unter dem Sperrgrund im selben Hinweis.
+export function pageReasonDetail(): string | undefined {
+  return pageReason().querySelector('b + span')?.textContent;
 }
 
 function pageReason(): HTMLElement {

@@ -196,6 +196,13 @@ export const RETELL_SETUP_LIMITS = {
   // ihm die KI nicht ins Wort; jede Antwort dort kommt höchstens eine Sekunde später. Für den ganzen Agenten setzt die
   // Vorlage sie nicht, sonst wartete auch jede Antwort auf ein Ja (ADR 0068, Nachträge 2026-12-16 und 2026-12-17).
   listeningResponsiveness: 0.9,
+  // Wie lange die Spracherkennung nach dem letzten Wort auf weitere wartet, bevor sie den Satz abschließt, nur in den
+  // Knoten `RETELL_PATIENT_RECOGNITION_NODE_IDS`. Retells Standard sind 100 ms: „Pizza … Tonno“ kam dann als zwei
+  // Bruchstücke an. 800 ms überbrücken eine Sprechpause im Satz und liegen noch unter der Sekunde, die die KI dort
+  // ohnehin wartet (`listeningResponsiveness`). Anbieter und Modell sind fest die, die das Retell-Dashboard für diesen
+  // Agenten auch ohne die Einstellung nennt: Ein anderer wäre ein neuer Unterauftragsverarbeiter (ADR 0068, Nachtrag
+  // „Version 11“).
+  patientRecognition: { provider: 'deepgram', model: 'nova-3', endpointing_ms: 800 },
   // Retell passt die Wartezeit dazu an das Sprechtempo und das bisherige Gespräch an
   // (`api-references/create-agent.md`, `enable_dynamic_responsiveness`).
   dynamicResponsiveness: true,
@@ -219,6 +226,16 @@ export const RETELL_SETUP_LIMITS = {
 // Rückfrage des Servers nach Name oder Straße. Nur sie tragen die Wartezeit `listeningResponsiveness`.
 export const RETELL_LISTENING_NODE_IDS = ['take', 'delivery', 'quote_ask'] as const;
 
+// Die Knoten, in denen die Spracherkennung auf weitere Worte wartet (`patientRecognition`): dieselben, dazu die, nach
+// deren Satz der Gast ebenso frei antwortet — die Ansage, auf die oft schon die ganze Bestellung folgt, die Bitte, sie zu
+// wiederholen, und der Hinweis des Servers. Wo ein Ja oder Nein genügt, bleibt es bei Retells schnellem Standard.
+export const RETELL_PATIENT_RECOGNITION_NODE_IDS = [
+  'start',
+  ...RETELL_LISTENING_NODE_IDS,
+  'quote_again',
+  'hint_back',
+] as const;
+
 // Die Leitplanken, die `checkRetellSetup` einzeln prüft, in fester Reihenfolge. In Klammern die Herkunft im Studio
 // (`retell-ai/flow/bestellung/leitplanken.md`) bzw. die Regel aus CLAUDE.md.
 export const RETELL_SETUP_RULES = [
@@ -233,7 +250,7 @@ export const RETELL_SETUP_RULES = [
   'contact_memory', // R5: Kontaktgedächtnis und DNC-Erkennung aus
   'max_call_duration', // R6: Höchstdauer
   'silence', // R7: Erinnerung und Ende bei Stille
-  'turn_taking', // Pausen des Gastes: Wartezeit genau in den Knoten, in denen er Bestellung, Namen und Adresse sagt, angepasst an sein Tempo; Spracherkennung beim Standard
+  'turn_taking', // Pausen des Gastes: Wartezeit genau in den Knoten, in denen er Bestellung, Namen und Adresse sagt, angepasst an sein Tempo; die Spracherkennung wartet nur dort auf weitere Worte, Anbieter und Modell fest
   'function_endpoint', // ein Eingang für alle Funktionen, mit signiertem `call`
   'function_unknown', // nur Funktionen, die der Server beantwortet
   'function_timeout', // R8: Frist und Wiederholung je Funktion
@@ -312,6 +329,14 @@ export type RetellNodeType = z.infer<typeof RetellNodeTypeSchema>;
 const RetellDisplayPositionSchema = z.object({ x: z.number(), y: z.number() }).strict();
 export type RetellDisplayPosition = z.infer<typeof RetellDisplayPositionSchema>;
 
+// Eigene Spracherkennung (`AgentOverrideConfig` in `create-conversation-flow`, dieselben Felder in `create-agent`).
+export const RetellSttModeSchema = z.enum(['fast', 'accurate', 'custom']);
+export const RetellCustomSttConfigSchema = z.looseObject({
+  provider: z.string().min(1),
+  model: z.string().min(1).optional(),
+  endpointing_ms: z.number().int().positive(),
+});
+
 export const RetellNodeSchema = z.looseObject({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -320,6 +345,9 @@ export const RetellNodeSchema = z.looseObject({
   interruption_sensitivity: z.number().min(0).max(1).optional(),
   // Wartezeit vor der Antwort, nur solange der Knoten aktiv ist (`AgentOverrideConfig` in `create-conversation-flow`).
   responsiveness: z.number().min(0).max(1).optional(),
+  // Ebenso nur, solange der Knoten aktiv ist.
+  stt_mode: RetellSttModeSchema.optional(),
+  custom_stt_config: RetellCustomSttConfigSchema.optional(),
   boosted_keywords: z.array(z.string()).optional(),
   edges: z.array(RetellEdgeSchema).optional(),
   else_edge: RetellEdgeSchema.optional(),
@@ -457,6 +485,9 @@ export const RetellAgentSettingsSchema = z.looseObject({
   end_call_after_silence_ms: z.number().int().positive(),
   // Eine feste Wartezeit vor jeder Antwort; die Vorlage setzt sie nur an einzelnen Knoten.
   responsiveness: z.number().min(0).max(1).optional(),
+  // Setzt die Vorlage nur an einzelnen Knoten, nie für den ganzen Agenten.
+  stt_mode: RetellSttModeSchema.optional(),
+  custom_stt_config: RetellCustomSttConfigSchema.optional(),
   enable_dynamic_responsiveness: z.boolean(),
   boosted_keywords: z.array(z.string()),
   guardrail_config: z

@@ -13,7 +13,7 @@ import type { OrderPrintCopiesApi } from '../api/printing';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { keepFocusInside } from '../focus-trap';
 import { SheetPrintSaidRegion } from '../printing/print-said';
-import { BlockedLine, LockedHere, useBlockedReasonId, useWriteLock } from '../operator/write-lock';
+import { BlockedLine, useBlockedReasonId } from '../operator/write-lock';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
   ADVANCE_ACTION,
@@ -498,49 +498,6 @@ function NotPrintedNotes({
   );
 }
 
-// „Ändern“ steht bei den Knöpfen daneben. Im Betreiber-Zugriff ist es einzeln gesperrt, während die anderen offen sind:
-// Dann steht es mit seinem Grund als Paar unter ihnen. Sind sie alle gesperrt, gilt der eine Grund oben.
-function AmendButton({
-  order,
-  target,
-  onAmend,
-  blockedReason,
-  disabled,
-  describedBy,
-  place,
-}: {
-  readonly order: OrderDetail;
-  readonly target: OrderTarget;
-  readonly onAmend: SheetDetailHandler | undefined;
-  readonly blockedReason: string | null;
-  readonly disabled: true | undefined;
-  readonly describedBy: string | undefined;
-  readonly place: 'row' | 'below';
-}) {
-  const whyId = useId();
-  const accessLock = useWriteLock();
-  const alone = accessLock !== null && blockedReason !== accessLock;
-  if (onAmend === undefined || alone !== (place === 'below')) return null;
-  const button = (
-    <button
-      type="button"
-      className="btn"
-      aria-disabled={alone || disabled}
-      aria-describedby={alone ? whyId : describedBy}
-      onClick={(event) => onAmend(target, event.currentTarget, order)}
-    >
-      Ändern
-    </button>
-  );
-  return alone ? (
-    <LockedHere why={accessLock} id={whyId}>
-      {button}
-    </LockedHere>
-  ) : (
-    button
-  );
-}
-
 function SheetActions({
   order,
   onAdvance,
@@ -577,14 +534,6 @@ function SheetActions({
     id: order.id,
     orderNumber: order.order_number,
     orderType: order.order_type,
-  };
-  const amend = {
-    order,
-    target,
-    onAmend,
-    blockedReason,
-    disabled,
-    describedBy: why,
   };
   // Abholung und Mitnehmen bezahlt der Kunde an der Kasse des Restaurants (ADR 0033); die Summe nennt
   // die Annahme ihm. Vorleser hören den Hinweis beim Fokus auf die Haupt-Aktion.
@@ -653,7 +602,17 @@ function SheetActions({
             {order.order_type === 'delivery' ? 'Lieferzeit ändern' : 'Abholzeit ändern'}
           </button>
         )}
-        <AmendButton {...amend} place="row" />
+        {onAmend === undefined ? null : (
+          <button
+            type="button"
+            className="btn"
+            aria-disabled={disabled}
+            aria-describedby={why}
+            onClick={(event) => onAmend(target, event.currentTarget, order)}
+          >
+            Ändern
+          </button>
+        )}
         {onNote === undefined ? null : (
           <button
             type="button"
@@ -687,7 +646,6 @@ function SheetActions({
           Stornieren
         </button>
       </div>
-      <AmendButton {...amend} place="below" />
     </div>
   );
 }

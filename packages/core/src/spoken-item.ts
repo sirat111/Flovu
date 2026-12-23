@@ -2,7 +2,7 @@ import { MAX_SIMILAR_CANDIDATES, normalizeSearchText } from '@fluvo/schemas';
 import { matchesAtWordStart } from './menu-item-suggestions.js';
 import { ARTICLES, withoutLeadingArticles } from './spoken-articles.js';
 import { wordNumber } from './spoken-number.js';
-import { phraseForm, soundDistance, soundOf } from './spoken-words.js';
+import { lettersApart, phraseForm, soundDistance, soundOf } from './spoken-words.js';
 
 // Ein Gericht finden, wie ein Gast es nennt: mit der Sorte („Pizza Vesuvio“ fuer „Vesuvio“ in der Kategorie „Pizza“),
 // mit der Nummer („die Neunundzwanzig“), mit beidem, gebeugt („einen grünen Salat“) oder nur mit dem Namen. Rein, ueber
@@ -13,6 +13,7 @@ interface NamedItem {
   readonly id: string;
   readonly name: string;
   readonly item_number: string | null;
+  readonly variants?: readonly { readonly name: string }[];
 }
 
 export interface SpokenItemHit<T> {
@@ -28,7 +29,12 @@ export type SpokenItems<T> =
   // Der Gast nannte nur die Sorte.
   | { readonly kind: 'kind_only'; readonly hits: readonly SpokenItemHit<T>[] }
   // Nichts passt, aber diese klingen aehnlich, das aehnlichste zuerst: nur zum Nachfragen, nie als Treffer.
-  | { readonly kind: 'similar'; readonly hits: readonly SpokenItemHit<T>[] };
+  // `misheardKind`: Auch das Wort fuer die Sorte war nicht zu verstehen; die Rueckfrage muss sie nennen.
+  | {
+      readonly kind: 'similar';
+      readonly misheardKind: boolean;
+      readonly hits: readonly SpokenItemHit<T>[];
+    };
 
 interface Category {
   // Die Woerter des Namens; Verbindungswoerter („vom“ in „Fleisch vom Grill“) nennen allein keine Sorte.
@@ -71,7 +77,7 @@ export function findSpokenItems<T extends NamedItem>(
   const found = lookUp(entries, said);
   if (found.kind !== 'none') return found;
   const similar = similarTo(entries, said);
-  return similar.length === 0 ? found : { kind: 'similar', hits: hitsOf(similar) };
+  return similar === undefined ? found : { kind: 'similar', ...similar };
 }
 
 function lookUp<T extends NamedItem>(entries: readonly Entry<T>[], said: string): SpokenItems<T> {
@@ -292,13 +298,13 @@ function withNumber<T extends NamedItem>(
 // --- Klang -------------------------------------------------------------------------------------------
 
 // Nur wenn sonst nichts passt: das Gericht mit der genannten Nummer, dessen Name nicht zu verstehen war, dann die
-// Gerichte, deren Name aehnlich klingt, das aehnlichste zuerst.
+// Gerichte, deren Name aehnlich klingt, das aehnlichste zuerst; zuletzt die, bei denen auch die Sorte verhoert ist.
 function similarTo<T extends NamedItem>(
   entries: readonly Entry<T>[],
   said: string,
-): readonly Entry<T>[] {
+): { readonly misheardKind: boolean; readonly hits: readonly SpokenItemHit<T>[] } | undefined {
   const phrase = betweenLinks(said.split(' '));
-  if (phrase === '' || spokenNumber(phrase) !== undefined) return [];
+  if (phrase === '' || spokenNumber(phrase) !== undefined) return undefined;
   // Nennt der Rest nur eine Sorte („Salat Nummer 27“ bei einer Pizza 27), gibt es nichts zu fragen.
   const numbered = numberedOf(phrase).filter(
     ({ rest }) => onlyKind(entries, rest, false).length === 0,
@@ -306,32 +312,126 @@ function similarTo<T extends NamedItem>(
   const byNumber = numbered.flatMap(({ number, count }) =>
     entries.filter((e) => !count && number !== undefined && e.number === number),
   );
-  const bySound = soundingLike(entries, [phrase, ...numbered.map((n) => n.rest)]);
-  return [...new Set([...byNumber, ...bySound])].slice(0, MAX_SIMILAR_CANDIDATES);
+  const phrases = [phrase, ...numbered.map((n) => n.rest)];
+  const bySound = soundingLike(entries, [
+    saidOfKind(phrases),
+    saidOfMisheardKind(entries, phrases),
+  ]);
+  const hits = [...new Set([...byNumber, ...bySound.map((s) => s.entry)])].slice(
+    0,
+    MAX_SIMILAR_CANDIDATES,
+  );
+  if (hits.length === 0) return undefined;
+  const misheardKind = bySound.some((s) => s.misheardKind && hits.includes(s.entry));
+  return { misheardKind, hits: hitsOf(hits) };
 }
 
-// Nennt der Gast eine Sorte, zaehlt nur der Name dahinter und nur ein Gericht dieser Sorte. Ein laengerer Name passt auch
-// mit ebenso vielen seiner Woerter. Klingt einer gleich, zaehlen die nur aehnlichen nicht.
-function soundingLike<T>(
+// Was der Gast ueber die Gerichte einer Kategorie gesagt haben kann.
+interface Said {
+  readonly words: string;
+  // Wie weit seine Sorte von der Kategorie entfernt klingt; 0, wenn er sie oder gar keine nennt.
+  readonly kindDistance: number;
+  readonly misheardKind: boolean;
+}
+type SaidOf = (category: Category) => readonly Said[];
+
+// Nennt der Gast eine Sorte, zaehlt nur der Name dahinter und nur ein Gericht dieser Sorte.
+function saidOfKind(phrases: readonly string[]): SaidOf {
+  const splits = phrases.flatMap(splitsOf);
+  return (category) =>
+    [...phrases, ...splits.filter((s) => names(s.kind, category)).map((s) => s.rest)].map(
+      (words) => ({ words, kindDistance: 0, misheardKind: false }),
+    );
+}
+
+// „Pisek Tuno“: Ein oder zwei Woerter vor oder hinter dem Namen, die nur so aehnlich wie eine Sorte klingen. Ein Wort der
+// Karte ist nie eine verhoerte Sorte, und eines, das keiner Sorte aehnelt, kann etwas bedeuten: Dann wird nicht gefragt.
+// Ueber „mit“ oder „ohne“ hinweg gehoert der Name nicht zur Sorte.
+function saidOfMisheardKind<T extends NamedItem>(
   entries: readonly Entry<T>[],
   phrases: readonly string[],
-): readonly Entry<T>[] {
-  const splits = phrases.flatMap(splitsOf);
-  const scored = entries.flatMap((entry) => {
-    const inKind = splits.filter((s) => names(s.kind, entry.category)).map((s) => s.rest);
-    const distances = [...phrases, ...inKind].flatMap((words) =>
-      namesOfLength(entry.name, words.split(' ').length).flatMap(
-        (name) => soundDistance(soundOf(words), soundOf(name)) ?? [],
+): SaidOf {
+  const known = new Set(
+    entries.flatMap(({ name, hit }) =>
+      [name, ...(hit.item.variants ?? []).map((v) => searchForm(v.name))].flatMap((text) =>
+        text.split(' '),
       ),
-    );
-    return distances.length === 0 ? [] : [{ entry, distance: Math.min(...distances) }];
+    ),
+  );
+  const splits = phrases.flatMap((phrase) => {
+    const words = phrase.split(' ');
+    return [1, 2].flatMap((length) => [
+      { kind: words.slice(0, length), rest: words.slice(length) },
+      { kind: words.slice(-length), rest: words.slice(0, -length) },
+    ]);
+  });
+  const misheard = splits.filter(
+    ({ kind, rest }) =>
+      rest.length > 0 &&
+      !ADDING_WORDS.has(rest[0] ?? '') &&
+      !ADDING_WORDS.has(rest[rest.length - 1] ?? '') &&
+      kind.every((word) => !known.has(word) && !LINK_WORDS.has(word) && !PROPERTY.test(word)) &&
+      !entries.some((e) => names(kind, e.category)),
+  );
+  return (category) =>
+    misheard.flatMap(({ kind, rest }) => {
+      const distances = category.words.flatMap((word) => kindDistanceOf(kind.join(''), word) ?? []);
+      return distances.length === 0
+        ? []
+        : [
+            {
+              words: rest.join(' '),
+              kindDistance: Math.min(...distances),
+              misheardKind: true,
+            },
+          ];
+    });
+}
+
+// Eigenschaften, an denen Gesundheit oder Glaube haengen kann („vegane“, „glutenfreie“, „halal“): nie eine Sorte, die nur
+// aehnlich klingt.
+const PROPERTY = /^(?:vegan|vegetar|halal|kosc?her)|(?:frei|arm)(?:e[mnrs]?)?$/;
+
+// Weiter als bei einem Namen („pisek“ fuer „pizza“), denn dahinter muss noch der Name passen: ein Laut anders, bei
+// gleichem Anlaut zwei. Kurze Woerter klingen schnell aehnlich und zaehlen nicht.
+function kindDistanceOf(spoken: string, onMenu: string): number | undefined {
+  if (spoken.length < MIN_STEM || onMenu.length < MIN_STEM || LINK_WORDS.has(onMenu)) {
+    return undefined;
+  }
+  const [said, kind] = [soundOf(spoken), soundOf(onMenu)];
+  const distance = lettersApart(said, kind);
+  return distance <= (said[0] === kind[0] ? 2 : 1) ? distance : undefined;
+}
+
+// Die Gerichte, deren Name aehnlich klingt wie das Gesagte. Ein laengerer Name passt auch mit ebenso vielen seiner
+// Woerter, aber erst nach dem, der ganz passt. Klingt einer gleich, zaehlen die nur aehnlichen nicht.
+function soundingLike<T>(
+  entries: readonly Entry<T>[],
+  readings: readonly SaidOf[],
+): readonly { readonly entry: Entry<T>; readonly misheardKind: boolean }[] {
+  const scored = entries.flatMap((entry) => {
+    const matches = readings
+      .flatMap((saidOf) => saidOf(entry.category))
+      .flatMap(({ words, kindDistance, misheardKind }) =>
+        namesOfLength(entry.name, words.split(' ').length).flatMap((name) => {
+          const apart = soundDistance(soundOf(words), soundOf(name));
+          if (apart === undefined) return [];
+          return [{ distance: kindDistance + apart, part: name !== entry.name, misheardKind }];
+        }),
+      );
+    const [best] = matches.sort(byDistance);
+    return best === undefined ? [] : [{ entry, ...best }];
   });
   const best = Math.min(...scored.map((s) => s.distance));
-  return scored
-    .filter((s) => best > 0 || s.distance === 0)
-    .sort((a, b) => a.distance - b.distance)
-    .map((s) => s.entry);
+  return scored.filter((s) => best > 0 || s.distance === 0).sort(byDistance);
 }
+
+interface Scored {
+  readonly distance: number;
+  readonly part: boolean;
+}
+const byDistance = (a: Scored, b: Scored): number =>
+  a.distance - b.distance || Number(a.part) - Number(b.part);
 
 // Der ganze Name und jede Folge von `length` seiner Woerter.
 function namesOfLength(name: string, length: number): readonly string[] {
@@ -437,8 +537,8 @@ export function spokenItemName(
   return elsewhere ? itemNameWithKind(hit) : hit.item.name;
 }
 
-// Traegt der Name die Sorte schon, bleibt er, wie er ist.
-function itemNameWithKind(hit: SpokenItemHit<NamedItem>): string {
+// Der Name mit seiner Kategorie davor („Pizza Tonno“). Traegt er die Sorte schon, bleibt er, wie er ist.
+export function itemNameWithKind(hit: SpokenItemHit<NamedItem>): string {
   const category = categoryOf(hit.category);
   const carriesKind = searchForm(hit.item.name)
     .split(' ')

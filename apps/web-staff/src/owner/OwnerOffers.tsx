@@ -34,7 +34,7 @@ import './owner-offer-sheet.css';
 import './owner-combos.css';
 
 export type { OfferMenuApi } from './use-offer-menu';
-import { PageAccessReason } from '../operator/write-lock';
+import { PageAccessReason, PageAccessScope } from '../operator/write-lock';
 
 // Tagespreis-Angebote des Inhabers (Prototyp inhaber-angebote, ADR 0065 Punkt 2): je Angebot eine Karte mit Name,
 // Zustand als Wort, Preis groß, Tagen, Bestellarten und der Auswahl in Kurzform, dazu Ein- und Ausschalten, Anlegen,
@@ -60,6 +60,15 @@ export interface OwnerOffersProps {
   readonly onShowOverview?: () => void;
   // Blatt offen: Kopf und Leiste des Rahmens werden inert (Dialog-Muster).
   readonly onSheetChange?: (open: boolean) => void;
+}
+
+// Warum Angebote und Kombis bzw. die Feiertage gerade nicht zu ändern sind. Feiertage trägt nur der Inhaber ein: Sie
+// fragen ohne Befugnis und bleiben im Betreiber-Zugriff gesperrt.
+function useOffersLocks(connection: ConnectionStatus) {
+  return {
+    offersWhy: useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY, 'offers'),
+    holidaysWhy: useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY),
+  };
 }
 
 // Sperrgründe der Seite: Ändern (Betreiber-Zugriff, ohne Verbindung), Schalten und Erneut laden (solange eins davon
@@ -139,7 +148,16 @@ function unreadableIdsOf(data: OwnerOffersResponse | null): string[] {
   );
 }
 
-export function OwnerOffers({
+// Im Betreiber-Zugriff (ADR 0075) ist die Seite mit der Befugnis `offers` offen, bis auf die Feiertage; sonst gesperrt.
+export function OwnerOffers(props: OwnerOffersProps) {
+  return (
+    <PageAccessScope permission="offers">
+      <OwnerOffersPage {...props} />
+    </PageAccessScope>
+  );
+}
+
+function OwnerOffersPage({
   api,
   menuApi,
   connection,
@@ -189,11 +207,8 @@ export function OwnerOffers({
   const menu = { menuState, loadMenu };
   const comboSheet = useComboSheet({ ...editingInputs, ...menu, connection, list: combos });
   const toggling = busyId !== null || combos.toggle.busyId !== null;
-  const { changeWhy, why, retryWhy } = pageWhys(
-    useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY),
-    toggling,
-    retrying,
-  );
+  const { offersWhy, holidaysWhy } = useOffersLocks(connection);
+  const { changeWhy, why, retryWhy } = pageWhys(offersWhy, toggling, retrying);
   const retryControl = {
     retrying,
     why: retryWhy,
@@ -261,7 +276,7 @@ export function OwnerOffers({
           <OfferHolidaysSection
             ids={ids}
             data={data}
-            why={changeWhy}
+            why={holidaysWhy}
             inputs={{ ...shared, wait, reload }}
           />
         </main>

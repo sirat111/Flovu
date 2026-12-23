@@ -155,7 +155,7 @@ describe('OwnerOffers: Angebot fehlt nach dem Neuladen', () => {
   });
 
   it.each([
-    [{ status: 'forbidden' } as const, 'Das darf nur der Inhaber.'],
+    [{ status: 'forbidden' } as const, 'Das darfst du nicht.'],
     [{ status: 'unclear' } as const, 'Keine sichere Antwort.'],
     [{ status: 'invalid', paths: [] } as const, 'Das ließ sich so nicht schalten.'],
     [

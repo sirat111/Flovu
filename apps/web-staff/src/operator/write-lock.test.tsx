@@ -6,7 +6,9 @@ import { SheetHead } from '../SheetHead';
 import {
   ACCESS_REASON_ID,
   BlockedLine,
+  LockedHere,
   PageAccessReason,
+  PageAccessScope,
   SheetReasonScope,
   useBlockedReasonId,
   useInOperatorAccess,
@@ -109,6 +111,26 @@ describe('Im Zugriff, unabhängig von der Befugnis', () => {
     expect(read('stand')).toBe('true false true');
   });
 
+  it('gibt ein Feld nur mit seiner Befugnis frei, und auch dann nicht, solange etwas läuft', () => {
+    function Field({ busy }: { readonly busy: boolean }) {
+      const readOnly = useReadOnlyField(busy, 'offers');
+      return <output aria-label={busy ? 'läuft' : 'ruht'}>{String(readOnly)}</output>;
+    }
+    const fields = (
+      <>
+        <Field busy={false} />
+        <Field busy />
+      </>
+    );
+    const { unmount } = access(fields, { permissions: ['offers'] });
+    expect(read('ruht')).toBe('false');
+    expect(read('läuft')).toBe('true');
+    unmount();
+
+    access(fields, { permissions: ['menu'] });
+    expect(read('ruht')).toBe('true');
+  });
+
   it('gilt außerhalb des Zugriffs nicht', () => {
     render(<State />);
 
@@ -200,5 +222,107 @@ describe('Ort des Grunds', () => {
 
     expect(target().className).toBe('blocked');
     expect(target().textContent).toBe('Offline: geht gerade nicht.');
+  });
+});
+
+describe('Seite, die an einer Befugnis hängt', () => {
+  function Act({
+    name,
+    permission,
+  }: {
+    readonly name: string;
+    readonly permission?: OperatorPermission;
+  }) {
+    const why = useWriteLock(permission);
+    const ownId = `grund-${name}`;
+    return (
+      <LockedHere why={why} id={ownId}>
+        <button type="button" aria-describedby={useBlockedReasonId(why, ownId)}>
+          {name}
+        </button>
+      </LockedHere>
+    );
+  }
+
+  const page = (
+    <PageAccessScope permission="offers">
+      <PageAccessReason detail="Angebote kannst du ansehen, aber nicht ändern." />
+      <Act name="offen" permission="offers" />
+      <Act name="gesperrt" />
+      <SheetReasonScope>
+        <div role="dialog" aria-label="Blatt">
+          <SheetHead titleId="titel" title="Blatt" onBack={() => undefined} />
+          <Act name="im Blatt offen" permission="offers" />
+          <Act name="im Blatt gesperrt" />
+        </div>
+      </SheetReasonScope>
+    </PageAccessScope>
+  );
+  const reasonOf = (name: string) => {
+    const id = screen.getByRole('button', { name }).getAttribute('aria-describedby');
+    if (id === null) return null;
+    const found = document.querySelectorAll<HTMLElement>(`[id="${id}"]`);
+    expect(found).toHaveLength(1);
+    return found[0] ?? null;
+  };
+
+  it('trägt mit der Befugnis keinen Grund unter dem Titel und keinen im Kopf ihrer Blätter', () => {
+    access(page, { permissions: ['offers'], reasonOnPage: true });
+
+    expect(document.getElementById(ACCESS_REASON_ID)).toBeNull();
+    expect(document.querySelector('.sheet__access')).toBeNull();
+    expect(screen.queryByText(/ansehen, aber nicht ändern/)).toBeNull();
+    expect(reasonOf('offen')).toBeNull();
+    expect(reasonOf('im Blatt offen')).toBeNull();
+  });
+
+  it('nennt den Grund einzelner gesperrter Handlungen dann direkt am Ort', () => {
+    access(page, { permissions: ['offers'], reasonOnPage: true });
+
+    for (const name of ['gesperrt', 'im Blatt gesperrt']) {
+      expect(reasonOf(name)?.textContent).toBe(WRITE_LOCK_REASON);
+      expect(reasonOf(name)?.className).toBe('blocked blocked--info');
+    }
+  });
+
+  it('bleibt ohne die Befugnis, wie sie ist: Grund unter dem Titel und im Kopf des Blatts', () => {
+    access(page, { permissions: ['menu'], reasonOnPage: true });
+
+    for (const name of ['offen', 'gesperrt']) expect(reasonOf(name)?.id).toBe(ACCESS_REASON_ID);
+    for (const name of ['im Blatt offen', 'im Blatt gesperrt']) {
+      expect(reasonOf(name)?.closest('[role="dialog"]')).not.toBeNull();
+    }
+    expect(document.querySelectorAll('.blocked')).toHaveLength(0);
+  });
+
+  it('nennt außerhalb des Zugriffs nichts', () => {
+    render(page);
+
+    expect(document.body.textContent).not.toContain(WRITE_LOCK_REASON);
+    expect(screen.queryByText(/ansehen, aber nicht ändern/)).toBeNull();
+    for (const name of ['offen', 'gesperrt', 'im Blatt offen', 'im Blatt gesperrt']) {
+      expect(reasonOf(name)).toBeNull();
+    }
+  });
+});
+
+describe('Zweiter Satz einer ganz gesperrten Seite', () => {
+  it('steht unter dem Sperrgrund im selben Hinweis', () => {
+    access(
+      <PageAccessReason detail="Personen und Geräte kannst du ansehen, aber nicht ändern." />,
+      { permissions: ['offers'], reasonOnPage: true },
+    );
+
+    const note = document.getElementById(ACCESS_REASON_ID);
+    expect(note?.querySelector('b')?.textContent).toBe(WRITE_LOCK_REASON);
+    expect(note?.querySelector('span')?.textContent).toBe(
+      'Personen und Geräte kannst du ansehen, aber nicht ändern.',
+    );
+  });
+
+  it('fehlt, wo die Seite keinen nennt', () => {
+    access(<PageAccessReason />, { reasonOnPage: true });
+
+    expect(document.getElementById(ACCESS_REASON_ID)?.textContent).toBe(WRITE_LOCK_REASON);
   });
 });

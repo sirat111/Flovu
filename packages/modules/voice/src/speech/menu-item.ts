@@ -1,4 +1,4 @@
-import type { MenuItemCheck } from '@fluvo/schemas';
+import { SINGLE_PRICE_VARIANT_NAME, type MenuItemCheck } from '@fluvo/schemas';
 import { choiceGroupsText } from './choice-groups.js';
 import { either, euro, fitting, partsText } from './format.js';
 
@@ -140,11 +140,18 @@ export function speakMenuItemCheck(result: MenuItemCheck, call: SpokenMenuItemCa
 // Erst kurz fragen; die Groessen nennt der Satz, sobald der Aufruf eine Groesse oder die Kennung des Gerichts traegt: Die
 // genannte Groesse passte zu keiner, oder der Gast fragte zurueck, welche es gibt, und die KI prueft dasselbe Gericht
 // erneut. Sonst kaeme derselbe kurze Satz in einer Schleife. Das Gericht steht dabei, weil der Gast mehrere in einem
-// Satz nennen kann und die Frage dann mehrmals kommt.
+// Satz nennen kann und die Frage dann mehrmals kommt. Hat das Gericht nur eine Groesse, gibt es nichts zu waehlen.
 function sizeText(
   result: Extract<MenuItemCheck, { readonly outcome: 'size_unknown' }>,
   followUp: boolean,
 ): string {
+  const [only, second] = result.sizes;
+  if (only !== undefined && second === undefined) {
+    const oneSize = 'gibt es nur in einer Größe. Passt das?';
+    return only.name === SINGLE_PRICE_VARIANT_NAME
+      ? fitting(`${result.item_name} ${oneSize}`, `Das ${oneSize}`)
+      : fitting(`${result.item_name} gibt es nur in ${only.name}. Passt das?`, `Das ${oneSize}`);
+  }
   if (!followUp) return fitting(`${result.item_name}, welche Größe?`, 'Welche Größe?');
   const sizes = either(result.sizes.map((s) => s.name));
   return fitting(

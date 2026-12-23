@@ -214,6 +214,15 @@ function neverSet(read: unknown, fields: readonly string[]): boolean {
   return fields.every((field) => isUnset(values.get(field)));
 }
 
+// Eine von Hand umgestellte Spracherkennung kann einen anderen Anbieter wählen, also einen neuen
+// Unterauftragsverarbeiter (ADR 0068, Nachtrag „Version 11“). Wo fluvo keine sendet, gilt nur Retells Standard, auch
+// ausgeschrieben; eine gesendete prüft `sentMatches`.
+const DEFAULT_STT_MODE = 'fast';
+function keepsRecognition(sent: unknown, read: unknown): boolean {
+  const mode = fieldsOf(read).get('stt_mode');
+  return fieldsOf(sent).get('stt_mode') !== undefined || isUnset(mode) || mode === DEFAULT_STT_MODE;
+}
+
 // Je Knoten: Was fluvo an diesem Knoten nicht sendet, muss beim Lesen fehlen oder leer sein. Die Reihenfolge der
 // Knoten prüft schon `sentMatches`.
 function nodesClean(sentFlow: unknown, readFlow: unknown): boolean {
@@ -222,10 +231,8 @@ function nodesClean(sentFlow: unknown, readFlow: unknown): boolean {
   if (!Array.isArray(sentNodes) || !Array.isArray(readNodes)) return false;
   return readNodes.every((node: unknown, i) => {
     const sent = fieldsOf(sentNodes[i]);
-    return neverSet(
-      node,
-      NEVER_SET_NODE.filter((field) => sent.get(field) === undefined),
-    );
+    const unsent = NEVER_SET_NODE.filter((field) => sent.get(field) === undefined);
+    return neverSet(node, unsent) && keepsRecognition(sentNodes[i], node);
   });
 }
 
@@ -646,6 +653,7 @@ async function readBack<S>(
     sentMatches(expectedAgent, agent.agent) &&
     sentMatches(setup.flow, flow.body) &&
     neverSet(agent.agent, NEVER_SET_AGENT) &&
+    keepsRecognition(setup.agent, agent.agent) &&
     neverSet(flow.body, NEVER_SET_FLOW) &&
     nodesClean(setup.flow, flow.body);
   return matches ? { ok: true } : failure('verify_mismatch');

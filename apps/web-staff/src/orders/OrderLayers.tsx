@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import type { PrinterState, ReprintNotice } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
 import type { OrderAmendApi } from '../api/orders';
@@ -30,6 +30,8 @@ export interface OrdersViewAmend {
   readonly searchDelayMs?: number;
   // Geänderten Bon anfordern; ohne sie bietet die Ansicht nach dem Speichern ihn nicht an.
   readonly changedBon?: OrderChangedBonApi;
+  // Hinweisbalken des Betreiber-Zugriffs: Die Ansicht liegt über der ganzen Seite und trägt ihn deshalb selbst.
+  readonly banner?: ReactNode;
 }
 
 export interface OrderLayersProps {
@@ -163,6 +165,7 @@ export function OrderLayers({
           onShowAreaChoice={onShowAreaChoice}
           printer={printer}
           changedBon={amend.changedBon}
+          banner={amend.banner}
           {...(amend.previewDelayMs === undefined ? {} : { previewDelayMs: amend.previewDelayMs })}
           {...(amend.searchDelayMs === undefined ? {} : { searchDelayMs: amend.searchDelayMs })}
         />

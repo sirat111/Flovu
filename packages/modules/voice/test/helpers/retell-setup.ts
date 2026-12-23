@@ -68,6 +68,7 @@ export function specWith(overrides: Partial<AgentSpec> = {}): AgentSpec {
     menu_names: sortedNames(MENU_NAMES),
     prompt_dish_names: sortedNames(DISH_NAMES),
     prompt_size_names: sortedNames(SIZE_NAMES),
+    category_names: [],
     template_version: RETELL_TEMPLATE_VERSION,
     server_base_url: BASE_URL,
     ...overrides,

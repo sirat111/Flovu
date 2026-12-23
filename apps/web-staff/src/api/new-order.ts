@@ -96,8 +96,9 @@ export type SearchRememberedCustomerResult =
 //    Bestellung entstand, ist offen; wiederholt wird nur mit demselben Schlüssel und demselben Body.
 //    Lieber einmal zu oft gesperrt als eine zweite Bestellung.
 // Code einer sicheren Ablehnung: die des Kerns, dazu `forbidden_origin` (Herkunftsprüfung vor jeder
-// Verarbeitung) und `unknown` (404 ohne Antwort des Servers, etwa ein Proxy).
-export type CreateRejectionCode = CreateOrderError | 'forbidden_origin' | 'unknown';
+// Verarbeitung), `forbidden` (403 mit diesem Code: Die Sitzung darf das nicht, geprüft vor jeder Verarbeitung) und
+// `unknown` (404 ohne Antwort des Servers, etwa ein Proxy).
+export type CreateRejectionCode = CreateOrderError | 'forbidden_origin' | 'forbidden' | 'unknown';
 
 export type CreateOrderOutcome =
   | { readonly status: 'created'; readonly orderId: string; readonly orderNumber: string }
@@ -455,11 +456,11 @@ async function createOutcomeOf(res: Response): Promise<CreateOrderOutcome> {
     const error = body?.error === 'not_found' ? 'not_found' : 'unknown';
     return { status: 'rejected', error, paths: [] };
   }
-  // Herkunftsprüfung: vor jeder Verarbeitung abgelehnt. Jedes andere 403 bleibt unklar.
+  // Herkunft und Befugnis prüft der Server vor jeder Verarbeitung: sicher abgelehnt. Jedes andere 403 bleibt unklar.
   if (res.status === 403) {
-    const body = await readParsed(res, ErrorCodeResponseSchema);
-    return body?.error === 'forbidden_origin'
-      ? { status: 'rejected', error: 'forbidden_origin', paths: [] }
+    const error = (await readParsed(res, ErrorCodeResponseSchema))?.error;
+    return error === 'forbidden_origin' || error === 'forbidden'
+      ? { status: 'rejected', error, paths: [] }
       : UNCLEAR;
   }
   if (res.status === 400) {

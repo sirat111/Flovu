@@ -12,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import {
@@ -105,10 +106,18 @@ import {
 } from './amend-ticket';
 import { AmendItemsPanel } from './AmendItemsPanel';
 import { AmendTicketHead } from './AmendTicketHead';
-import { ChangedBonOffer, NOT_ACKNOWLEDGED_TEXT, WAITING_TEXT } from './ChangedBonOffer';
+import {
+  ChangedBonOffer,
+  kitchenStep,
+  noPrinterText,
+  NOT_ACKNOWLEDGED_TEXT,
+  WAITING_TEXT,
+} from './ChangedBonOffer';
+import { useInOperatorAccess, useWriteLock } from '../operator/write-lock';
 import {
   NOTICE_AFTER_ACKNOWLEDGING_TEXT,
   NOTICE_UNRECORDABLE_TEXT,
+  NOTICE_WRITE_LOCKED_TEXT,
   ORDER_GONE_TEXT,
   ReprintNoticeDialog,
   reprintDoneText,
@@ -153,6 +162,13 @@ const CONNECTION_REASON: Readonly<Record<Exclude<ConnectionStatus, 'online'>, st
   checking: 'Verbindung wird geprüft — einen Moment.',
 };
 
+// Im Betreiber-Zugriff (ADR 0075) ohne den Handgriff am Zettel in der Küche.
+const CONNECTION_REASON_IN_ACCESS: typeof CONNECTION_REASON = {
+  offline: 'Offline: Änderung erst mit Verbindung speichern.',
+  degraded: 'Server gestört: Änderung erst später speichern.',
+  checking: CONNECTION_REASON.checking,
+};
+
 const LOCKED_TEXT = 'Der Zettel ist gesperrt, bis das Ergebnis klar ist.';
 
 const LOCK_NOTE = {
@@ -168,7 +184,7 @@ const LOCK_NOTE = {
   },
 } as const;
 
-function rejectionText(rejection: AmendRejection): string {
+function rejectionText(rejection: AmendRejection, inAccess: boolean): string {
   switch (rejection.error) {
     case 'item_unavailable':
       return 'Eine Position ist inzwischen aus. Entfernen oder ersetzen, dann erneut speichern.';
@@ -193,8 +209,10 @@ function rejectionText(rejection: AmendRejection): string {
       return 'Bei einer Position fehlt die Wahl. Position antippen und wählen.';
     case 'choice_conflict':
       return 'Bei einer Position sind zwei Wahlen aus einer Gruppe. Position antippen und eine wählen.';
+    case 'forbidden':
+      return 'Das darfst du nicht.';
     case 'unknown':
-      return 'Der Server hat die Anfrage abgelehnt. Erneut versuchen; hilft das nicht, den Zettel in der Küche von Hand ergänzen.';
+      return `Der Server hat die Anfrage abgelehnt. Erneut versuchen; hilft das nicht, ${kitchenStep(inAccess)}`;
     // Führt schon im Zettel zu „nicht mehr offen“; hier nur, damit jeder Code einen Text hat.
     case 'not_amendable':
       return 'Die Bestellung ist nicht mehr offen.';
@@ -255,12 +273,15 @@ export interface AmendPageProps {
   readonly printer?: PrinterState | null | undefined;
   // Geänderten Bon anfordern (FA-06 4e); ohne Angabe bietet die Ansicht ihn nicht an.
   readonly changedBon?: OrderChangedBonApi | undefined;
+  // Hinweisbalken des Betreiber-Zugriffs, oben über dem Kopf wie auf jeder anderen Ansicht.
+  readonly banner?: ReactNode;
 }
 
 export function AmendPage(props: AmendPageProps) {
   const { api, order, connection, onSessionExpired, onLeave, onShowAreaChoice, blockedSaid } =
     props;
   const titleId = useId();
+  const inAccess = useInOperatorAccess();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const menu = useMenu(api, onSessionExpired);
   const places = usePlaces(api, onSessionExpired);
@@ -326,6 +347,7 @@ export function AmendPage(props: AmendPageProps) {
     // Dieselbe Klasse wie die Hülle auf „Neue Bestellung“: Im Querformat gelten so genau dieselben Regeln für feste Höhe
     // (styles.css), die Positionen scrollen in sich, Summe und „Änderung speichern“ bleiben im Bild.
     <section className="amend app-shell--fixed-height" aria-labelledby={titleId}>
+      {props.banner === undefined ? null : <div inert={covered}>{props.banner}</div>}
       <header className="top" inert={covered}>
         <button
           type="button"
@@ -336,7 +358,11 @@ export function AmendPage(props: AmendPageProps) {
           <BackIcon />
           <span className="top__label">Übersicht</span>
         </button>
-        <BrandButton area="Annahme" onClick={() => logoRef.current()} />
+        <BrandButton
+          area="Annahme"
+          onClick={() => logoRef.current()}
+          {...(inAccess ? { target: 'Zum Inhaber-Bereich' } : {})}
+        />
         <h2 id={titleId} ref={headingRef} tabIndex={-1} className="top__title">
           <PenIcon />
           Bestellung {order.order_number} ändern
@@ -385,6 +411,7 @@ export function AmendPage(props: AmendPageProps) {
 }
 
 function ConnectionNote({ connection }: { readonly connection: ConnectionStatus }) {
+  const inAccess = useInOperatorAccess();
   return (
     <div className="notes">
       <div className="note note--error">
@@ -392,8 +419,8 @@ function ConnectionNote({ connection }: { readonly connection: ConnectionStatus 
         <div>
           <b>{connection === 'degraded' ? 'Server gestört.' : 'Keine Verbindung.'}</b>
           <span>
-            Änderung erst mit Verbindung speichern; bis dahin den Zettel in der Küche von Hand
-            ergänzen.
+            Änderung erst mit Verbindung speichern
+            {inAccess ? '.' : `; bis dahin ${kitchenStep(false)}`}
           </span>
         </div>
       </div>
@@ -440,6 +467,15 @@ function holdBack(): void {
 
 const STALE_DETAIL_TEXT =
   'Nicht gespeichert: Auf einem anderen Gerät wurde gespeichert. Dein Zettel bleibt stehen, „Aktuellen Stand laden“ ersetzt ihn; deine Änderung geht dann verloren.';
+
+function useConnectionReason(connection: ConnectionStatus): string | null {
+  const reasons = useInOperatorAccess() ? CONNECTION_REASON_IN_ACCESS : CONNECTION_REASON;
+  return connection === 'online' ? null : reasons[connection];
+}
+
+function RejectionText({ rejection }: { readonly rejection: AmendRejection }) {
+  return <b>Nicht gespeichert: {rejectionText(rejection, useInOperatorAccess())}</b>;
+}
 
 function AmendEditor({
   timezone,
@@ -495,7 +531,7 @@ function AmendEditor({
     // Nur bei einer neuen Liste; den Zettel liest der Effekt über die Ref.
   }, [listedPlaces]);
   const offline = isOffline(connection);
-  const connectionReason = connection === 'online' ? null : CONNECTION_REASON[connection];
+  const connectionReason = useConnectionReason(connection);
   const [said, setSaid] = useState<{ readonly text: string; readonly key: number } | null>(null);
   const say = (text: string) => setSaid((last) => ({ text, key: (last?.key ?? 0) + 1 }));
   const [notice, setNotice] = useState<string | null>(null);
@@ -899,7 +935,7 @@ function AmendEditor({
           <div className="note note--error">
             <NoteIcon />
             <div>
-              <b>Nicht gespeichert: {rejectionText(rejection)}</b>
+              <RejectionText rejection={rejection} />
             </div>
           </div>
         )}
@@ -1221,12 +1257,12 @@ function zoneToChooseText(ticket: AmendTicket): string | null {
 
 // Ein geänderter Bon druckt nicht von selbst: Was zum Zettel dasteht, richtet sich danach, ob ein Drucker
 // eingerichtet ist; ist der Zustand unbekannt, steht nur der Handgriff da.
-const BY_HAND = 'den Zettel in der Küche von Hand ergänzen.';
-function kitchenNoteSentence(printer: PrinterState | null | undefined): string {
+function kitchenNoteSentence(printer: PrinterState | null | undefined, inAccess: boolean): string {
+  const step = kitchenStep(inAccess);
   if (printer === null || printer === undefined)
-    return 'Den Zettel in der Küche von Hand ergänzen.';
-  if (printer.state === 'none') return `Kein Drucker eingerichtet: ${BY_HAND}`;
-  return `Der geänderte Bon wird nicht von selbst gedruckt: ${BY_HAND}`;
+    return `${step.charAt(0).toUpperCase()}${step.slice(1)}`;
+  if (printer.state === 'none') return noPrinterText(inAccess);
+  return `Der geänderte Bon wird nicht von selbst gedruckt: ${step}`;
 }
 
 // Was nach dem Speichern zum Bon dasteht (FA-11): Liegt ein Exemplar schon in der Küche, wird der geänderte Bon
@@ -1264,11 +1300,13 @@ function failedBesideOffer(
 
 // Stand des Pflicht-Hinweises (ADR 0022 Punkt 9): offen, wie er endete, nicht protokollierbar oder gar nicht fällig.
 // `after_acknowledging`: Der Bon kam ohne Quittieren (FA-06 2a), erst danach lässt sich neu drucken.
+// `write_locked`: Im Betreiber-Zugriff ohne die Befugnis für Bons lehnte der Server jede Wahl ab.
 // `unconfirmed_print`: unklar, ob „Drucken“ ankam — der geänderte Bon druckt dann vielleicht schon.
 type NoticeState =
   | 'open'
   | Exclude<ReprintClosing, null>
   | 'after_acknowledging'
+  | 'write_locked'
   | 'unconfirmed_print'
   | 'not_recorded'
   | 'unrecordable'
@@ -1280,9 +1318,11 @@ function initialNotice(
   reprintNotice: ReprintNotice | undefined,
   changedBon: OrderChangedBonApi | undefined,
   order: OrderDetail,
+  bonLocked: boolean,
 ): NoticeState {
   if (reprintNotice === undefined) return 'none';
   if (needsAcknowledgement(order)) return 'after_acknowledging';
+  if (bonLocked) return 'write_locked';
   return changedBon === undefined ? 'unrecordable' : 'open';
 }
 
@@ -1318,10 +1358,11 @@ function useSavedNotice(
   order: OrderDetail,
   onDone: (closing?: ReprintClosing) => void,
 ) {
+  const bonLocked = useWriteLock('receipt') !== null;
   const [ended, setEnded] = useState<{ readonly closing: ReprintClosing | undefined } | null>(null);
   const noticeOpen =
     submission.kind === 'saved' &&
-    initialNotice(submission.reprintNotice, changedBon, order) === 'open' &&
+    initialNotice(submission.reprintNotice, changedBon, order, bonLocked) === 'open' &&
     ended === null;
   const onEnded = useCallback((closing: ReprintClosing | undefined) => setEnded({ closing }), []);
   return { noticeOpen, onEnded, done: () => onDone(ended?.closing) };
@@ -1353,6 +1394,13 @@ function NoticeOutcome({ notice, id }: { readonly notice: NoticeState; readonly 
       </p>
     );
   }
+  if (notice === 'write_locked') {
+    return (
+      <p className="warn-note" id={id}>
+        {NOTICE_WRITE_LOCKED_TEXT}
+      </p>
+    );
+  }
   if (notice === 'gone') return <p id={id}>{ORDER_GONE_TEXT}</p>;
   return null;
 }
@@ -1380,6 +1428,7 @@ function BonArea({
   readonly onSessionExpired: () => void;
 }) {
   const kitchenId = useId();
+  const inAccess = useInOperatorAccess();
   // Der Bon kam ohne Quittieren (FA-06 2a): Das Angebot lehnte der Server ab, bis quittiert ist.
   if (bonView === 'offer' && needsAcknowledgement(order)) {
     return (
@@ -1414,7 +1463,7 @@ function BonArea({
           ? WAITING_TEXT
           : bonView === 'failed'
             ? failedText(null, order)
-            : kitchenNoteSentence(printer)}
+            : kitchenNoteSentence(printer, inAccess)}
       </p>
       <FinishButton describedBy={kitchenId} onDone={onDone} />
     </>
@@ -1482,8 +1531,9 @@ function AmendDone({
   const outcomeId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [read, setRead] = useState<GetOrderDetailResult | null>(null);
+  const bonLocked = useWriteLock('receipt') !== null;
   const [notice, setNotice] = useState<NoticeState>(() =>
-    initialNotice(reprintNotice, changedBon, order),
+    initialNotice(reprintNotice, changedBon, order, bonLocked),
   );
   const closingForOverview = overviewClosingOf(notice, read);
   useEffect(() => {
@@ -1496,7 +1546,9 @@ function AmendDone({
       ? NOTICE_UNRECORDABLE_TEXT
       : notice === 'after_acknowledging'
         ? NOTICE_AFTER_ACKNOWLEDGING_TEXT
-        : null,
+        : notice === 'write_locked'
+          ? NOTICE_WRITE_LOCKED_TEXT
+          : null,
   );
   useEffect(() => {
     const text = silentFromStart.current;
@@ -1615,6 +1667,7 @@ function AmendDone({
         {/* Ohne Bestellung gibt es keinen Bon mehr anzubieten, ein Storno bekommt keinen (ADR 0009). */}
         {notice === 'unconfirmed_print' ||
         notice === 'after_acknowledging' ||
+        notice === 'write_locked' ||
         notice === 'gone' ||
         (ended !== null && notice !== 'open' && notice !== 'printed') ? (
           <FinishButton describedBy={outcomeId} onDone={finish} />
@@ -1623,6 +1676,7 @@ function AmendDone({
         notice !== 'printed' &&
         notice !== 'unconfirmed_print' &&
         notice !== 'after_acknowledging' &&
+        notice !== 'write_locked' &&
         notice !== 'gone' &&
         ended === null ? (
           <BonArea

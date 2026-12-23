@@ -32,6 +32,7 @@ import {
   useWriteLock,
   useWriteLockReasonId,
   PageAccessReason,
+  PageAccessScope,
 } from '../operator/write-lock';
 import { minutesLabel } from '../new-order/delivery-format';
 import { euroInputText, parseEuroInput } from '../new-order/money-input';
@@ -239,7 +240,7 @@ function zoneNotes(
 function failureText(outcome: ZoneRejection): string {
   switch (outcome.status) {
     case 'forbidden':
-      return 'Das darf nur der Inhaber.';
+      return 'Das darfst du nicht.';
     case 'rate_limited':
       return `Gerade zu viele Änderungen. In ${outcome.retryAfterSeconds} Sekunden noch einmal speichern.`;
     case 'invalid':
@@ -410,7 +411,16 @@ function Field({
   );
 }
 
-export function OwnerZones({
+// Im Betreiber-Zugriff (ADR 0075) ist die Seite mit der Befugnis `delivery_zones` offen, sonst ganz gesperrt.
+export function OwnerZones(props: OwnerZonesProps) {
+  return (
+    <PageAccessScope permission="delivery_zones">
+      <OwnerZonesPage {...props} />
+    </PageAccessScope>
+  );
+}
+
+function OwnerZonesPage({
   api,
   connection,
   timezone,
@@ -440,7 +450,7 @@ export function OwnerZones({
   const guard = useSheetTapGuard();
   const { backCount } = useOutageChanges(connection);
 
-  const blockedReason = useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY);
+  const blockedReason = useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY, 'delivery_zones');
   const why = blockedReason ?? (busy ? BUSY_WHY : null);
   useWorkHold(busy || sheet !== null);
 
@@ -1007,7 +1017,7 @@ function issueNote(
 }
 
 // Karte je Zone: die drei Werte groß. Fehlt ein Wert, steht das Wort da, nicht nur die Farbe. Sie zeigt alles, was
-// gespeichert ist; im Betreiber-Zugriff (ADR 0075) öffnet „Bearbeiten“ deshalb kein Blatt, sondern nennt den Grund.
+// gespeichert ist; ohne Befugnis im Betreiber-Zugriff öffnet „Bearbeiten“ deshalb kein Blatt, sondern nennt den Grund.
 function ZoneCard({
   zone,
   neighbours,
@@ -1020,7 +1030,7 @@ function ZoneCard({
   readonly onBlocked: (why: string) => void;
   readonly onEdit: () => void;
 }) {
-  const writeLock = useWriteLock();
+  const writeLock = useWriteLock('delivery_zones');
   const value = (label: string, text: string | null) => (
     <div>
       <dt>{label}</dt>

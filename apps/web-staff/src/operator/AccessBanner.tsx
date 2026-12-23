@@ -16,7 +16,8 @@ const ENDS_EARLIER = 'Er endet früher, wenn deine Anmeldung im Betreiber-Bereic
 const END_FAILED =
   'Zugriff beenden hat nicht geklappt. Der Zugriff besteht womöglich noch — bitte erneut versuchen.';
 const ENDING_SAID = 'Zugriff wird beendet.';
-// Nur mit geprüftem Rückweg; ohne ihn bleibt die Seite „Zugriff beendet“ stehen, und die Ansage verspräche zu viel.
+// Nur mit geprüftem Rückweg und ohne unbestätigte Bestellung; sonst bleibt die Seite „Zugriff beendet“ stehen, und die
+// Ansage verspräche zu viel.
 const ENDING_RETURNING_SAID =
   'Zugriff wird beendet. Danach geht es zurück in den Betreiber-Bereich.';
 
