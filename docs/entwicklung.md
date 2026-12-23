@@ -46,7 +46,7 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 
 ## 1. Was vorher da sein muss
 
-Windows 11, Node 24, pnpm 12.6.0 (Fassung in `package.json` hinterlegt), WSL 2 und Docker Desktop.
+Windows 11, Node 24, pnpm 12.10.1 (Fassung in `package.json` hinterlegt), WSL 2 und Docker Desktop.
 
 `corepack enable` braucht Administrator-Rechte. Ohne sie:
 
