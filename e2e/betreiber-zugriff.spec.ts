@@ -494,7 +494,7 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
     await views.getByRole('link', { name: 'Speisekarte' }).click();
     await expect(page).toHaveURL(`${origin}/inhaber/speisekarte`);
     await expectBar(page, RESTAURANT_B, 'in der Speisekarte');
-    await expectLocked(page, page.getByRole('button', { name: 'Neuer Artikel' }), mutating);
+    await expectOpen(page.getByRole('button', { name: 'Neuer Artikel' }));
 
     await views.getByRole('link', { name: 'Übersicht' }).click();
     await page.getByRole('link', { name: /^Kundendaten/ }).click();

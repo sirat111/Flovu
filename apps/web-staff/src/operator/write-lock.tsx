@@ -11,8 +11,10 @@ import { InfoIcon } from '../icons';
 // Der Grund steht sichtbar bei dem, was gesperrt ist, in der Farbe eines Hinweises — er ist ein gewollter Zustand, kein
 // Fehler. Im Inhaber-Bereich ist viel gesperrt: dort steht er einmal unter dem Seitentitel (`PageAccessReason`), in einem
 // Blatt einmal in dessen Kopf (`SheetReasonScope`, `SheetAccessReason`), denn hinter dem Blatt ist die Seite `inert`; wo
-// das Blatt die Seite nicht verdeckt, ist er im Kopf nur für Vorleser (styles.css). Alles Gesperrte verweist darauf. In
-// der Annahme ist nur Einzelnes gesperrt: dort steht er direkt am Ort (`BlockedLine`).
+// das Blatt die Seite nicht verdeckt, ist er im Kopf nur für Vorleser (styles.css). Alles Gesperrte verweist darauf. Ist die
+// Seite mit ihrer Befugnis offen (`PageAccessScope`), fehlt er an beiden Stellen; ein Abschnitt, der darin gesperrt bleibt,
+// trägt ihn unter seiner Überschrift (`SectionReasonScope`). In der Annahme ist nur Einzelnes gesperrt: dort steht er
+// direkt am Ort (`BlockedLine`).
 // Andere Sperrgründe (kein Netz, ein laufender Befehl) sind Störungen und stehen immer als rote `.blocked` am Ort.
 
 export const WRITE_LOCK_REASON = 'Im Betreiber-Zugriff gesperrt.';
@@ -68,9 +70,9 @@ export function useTimedRequests(): boolean {
 }
 
 // Ob ein Eingabefeld nichts annimmt (`readOnly`): während der Sperre, sonst solange `busy` (etwa beim Senden). Es zeigt
-// dann weiter, was darin steht.
-export function useReadOnlyField(busy: boolean): boolean {
-  return useWriteLock() !== null || busy;
+// dann weiter, was darin steht. Wie `useWriteLock`: Ohne genannte Befugnis nimmt es im Zugriff nie etwas an.
+export function useReadOnlyField(busy: boolean, permission?: OperatorPermission): boolean {
+  return useWriteLock(permission) !== null || busy;
 }
 
 // Eigenschaften eines gesperrten Knopfs; `reasonId` zeigt auf den Text des Grunds. Ohne Sperre keine.
@@ -129,18 +131,69 @@ export function ReasonAtPlace({ children }: { readonly children: ReactNode }) {
   return <SharedReasonContext.Provider value={null}>{children}</SharedReasonContext.Provider>;
 }
 
+const SectionReasonContext = createContext<string | null>(null);
+
+// Umfasst einen Abschnitt, in dem der Betreiber nie etwas ändern darf, auf einer sonst offenen Seite: Der Grund steht
+// einmal unter seiner Überschrift (`SectionAccessReason`), alles Gesperrte darin verweist darauf. Steht er schon unter dem
+// Seitentitel, wiederholt der Abschnitt ihn nicht.
+export function SectionReasonScope({ children }: { readonly children: ReactNode }) {
+  const own = useId();
+  const shared = useContext(SharedReasonContext);
+  const inAccess = useInOperatorAccess();
+  const section = inAccess && shared === null ? own : null;
+  return (
+    <SectionReasonContext.Provider value={section}>
+      <SharedReasonContext.Provider value={section ?? shared}>
+        {children}
+      </SharedReasonContext.Provider>
+    </SectionReasonContext.Provider>
+  );
+}
+
+// Der Grund unter der Überschrift des Abschnitts.
+export function SectionAccessReason() {
+  const id = useContext(SectionReasonContext);
+  return id === null ? null : (
+    <p className="blocked blocked--info" id={id}>
+      {WRITE_LOCK_REASON}
+    </p>
+  );
+}
+
 // Ob der Grund an einer gemeinsamen Stelle steht, die beim Tipp auf Gesperrtes nicht im Bild sein muss.
 export function useReasonIsShared(): boolean {
   return useContext(SharedReasonContext) !== null;
 }
 
-// Der Grund im Kopf der Seite, direkt unter dem Titel; nur, wo die Seiten ihn dort tragen.
-export function PageAccessReason() {
+// Umfasst eine Seite des Inhaber-Bereichs, deren Handlungen an einer Befugnis hängen. Mit ihr ist die Seite offen: kein
+// Grund unter dem Titel, keiner im Kopf ihrer Blätter; was darin trotzdem gesperrt ist, nennt seinen Grund am Ort
+// (`LockedHere`). Ohne sie bleibt die Seite ganz gesperrt. Er liegt außen um die Komponente,
+// die Verweise ausrechnet.
+export function PageAccessScope({
+  permission,
+  children,
+}: {
+  readonly permission: OperatorPermission;
+  readonly children: ReactNode;
+}) {
+  const locked = useWriteLock(permission) !== null;
+  const shared = useContext(SharedReasonContext);
+  return (
+    <SharedReasonContext.Provider value={locked ? shared : null}>
+      {children}
+    </SharedReasonContext.Provider>
+  );
+}
+
+// Der Grund im Kopf der Seite, direkt unter dem Titel; nur, wo die Seiten ihn dort tragen. Eine Seite, auf der der
+// Betreiber nie etwas ändern darf, sagt in `detail`, was er dort kann.
+export function PageAccessReason({ detail }: { readonly detail?: string }) {
   return useContext(SharedReasonContext) === ACCESS_REASON_ID ? (
     <div className="note note--info page__access" id={ACCESS_REASON_ID}>
       <InfoIcon />
       <div>
         <b>{WRITE_LOCK_REASON}</b>
+        {detail === undefined ? null : <span>{detail}</span>}
       </div>
     </div>
   ) : null;
@@ -148,18 +201,18 @@ export function PageAccessReason() {
 
 const InSheetScopeContext = createContext(false);
 
-// Umfasst ein Blatt des Inhaber-Bereichs; darin verweist Gesperrtes auf den Grund im Kopf (`SheetAccessReason`). Liegt
+// Umfasst ein Blatt des Inhaber-Bereichs; darin verweist Gesperrtes auf den Grund im Kopf (`SheetAccessReason`). Auf einer
+// offenen Seite (`PageAccessScope`) trägt auch das Blatt keinen gemeinsamen Grund. Liegt
 // der Umfang schon in einem äußeren desselben Blatts (etwa um eine Komponente, die oberhalb des Dialogs Verweise
 // ausrechnet), gilt dessen ID weiter.
 export function SheetReasonScope({ children }: { readonly children: ReactNode }) {
   const own = useId();
   const shared = useContext(SharedReasonContext);
   const inSheet = useContext(InSheetScopeContext);
-  const inAccess = useInOperatorAccess();
   if (inSheet) return children;
   return (
     <InSheetScopeContext.Provider value>
-      <SharedReasonContext.Provider value={inAccess ? own : shared}>
+      <SharedReasonContext.Provider value={shared === null ? null : own}>
         {children}
       </SharedReasonContext.Provider>
     </InSheetScopeContext.Provider>

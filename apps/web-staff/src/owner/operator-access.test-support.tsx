@@ -28,18 +28,27 @@ const SESSION: OperatorSessionInfo = {
 
 const NO_END = () => undefined;
 
-// Sperre und Balken, wie die App sie im Zugriff um eine Seite legt.
-export function LockedAccess({ children }: { readonly children: ReactNode }) {
+// Sperre und Balken, wie die App sie im Zugriff um eine Seite legt. Ohne `permissions` ist alles gesperrt.
+export function LockedAccess({
+  children,
+  permissions,
+}: {
+  readonly children: ReactNode;
+  readonly permissions?: readonly OperatorPermission[] | undefined;
+}) {
   return (
-    <WriteLockProvider locked reasonOnPage>
+    <WriteLockProvider locked permissions={permissions} reasonOnPage>
       <AccessBanner session={SESSION} ending="idle" returnsAfterEnd={false} onEnd={NO_END} />
       {children}
     </WriteLockProvider>
   );
 }
 
-export function renderLocked(ui: ReactNode): RenderResult {
-  return render(<LockedAccess>{ui}</LockedAccess>);
+export function renderLocked(
+  ui: ReactNode,
+  permissions?: readonly OperatorPermission[],
+): RenderResult {
+  return render(<LockedAccess permissions={permissions}>{ui}</LockedAccess>);
 }
 
 // Wie die App im Zugriff die Annahme umgibt: ohne gemeinsame Stelle, der Grund steht am Ort. Ohne `permissions` ist alles
@@ -146,4 +155,17 @@ export function expectReasonOnlyUnderTitle(): void {
 export function expectReadOnly(field: HTMLElement): void {
   expect(field.hasAttribute('readonly')).toBe(true);
   expect(field.hasAttribute('disabled')).toBe(false);
+}
+
+// Nichts im Dokument nennt die Sperre des Zugriffs: weder sichtbar noch für Vorleser, weder unter dem Titel noch im Kopf
+// eines Blatts. Kein Verweis über `aria-describedby` geht ins Leere oder trifft eine doppelt vergebene ID.
+export function expectNoAccessLock(): void {
+  expect(document.body.textContent).not.toContain(LOCK_REASON);
+  expect(document.getElementById(ACCESS_REASON_ID)).toBeNull();
+  expect(document.querySelectorAll(SHEET_REASON)).toHaveLength(0);
+  expect(document.querySelectorAll('.page__access, .blocked--info')).toHaveLength(0);
+  for (const element of document.querySelectorAll<HTMLElement>('[aria-describedby]')) {
+    const ids = (element.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
+    for (const id of ids) expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
+  }
 }

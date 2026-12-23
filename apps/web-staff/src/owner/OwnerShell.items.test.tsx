@@ -392,7 +392,7 @@ describe('Speisekarte: momentan aus', () => {
     const fake = renderPage(fakeApi({ availability: () => ({ status: 'forbidden' }) }));
     fireEvent.click(await screen.findByRole('button', { name: `Momentan aus: ${FUNGHI_NAME}` }));
     await waitFor(() =>
-      expect(screen.getAllByText('Das darf nur der Inhaber.').length).toBeGreaterThan(0),
+      expect(screen.getAllByText('Das darfst du nicht.').length).toBeGreaterThan(0),
     );
     expect(within(rowOf(FUNGHI_NAME)).queryByText('momentan aus')).toBeNull();
     expect(fake.calls.availability).toHaveLength(1);

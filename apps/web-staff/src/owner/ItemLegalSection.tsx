@@ -35,6 +35,7 @@ export function ItemLegalSection({
           <>
             <ChoiceChips<Allergen>
               title="Allergene"
+              permission="menu"
               options={ALLERGENS}
               isOn={(id) => stand.allergens.includes(id)}
               onPick={(id) =>
@@ -47,6 +48,7 @@ export function ItemLegalSection({
             />
             <ChoiceChips<TaxRate>
               title="Steuersatz"
+              permission="menu"
               options={TAX_RATES}
               isOn={(id) => id === stand.tax}
               onPick={(id) => onChange({ ...stand, tax: id })}

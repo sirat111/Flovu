@@ -75,7 +75,7 @@ export function categoryFailureText(outcome: Failure, name: string): string {
     case 'category_not_empty':
       return categoryFullText(name);
     case 'forbidden':
-      return 'Das darf nur der Inhaber.';
+      return 'Das darfst du nicht.';
     case 'rate_limited':
       return `Gerade zu viele Änderungen. In ${outcome.retryAfterSeconds} Sekunden noch einmal versuchen.`;
     case 'invalid':
@@ -265,7 +265,7 @@ function MoveArrow({
 // Fuß des Blatts mit dem Grund einer Sperre. Die Sperre des Betreiber-Zugriffs steht schon im Kopf des Blatts; dann
 // bleibt der Fuß weg, statt leer dazustehen.
 function BlockedFoot({ why }: { readonly why: string | null }) {
-  const lock = useWriteLock();
+  const lock = useWriteLock('menu');
   return why === null || why === lock ? null : (
     <div className="sheet__actions">
       <BlockedLine why={why} />
@@ -390,10 +390,10 @@ function NameListSheetBody<T extends NameListEntry>({
   }, []);
 
   const locked = why ?? (saving ? BUSY_WHY : null);
-  // Im Betreiber-Zugriff (ADR 0075) zeigt das Blatt nur; das Feld für einen neuen Namen nimmt nichts an und verweist
-  // auf den Grund im Kopf des Blatts.
-  const readOnly = useReadOnlyField(saving);
-  const lockId = useWriteLockReasonId(useWriteLock());
+  // Im Betreiber-Zugriff (ADR 0075) ohne Befugnis zeigt das Blatt nur; das Feld für einen neuen Namen nimmt nichts an und
+  // verweist auf den Grund im Kopf des Blatts.
+  const readOnly = useReadOnlyField(saving, 'menu');
+  const lockId = useWriteLockReasonId(useWriteLock('menu'));
   const rowLocked = locked ?? (rename !== null || ask !== null ? text.formOpenWhy : null);
   const createLocked =
     locked ??

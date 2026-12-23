@@ -82,7 +82,7 @@ export type IngredientChange =
 export function ingredientFailureText(outcome: IngredientOutcome | CreateItemOutcome): string {
   switch (outcome.status) {
     case 'forbidden':
-      return 'Das darf nur der Inhaber.';
+      return 'Das darfst du nicht.';
     case 'rate_limited':
       return `Gerade zu viele Änderungen. In ${outcome.retryAfterSeconds} Sekunden noch einmal speichern.`;
     case 'invalid':
@@ -156,7 +156,7 @@ function SheetFoot({
   readonly why: string | null;
   readonly children: ReactNode;
 }) {
-  const lock = useWriteLock();
+  const lock = useWriteLock('menu');
   if ((why === null || why === lock) && children === undefined) return null;
   return (
     <div className="sheet__actions">
