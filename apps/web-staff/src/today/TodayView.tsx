@@ -6,6 +6,7 @@ import type { DayOrdersApi, DaySearchApi, TodaySheetApi } from '../api/orders';
 import type { OrderPrintCopiesApi } from '../api/printing';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { pageOutageNoticeOf } from '../connectivity/outage-notice';
+import { useInOperatorAccess } from '../operator/write-lock';
 import { OutageNote } from '../connectivity/OutageNote';
 import {
   firstLoadFailureView,
@@ -154,6 +155,7 @@ export function TodayView({
     }
   }, [failure, titleRef]);
 
+  const inAccess = useInOperatorAccess();
   const hasQuery = normalizeSearchText(search.query) !== '';
   // Der Begriff steht bewusst nur im Arbeitsspeicher (Regel 8); ein Neuladen nähme ihn mitten in der Suche.
   useWorkHold(hasQuery);
@@ -204,7 +206,7 @@ export function TodayView({
           <div className="notes">
             <OutageNote
               connection={connection}
-              noticeOf={(status) => pageOutageNoticeOf(status, shownAt)}
+              noticeOf={(status) => pageOutageNoticeOf(status, shownAt, !inAccess)}
             />
           </div>
         ) : null}

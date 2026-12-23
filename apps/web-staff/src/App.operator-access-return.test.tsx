@@ -325,7 +325,7 @@ describe('Zugriff beenden: kein Rückweg ohne Ende', () => {
 
     fireEvent.click(within(banner()).getByRole('button', END));
     await settled(h);
-    await screen.findByText('Betreiber-Zugriff auf Pizzeria Neustart (erfunden)');
+    await screen.findByText('Betreiber-Zugriff auf Pizzeria Neustart (erfunden).');
     await act(async () => undefined);
 
     expect(h.leaves).toEqual([]);
@@ -697,7 +697,7 @@ describe('Zugriff beenden: Ablauf während des Beendens, Aufräumen ohne Warten'
     };
 
     await act(async () => end.resolve({ status: 'person_session' }));
-    await screen.findByText('Betreiber-Zugriff auf Pizzeria Neustart (erfunden)');
+    await screen.findByText('Betreiber-Zugriff auf Pizzeria Neustart (erfunden).');
     await act(async () => undefined);
 
     expect(h.leaves).toEqual([]);
@@ -741,7 +741,7 @@ describe('Zugriff beenden: späte Antworten führen nicht noch einmal zurück', 
     await act(async () => {
       window.dispatchEvent(new Event('focus'));
     });
-    await screen.findByText('Betreiber-Zugriff auf Pizzeria Anderer Zugriff (erfunden)');
+    await screen.findByText('Betreiber-Zugriff auf Pizzeria Anderer Zugriff (erfunden).');
 
     await act(async () => end.resolve({ status: 'ended' }));
     await act(async () => undefined);

@@ -42,6 +42,21 @@ function declarationsFor(source: string, selector: string): string[] {
 }
 
 describe('Betreiber-Zugriff: Darstellung', () => {
+  it('zeigt den Grund einer gewollten Sperre in der Farbe des Hinweises, nicht in der des Fehlers', () => {
+    const base = css('../../../../docs/konzept/oberflaechen/design-system/bausteine.css');
+
+    const rules = declarationsFor(base, '.blocked.blocked--info').join(' ');
+
+    expect(rules).toMatch(/color:\s*var\(--color-info\)/);
+  });
+
+  it('stellt den Grund eng über die einzelne gesperrte Handlung', () => {
+    const rules = declarationsFor(css('../styles.css'), '.access-lock').join(' ');
+
+    expect(rules).toMatch(/display:\s*grid/);
+    expect(rules).toMatch(/gap:\s*var\(--space-2\)/);
+  });
+
   it('zeigt das laufende „Zugriff beenden“ im Kontrastdesign in der Systemfarbe für Gesperrtes', () => {
     const forced = blocksOf(css('../styles.css'), '@media (forced-colors: active)').join('\n');
 
@@ -70,9 +85,9 @@ describe('Betreiber-Zugriff: Darstellung', () => {
     expect(rules.join(' ')).toMatch(/color:\s*GrayText/);
   });
 
-  // Der Grund im Kopf eines Blatts: Wo das Blatt die volle Breite hat, verdeckt es den Balken; dort steht er sichtbar,
+  // Der Grund im Kopf eines Blatts: Wo das Blatt die volle Breite hat, verdeckt es den Seitentitel mit dem Grund; dort steht er sichtbar,
   // sonst nur für Vorleser — im Baum bleibt er immer, denn gesperrte Elemente im Blatt verweisen auf ihn.
-  it('blendet den Grund im Kopf eines Blatts aus, solange das Blatt den Balken nicht verdeckt', () => {
+  it('blendet den Grund im Kopf eines Blatts aus, solange das Blatt den Seitentitel nicht verdeckt', () => {
     const styles = css('../styles.css');
     const outside = styles.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
 

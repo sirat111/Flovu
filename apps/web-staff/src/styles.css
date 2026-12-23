@@ -23,10 +23,19 @@
     color: GrayText;
   }
 }
-/* Grund der Sperre im Kopf eines offenen Blatts (ADR 0075): Hinter dem Blatt ist der Balken `inert`. Sichtbar steht er
-   nur, wo das Blatt die volle Breite hat (`--sheet-width`, Baustein Sheet) und den Balken abdeckt — einzeilig unter der
-   Kopfzeile; sonst nur für Vorleser wie `.visually-hidden`, nie `display: none`, denn Gesperrtes im Blatt verweist auf
-   ihn. Media Queries kennen keine Variablen: 420px ist `--sheet-width`. */
+/* Sperrgrund und gesperrte Handlung als Paar: eng beieinander, mit Abstand zur offenen Handlung darüber. Der Abstand im
+   Paar lässt dem Fokus-Umriss des Knopfs Platz, ohne dass er den Satz berührt. */
+.access-lock {
+  display: grid;
+  gap: var(--space-2);
+}
+.access-lock:not(:first-child) {
+  margin-top: var(--space-4);
+}
+/* Grund der Sperre im Kopf eines offenen Blatts (ADR 0075): Hinter dem Blatt ist die Seite `inert`. Sichtbar steht er
+   nur, wo das Blatt die volle Breite hat (`--sheet-width`, Baustein Sheet) und den Seitentitel mit dem Grund abdeckt —
+   einzeilig unter der Kopfzeile; sonst nur für Vorleser wie `.visually-hidden`, nie `display: none`, denn Gesperrtes
+   im Blatt verweist auf ihn. Media Queries kennen keine Variablen: 420px ist `--sheet-width`. */
 .sheet__access {
   position: absolute;
   width: 1px;

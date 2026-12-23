@@ -1,7 +1,7 @@
 import { useId, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { AiIcon, PhoneIcon, TickIcon } from '../icons';
 import { AccessLockToast } from '../operator/AccessLockToast';
-import { useWriteLock, useWriteLockReasonId } from '../operator/write-lock';
+import { LockedHere, useBlockedReasonId, useWriteLock } from '../operator/write-lock';
 import type { AiIntake } from './use-ai-intake';
 import './ai-intake.css';
 
@@ -9,8 +9,8 @@ import './ai-intake.css';
 // gleich. Gewählt ist nur, was der Server zuletzt gesagt hat; ohne Stand ist nichts gewählt. Gewählt zeigt ein Häkchen
 // statt des Symbols, nie nur eine Farbe. Gesperrt bleibt ein Knopf antippbar und sagt, warum; „Aus“ ist auch ohne Stand frei. Was ein Tipp bewirkt hat,
 // steht sichtbar unter der Wahl und wird angesagt; solange umgeschaltet wird, sagt es der gewählte Knopf sichtbar.
-// Im Betreiber-Zugriff (ADR 0075) verweisen beide Knöpfe auf den Grund im Balken; ein Tipp sagt ihn nur Vorlesern an
-// und zeigt ihn sichtbar kurz als Meldung, damit er in Ruhe nur einmal dasteht.
+// Im Betreiber-Zugriff (ADR 0075) bleibt die Wahl gesperrt; beide Knöpfe verweisen auf den Grund, in der Annahme direkt
+// darüber, auf der Inhaber-Seite unter deren Titel. Ein Tipp sagt ihn nur Vorlesern an.
 
 export const AI_INTAKE_TITLE = 'KI-Annahme';
 export const SWITCHING_TEXT = 'Wird umgeschaltet …';
@@ -22,6 +22,7 @@ function Choice({
   icon,
   on,
   why,
+  lockedBy,
   busy,
   target,
   onPress,
@@ -31,19 +32,20 @@ function Choice({
   readonly icon: ReactNode;
   readonly on: boolean;
   readonly why: string | null;
+  // Element mit dem Grund, wenn der Betreiber-Zugriff sperrt.
+  readonly lockedBy: string | undefined;
   readonly busy: boolean;
   // Auf diese Wahl wird gerade umgeschaltet.
   readonly target: boolean;
   readonly onPress: () => void;
 }) {
-  const lockId = useWriteLockReasonId(why);
   return (
     <button
       type="button"
       className="choice"
       aria-pressed={on}
       aria-disabled={why === null ? undefined : true}
-      aria-describedby={lockId}
+      aria-describedby={lockedBy}
       aria-busy={busy ? true : undefined}
       onClick={onPress}
     >
@@ -51,7 +53,7 @@ function Choice({
       <span className="choice__text">
         <b>{title}</b> <span>{target ? SWITCHING_TEXT : sub}</span>
       </span>
-      {why === null || lockId !== undefined ? null : (
+      {why === null || lockedBy !== undefined ? null : (
         <span className="visually-hidden">. Gesperrt. {why}</span>
       )}
     </button>
@@ -78,7 +80,9 @@ export function AiIntakeChoices({
   readonly onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
 }) {
   const headingId = useId();
+  const lockId = useId();
   const lock = useWriteLock();
+  const lockedBy = useBlockedReasonId(lock, lockId);
   const { load, busy, switching, why, said, switchTo } = intake;
   const on = load.kind === 'ready' ? load.state.switched_on : null;
   return (
@@ -95,28 +99,32 @@ export function AiIntakeChoices({
         {head}
       </div>
       {children}
-      <div className="choices choices--2" role="group" aria-labelledby={headingId}>
-        <Choice
-          title="An"
-          sub="KI nimmt Anrufe an"
-          icon={<AiIcon />}
-          on={on === true}
-          why={why.on}
-          busy={busy}
-          target={switching === true}
-          onPress={() => switchTo(true)}
-        />
-        <Choice
-          title="Aus"
-          sub="nur das Personal"
-          icon={<PhoneIcon />}
-          on={on === false}
-          why={why.off}
-          busy={busy}
-          target={switching === false}
-          onPress={() => switchTo(false)}
-        />
-      </div>
+      <LockedHere why={lock} id={lockId}>
+        <div className="choices choices--2" role="group" aria-labelledby={headingId}>
+          <Choice
+            title="An"
+            sub="KI nimmt Anrufe an"
+            icon={<AiIcon />}
+            on={on === true}
+            why={why.on}
+            lockedBy={lockedBy}
+            busy={busy}
+            target={switching === true}
+            onPress={() => switchTo(true)}
+          />
+          <Choice
+            title="Aus"
+            sub="nur das Personal"
+            icon={<PhoneIcon />}
+            on={on === false}
+            why={why.off}
+            lockedBy={lockedBy}
+            busy={busy}
+            target={switching === false}
+            onPress={() => switchTo(false)}
+          />
+        </div>
+      </LockedHere>
       <p className="panel__hint">{AI_INTAKE_RULE}</p>
       {/* Ab dem ersten Zeichnen da, damit auch die erste Meldung angesagt wird. */}
       <p role="status" className={said?.problem === true ? 'blocked' : 'panel__hint'}>

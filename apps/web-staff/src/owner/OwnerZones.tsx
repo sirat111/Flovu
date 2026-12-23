@@ -31,6 +31,7 @@ import {
   SheetReasonScope,
   useWriteLock,
   useWriteLockReasonId,
+  PageAccessReason,
 } from '../operator/write-lock';
 import { minutesLabel } from '../new-order/delivery-format';
 import { euroInputText, parseEuroInput } from '../new-order/money-input';
@@ -302,7 +303,7 @@ function ActButton({
   const classes = ['btn', kind === undefined ? '' : `btn--${kind}`, big === true ? 'btn--big' : '']
     .filter((c) => c !== '')
     .join(' ');
-  // Im Betreiber-Zugriff (ADR 0075) steht der Grund sichtbar im Balken des Zugriffs; der Knopf verweist darauf und kündigt kein
+  // Im Betreiber-Zugriff (ADR 0075) steht der Grund sichtbar unter dem Seitentitel; der Knopf verweist darauf und kündigt kein
   // Blatt an, das dort nie aufgeht.
   const lockId = useWriteLockReasonId(why);
   return (
@@ -754,6 +755,7 @@ export function OwnerZones({
             Lieferzonen
           </h1>
         </div>
+        <PageAccessReason />
         {notes.length === 0 ? null : <div className="notes">{notes}</div>}
         {load.kind === 'loading' ? (
           <section className="panel">

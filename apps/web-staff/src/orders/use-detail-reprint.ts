@@ -146,7 +146,7 @@ export function useDetailReprint({
   const onReprintSending = useCallback((sending: boolean) => {
     sendingRef.current = sending;
   }, []);
-  const locked = useWriteLock() !== null;
+  const locked = useWriteLock('receipt') !== null;
   const [loaded, setLoaded] = useState<LoadedNotice | null>(null);
   const [unrecorded, setUnrecorded] = useState<Unrecorded | null>(null);
   const [cannotOpen, setCannotOpen] = useState<string | null>(null);

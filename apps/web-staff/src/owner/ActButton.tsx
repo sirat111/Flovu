@@ -7,7 +7,7 @@ export const EVERY_TAP = () => true;
 
 // Knopf des Inhaberbereichs. Gesperrt bleibt er antippbar und nennt den Grund, statt stumm zu schweigen; `counts`
 // ist der Tipp-Schutz eines Blatts (auf der Seite selbst zählt jeder Tipp). Sperrt der Betreiber-Zugriff (ADR 0075), steht
-// der Grund schon im Balken des Zugriffs bzw. im Kopf des Blatts; der Knopf verweist darauf, statt ihn im Namen zu
+// der Grund schon unter dem Seitentitel bzw. im Kopf des Blatts; der Knopf verweist darauf, statt ihn im Namen zu
 // wiederholen, und kündigt kein Blatt an, das dort nie aufgeht.
 export function ActButton({
   label,

@@ -6,15 +6,17 @@ import { useShellAiIntake } from '../ai-intake/use-shell-ai-intake';
 import { TOAST_MS } from '../orders/Toast';
 import { OwnerAiIntake } from './OwnerAiIntake';
 import {
+  expectLockedAtPlace,
   expectLockedWithReason,
-  expectReasonOnlyInBanner,
+  expectReasonOnlyUnderTitle,
   LOCK_REASON,
+  renderInAnnahme,
   renderLocked,
 } from './operator-access.test-support';
 
 // Schalter der KI-Annahme im Betreiber-Zugriff (ADR 0075): Der Stand der KI ist lesbar, „An“ und „Aus“ sind gesperrt
-// mit dem Grund im Balken. Ein Tipp schickt nichts, sagt den Grund an und zeigt ihn kurz als Meldung. Das gilt auf der
-// Seite des Inhabers wie in der aufklappbaren Wahl der Annahme. APIs hereingereicht, Uhr fest, erfundene Testdaten.
+// mit dem Grund, auf der Seite des Inhabers unter dem Seitentitel, in der aufklappbaren Wahl der Annahme direkt darüber.
+// Ein Tipp schickt nichts und sagt den Grund an. APIs hereingereicht, Uhr fest, erfundene Testdaten.
 
 function page(api: AiIntakeApi) {
   return (
@@ -61,12 +63,12 @@ afterEach(() => {
 });
 
 describe('KI und Annahmestopp im Betreiber-Zugriff', () => {
-  it('zeigt den Stand und sperrt „An“ und „Aus“ mit dem Grund im Balken', async () => {
+  it('zeigt den Stand und sperrt „An“ und „Aus“ mit dem Grund unter dem Seitentitel', async () => {
     renderLocked(page(fakeAiIntakeApi([ok(ACTIVE)])));
 
     await screen.findByText('KI an', { selector: 'b' });
     expect(choice('An').getAttribute('aria-pressed')).toBe('true');
-    expectReasonOnlyInBanner();
+    expectReasonOnlyUnderTitle();
     expectLockedWithReason(choice('An'));
     expectLockedWithReason(choice('Aus'));
   });
@@ -106,18 +108,18 @@ describe('KI und Annahmestopp im Betreiber-Zugriff', () => {
 describe('KI-Wahl der Annahme im Betreiber-Zugriff', () => {
   it('klappt auf, sperrt „An“ und „Aus“ mit Grund und schickt beim Tipp nichts', async () => {
     const api = fakeAiIntakeApi([ok(OFF)]);
-    renderLocked(<AnnahmeIntake api={api} />);
+    renderInAnnahme(<AnnahmeIntake api={api} />, ['orders', 'receipt']);
     const chip = await screen.findByRole('button', { name: /^KI-Annahme: KI aus/ });
     expect(chip.getAttribute('aria-disabled')).toBeNull();
 
     fireEvent.click(chip);
 
-    expectLockedWithReason(choice('An'));
-    expectLockedWithReason(choice('Aus'));
+    expectLockedAtPlace(choice('An'));
+    expectLockedAtPlace(choice('Aus'));
     fireEvent.click(choice('An'));
     expect(api.sets).toEqual([]);
     expect(saidWithReason()).toHaveLength(1);
-    expect(document.querySelector('.toast')?.textContent).toBe(LOCK_REASON);
+    expect(document.querySelector('.toast')).toBeNull();
   });
 });
 

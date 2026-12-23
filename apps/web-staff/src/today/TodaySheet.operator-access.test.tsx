@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   OrderDetailSchema,
@@ -10,13 +10,7 @@ import type { OrderChangedBonApi, ReprintDecisionOutcome } from '../api/order-ch
 import type { ReprintOutcome } from '../api/order-reprint';
 import type { GetOrderDetailResult, TodaySheetApi } from '../api/orders';
 import { POSITION_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
-import {
-  LOCK_REASON,
-  expectLockedWithReason,
-  renderLocked,
-  sheetReasons,
-} from '../owner/operator-access.test-support';
-import { TOAST_MS } from '../orders/Toast';
+import { LOCK_REASON, renderInAnnahme } from '../owner/operator-access.test-support';
 import { historySettled } from '../../test/history-settle';
 import { TodaySheet } from './TodaySheet';
 
@@ -111,7 +105,7 @@ describe('TodaySheet im Betreiber-Zugriff mit offenem Pflicht-Hinweis', () => {
       requestChangedBon: async () => ({ status: 'requested' }),
       recordReprintDecision,
     };
-    renderLocked(
+    renderInAnnahme(
       <TodaySheet
         api={api}
         orderId={ID}
@@ -136,8 +130,8 @@ describe('TodaySheet im Betreiber-Zugriff mit offenem Pflicht-Hinweis', () => {
   });
 });
 
-// Ausdrucken auf „Heute“ im Zugriff: Die Knöpfe stehen gesperrt da und verweisen auf den Grund im Kopf des Blatts; ein
-// Tipp schickt nichts, sagt den Grund im Blatt an und zeigt ihn kurz als Meldung.
+// Ausdrucken auf „Heute“ im Zugriff: Die Knöpfe stehen ohne diese Befugnis gesperrt da und verweisen auf den Grund direkt
+// darüber; ein Tipp schickt nichts und sagt den Grund im Blatt an.
 describe('TodaySheet im Betreiber-Zugriff: Ausdrucken', () => {
   function sheetUi() {
     const api: TodaySheetApi = {
@@ -171,46 +165,42 @@ describe('TodaySheet im Betreiber-Zugriff: Ausdrucken', () => {
     return { sheet, buttons: within(section).getAllByRole('button') };
   }
 
-  it('sperrt die Knöpfe mit dem Grund im Kopf des Blatts', async () => {
+  it('sperrt die Knöpfe mit dem Grund am Ort', async () => {
     const { ui } = sheetUi();
-    renderLocked(ui);
+    renderInAnnahme(ui);
     const { sheet, buttons } = await printButtons();
 
     expect(buttons.length).toBeGreaterThan(0);
-    for (const button of buttons) expectLockedWithReason(button);
-    expect(sheetReasons(sheet)).toHaveLength(1);
+    const line = within(sheet).getByText(LOCK_REASON, { selector: '.blocked--info' });
+    for (const button of buttons) {
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.hasAttribute('disabled')).toBe(false);
+      expect(button.getAttribute('aria-describedby')?.split(' ')).toContain(line.id);
+    }
   });
 
-  it('zeigt beim Tipp den Grund kurz als Meldung, sagt ihn im Blatt an und schickt nichts', async () => {
+  it('sagt beim Tipp den Grund im Blatt an und schickt nichts', async () => {
     const { ui, requestReprint } = sheetUi();
-    renderLocked(ui);
+    renderInAnnahme(ui);
     const { sheet, buttons } = await printButtons();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
     const [first] = buttons;
     if (first === undefined) throw new Error('Knopf fehlt');
     fireEvent.click(first);
 
-    const toast = document.querySelector('.toast');
-    expect(toast?.textContent).toBe(LOCK_REASON);
-    expect(toast?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(document.querySelector('.toast')).toBeNull();
     const said = within(sheet)
       .getAllByRole('status')
       .filter((region) => region.textContent.includes(LOCK_REASON));
     expect(said).toHaveLength(1);
     expect(requestReprint).not.toHaveBeenCalled();
-    await act(async () => {
-      vi.advanceTimersByTime(TOAST_MS);
-    });
-    expect(document.querySelector('.toast')).toBeNull();
   });
 
   it('nennt ohne Betreiber-Zugriff keinen Grund einer Sperre', async () => {
     const { ui } = sheetUi();
     render(ui);
-    const { sheet } = await printButtons();
+    await printButtons();
 
-    expect(sheetReasons(sheet)).toEqual([]);
     expect(document.body.textContent).not.toContain(LOCK_REASON);
   });
 });

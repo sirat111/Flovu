@@ -24,8 +24,8 @@ import type { DetailState } from './sheet-state';
 // das Blatt die Bestellung neu und reicht deren Adresse nach. Scheitert dieses stille Neuladen oder läuft es noch,
 // bleibt der Dialog beim zuletzt gelesenen Stand stehen; erst ein gelesenes Detail ohne Hinweis schließt ihn. Ist die
 // Wahl sicher nicht protokolliert oder unklar, ob sie ankam, bleibt die Aufforderung im Blatt stehen, bis es schließt.
-// Ohne Zugang für die Wahl steht sie von Anfang an da, im Betreiber-Zugriff (ADR 0075) mit dessen Grund statt einer
-// Aufforderung. Was der Dialog schon angesagt hat, sagt das Blatt nicht noch einmal.
+// Ohne Zugang für die Wahl steht sie von Anfang an da, im Betreiber-Zugriff ohne diese Befugnis (ADR 0075) mit dessen
+// Grund statt einer Aufforderung. Was der Dialog schon angesagt hat, sagt das Blatt nicht noch einmal.
 
 export interface TodayReprint {
   readonly inert: boolean;
@@ -137,7 +137,7 @@ export function useTodayReprint(
   const order = useLastReadOrder(detail, orderId);
   const notice = order?.reprint_notice;
   const isUnrecorded = unrecorded?.orderId === orderId;
-  const locked = useWriteLock() !== null;
+  const locked = useWriteLock('receipt') !== null;
   const silent = silentRequest(order, api !== undefined, locked);
   const open =
     order !== null &&

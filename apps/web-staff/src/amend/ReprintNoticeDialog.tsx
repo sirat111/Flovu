@@ -151,7 +151,7 @@ export const NOTICE_UNRECORDABLE_TEXT =
 // öffnet keine Ansicht den Hinweis, sie zeigt diesen Satz; der Hinweis bleibt beim Server offen und kommt danach.
 export const NOTICE_AFTER_ACKNOWLEDGING_TEXT =
   'Der gedruckte Bon stimmt nicht mehr. Erst in der Übersicht quittieren, dann die Bestellung öffnen und neu drucken.';
-// Im Betreiber-Zugriff (ADR 0075) öffnet keine Ansicht den Hinweis: Jede Wahl ändert etwas. Das Blatt zeigt still
+// Im Betreiber-Zugriff ohne die Befugnis für Bons (ADR 0075) öffnet keine Ansicht den Hinweis: Jede Wahl ändert etwas. Das Blatt zeigt still
 // diesen Satz; der Hinweis bleibt beim Server offen, bis das Restaurant wählt.
 export const NOTICE_WRITE_LOCKED_TEXT = `Der gedruckte Bon stimmt nicht mehr. ${WRITE_LOCK_REASON}`;
 const BUSY_TEXT =

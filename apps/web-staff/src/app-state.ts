@@ -107,7 +107,7 @@ export type State =
       readonly check: number;
       readonly checkFailed: boolean;
     }
-  // Der Betreiber im Betrieb, nur ansehend (ADR 0075); `ending`: Stand von „Zugriff beenden“.
+  // Der Betreiber im Betrieb, mit den Befugnissen seiner Sitzung (ADR 0075); `ending`: Stand von „Zugriff beenden“.
   | {
       readonly screen: 'operator';
       readonly session: OperatorSessionInfo;

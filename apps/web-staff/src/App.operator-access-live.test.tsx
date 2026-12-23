@@ -27,6 +27,8 @@ const OPERATOR: OperatorSessionInfo = {
   server_time: '2026-10-06T10:05:00.000Z',
   access_started_at: '2026-10-06T10:00:00.000Z',
   access_ends_at: '2026-10-06T11:00:00.000Z',
+  // Auch wer Bestellungen bearbeiten darf, bekommt keine Live-Meldung.
+  permissions: ['orders', 'receipt'],
 };
 
 const PERSON: SessionInfo = {

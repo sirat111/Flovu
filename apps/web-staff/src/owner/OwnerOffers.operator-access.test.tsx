@@ -15,7 +15,7 @@ import { OwnerOffers } from './OwnerOffers';
 import {
   expectLockedWithReason,
   expectReadOnly,
-  expectReasonOnlyInBanner,
+  expectReasonOnlyUnderTitle,
   expectVisibleReason,
   LockedAccess,
   renderLocked,
@@ -69,7 +69,7 @@ describe('Angebote im Betreiber-Zugriff', () => {
     await screen.findByRole('heading', { level: 3, name: PIZZATAG_OFFER.name });
     await screen.findByRole('heading', { level: 3, name: FAMILIENKOMBI_COMBO.name });
     expect(await screen.findByText(/Weihnachten \(erfunden\)/)).toBeDefined();
-    expectReasonOnlyInBanner();
+    expectReasonOnlyUnderTitle();
 
     // Der Name eines Knopfs beginnt mit der Handlung; der Rest (Angebot, Kombi, Tag) steht dahinter.
     const named = (prefix: string, rest = '') =>

@@ -16,7 +16,12 @@ import { commandBlockedReason } from '../connectivity/outage-notice';
 import { useOutageChanges } from '../connectivity/page-reload';
 import { AlertIcon, BackIcon, NoteIcon, OfflineIcon, TickIcon } from '../icons';
 import { withoutReload } from '../link-click';
-import { BlockedLine, useBlockedReasonId, useWriteLock } from '../operator/write-lock';
+import {
+  BlockedLine,
+  useBlockedReasonId,
+  useWriteLock,
+  PageAccessReason,
+} from '../operator/write-lock';
 import { CancelSheet, type EndChoice } from '../orders/CancelSheet';
 import { ConfirmAdvanceDialog } from '../orders/ConfirmAdvanceDialog';
 import {
@@ -431,6 +436,7 @@ export function OwnerClosing({
             <p className="page__sub">{closing.is_today ? 'Laufender Geschäftstag' : 'Vortag'}</p>
           )}
         </div>
+        <PageAccessReason />
         {standingNote}
         {offline && closing !== null ? (
           <div className="note note--error" role="status">

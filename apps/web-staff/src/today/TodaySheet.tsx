@@ -18,7 +18,6 @@ import type { ReprintKeys } from './reprint-keys';
 import { ENDED_HINT, isOpen, type DetailState, type HistoryState } from './sheet-state';
 import { useGoneFocus } from './use-gone-focus';
 import { useSheetLoads } from './use-sheet-loads';
-import { SheetReasonScope } from '../operator/write-lock';
 import { SheetHeadRow } from '../SheetHead';
 
 // Detailblatt der Seite „Heute“ (Prototyp annahme-heute, `sheetHtml`): modal, Überschrift „Bestellung
@@ -169,7 +168,7 @@ export function TodaySheet({
         }
         onKeyDown={keepFocusInside}
       >
-        <SheetReasonScope>
+        <>
           {/* Außerhalb des inerten Teils, von Anfang an: Die Ansage nach der Wahl kommt im selben Zug, in dem der Rest
             wieder erreichbar wird. */}
           {reprint.region}
@@ -238,7 +237,7 @@ export function TodaySheet({
               </div>
             ) : null}
           </div>
-        </SheetReasonScope>
+        </>
       </div>
       {reprint.dialog}
     </>

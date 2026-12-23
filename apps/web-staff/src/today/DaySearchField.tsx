@@ -1,6 +1,6 @@
 import { useId, type KeyboardEvent, type RefObject } from 'react';
 import { CloseIcon, SearchIcon } from '../icons';
-import { ACCESS_REASON_ID, useWriteLock } from '../operator/write-lock';
+import { useWriteLock } from '../operator/write-lock';
 
 // Suchfeld der Seite „Heute“ (Prototyp annahme-heute, Baustein `.search`): sichtbare Beschriftung,
 // „Suchen“ auf der Bildschirmtastatur, ohne Autovervollständigen und Rechtschreibprüfung — der Begriff
@@ -10,9 +10,9 @@ import { ACCESS_REASON_ID, useWriteLock } from '../operator/write-lock';
 // Inhalt; Escape leert ebenso. Die Beschriftung ist nur das Wort, was durchsucht wird, steht kurz im Feld;
 // Vorleser hören den ganzen Umfang als Beschreibung, denn der Platzhalter ist weg, sobald getippt wird.
 //
-// Im Betreiber-Zugriff (ADR 0075) sucht die Seite nur in der geladenen Liste: Das Ende der Rufnummer sucht der Server
-// über eine ändernde Anfrage (POST), die ihm verwehrt ist. Das steht als Hinweis unter dem Feld, statt still zu fehlen;
-// den Grund nennt der Balken des Zugriffs.
+// Im Betreiber-Zugriff ohne die Befugnis für Bestellungen (ADR 0075) sucht die Seite nur in der geladenen Liste: Das Ende
+// der Rufnummer sucht der Server über einen POST, den er dann ablehnt. Das steht mit dem Grund unter dem Feld, statt
+// still zu fehlen.
 
 export function DaySearchField({
   query,
@@ -28,7 +28,7 @@ export function DaySearchField({
   const id = useId();
   const scopeId = useId();
   const lockId = useId();
-  const lock = useWriteLock();
+  const lock = useWriteLock('orders');
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     // Während einer Eingabe mit Kompositionshilfe (z. B. Akzente) gehört Escape der Hilfe.
     if (event.key !== 'Escape' || event.nativeEvent.isComposing || query === '') return;
@@ -60,7 +60,7 @@ export function DaySearchField({
           autoCapitalize="off"
           spellCheck={false}
           placeholder={lock === null ? 'Nummer, Name, Straße, Rufnummer' : 'Nummer, Name, Straße'}
-          aria-describedby={lock === null ? scopeId : `${scopeId} ${lockId} ${ACCESS_REASON_ID}`}
+          aria-describedby={lock === null ? scopeId : `${scopeId} ${lockId}`}
           value={query}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKeyDown}
@@ -72,10 +72,9 @@ export function DaySearchField({
           </button>
         ) : null}
       </div>
-      {/* Ein Hinweis, keine Störung: Warum, steht im Balken des Zugriffs. */}
       {lock === null ? null : (
         <p className="field__hint" id={lockId}>
-          Rufnummer nicht durchsucht.
+          {`Rufnummer nicht durchsucht. ${lock}`}
         </p>
       )}
     </div>

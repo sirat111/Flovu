@@ -5,7 +5,7 @@ import type { OwnerHoursApi } from '../api/owner-hours';
 import { OwnerHours } from './OwnerHours';
 import {
   expectLockedWithReason,
-  expectReasonOnlyInBanner,
+  expectReasonOnlyUnderTitle,
   renderLocked,
 } from './operator-access.test-support';
 
@@ -67,7 +67,7 @@ describe('Öffnungszeiten im Betreiber-Zugriff', () => {
     expect(within(week).getByText('12:00 bis 22:00')).toBeDefined();
     expect(within(week).getAllByText('Ruhetag').length).toBeGreaterThan(0);
     const closures = screen.getByRole('region', { name: 'Urlaub und einzelne Tage' });
-    expectReasonOnlyInBanner();
+    expectReasonOnlyUnderTitle();
 
     const buttons = [
       ...within(week).getAllByRole('button'),

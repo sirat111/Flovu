@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { commandBlockedReason, enteringOutageNoticeOf, outageNoticeOf } from './outage-notice';
+import {
+  commandBlockedReason,
+  enteringOutageNoticeOf,
+  outageNoticeOf,
+  outageSaid,
+  pageOutageNoticeOf,
+} from './outage-notice';
 
 // Störungshinweis vor der Anmeldung (Anmeldeseite, Start, „Anmeldung läuft“, Einrichten): gestört und
 // offline mit dem Weg auf Papier, „wird geprüft“ als kurzer Zwischenstand, online nichts. Erneut
@@ -79,5 +85,28 @@ describe('commandBlockedReason', () => {
 
   it.each(['online', 'checking'] as const)('sperrt bei „%s“ nichts', (connection) => {
     expect(commandBlockedReason(connection)).toBeNull();
+  });
+});
+
+// Der Weg auf Papier ist eine Anweisung an das Personal; im Betreiber-Zugriff (ADR 0075) fehlt er überall.
+describe('ohne den Weg auf Papier', () => {
+  it.each(['offline', 'degraded'] as const)(
+    'nennt bei „%s“ den Ausfall und was wieder geht',
+    (connection) => {
+      const reason = commandBlockedReason(connection, false);
+      const page = pageOutageNoticeOf(connection, '12:05', false);
+      const bare = pageOutageNoticeOf(connection, null, false);
+      const said = outageSaid(connection, false);
+
+      expect(reason).toMatch(/Ändern geht erst wieder/);
+      expect(page?.detail).toBe('Angezeigt ist der Stand von 12:05.');
+      expect(bare?.detail).not.toBe('');
+      expect(said).not.toBe('');
+      expect([reason, page?.detail, bare?.detail, said].join(' ')).not.toMatch(/Papier|nachtragen/);
+    },
+  );
+
+  it('sperrt online nichts', () => {
+    expect(commandBlockedReason('online', false)).toBeNull();
   });
 });

@@ -1,18 +1,18 @@
 import { useState } from 'react';
 import { Toast } from '../orders/Toast';
-import { useWriteLock } from './write-lock';
+import { useReasonIsShared, WRITE_LOCK_REASON } from './write-lock';
 
-// Tipp auf Gesperrtes in einem Blatt im Betreiber-Zugriff (ADR 0075): Angesagt wird der Grund in der Status-Region des
-// Blatts, die nur Vorleser hören. Sichtbar nennt ihn kurz ein Toast über dem Blatt, wie im Inhaber-Bereich; für
-// Vorleser ausgeblendet, damit er einmal zu hören ist. Andere Sperrgründe stehen sichtbar am Ort und brauchen ihn nicht.
-// Jede neue Ansage (`said.id`) zeigt ihn neu.
+// Tipp auf Gesperrtes im Betreiber-Zugriff (ADR 0075), wo der Grund an einer gemeinsamen Stelle steht (Seitentitel, Kopf
+// des Blatts) und gerade nicht im Bild sein muss: Angesagt wird er in der Status-Region, sichtbar nennt ihn kurz ein
+// Toast, für Vorleser ausgeblendet, damit er einmal zu hören ist. Steht der Grund am Ort, braucht es ihn nicht. Jede neue
+// Ansage (`said.id`) zeigt ihn neu.
 export function AccessLockToast({
   said,
 }: {
   readonly said: { readonly id: number; readonly text: string } | null;
 }) {
-  const lock = useWriteLock();
-  if (said === null || lock === null || said.text !== lock) return null;
+  const shared = useReasonIsShared();
+  if (!shared || said === null || said.text !== WRITE_LOCK_REASON) return null;
   return <BriefToast key={said.id} text={said.text} />;
 }
 

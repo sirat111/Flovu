@@ -4,6 +4,7 @@ import { withoutReload } from '../link-click';
 import { pathForOwnerView } from '../view-url';
 import { ActButton } from './ActButton';
 import { CATEGORIES_KEY, PAGE_TITLE_KEY } from './menu-page';
+import { PageAccessReason } from '../operator/write-lock';
 
 export const NEW_ITEM_KEY = 'new-item';
 
@@ -18,26 +19,29 @@ interface MenuTitleProps {
 // Kopf der Seite „Speisekarte“: Rückweg, Überschrift (Fokusziel beim Öffnen) und Zähler.
 export function MenuTitle({ headingRef, onShowOverview, count }: MenuTitleProps) {
   return (
-    <div className="page__title">
-      {onShowOverview === undefined ? null : (
-        <a
-          className="btn page__back"
-          href={pathForOwnerView('overview')}
-          onClick={withoutReload(onShowOverview)}
-        >
-          <BackIcon />
-          Übersicht
-        </a>
-      )}
-      <h1 ref={headingRef} tabIndex={-1} data-focus-key={PAGE_TITLE_KEY}>
-        Speisekarte
-      </h1>
-      {count === null ? null : (
-        <p className="page__sub">
-          {count.items} Artikel{count.off > 0 ? ` · ${count.off} momentan aus` : ''}
-        </p>
-      )}
-    </div>
+    <>
+      <div className="page__title">
+        {onShowOverview === undefined ? null : (
+          <a
+            className="btn page__back"
+            href={pathForOwnerView('overview')}
+            onClick={withoutReload(onShowOverview)}
+          >
+            <BackIcon />
+            Übersicht
+          </a>
+        )}
+        <h1 ref={headingRef} tabIndex={-1} data-focus-key={PAGE_TITLE_KEY}>
+          Speisekarte
+        </h1>
+        {count === null ? null : (
+          <p className="page__sub">
+            {count.items} Artikel{count.off > 0 ? ` · ${count.off} momentan aus` : ''}
+          </p>
+        )}
+      </div>
+      <PageAccessReason />
+    </>
   );
 }
 

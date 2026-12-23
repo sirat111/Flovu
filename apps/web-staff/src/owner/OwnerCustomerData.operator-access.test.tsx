@@ -6,7 +6,7 @@ import { createWorkHolds, WorkHoldsProvider } from '../pwa/work-holds';
 import { OwnerCustomerData } from './OwnerCustomerData';
 import {
   expectLockedWithReason,
-  expectReasonOnlyInBanner,
+  expectReasonOnlyUnderTitle,
   LockedAccess,
 } from './operator-access.test-support';
 
@@ -53,7 +53,7 @@ describe('Kundendaten im Betreiber-Zugriff', () => {
 
     const retention = await screen.findByRole('region', { name: 'Löschfristen' });
     expect(await within(retention).findByText(/^18 Monate/)).toBeDefined();
-    expectReasonOnlyInBanner();
+    expectReasonOnlyUnderTitle();
     const field = screen.getByLabelText('Rufnummer');
     fireEvent.change(field, { target: { value: '030 23125 017' } });
     fireEvent.keyDown(field, { key: 'Enter' });
