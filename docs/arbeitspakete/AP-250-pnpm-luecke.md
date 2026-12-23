@@ -1,6 +1,6 @@
 # AP-250 · Gemeldete Lücke im Paketwerkzeug `pnpm` schließen
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-23 · **Zuletzt geändert:** 2026-12-23
 - **Herkunft:** Vorschlag Jarvis (Nebenfund aus der Vorführung zu AP-244)
 - **Roadmap-Schritt:** —
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 2.95413 — Notwendigkeit: die Meldung sperrt jeden Pull Request mit Code und den Bau der Auslieferungs-Pakete
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-23 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-23 · **Fertig am:** 2026-12-23
 
 ## Ziel
 
@@ -44,7 +44,7 @@
 - [x] `pnpm install --frozen-lockfile` läuft durch — geprüft
 - [x] `pnpm check:throwaway` grün — geprüft am 2026-12-23: 20.952 Unit- und Oberflächen-, 8.500 Datenbank-Tests
 - [x] `pnpm check:image` grün für `ops`, `app` und `backup`, Bau-Stufe ohne Netz, im Protokoll keine gescheiterte Vorab-Installation — geprüft, Pakete dabei neu installiert
-- [ ] `merge-gate` und `e2e-gate` grün am Pull Request
+- [x] `merge-gate` und `e2e-gate` grün mit `pnpm` 12.10.1 — geprüft am 2026-12-23 an [Flovu#374](https://github.com/sirat111/Flovu/pull/374), das dieselbe Änderung nach `main` gebracht hat
 
 ## Team
 
@@ -68,15 +68,15 @@
 - [x] 3 · Bauen — beide Audits leer, `pnpm install --frozen-lockfile` läuft durch
 - [x] 4 · Prüfen — `code-reviewer` und `security-reviewer` (ohne Vorwissen), Blocker: keine; Bewertung danach ergänzt
 - [x] 5 · Verifizieren — `pnpm check:throwaway` und `pnpm check:image` grün · Sicherheit: beide Audits leer, `security-reviewer` ohne Blocker · Abweichung: `pnpm test:coverage` nicht gelaufen, weil kein Code geändert ist
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat das Ergebnis bestätigt am 2026-12-23; Doku nachgezogen
 
 ## Braucht von Sirat
 
-- Ansage für Commit, Push und Pull Request — angefragt 2026-12-23.
+- Ansage für Commit, Push und Pull Request — am 2026-12-23 erteilt.
 
 ## Ergebnis
 
 - `package.json` und `pnpm-lock.yaml`: `pnpm` 12.10.1 statt 12.6.0; sonst keine Abhängigkeit geändert. `docs/entwicklung.md` nennt die neue Fassung.
 - `pnpm audit` meldet nichts mehr.
-- Offen: Torprüfungen am Pull Request. Offene Pull Requests müssen danach `main` nachziehen, sonst bleibt ihr Tor rot.
+- In `main` seit 2026-12-23: Dieselbe Änderung kam zuerst mit [Flovu#374](https://github.com/sirat111/Flovu/pull/374) (AP-246) an, weil die Meldung auch dort das Tor sperrte. [Flovu#375](https://github.com/sirat111/Flovu/pull/375) trägt danach nur noch Doku.
 - Nebenfund, nicht geändert: `docs/entwicklung.md` nennt für `check:image` als `PGHOST` den Containernamen; der Umbau-Läufer nimmt nur eine lokale Adresse an. So wie in der CI (`localhost`) läuft es.
