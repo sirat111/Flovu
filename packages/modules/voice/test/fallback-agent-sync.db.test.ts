@@ -252,6 +252,20 @@ describe('createVoiceAgent with a fallback agent', () => {
     expect((await rowsOf(t)).roles).toEqual(['fallback', 'order']);
   });
 
+  it('a second create that adds only the fallback agent still names a menu too large for the order agent', async () => {
+    const r = rig();
+    const large = Array.from({ length: 220 }, (_, i) => ({
+      name: `Gericht mit langem Namen ${i + 1} (erfunden)`,
+      priceCents: 900,
+    }));
+    const t = await seedRestaurant(migrator, 'Trattoria Große Karte (erfunden)', large);
+    numbers.set(t, NUMBER_A);
+    r.fallback.failNext('createAgent', 'server_error');
+    expect(await createVoiceAgent(r.deps, t)).toMatchObject({ ok: false, role: 'fallback' });
+    const again = await createVoiceAgent(r.deps, t);
+    expect(again).toMatchObject({ ok: true, menu_names_left_out: true });
+  });
+
   // Ein Agent im Ergebnis des Anlegens, ohne Gegenprobe-Fehler, wenn nicht anders angegeben.
   const summary = (status: 'synced' | 'pending' | 'failed', readBack: object = {}) => ({
     voice_agent_id: expect.any(String),

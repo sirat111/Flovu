@@ -1,4 +1,5 @@
 import {
+  createCallRepeats,
   checkAnswerBySchema,
   handleFunctionCall,
   tenantCheckPort,
@@ -79,6 +80,7 @@ function deps(tenantId: string, change: Partial<CheckCallDeps> = {}): CheckCallD
     startedMs: 0,
     checkAnswer: checkAnswerBySchema,
     expired: () => false,
+    repeats: createCallRepeats().of('tenant', 'call'),
     ...change,
   };
 }

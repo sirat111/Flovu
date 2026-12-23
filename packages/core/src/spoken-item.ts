@@ -1,11 +1,13 @@
-import { normalizeSearchText } from '@fluvo/schemas';
+import { MAX_SIMILAR_CANDIDATES, normalizeSearchText } from '@fluvo/schemas';
 import { matchesAtWordStart } from './menu-item-suggestions.js';
-import { withoutLeadingArticles } from './spoken-articles.js';
-import { wordNumber } from './spoken-size.js';
+import { ARTICLES, withoutLeadingArticles } from './spoken-articles.js';
+import { wordNumber } from './spoken-number.js';
+import { phraseForm, soundDistance, soundOf } from './spoken-words.js';
 
 // Ein Gericht finden, wie ein Gast es nennt: mit der Sorte („Pizza Vesuvio“ fuer „Vesuvio“ in der Kategorie „Pizza“),
-// mit der Nummer („die Neunundzwanzig“) oder nur mit dem Namen. Rein, ueber die schon gelesene Karte. Es wird nie
-// geraten: Die erste Stufe mit Treffern gilt, und was mehrdeutig bleibt, entscheidet der Aufrufer per Rueckfrage.
+// mit der Nummer („die Neunundzwanzig“), mit beidem, gebeugt („einen grünen Salat“) oder nur mit dem Namen. Rein, ueber
+// die schon gelesene Karte. Es wird nie geraten: Die erste Stufe mit Treffern gilt, und was mehrdeutig bleibt oder nur
+// aehnlich klingt, entscheidet der Aufrufer per Rueckfrage.
 
 interface NamedItem {
   readonly id: string;
@@ -24,7 +26,9 @@ export type SpokenItems<T> =
   // `exact`: Der ganze Name oder die ganze Nummer gleicht der Angabe, mit oder ohne Sorte.
   | { readonly kind: 'items'; readonly exact: boolean; readonly hits: readonly SpokenItemHit<T>[] }
   // Der Gast nannte nur die Sorte.
-  | { readonly kind: 'kind_only'; readonly hits: readonly SpokenItemHit<T>[] };
+  | { readonly kind: 'kind_only'; readonly hits: readonly SpokenItemHit<T>[] }
+  // Nichts passt, aber diese klingen aehnlich, das aehnlichste zuerst: nur zum Nachfragen, nie als Treffer.
+  | { readonly kind: 'similar'; readonly hits: readonly SpokenItemHit<T>[] };
 
 interface Category {
   // Die Woerter des Namens; Verbindungswoerter („vom“ in „Fleisch vom Grill“) nennen allein keine Sorte.
@@ -44,6 +48,8 @@ interface Entry<T> {
 interface Split {
   readonly kind: readonly string[];
   readonly rest: string;
+  // „zwei Pizza“: Eine Zahl vor der Sorte ist die Menge, keine Nummer.
+  readonly restFirst: boolean;
 }
 
 type MenuCategories<T> = readonly { readonly name: string; readonly items: readonly T[] }[];
@@ -52,8 +58,6 @@ export function findSpokenItems<T extends NamedItem>(
   categories: MenuCategories<T>,
   query: string,
 ): SpokenItems<T> {
-  const said = searchForm(query);
-  const phrases = [...new Set([said, withoutLeadingArticles(said)])].filter((p) => p !== '');
   const entries = categories.flatMap((category) => {
     const parsed = categoryOf(category.name);
     return category.items.map((item): Entry<T> => ({
@@ -63,6 +67,20 @@ export function findSpokenItems<T extends NamedItem>(
       number: item.item_number === null ? null : numberKey(searchForm(item.item_number)),
     }));
   });
+  const said = searchForm(query);
+  const found = lookUp(entries, said);
+  if (found.kind !== 'none') return found;
+  const similar = similarTo(entries, said);
+  return similar.length === 0 ? found : { kind: 'similar', hits: hitsOf(similar) };
+}
+
+function lookUp<T extends NamedItem>(entries: readonly Entry<T>[], said: string): SpokenItems<T> {
+  const plain = withoutFillers(said);
+  // Nur Fuellwoerter („ja bitte“) nennen nichts, auch wenn ein Name so beginnt.
+  if (plain === '') return { kind: 'none' };
+  const phrases = [
+    ...new Set([said, withoutLeadingArticles(said), plain, withoutLeadingArticles(plain)]),
+  ];
 
   // „Vier“ kann die Nummer sein oder „Vier Jahreszeiten“: Dann gilt die Zahl hier noch nicht, und beide passen unten.
   const startsName = (phrase: string): boolean =>
@@ -73,9 +91,21 @@ export function findSpokenItems<T extends NamedItem>(
   const exact =
     first(phrases, (phrase) => entries.filter((e) => isWhole(e, phrase))) ??
     first(phrases, (phrase) =>
-      ofKind(entries, phrase, (e, rest) => isWhole(e, rest) || isNamedWithKind(e, rest)),
+      ofKind(entries, phrase, (e, { rest, restFirst }) =>
+        restFirst && isBareNumber(rest)
+          ? e.name === rest
+          : isWhole(e, rest) || isNamedWithKind(e, rest),
+      ),
     );
   if (exact !== undefined) return { kind: 'items', exact: true, hits: hitsOf(exact) };
+
+  const inflected =
+    first(phrases, (phrase) => entries.filter((e) => isInflected(e, phrase))) ??
+    first(phrases, (phrase) => ofKind(entries, phrase, (e, { rest }) => isInflected(e, rest)));
+  if (inflected !== undefined) return { kind: 'items', exact: false, hits: hitsOf(inflected) };
+
+  const numbered = withNumber(entries, withoutLeadingArticles(plain));
+  if (numbered !== undefined) return numbered;
 
   const kind = first(phrases, (phrase) => onlyKind(entries, phrase, false));
   if (kind !== undefined) return { kind: 'kind_only', hits: hitsOf(kind) };
@@ -83,7 +113,7 @@ export function findSpokenItems<T extends NamedItem>(
   // Beides zusammen: Zu „Pizza Rust“ passen „Rustica“ in der Kategorie „Pizza“ und „Pizza Rustica Spezial“. Nur eines
   // davon zu nehmen, waere geraten.
   const close = first(phrases, (phrase) => {
-    const inKind = new Set(ofKind(entries, phrase, isClose));
+    const inKind = new Set(ofKind(entries, phrase, (e, { rest }) => isClose(e, rest)));
     return entries.filter((e) => inKind.has(e) || isClose(e, phrase));
   });
   if (close !== undefined) return { kind: 'items', exact: false, hits: hitsOf(close) };
@@ -103,12 +133,27 @@ function first<P, R>(phrases: readonly P[], find: (phrase: P) => readonly R[]) {
 const hitsOf = <T>(entries: readonly Entry<T>[]): readonly SpokenItemHit<T>[] =>
   entries.map((e) => e.hit);
 
-// Bindestriche zaehlen wie Leerzeichen („Vesuvio-Pizza“), ein Satzzeichen am Rand gar nicht.
+// Bindestriche zaehlen wie Leerzeichen („Vesuvio-Pizza“), ein Satzzeichen am Rand eines Wortes gar nicht.
 const searchForm = (raw: string): string =>
-  normalizeSearchText(normalizeSearchText(raw).replace(/[-–]+/g, ' ')).replace(
-    /^[\s.,;:!?]+|[\s.,;:!?]+$/g,
-    '',
+  normalizeSearchText(
+    normalizeSearchText(raw)
+      .replace(/[-–]+/g, ' ')
+      .replace(/(?<=^|\s)[.,;:!?]+|[.,;:!?]+(?=\s|$)/g, ''),
   );
+
+// Woerter eines Gespraechs, die vor oder hinter einem Gericht nichts bedeuten. „mit“, „ohne“, „nicht“ gehoeren nie dazu.
+const FILLERS: ReadonlySet<string> = new Set(
+  'ja okay ok also dann noch bitte gern gerne mal äh ähm hm ich nehme nehm hätte möchte will zwar'.split(
+    ' ',
+  ),
+);
+
+function withoutFillers(phrase: string): string {
+  const words = phrase.split(' ');
+  while (FILLERS.has(words[0] ?? '')) words.shift();
+  while (FILLERS.has(words[words.length - 1] ?? '')) words.pop();
+  return words.join(' ');
+}
 
 // --- Name und Nummer ---------------------------------------------------------------------------------
 
@@ -133,6 +178,13 @@ function isClose<T>(entry: Entry<T>, phrase: string): boolean {
   );
 }
 
+// Derselbe Name mit anderen Endungen („grünen Salat“) oder anders getrennt. Ein einzelnes Wort, das die Sorte nennt
+// („Salate“), meint die Sorte, auch wenn ein Gericht „Salat“ heisst.
+function isInflected<T>(entry: Entry<T>, phrase: string): boolean {
+  if (phraseForm(entry.name) !== phraseForm(phrase)) return false;
+  return phrase.includes(' ') || !names([phrase], entry.category);
+}
+
 const numberKey = (text: string): string =>
   text.replace(/[^\p{L}\p{N}]+/gu, '').replace(/^0+(?=\d)/, '');
 
@@ -153,6 +205,141 @@ function spokenNumber(phrase: string): string | undefined {
     return undefined;
   }
   return numberKey(parts.join(''));
+}
+
+const isBareNumber = (phrase: string): boolean =>
+  spokenNumber(phrase) !== undefined && !NUMBER_WORDS.has(phrase.split(' ')[0] ?? '');
+
+// So viele Stueck nennt ein Gast hoechstens vor dem Gericht; eine hoehere Zahl davor ist eine Nummer.
+const MAX_COUNT = 12;
+
+// Eine Angabe mit Nummer und Name. `count`: Eine kleine Zahl steht ohne „Nummer“ davor („zwei Funghi“) und kann auch die
+// Menge sein. Ohne `number` war die Nummer nicht zu verstehen.
+interface Numbered {
+  readonly number: string | undefined;
+  readonly count: boolean;
+  readonly rest: string;
+}
+
+// Alle Lesarten, die wahrscheinlichste zuerst. Eine Nummer sind hoechstens zwei Woerter („dreiundzwanzig a“). Folgt auf
+// „Nummer“ keine, faellt erst nur dieses Wort weg, dann auch das dahinter („Nummer fruchtig grüner Salat“).
+function numberedOf(phrase: string): readonly Numbered[] {
+  const words = phrase.split(' ');
+  const stated = words.findIndex((word) => NUMBER_WORDS.has(word));
+  const cut = (from: number, length: number): Numbered => {
+    const number = spokenNumber(words.slice(from, from + length).join(' '));
+    return {
+      number,
+      count: stated < 0 && from === 0 && Number(number) <= MAX_COUNT,
+      rest: betweenLinks([
+        ...words.slice(0, stated < 0 ? from : stated),
+        ...words.slice(from + length),
+      ]),
+    };
+  };
+  const withName = (readings: readonly Numbered[]) => readings.filter((r) => r.rest !== '');
+  const understood = (readings: readonly Numbered[]) =>
+    readings.filter((r) => r.number !== undefined);
+  if (stated >= 0) {
+    const readings = understood([2, 1].map((length) => cut(stated + 1, length)));
+    return withName(
+      readings.length > 0 ? readings : [0, 1].map((length) => cut(stated + 1, length)),
+    );
+  }
+  const behind = [2, 1].filter((length) => length < words.length);
+  return withName(
+    understood([
+      ...[2, 1].map((length) => cut(0, length)),
+      ...behind.map((length) => cut(words.length - length, length)),
+    ]),
+  );
+}
+
+// „mit Salami“, „ohne Salami“, „und Salami“: ein Extra, eine Zutat oder ein zweites Gericht, nie das gemeinte.
+const ADDING_WORDS: ReadonlySet<string> = new Set(['mit', 'ohne', 'und', 'oder']);
+
+// Ohne Artikel, Verbindungs- und Fuellwoerter am Rand („grünen Salat mit der“, „also der grüne Salat“).
+function betweenLinks(words: readonly string[]): string {
+  const isLink = (word: string | undefined): boolean =>
+    word !== undefined && (LINK_WORDS.has(word) || ARTICLES.has(word) || FILLERS.has(word));
+  let from = 0;
+  let to = words.length;
+  while (from < to && isLink(words[from]) && !ADDING_WORDS.has(words[from] ?? '')) from += 1;
+  while (to > from && isLink(words[to - 1])) to -= 1;
+  return words.slice(from, to).join(' ');
+}
+
+// Nummer und Name zusammen („Nummer vierundfünfzig grüner Salat“): das Gericht, auf das beides passt. Widersprechen sie
+// sich, bleiben beide zur Wahl; eine kleine Zahl davor ist dann die Menge. Fuehrt kein Gericht die Nummer, gilt der Name.
+function withNumber<T extends NamedItem>(
+  entries: readonly Entry<T>[],
+  phrase: string,
+): SpokenItems<T> | undefined {
+  for (const { number, count, rest } of numberedOf(phrase)) {
+    const byName = lookUp(entries, rest);
+    if (byName.kind !== 'items' && byName.kind !== 'kind_only') continue;
+    const byNumber = hitsOf(entries.filter((e) => number !== undefined && e.number === number));
+    if (byNumber.length === 0) return byName;
+    // „Pasta Nummer 29“ bei einer Pizza 29: Die Nummer gehoert zu einer anderen Sorte.
+    if (byName.kind === 'kind_only') return count ? byName : undefined;
+    const both = byName.hits.filter((h) => byNumber.some((n) => n.item === h.item));
+    if (both.length > 0) return { kind: 'items', exact: true, hits: both };
+    return count ? byName : { ...byName, exact: false, hits: [...byNumber, ...byName.hits] };
+  }
+  return undefined;
+}
+
+// --- Klang -------------------------------------------------------------------------------------------
+
+// Nur wenn sonst nichts passt: das Gericht mit der genannten Nummer, dessen Name nicht zu verstehen war, dann die
+// Gerichte, deren Name aehnlich klingt, das aehnlichste zuerst.
+function similarTo<T extends NamedItem>(
+  entries: readonly Entry<T>[],
+  said: string,
+): readonly Entry<T>[] {
+  const phrase = betweenLinks(said.split(' '));
+  if (phrase === '' || spokenNumber(phrase) !== undefined) return [];
+  // Nennt der Rest nur eine Sorte („Salat Nummer 27“ bei einer Pizza 27), gibt es nichts zu fragen.
+  const numbered = numberedOf(phrase).filter(
+    ({ rest }) => onlyKind(entries, rest, false).length === 0,
+  );
+  const byNumber = numbered.flatMap(({ number, count }) =>
+    entries.filter((e) => !count && number !== undefined && e.number === number),
+  );
+  const bySound = soundingLike(entries, [phrase, ...numbered.map((n) => n.rest)]);
+  return [...new Set([...byNumber, ...bySound])].slice(0, MAX_SIMILAR_CANDIDATES);
+}
+
+// Nennt der Gast eine Sorte, zaehlt nur der Name dahinter und nur ein Gericht dieser Sorte. Ein laengerer Name passt auch
+// mit ebenso vielen seiner Woerter. Klingt einer gleich, zaehlen die nur aehnlichen nicht.
+function soundingLike<T>(
+  entries: readonly Entry<T>[],
+  phrases: readonly string[],
+): readonly Entry<T>[] {
+  const splits = phrases.flatMap(splitsOf);
+  const scored = entries.flatMap((entry) => {
+    const inKind = splits.filter((s) => names(s.kind, entry.category)).map((s) => s.rest);
+    const distances = [...phrases, ...inKind].flatMap((words) =>
+      namesOfLength(entry.name, words.split(' ').length).flatMap(
+        (name) => soundDistance(soundOf(words), soundOf(name)) ?? [],
+      ),
+    );
+    return distances.length === 0 ? [] : [{ entry, distance: Math.min(...distances) }];
+  });
+  const best = Math.min(...scored.map((s) => s.distance));
+  return scored
+    .filter((s) => best > 0 || s.distance === 0)
+    .sort((a, b) => a.distance - b.distance)
+    .map((s) => s.entry);
+}
+
+// Der ganze Name und jede Folge von `length` seiner Woerter.
+function namesOfLength(name: string, length: number): readonly string[] {
+  const words = name.split(' ');
+  const parts = words
+    .slice(0, Math.max(0, words.length - length + 1))
+    .map((_, at) => words.slice(at, at + length).join(' '));
+  return [...new Set([name, ...parts])];
 }
 
 // --- Sorte -------------------------------------------------------------------------------------------
@@ -200,13 +387,14 @@ function splitsOf(phrase: string): readonly Split[] {
   const words = phrase.split(' ');
   const splits: Split[] = [];
   for (let at = 1; at < words.length; at += 1) {
-    splits.push({ kind: words.slice(0, at), rest: words.slice(at).join(' ') });
-    splits.push({ kind: words.slice(at), rest: words.slice(0, at).join(' ') });
+    const [head, tail] = [words.slice(0, at), words.slice(at)];
+    splits.push({ kind: head, rest: tail.join(' '), restFirst: false });
+    splits.push({ kind: tail, rest: head.join(' '), restFirst: true });
   }
   const last = words[words.length - 1] ?? '';
   for (let at = MIN_HEAD; at <= last.length - MIN_STEM; at += 1) {
     const rest = [...words.slice(0, -1), last.slice(0, at)].join(' ');
-    splits.push({ kind: [last.slice(at)], rest });
+    splits.push({ kind: [last.slice(at)], rest, restFirst: true });
   }
   return splits
     .map((s) => ({ ...s, rest: withoutLeadingArticles(s.rest) }))
@@ -218,10 +406,10 @@ const MIN_HEAD = 3;
 function ofKind<T>(
   entries: readonly Entry<T>[],
   phrase: string,
-  matches: (entry: Entry<T>, rest: string) => boolean,
+  matches: (entry: Entry<T>, split: Split) => boolean,
 ): readonly Entry<T>[] {
   const splits = splitsOf(phrase);
-  return entries.filter((e) => splits.some((s) => names(s.kind, e.category) && matches(e, s.rest)));
+  return entries.filter((e) => splits.some((s) => names(s.kind, e.category) && matches(e, s)));
 }
 
 // Nennt der Gast nur die Sorte: alle Gerichte dieser Kategorien und die, deren Name sie nennt.

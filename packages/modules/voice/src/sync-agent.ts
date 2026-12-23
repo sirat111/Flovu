@@ -17,6 +17,7 @@ import {
   failureBooking,
   fallbackBinding,
   lockSyncRow,
+  menuNamesLeftOutOf,
   orderBinding,
   providerError,
   publishBefore,
@@ -260,6 +261,7 @@ async function startSync<S>(
         ok: true,
         outcome: 'unchanged',
         ...(publishPending ? { publish_pending: true as const } : {}),
+        ...menuNamesLeftOutOf(binding, spec),
       },
       publishPending,
     };
@@ -345,6 +347,7 @@ async function bookWritten<S>(
       outcome: 'written',
       status: stable ? 'synced' : 'pending',
       published: outcome.published,
+      ...menuNamesLeftOutOf(binding, spec),
     },
     { publishPending: !outcome.published && held.published_fingerprint !== written },
   );
@@ -466,6 +469,11 @@ async function publishDue<S>(
       now,
       stable ? 'synced' : 'pending',
     );
-    return run({ ok: true, outcome: 'published', published_version: row.draft_version });
+    return run({
+      ok: true,
+      outcome: 'published',
+      published_version: row.draft_version,
+      ...menuNamesLeftOutOf(binding, spec),
+    });
   });
 }

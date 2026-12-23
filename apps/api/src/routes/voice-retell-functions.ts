@@ -3,6 +3,7 @@ import {
   errorClassOf,
   handleFunctionCall,
   handOverAnswer,
+  type CallRepeatsStore,
   type OrderCheckPort,
   type TenantCheckPortOptions,
 } from '@fluvo/module-voice';
@@ -39,6 +40,7 @@ export type CheckPortHooks = Pick<TenantCheckPortOptions, 'onTestMark'>;
 export interface FunctionWork {
   readonly checkPortFor: (tenantId: string, hooks: CheckPortHooks) => OrderCheckPort;
   readonly byCall: KeyedThrottle;
+  readonly repeats: CallRepeatsStore;
   readonly elapsedMs: () => number;
   readonly deadlineMs: number;
   readonly createOrderDeadlineMs: number;
@@ -208,6 +210,7 @@ async function answerFunctionCall(
       startedMs: arrivedMs,
       checkAnswer: checkAnswerBySchema,
       expired: progress.expired,
+      repeats: work.repeats.of(agent.tenant_id, call.provider_call_id),
     },
   );
   if (!('unavailable' in answer)) return answer;

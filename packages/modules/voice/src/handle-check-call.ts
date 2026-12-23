@@ -35,6 +35,8 @@ import type {
   OrderSealing,
   QuoteSeal,
 } from './check-port.js';
+import { breakLoop } from './break-loop.js';
+import type { CallRepeats } from './call-repeats.js';
 import { readEscalation, type EscalationRequest } from './escalation-args.js';
 import { ownField } from './own-field.js';
 import { speakCreateOrderCheck } from './speech/create-order.js';
@@ -60,6 +62,7 @@ export interface CheckCall {
 // Bestellung festgeschrieben wird (`QuoteSeal`, `OrderSeal`). Tests reichen hier eine scheiternde herein.
 // `expired`: ob die Frist des Aufrufs um ist; danach schreibt `quote_order` kein Angebot mehr fest, die Antwort erreicht
 // ohnehin niemanden mehr.
+// `repeats`: wie oft dieser Anruf dieses Restaurants schon an derselben Stelle war (`breakLoop`).
 export interface CheckCallDeps {
   readonly checks: OrderCheckPort;
   readonly report: (entry: OrderCheckReport, error?: unknown) => void;
@@ -67,6 +70,7 @@ export interface CheckCallDeps {
   readonly startedMs: number;
   readonly checkAnswer: (answer: OrderCheckAnswer) => OrderCheckAnswer | undefined;
   readonly expired: () => boolean;
+  readonly repeats: CallRepeats;
 }
 
 export function checkAnswerBySchema(answer: OrderCheckAnswer): OrderCheckAnswer | undefined {
@@ -160,7 +164,10 @@ async function handle(
       return { tool, outcome: 'order_unavailable', answer: { unavailable: 'conversation_busy' } };
     }
     if ('failedAs' in answered) return failed(tool, answered.failedAs);
-    built = answered;
+    const next = breakLoop(answered, deps.repeats);
+    if ('failedAs' in next) return failed(tool, next.failedAs);
+    if (next.repeated) flag = 'asked_repeatedly';
+    built = next.answer;
   } catch (error: unknown) {
     // Die Meldung eines Fehlers im Kern kann Personendaten tragen (etwa eine Zeile aus der Datenbank); sie geht weder
     // an die KI noch in die Meldezeile, nur die Klasse des Fehlers. Die KI uebergibt an das Restaurant. Bei
@@ -612,6 +619,27 @@ async function missingOf(
   return undefined;
 }
 
+// Was der Gast nicht gesagt hat, schickt das Sprachmodell gern leer mit: Ein Feld, das leer, Leerraum oder `null` ist,
+// gilt als nicht genannt, ebenso ein solcher Eintrag einer Liste. Alles andere entscheidet das strikte Schema.
+function withoutUnspoken(raw: unknown): unknown {
+  if (!isRecord(raw)) return raw;
+  return Object.fromEntries(
+    entriesOf(raw).flatMap(([key, value]) => {
+      const spoken: unknown = Array.isArray(value) ? value.filter((v) => !isUnspoken(v)) : value;
+      const isEmpty = Array.isArray(spoken) ? spoken.length === 0 : isUnspoken(spoken);
+      return isEmpty ? [] : [[key, spoken]];
+    }),
+  );
+}
+
+// Die Menge gehoert erst ans Angebot; am Gericht sagt sie nichts aus und wird uebergangen.
+function withMenuArgsSettled(raw: unknown): unknown {
+  const args = withoutUnspoken(raw);
+  return isRecord(args)
+    ? Object.fromEntries(entriesOf(args).filter(([key]) => key !== 'quantity'))
+    : args;
+}
+
 const NOT_AVAILABLE_YET = { outcome: 'not_available_yet', next_step: 'proceed' } as const;
 
 async function answerOf(
@@ -622,7 +650,7 @@ async function answerOf(
 ): Promise<Answered | Rejected> {
   switch (tool) {
     case 'check_menu_item': {
-      const args = CheckMenuItemArgsSchema.safeParse(raw);
+      const args = CheckMenuItemArgsSchema.safeParse(withMenuArgsSettled(raw));
       if (!args.success) return rejected(tool, args.error);
       const result = await checks.checkMenuItem(args.data, ctx);
       const call = {
@@ -632,7 +660,7 @@ async function answerOf(
       return { ok: true, tool, result, say: speakMenuItemCheck(result, call) };
     }
     case 'validate_address': {
-      const args = ValidateAddressArgsSchema.safeParse(raw);
+      const args = ValidateAddressArgsSchema.safeParse(withoutUnspoken(raw));
       if (!args.success) return rejected(tool, args.error);
       const result = await checks.checkDeliveryAddress(args.data);
       return { ok: true, tool, result, say: speakAddressCheck(result) };

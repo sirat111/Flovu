@@ -76,6 +76,9 @@ function summary(result: SpokenItems<Item>): {
       return { kind: 'items', exact: result.exact, ids: result.hits.map((h) => h.item.id).sort() };
     case 'kind_only':
       return { kind: 'kind_only', ids: result.hits.map((h) => h.item.id).sort() };
+    // Hier zaehlt die Reihenfolge: das Aehnlichste zuerst.
+    case 'similar':
+      return { kind: 'similar', ids: result.hits.map((h) => h.item.id) };
   }
 }
 
@@ -90,6 +93,7 @@ const startingWith = (...items: Item[]) => ({
   ids: items.map((i) => i.id).sort(),
 });
 const kindOnly = (...items: Item[]) => ({ kind: 'kind_only', ids: items.map((i) => i.id).sort() });
+const similarTo = (...items: Item[]) => ({ kind: 'similar', ids: items.map((i) => i.id) });
 const NONE = { kind: 'none' };
 
 describe('findSpokenItems: categories whose names begin alike', () => {
@@ -172,12 +176,16 @@ describe('findSpokenItems: a category name with link words', () => {
     expect(summary(findSpokenItems(menu, query))).toEqual(NONE);
   });
 
-  it.each(['Pizza ohne Salami', 'Pizza ohne', 'vom Spieß Hausart', 'für den', 'Pizza und Salami'])(
+  it.each(['Pizza ohne Salami', 'Pizza ohne', 'für den', 'Pizza und Salami'])(
     '„%s“ never takes a link word for the kind of a category without it',
     (query) => {
       expect(summary(findSpokenItems(menu, query))).toEqual(NONE);
     },
   );
+
+  it('only asks about the dish when a link word is left over', () => {
+    expect(summary(findSpokenItems(menu, 'vom Spieß Hausart'))).toEqual(similarTo(SPIT));
+  });
 });
 
 describe('findSpokenItems: the whole name', () => {
@@ -372,9 +380,10 @@ describe('findSpokenItems: the start of a word in the name', () => {
     expect(summary(findSpokenItems(MENU, query))).toEqual(startingWith(...expected));
   });
 
-  it('never matches inside a word', () => {
+  it('never takes a match inside a word', () => {
     expect(summary(findSpokenItems(MENU, 'uvio'))).toEqual(NONE);
-    expect(summary(findSpokenItems(MENU, 'alami'))).toEqual(NONE);
+    // Ein verschluckter Anfang ist hoechstens eine Rueckfrage wert.
+    expect(summary(findSpokenItems(MENU, 'alami'))).toEqual(similarTo(SALAMI));
   });
 });
 
@@ -468,5 +477,211 @@ describe('findSpokenItems: nothing to find', () => {
 describe('findSpokenItems: the same input gives the same answer', () => {
   it.each(['Pizza', 'Rustica', 'Rust', '23', 'Pizza Vesuvio'])('„%s“', (query) => {
     expect(findSpokenItems(MENU, query)).toEqual(findSpokenItems(MENU, query));
+  });
+});
+
+// Eine Karte, wie Gaeste sie im Gespraech beugen, verkuerzen und mit der Nummer nennen.
+const GREEN = item('green', 'Grüner Salat', '54');
+const MIXED = item('mixed', 'Gemischter Salat', '51');
+const TUNA_SALAD = item('tuna-salad', 'Thunfischsalat', '67');
+const MARE = item('mare', 'Frutti di Mare', '27');
+const CAPRICCIOSA = item('capricciosa', 'Capricciosa', '28');
+const FUNGHI = item('funghi', 'Funghi', '26');
+const FARM = item('farm', 'Bäuerliche', '24');
+const SEASONS_DIGIT = item('seasons-digit', '4 Jahreszeiten', '33');
+const RED_WINE = item('red-wine', 'Roter Hauswein', '90');
+const COLA = item('cola', 'Cola', '2');
+const TALK = [
+  { name: 'Salate', items: [GREEN, MIXED, TUNA_SALAD] },
+  { name: 'Pizza', items: [MARE, CAPRICCIOSA, FUNGHI, FARM, SEASONS_DIGIT] },
+  { name: 'Getränke', items: [RED_WINE, COLA] },
+] as const;
+const heard = (query: string) => summary(findSpokenItems(TALK, query));
+
+describe('findSpokenItems: another ending than on the menu', () => {
+  it.each([
+    ['grünen Salat', GREEN],
+    ['einen grünen Salat', GREEN],
+    ['einen Grünen Salat bitte', GREEN],
+    ['dem gemischten Salat', MIXED],
+    ['die bäuerliche Pizza', FARM],
+    ['Pizza Bäuerlich', FARM],
+    ['einen roten Hauswein', RED_WINE],
+    ['vier Jahreszeiten', SEASONS_DIGIT],
+    ['Pizza vier Jahreszeiten', SEASONS_DIGIT],
+  ])('„%s“ hits exactly one dish', (query, expected) => {
+    expect(heard(query)).toMatchObject({ kind: 'items', ids: [expected.id] });
+  });
+
+  it('keeps a kind in the plural a kind, also when a dish is called like it', () => {
+    const salad = item('salad', 'Salat');
+    const menu = [{ name: 'Salate', items: [salad, GREEN] }];
+    expect(summary(findSpokenItems(menu, 'Salate'))).toEqual(kindOnly(salad, GREEN));
+    expect(summary(findSpokenItems(menu, 'Salat'))).toEqual(exactly(salad));
+  });
+
+  it('gives both when two dishes differ only in the ending', () => {
+    const red = item('red', 'Rote Soße');
+    const redToo = item('red-too', 'Roter Soße');
+    const menu = [{ name: 'Beilagen', items: [red, redToo] }];
+    expect(summary(findSpokenItems(menu, 'roten Soße'))).toEqual(startingWith(red, redToo));
+    expect(summary(findSpokenItems(menu, 'Rote Soße'))).toEqual(exactly(red));
+  });
+});
+
+describe('findSpokenItems: filler words around the name', () => {
+  it.each([
+    ['Funghi bitte', FUNGHI],
+    ['ja dann die Funghi', FUNGHI],
+    ['ähm, die Pizza Funghi bitte', FUNGHI],
+    ['ich hätte gern einmal die Funghi', FUNGHI],
+    ['noch eine Cola', COLA],
+  ])('„%s“', (query, expected) => {
+    expect(heard(query)).toMatchObject({ kind: 'items', ids: [expected.id] });
+  });
+
+  it.each(['bitte', 'ja', 'ähm', 'ja bitte', 'ich hätte gern'])('„%s“ names no dish', (query) => {
+    expect(heard(query)).toEqual(NONE);
+  });
+});
+
+describe('findSpokenItems: number and name together', () => {
+  it.each([
+    ['Nummer 54 grüner Salat', GREEN],
+    ['Nummer vierundfünfzig, grüner Salat', GREEN],
+    ['grüner Salat Nummer 54', GREEN],
+    ['einen grünen Salat, die Nummer vierundfünfzig', GREEN],
+    ['die Nummer vierundfünfzig also der grüne Salat', GREEN],
+    ['54 grüner Salat', GREEN],
+    ['grüner Salat 54', GREEN],
+    ['vierundfünfzig grüner Salat', GREEN],
+    ['Pizza Nummer 27 Frutti di Mare', MARE],
+    ['Pizza Frutti di Mare Nummer siebenundzwanzig', MARE],
+    ['Salat Nummer siebenundsechzig', TUNA_SALAD],
+    ['Salat siebenundsechzig', TUNA_SALAD],
+  ])('„%s“ hits exactly one dish', (query, expected) => {
+    expect(heard(query)).toMatchObject({ kind: 'items', ids: [expected.id] });
+  });
+
+  it.each([
+    ['Nummer 27 grüner Salat', [MARE, GREEN]],
+    ['grüner Salat Nummer 27', [MARE, GREEN]],
+    ['grüner Salat 27', [MARE, GREEN]],
+  ])('„%s“ keeps both when they do not belong together', (query, expected) => {
+    expect(heard(query)).toEqual(startingWith(...expected));
+  });
+
+  it.each([
+    ['Nummer 99 grüner Salat', GREEN],
+    // Eine unverständliche Nummer stört den Namen nicht.
+    ['Nummer fruchtig grüner Salat', GREEN],
+    ['grüner Salat Nummer fruchtig', GREEN],
+    ['Nummer grüner Salat', GREEN],
+  ])('„%s“ goes by the name when no dish has the number', (query, expected) => {
+    expect(heard(query)).toMatchObject({ kind: 'items', ids: [expected.id] });
+  });
+
+  it.each([
+    ['zwei Funghi', FUNGHI],
+    ['2 Funghi', FUNGHI],
+    ['zwei Pizza Funghi', FUNGHI],
+    ['zwei grüne Salate', GREEN],
+  ])('„%s“: a number in front is how many, not another dish', (query, expected) => {
+    expect(heard(query)).toMatchObject({ kind: 'items', ids: [expected.id] });
+  });
+
+  // „mit“, „ohne“ und „und“ gehören zu dem, was folgt: ein Extra, eine Zutat, ein zweites Gericht.
+  it.each([
+    'die 27 mit Funghi',
+    '27 ohne Funghi',
+    '27 und Funghi',
+    'zwei mit Funghi',
+    'Nummer 27 mit Funghi',
+    'Nummer 27 ohne Funghi',
+    'Nummer 27 und Funghi',
+  ])('„%s“ is never taken for the dish behind the link word', (query) => {
+    expect(heard(query).ids ?? []).not.toEqual([FUNGHI.id]);
+  });
+
+  it('takes a high number in front for a dish number, not for how many', () => {
+    expect(heard('27 Funghi')).toEqual(startingWith(MARE, FUNGHI));
+    expect(heard('die 27 Funghi')).toEqual(startingWith(MARE, FUNGHI));
+    // Die Zahl führt kein Gericht: Dann ist es doch die Menge.
+    expect(heard('30 Funghi')).toMatchObject({ kind: 'items', ids: [FUNGHI.id] });
+  });
+
+  it('finds the name before „mit der Nummer“', () => {
+    expect(heard('den grünen Salat mit der Nummer 54')).toEqual(exactly(GREEN));
+  });
+
+  it('never takes „zwei Pizza“ for the pizza with the number two', () => {
+    const two = item('two', 'Margherita', '2');
+    const menu = [{ name: 'Pizza', items: [two, FUNGHI] }];
+    expect(summary(findSpokenItems(menu, 'zwei Pizza'))).toEqual(kindOnly(two, FUNGHI));
+    expect(summary(findSpokenItems(menu, 'Pizza zwei'))).toEqual(exactly(two));
+    expect(summary(findSpokenItems(menu, 'Nummer zwei Pizza'))).toEqual(exactly(two));
+  });
+
+  it('asks about the dish with the number when the name is not on the menu', () => {
+    expect(heard('Nummer 27 Gibtsnicht')).toEqual(similarTo(MARE));
+    expect(heard('Gibtsnicht Nummer 27')).toEqual(similarTo(MARE));
+    // Klingt der Name nach einem anderen Gericht, stehen beide zur Wahl.
+    expect(heard('Nummer 27 Fungi')).toEqual(similarTo(MARE, FUNGHI));
+    expect(heard('zwei Fungi')).toEqual(similarTo(FUNGHI));
+    expect(heard('Nummer fruchtig Fungi')).toEqual(similarTo(FUNGHI));
+    // Eine Nummer einer anderen Sorte ist keine Rueckfrage wert.
+    expect(heard('Salat Nummer 27')).toEqual(NONE);
+  });
+});
+
+describe('findSpokenItems: misheard names', () => {
+  it.each([
+    ['Frutti di Maro', MARE],
+    ['Pizza Frutti di Maro', MARE],
+    ['Fruti di Mare', MARE],
+    ['Fruttidimare', MARE],
+    ['Kaprizosa', CAPRICCIOSA],
+    ['die Capritschosa', CAPRICCIOSA],
+    ['Fungi', FUNGHI],
+    ['Pizza Funki', FUNGHI],
+    ['Tunfischsalat', TUNA_SALAD],
+    ['Kola', COLA],
+  ])('„%s“ is only similar, never taken', (query, expected) => {
+    const result = heard(query);
+    expect(result.kind).toBe('similar');
+    expect(result.ids?.[0]).toBe(expected.id);
+  });
+
+  it('names at most three, the most similar first', () => {
+    const names = ['Marina', 'Marino', 'Marine', 'Martina', 'Marsala'];
+    const menu = [{ name: 'Pizza', items: names.map((name) => item(name, name)) }];
+    const result = findSpokenItems(menu, 'Marinu');
+    if (result.kind !== 'similar') throw new Error('expected only similar dishes');
+    expect(result.hits).toHaveLength(3);
+    expect(result.hits.map((h) => h.item.name)).not.toContain('Marsala');
+  });
+
+  it('does not offer a similar dish of another kind than the one named', () => {
+    const bread = item('bread', 'Spinat');
+    const menu = [
+      { name: 'Pizzabrötchen', items: [bread] },
+      { name: 'Pizza', items: [FUNGHI] },
+    ];
+    expect(summary(findSpokenItems(menu, 'Pizza Spinad'))).toEqual(NONE);
+    expect(summary(findSpokenItems(menu, 'Spinad'))).toEqual(similarTo(bread));
+  });
+
+  it.each([
+    'Döner Teller',
+    'Burger',
+    'Sushi',
+    'Lasagne',
+    'Eis',
+    'Nummer 99',
+    '99',
+    'die',
+    'Mare Mare Mare',
+  ])('„%s“ is similar to nothing', (query) => {
+    expect(heard(query)).toEqual(NONE);
   });
 });

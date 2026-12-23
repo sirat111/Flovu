@@ -34,6 +34,18 @@ export const MENU_NAMES: readonly string[] = [
   'Probe-Kombi (erfunden)',
 ];
 
+// Die Namen für die Anweisungen (ADR 0068 Nachtrag 2026-12-23): Gerichte (mit der Kombi) und Größen getrennt. Darunter
+// Größen mit Ziffern und Dezimalpunkt („0,33 l“) und ein Name mit Nummer („Pizza Nr. 12“) — Namen, kein Preis und keine
+// Rufnummer. „Extra Käse“ ist ein Extra und steht in keiner der beiden Listen.
+export const DISH_NAMES: readonly string[] = [
+  'Cola Probe (erfunden)',
+  'Penne (erfunden)',
+  'Pizza Nr. 12 Probe (erfunden)',
+  'Pizza Probe (erfunden)',
+  'Probe-Kombi (erfunden)',
+];
+export const SIZE_NAMES: readonly string[] = ['0,33 l', '1,0 l', '26 cm'];
+
 const sortedNames = (names: readonly string[]): string[] =>
   [...names].sort((x, y) => {
     const kx = menuNameKey(x);
@@ -54,6 +66,8 @@ export function specWith(overrides: Partial<AgentSpec> = {}): AgentSpec {
     role: 'order',
     restaurant_name: RESTAURANT_NAME,
     menu_names: sortedNames(MENU_NAMES),
+    prompt_dish_names: sortedNames(DISH_NAMES),
+    prompt_size_names: sortedNames(SIZE_NAMES),
     template_version: RETELL_TEMPLATE_VERSION,
     server_base_url: BASE_URL,
     ...overrides,

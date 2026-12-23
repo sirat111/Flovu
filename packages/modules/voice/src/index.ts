@@ -15,6 +15,7 @@ export {
   type QuoteSeal,
   type TenantCheckPortOptions,
 } from './check-port.js';
+export { createCallRepeats, type CallRepeats, type CallRepeatsStore } from './call-repeats.js';
 export type { EscalationRequest } from './escalation-args.js';
 export {
   checkAnswerBySchema,
@@ -48,6 +49,8 @@ export {
   retellInboundResponse,
   type RetellProviderConfig,
   buildRetellSetup,
+  menuNamesLeftOut,
+  menuNamesPromptChars,
   checkRetellSetup,
   RETELL_MODEL,
   RETELL_TEMPLATE_VERSION,
@@ -70,6 +73,7 @@ export {
   agentSpecFingerprint,
   agentSpecFrameFingerprint,
   agentSpecOf,
+  promptNamesOf,
   AgentSpecInvalidError,
   readAgentSpec,
   type AgentSpecInput,

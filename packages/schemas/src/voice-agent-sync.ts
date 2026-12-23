@@ -109,6 +109,9 @@ const ORDER_READ_BACK_ON_FAILURE = {
   order_read_back_http_status: z.number().int().min(100).max(599).optional(),
 } as const;
 
+// Beim Bestell-Agenten: Die Karte ist zu groß, die Namen fehlen in seinen Anweisungen (ADR 0068 Nachtrag 2026-12-23).
+const MENU_NAMES_LEFT_OUT = { menu_names_left_out: z.literal(true).optional() } as const;
+
 export const CreateVoiceAgentResultSchema = z.union([
   z
     .object({
@@ -118,6 +121,7 @@ export const CreateVoiceAgentResultSchema = z.union([
       status: z.enum(['synced', 'pending', 'failed']),
       read_back_error: VoiceAgentAdminErrorSchema.optional(),
       read_back_http_status: z.number().int().min(100).max(599).optional(),
+      ...MENU_NAMES_LEFT_OUT,
       // Der mit angelegte Notfall-Agent, wenn der Lauf beide Rollen anlegt (ADR 0068).
       fallback: AgentSummarySchema.optional(),
     })
@@ -216,9 +220,9 @@ const SyncRoleResultSchema = z.union([SyncRoleOkSchema, SyncRoleFailureSchema]);
 // erst an `outcome`, die gescheiterten teilen `ok: false` — ein einzelner Schlüssel trennt sie nicht ohne geschachtelte
 // Umstellung.
 export const SyncVoiceAgentResultSchema = z.union([
-  syncOkUnchanged.extend({ fallback: SyncRoleOkSchema.optional() }),
-  syncOkPublished.extend({ fallback: SyncRoleOkSchema.optional() }),
-  syncOkWritten.extend({ fallback: SyncRoleOkSchema.optional() }),
+  syncOkUnchanged.extend({ ...MENU_NAMES_LEFT_OUT, fallback: SyncRoleOkSchema.optional() }),
+  syncOkPublished.extend({ ...MENU_NAMES_LEFT_OUT, fallback: SyncRoleOkSchema.optional() }),
+  syncOkWritten.extend({ ...MENU_NAMES_LEFT_OUT, fallback: SyncRoleOkSchema.optional() }),
   syncFailure.extend({ fallback: SyncRoleResultSchema.optional() }),
   syncProvider.extend({ fallback: SyncRoleResultSchema.optional() }),
 ]);
