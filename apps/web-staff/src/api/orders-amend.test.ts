@@ -185,6 +185,13 @@ describe('amendOrder', () => {
     expect(result).toEqual({ status: 'rejected', error: 'forbidden_origin', paths: [] });
   });
 
+  // The server checks the permission before it does anything: nothing was changed.
+  it('a missing permission is a safe rejection', async () => {
+    const result = await apiWith(answer(403, { error: 'forbidden' })).amendOrder(ID, BODY);
+
+    expect(result).toEqual({ status: 'rejected', error: 'forbidden', paths: [] });
+  });
+
   it('a 401 is session_expired', async () => {
     const result = await apiWith(answer(401, { error: 'unauthorized' })).amendOrder(ID, BODY);
 
@@ -196,7 +203,7 @@ describe('amendOrder', () => {
     ['a 200 without the success form', answer(200, { ok: true })],
     ['a 200 that reports a failure', answer(200, { ok: false, error: 'not_amendable' })],
     ['a 409 with an unknown code', answer(409, { ok: false, error: 'something_new' })],
-    ['any other 403', answer(403, { error: 'forbidden' })],
+    ['a 403 without a code of the server', answer(403, { message: 'blocked by a proxy' })],
     ['a 502', answer(502, {})],
     ['a broken body', vi.fn(async () => Promise.resolve(new Response('kaputt', { status: 200 })))],
     ['a network failure', vi.fn(async () => Promise.reject(new TypeError('offline')))],

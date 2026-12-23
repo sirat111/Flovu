@@ -6,9 +6,11 @@ import { useShellAiIntake } from '../ai-intake/use-shell-ai-intake';
 import { TOAST_MS } from '../orders/Toast';
 import { OwnerAiIntake } from './OwnerAiIntake';
 import {
+  allPermissionsBut,
   expectLockedAtPlace,
   expectLockedWithReason,
   expectReasonOnlyUnderTitle,
+  pageReasonDetail,
   LOCK_REASON,
   renderInAnnahme,
   renderLocked,
@@ -64,18 +66,19 @@ afterEach(() => {
 
 describe('KI und Annahmestopp im Betreiber-Zugriff', () => {
   it('zeigt den Stand und sperrt „An“ und „Aus“ mit dem Grund unter dem Seitentitel', async () => {
-    renderLocked(page(fakeAiIntakeApi([ok(ACTIVE)])));
+    renderLocked(page(fakeAiIntakeApi([ok(ACTIVE)])), allPermissionsBut());
 
     await screen.findByText('KI an', { selector: 'b' });
     expect(choice('An').getAttribute('aria-pressed')).toBe('true');
     expectReasonOnlyUnderTitle();
+    expect(pageReasonDetail()).toBe('KI und Annahmestopp kannst du ansehen, aber nicht ändern.');
     expectLockedWithReason(choice('An'));
     expectLockedWithReason(choice('Aus'));
   });
 
   it('schickt beim Tipp nichts, sagt den Grund an und zeigt ihn kurz als Meldung', async () => {
     const api = fakeAiIntakeApi([ok(ACTIVE)]);
-    renderLocked(page(api));
+    renderLocked(page(api), allPermissionsBut());
     await screen.findByText('KI an', { selector: 'b' });
     expect(saidWithReason()).toHaveLength(0);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -96,7 +99,7 @@ describe('KI und Annahmestopp im Betreiber-Zugriff', () => {
   });
 
   it('sagt auch nach einem gescheiterten Lesen nicht, Ausschalten gehe trotzdem', async () => {
-    renderLocked(page(fakeAiIntakeApi([{ status: 'failed' }])));
+    renderLocked(page(fakeAiIntakeApi([{ status: 'failed' }])), allPermissionsBut());
 
     await screen.findByText('Der Stand der KI lädt gerade nicht.');
 

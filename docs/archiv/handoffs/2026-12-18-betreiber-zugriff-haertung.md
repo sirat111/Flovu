@@ -2,7 +2,7 @@
 
 ## Offen / blockiert
 
-- **Stand:** gebaut, geprüft, von Sirat am 2026-12-18 in der Vorführung bestätigt. Liegt als Pull Request 369 vor, gestapelt auf [AP-223](../arbeitspakete/AP-223-betreiber-kundenzugriff-schreiben.md) (Pull Request 368).
+- **Stand:** gebaut, geprüft, von Sirat am 2026-12-18 in der Vorführung bestätigt. Liegt als Pull Request 369 vor, gestapelt auf [AP-223](../../arbeitspakete/AP-223-betreiber-kundenzugriff-schreiben.md) (Pull Request 368).
 - **Migration:** `0072_operator_audit_end_reason.sql`; `main` ist nachgezogen.
 - **Vor dem Einschalten in Produktion:** Q116 beantwortet und die Rücksetz-Adresse des Wächters gesetzt (`FLOVU_ERROR_REPORT_RESET_URL`). Bis dahin bleibt der Schalter aus.
 - **Ungeprüft:** Vorleseprogramm, echter Wächter, Türsteher am Server.
@@ -15,7 +15,7 @@
 
 ## Entscheidungen
 
-- Nachträge 2026-12-18 zu [ADR 0075](../decisions/0075-betreiber-zugriff-auf-kundenbetrieb.md) (Kopplung je Konto, Grund des Endes, Rückweg, Meldung) und [ADR 0060](../decisions/0060-fehler-meldeweg-ohne-sentry.md) (neue Meldearten).
+- Nachträge 2026-12-18 zu [ADR 0075](../../decisions/0075-betreiber-zugriff-auf-kundenbetrieb.md) (Kopplung je Konto, Grund des Endes, Rückweg, Meldung) und [ADR 0060](../../decisions/0060-fehler-meldeweg-ohne-sentry.md) (neue Meldearten).
 
 ## Retrospektive
 

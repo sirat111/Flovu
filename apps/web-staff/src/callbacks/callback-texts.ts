@@ -103,8 +103,12 @@ export function openCountText(count: number): string {
   return `${count} ${count === 1 ? 'offener Rückruf' : 'offene Rückrufe'}`;
 }
 
-export function offlineText(ticket: Pick<CallbackTicketView, 'draft' | 'callback_phone'>): string {
-  const what = ticket.draft === null ? 'Erledigen geht' : 'Übernehmen und Erledigen gehen';
+export function offlineText(
+  ticket: Pick<CallbackTicketView, 'draft' | 'callback_phone'>,
+  canResolve = true,
+): string {
+  const both = canResolve ? 'Übernehmen und Erledigen gehen' : 'Übernehmen geht';
+  const what = ticket.draft === null ? 'Erledigen geht' : both;
   const call = ticket.callback_phone === null ? '' : ' Zurückrufen geht.';
   return `Keine Verbindung: ${what} erst wieder mit Internet.${call}`;
 }

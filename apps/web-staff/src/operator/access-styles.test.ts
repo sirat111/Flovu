@@ -50,6 +50,15 @@ describe('Betreiber-Zugriff: Darstellung', () => {
     expect(rules).toMatch(/color:\s*var\(--color-info\)/);
   });
 
+  it('lässt die gesperrte Summenzeile keine Preisänderung versprechen und stellt den Grund an sie', () => {
+    const base = css('../../../../docs/konzept/oberflaechen/design-system/bausteine.css');
+    const rulesOf = (selector: string) => declarationsFor(base, selector).join(' ');
+
+    expect(rulesOf(".sum__tap[aria-disabled='true']")).toMatch(/cursor:\s*default/);
+    expect(rulesOf(".sum__tap[aria-disabled='true']:hover")).toMatch(/background:\s*none/);
+    expect(rulesOf('.sum__tap + .blocked')).toMatch(/grid-column:\s*1 \/ -1/);
+  });
+
   it('stellt den Grund eng über die einzelne gesperrte Handlung', () => {
     const rules = declarationsFor(css('../styles.css'), '.access-lock').join(' ');
 

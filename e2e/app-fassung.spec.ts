@@ -29,6 +29,14 @@ declare global {
   }
 }
 
+// Stand eines Service Workers, wie ihn das Entwicklerwerkzeug des Browsers meldet.
+interface WorkerVersion {
+  readonly versionId: string;
+  readonly registrationId: string;
+  readonly status: 'new' | 'installing' | 'installed' | 'activating' | 'activated' | 'redundant';
+  readonly runningStatus: 'stopped' | 'starting' | 'running' | 'stopping';
+}
+
 interface SeedData {
   readonly deviceCode: string;
   readonly displayName: string;
@@ -107,6 +115,51 @@ async function advanceClock(page: Page, ms: number): Promise<void> {
 async function jumpClockOnce(page: Page, ms: number): Promise<void> {
   await requestsAnswered(page);
   await page.clock.fastForward(ms);
+}
+
+// Geht im selben Moment, in dem die App die wartende Fassung ruft, eine Hintergrund-Abfrage hinaus, weckt sie den alten
+// Service Worker wieder, und die neue wartet, bis er schläft: ohne Playwright 30 Sekunden nach der letzten Abfrage,
+// spätestens nach 5 Minuten. Am Tablet liegen Ruf und Abfragen fast immer auseinander; hier löst ein Uhrschritt beides
+// zugleich aus, und als Entwicklerwerkzeug hält Playwright den alten wach. Darum legt der Test den untätigen alten
+// schlafen. Wie lange die Übernahme nach so einem Zusammentreffen am Gerät dauert, belegt er nicht. Ein fehlender Ruf
+// fällt weiter auf: Gehört die Seite einem Service Worker, wird die wartende Fassung durch das Anhalten allein nie aktiv.
+async function reloadAfterQuiet(page: Page): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  const versions = new Map<string, WorkerVersion>();
+  cdp.on('ServiceWorker.workerVersionUpdated', (update) => {
+    for (const version of update.versions) versions.set(version.versionId, version);
+  });
+  await cdp.send('ServiceWorker.enable');
+  let loaded = false;
+  page.once('load', () => {
+    loaded = true;
+  });
+
+  await advanceClock(page, QUIET_PERIOD);
+  // Ohne eigene Zeitgrenze: Kommt das Neuladen nie, endet der Test an seiner.
+  await expect
+    .poll(
+      async () => {
+        if (loaded) return true;
+        // Erst wenn nichts mehr unterwegs ist: Das Anhalten risse eine laufende Anfrage ab.
+        if (openRequests.get(page)?.size !== 0) return false;
+        const all = [...versions.values()];
+        const waiting = all.find((version) => version.status === 'installed');
+        const old = all.find(
+          (version) =>
+            version.registrationId === waiting?.registrationId &&
+            version.status === 'activated' &&
+            version.runningStatus === 'running',
+        );
+        if (old !== undefined) {
+          await cdp.send('ServiceWorker.stopWorker', { versionId: old.versionId });
+        }
+        return loaded;
+      },
+      { timeout: 0 },
+    )
+    .toBe(true);
+  await cdp.detach();
 }
 
 function deployNewVersion(): void {
@@ -290,9 +343,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     await expect(page.locator('.nav__version').getByText(RELOAD_NOTE)).toBeVisible();
     await expect(page.locator('.shell__sr')).toHaveText(RELOAD_NOTE);
 
-    const reloaded = page.waitForEvent('load');
-    await advanceClock(page, QUIET_PERIOD);
-    await reloaded;
+    await reloadAfterQuiet(page);
 
     await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
     await expect(versionNote(page)).toBeVisible();
@@ -323,9 +374,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     await expect(page.locator('.nav__version').getByText(RELOAD_NOTE)).toBeVisible();
     expect(await stillSameDocument(page)).toBe(true);
 
-    const reloaded = page.waitForEvent('load');
-    await advanceClock(page, QUIET_PERIOD);
-    await reloaded;
+    await reloadAfterQuiet(page);
 
     await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
     expect(await stillSameDocument(page)).toBe(false);
@@ -382,9 +431,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
       const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
       expect(results.violations).toEqual([]);
 
-      const reloaded = page.waitForEvent('load');
-      await advanceClock(page, QUIET_PERIOD);
-      await reloaded;
+      await reloadAfterQuiet(page);
       await expect(page.getByRole('heading', { name: 'Wähle deinen Bereich' })).toBeVisible();
       expect(await stillSameDocument(page)).toBe(false);
     });
@@ -413,9 +460,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     await acknowledgeAll(page);
     await expect(page.getByText(WAITING_NOTE)).toHaveCount(0);
     await expect(page.locator('.nav__version').getByText(RELOAD_NOTE)).toBeVisible();
-    const reloaded = page.waitForEvent('load');
-    await advanceClock(page, QUIET_PERIOD);
-    await reloaded;
+    await reloadAfterQuiet(page);
     await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
     expect(await stillSameDocument(page)).toBe(false);
   });
@@ -443,9 +488,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     expect(await hasWaitingWorker(page)).toBe(true);
     await expect(page.locator('.shell__sr span[data-same-node]')).toHaveText(RELOAD_NOTE);
 
-    const reloaded = page.waitForEvent('load');
-    await advanceClock(page, QUIET_PERIOD);
-    await reloaded;
+    await reloadAfterQuiet(page);
     expect(await stillSameDocument(page)).toBe(false);
   });
 });

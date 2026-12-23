@@ -316,7 +316,7 @@ describe('OwnerOffers: weitere Antworten', () => {
 
   it('sagt, dass nur der Inhaber das darf', async () => {
     const { sheet } = await saveNewPrice({ status: 'forbidden' });
-    await waitFor(() => expect(formError(sheet)).toBe('Das darf nur der Inhaber.'));
+    await waitFor(() => expect(formError(sheet)).toBe('Das darfst du nicht.'));
   });
 
   it('behält bei unklarem Ausgang Eingaben und Schlüssel, lädt neu und wiederholt gefahrlos', async () => {

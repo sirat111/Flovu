@@ -4,8 +4,10 @@ import type { StaffDevice, StaffPerson } from '@fluvo/schemas';
 import type { OwnerStaffApi } from '../api/owner-staff';
 import { OwnerStaff } from './OwnerStaff';
 import {
+  allPermissionsBut,
   expectLockedWithReason,
   expectReasonOnlyUnderTitle,
+  pageReasonDetail,
   renderLocked,
 } from './operator-access.test-support';
 
@@ -58,7 +60,7 @@ function staffApi() {
 }
 
 describe('Mitarbeiter und Geräte im Betreiber-Zugriff', () => {
-  it('zeigt Personen mit PIN-Stand und Geräte; jede Änderung ist gesperrt mit Grund und schickt nichts', async () => {
+  it('zeigt Personen mit PIN-Stand und Geräte; auch mit allen Befugnissen ist jede Änderung gesperrt und schickt nichts', async () => {
     const { api, writes } = staffApi();
     const onSheetChange = vi.fn();
     renderLocked(
@@ -69,6 +71,7 @@ describe('Mitarbeiter und Geräte im Betreiber-Zugriff', () => {
         onSessionExpired={vi.fn()}
         onSheetChange={onSheetChange}
       />,
+      allPermissionsBut(),
     );
 
     const people = await screen.findByRole('region', { name: 'Personen' });
@@ -78,6 +81,7 @@ describe('Mitarbeiter und Geräte im Betreiber-Zugriff', () => {
     const devices = screen.getByRole('region', { name: 'Geräte' });
     expect(within(devices).getByText('Tablet Tresen (erfunden)')).toBeDefined();
     expectReasonOnlyUnderTitle();
+    expect(pageReasonDetail()).toBe('Personen und Geräte kannst du ansehen, aber nicht ändern.');
 
     const buttons = [
       screen.getByRole('button', { name: /^Person anlegen/ }),

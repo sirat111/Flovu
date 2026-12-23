@@ -47,14 +47,19 @@ const RETURNING = {
   detail:
     'Der Betreiber-Zugriff auf diesen Betrieb ist beendet. Es geht zurück in den Betreiber-Bereich.',
 } as const;
+// Blieb beim Ende eine Anlage ohne Bestätigung, geht es nicht von selbst zurück: Den Ausgang zeigt nur der Betrieb.
+const UNCLEAR_DETAIL =
+  'Der Betreiber-Zugriff auf diesen Betrieb ist beendet. Eine Bestellung blieb ohne Bestätigung: In der Übersicht des Betriebs nachsehen, ob sie angelegt ist, bevor sie noch einmal aufgenommen wird.';
 const RETURN_LINK = 'Zur Seite des Betriebs im Betreiber-Bereich';
 
 export function AccessPageView({
   page,
   returnTo,
+  orderUnclear = false,
 }: {
   readonly page: AccessPage;
   readonly returnTo: string | null;
+  readonly orderUnclear?: boolean;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const detailId = useId();
@@ -75,7 +80,7 @@ export function AccessPageView({
         <h1 ref={headingRef} tabIndex={-1} aria-describedby={detailId}>
           {title}
         </h1>
-        <p id={detailId}>{detail}</p>
+        <p id={detailId}>{orderUnclear ? UNCLEAR_DETAIL : detail}</p>
         {returnTo === null ? null : (
           <div className="empty__acts">
             <a className="btn btn--primary btn--big" href={returnTo}>

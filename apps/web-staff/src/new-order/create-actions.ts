@@ -1,13 +1,15 @@
 import { previewRejectsPlace } from './DeliveryFields';
 import type { CreateSheet } from './CreateSheet';
 import {
-  OFFLINE_REASON,
+  connectionReasonOf,
+  isAddressGap,
   submitOptionsOf,
   submittedTotalOf,
   type CreateFacts,
   type MissingField,
 } from './create-block';
 import type { DraftStep, OrderDraft } from './order-draft';
+import { exceptionsLockText } from './person-exceptions';
 import type { RequestedText } from './time-text';
 import type { useCreateOrder } from './use-create-order';
 import type { FocusTarget } from './use-draft-focus';
@@ -41,6 +43,10 @@ export interface CreateActionsInput {
   readonly moreItems: () => void;
   readonly backToFill: (missing: MissingField) => void;
   readonly dismissCreateSheet: (shown: CreateSheet) => void;
+  // Ob der Weg auf Papier genannt wird; im Betreiber-Zugriff nicht.
+  readonly withPaper: boolean;
+  // Fragt beim Tipp auf das gesperrte Anlegen, ob inzwischen geöffnet ist; `null`, wo die Seite das von selbst fragt.
+  readonly recheckClosed: (() => void) | null;
 }
 
 export function createActionsOf(input: CreateActionsInput) {
@@ -49,6 +55,12 @@ export function createActionsOf(input: CreateActionsInput) {
   const send = (text: string, waive: boolean) => {
     const payable = submittedTotalOf(preview, draft, waive, facts.shortfall);
     const refused = input.sendDraft(payable, submitOptionsOf(waive, input.preselectedMinutes));
+    if (refused !== null && typeof refused === 'object') {
+      const locked = exceptionsLockText(refused.exceptions);
+      input.setNotice(locked);
+      say(locked);
+      return;
+    }
     switch (refused) {
       case null:
         say(text);
@@ -59,7 +71,7 @@ export function createActionsOf(input: CreateActionsInput) {
         return;
       // Inzwischen ohne Verbindung: nichts ging hinaus, der Knopf nennt den Grund.
       case 'offline':
-        say(connectionReason ?? OFFLINE_REASON);
+        say(connectionReason ?? connectionReasonOf('offline', input.withPaper) ?? '');
         return;
       // Schon vorher abgefangen und sichtbar: der Knopf ist gesperrt und nennt den Grund (leerer
       // Zettel, Adresse), läuft gerade, ist angelegt oder vom Vortag.
@@ -80,6 +92,7 @@ export function createActionsOf(input: CreateActionsInput) {
   // Gesperrt: die Ansage nennt den Grund, der Fokus geht dorthin, wo er sich beheben lässt.
   const onBlocked = (said: string) => {
     say(said);
+    if (input.closedReason !== null) input.recheckClosed?.();
     // Ist geschlossen, hilft kein Feld und keine Position: Es gibt nichts, wohin der Fokus führen könnte.
     if (draft.lines.length === 0 || input.closedReason !== null) return;
     if (input.preorderBlock !== null) {
@@ -95,6 +108,11 @@ export function createActionsOf(input: CreateActionsInput) {
     } else if (facts.unavailableEntry !== undefined) {
       // Wie bei einer Ablehnung der Position: zu den Artikeln, Fokus auf die Position.
       input.goToStep('items', { line: facts.unavailableEntry.lineId });
+    } else if (facts.block?.exception === 'address') {
+      const gap = facts.missing.find(({ field }) => isAddressGap(field));
+      if (gap !== undefined) input.backToFill(gap);
+    } else if (facts.block?.exception === 'minimum') {
+      input.moreItems();
     }
   };
 

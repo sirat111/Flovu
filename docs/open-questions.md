@@ -466,7 +466,7 @@ Beim Umstellen wird der ältere Eintrag gelöscht, protokolliert als `consent.re
 **Wer:** Sirat, Anwalt.
 
 ### Q116 · Betreiber-Zugriff auf den Kundenbetrieb
-Genügen Beginn und Ende ohne Grund? Der Betreiber gibt Gästedaten auch selbst ein ([AP-245](arbeitspakete/AP-245-betreiber-app-oeffnen.md)).
+Genügen Beginn und Ende ohne Grund? Er gibt Gästedaten selbst ein ([AP-245](arbeitspakete/AP-245-betreiber-app-oeffnen.md)). Darf er „Adresse merken?“ beantworten?
 **Wer:** Anwalt; siehe [AP-222](arbeitspakete/AP-222-betreiber-kundenzugriff.md).
 
 ### Q119 · Abruf der Anrufliste bei Retell

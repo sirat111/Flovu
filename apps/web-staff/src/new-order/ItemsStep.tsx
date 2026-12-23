@@ -1,12 +1,13 @@
 import type { MouseEvent, ReactNode, RefObject } from 'react';
 import type { MenuItemSuggestion, OrderingMenuItem, OrderingMenuVariant } from '@fluvo/schemas';
+import { useInOperatorAccess } from '../operator/write-lock';
 import { articleCount } from './draft-label';
 import { ItemSearchField, ItemSearchResults, NO_SELECTABLE_TEXT } from './ItemSearch';
 import { choiceAskAfterAdd, sheetForNewChoice, withSize } from './line-choices';
 import { hitStateText, type ItemOnMenu } from './menu-entries';
 import {
   ItemRow,
-  MENU_OFFLINE_TEXT,
+  menuOfflineText,
   MenuPanel,
   UNAVAILABLE_TEXT,
   itemLabel,
@@ -143,6 +144,7 @@ export function ItemsStep({
 }) {
   const { menuHeadingRef: headingRef, searchInputRef, requestFocus } = focus;
   const { offline, query, setQuery, search, resultsRef } = state;
+  const withPaper = !useInOperatorAccess();
   const { chosenCategoryId, setChosenCategoryId, blockedItemId, setBlockedItemId } = state;
   const { lastReady, forgetSearchSaid } = answer;
   const { say } = edit;
@@ -203,7 +205,7 @@ export function ItemsStep({
     menu.state.kind === 'loading' ? (
       <p className="results__head">Karte wird geladen…</p>
     ) : menu.state.kind === 'failed' && offline ? (
-      <p className="results__head">{MENU_OFFLINE_TEXT}</p>
+      <p className="results__head">{menuOfflineText(withPaper)}</p>
     ) : menu.state.kind === 'failed' ? (
       <div className="menu__state">
         <p>

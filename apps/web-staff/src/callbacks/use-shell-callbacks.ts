@@ -5,6 +5,7 @@ import type { NewOrderApi } from '../api/new-order';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { DEFAULT_ORDER_TYPE, type DraftsStore } from '../new-order/use-drafts-store';
 import type { ShellLive } from '../live/use-shell-live';
+import { useWriteLock } from '../operator/write-lock';
 import type { ShellView } from '../view-url';
 import {
   fillFromTicket,
@@ -37,6 +38,7 @@ export function useTakeOver({
   announce,
   fullText,
 }: TakeOverOptions): OverviewCallbacks['onTakeOver'] {
+  const canResolve = useWriteLock() === null;
   return useCallback(
     (ticket: CallbackTicketView, places: readonly DeliveryPlace[] | null): string | null => {
       let place: FilledPlace = 'none';
@@ -52,11 +54,13 @@ export function useTakeOver({
       if (result.kind === 'full') return fullText;
       show('new');
       const taken =
-        result.kind === 'resumed' ? takenOverAgainText(ticket) : takenOverText(ticket, place);
+        result.kind === 'resumed'
+          ? takenOverAgainText(ticket)
+          : takenOverText(ticket, place, canResolve);
       announce(freed === null ? taken : `${freed} ${taken}`, result.draftId);
       return null;
     },
-    [openFilled, makeRoom, show, announce, fullText],
+    [openFilled, makeRoom, show, announce, fullText, canResolve],
   );
 }
 

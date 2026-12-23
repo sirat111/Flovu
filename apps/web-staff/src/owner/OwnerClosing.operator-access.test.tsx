@@ -5,8 +5,10 @@ import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OrdersApi } from '../api/orders';
 import { OwnerClosing } from './OwnerClosing';
 import {
+  allPermissionsBut,
   expectLockedWithReason,
   expectReasonOnlyUnderTitle,
+  pageReasonDetail,
   renderLocked,
 } from './operator-access.test-support';
 
@@ -84,6 +86,7 @@ function renderClosing(closing: BusinessDayClosingResponse) {
       onSessionExpired={vi.fn()}
       onSheetChange={vi.fn()}
     />,
+    allPermissionsBut(),
   );
   return all;
 }
@@ -96,6 +99,7 @@ describe('Tagesabschluss im Betreiber-Zugriff', () => {
     expect(screen.getByText('Jana Test (erfunden)')).toBeDefined();
     const close = screen.getByRole('button', { name: /abschließen$/ });
     expectReasonOnlyUnderTitle();
+    expect(pageReasonDetail()).toBe('Den Tagesabschluss kannst du ansehen, aber nicht ändern.');
 
     expectLockedWithReason(close);
     fireEvent.click(close);

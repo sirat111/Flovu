@@ -2,6 +2,8 @@ import { act, render, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrintingStatusResponse, WaitingPrintJob } from '@fluvo/schemas';
 import { recordLiveEntries } from '../../test/live-regions';
+import { WriteLockProvider } from '../operator/write-lock';
+import { CopyStateNote } from '../today/CopyStateNote';
 import { PrintStatusAlert, PrintStatusNotes } from './PrintStatusNotes';
 
 // Hinweis oben auf Übersicht und „Heute“ (Prototyp annahme-heute `printAlertsHtml`, `note note--error` mit
@@ -554,4 +556,53 @@ describe('PrintStatusAlert: Ansage', () => {
 
     expect(alerts(said)).toHaveLength(1);
   });
+});
+
+describe('Im Betreiber-Zugriff (ADR 0075)', () => {
+  const REVOKED = 'Drucker ist abgemeldet und druckt nicht mehr.';
+  const value = status({ state: 'ok' }, [job(3, 'station', 'printer_revoked')]);
+
+  // „Bon von Hand schreiben“ ist eine Anweisung an das Personal; der Betreiber steht nicht am Tresen.
+  it('nennt der Hinweis zum abgemeldeten Drucker nur die Ursache', () => {
+    render(
+      <WriteLockProvider locked>
+        <PrintStatusNotes status={value} timezone={TIMEZONE} onOpen={() => undefined} />
+      </WriteLockProvider>,
+    );
+
+    const note = noteOf('Bestellung 0873: Station nicht gedruckt');
+    expect(textOf(note)).toContain(REVOKED);
+    expect(textOf(note)).not.toMatch(/von Hand|Inhaber/);
+  });
+
+  it('sagt die Ansage dasselbe', () => {
+    render(
+      <WriteLockProvider locked>
+        <PrintStatusAlert status={value} unknownSince={null} timezone={TIMEZONE} />
+      </WriteLockProvider>,
+    );
+
+    expect(textOf(screen.getByRole('alert'))).toBe(
+      `Bestellung 0873: Station nicht gedruckt ${REVOKED}`,
+    );
+  });
+
+  it.each([false, true])(
+    'gilt auch im Blatt der Bestellung (wartet auf Quittieren: %s)',
+    (waits) => {
+      const { container } = render(
+        <WriteLockProvider locked>
+          <CopyStateNote
+            copy="station"
+            state={{ state: 'not_printed', reason: 'printer_revoked' }}
+            timezone={TIMEZONE}
+            waitsForAcknowledgement={waits}
+          />
+        </WriteLockProvider>,
+      );
+
+      expect(textOf(container)).toContain(REVOKED);
+      expect(textOf(container)).not.toMatch(/von Hand|Inhaber/);
+    },
+  );
 });

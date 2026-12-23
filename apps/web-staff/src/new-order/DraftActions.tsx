@@ -83,6 +83,7 @@ export function DraftActions({
       connectionReason={connectionReason}
       createWhyId={createWhyId}
       blockReason={facts.blockReason}
+      blockedByAccess={facts.block?.exception !== undefined}
       minimumHint={facts.minimumHint}
       createRef={focus.createRef}
       unavailable={facts.blockReason !== null || sending}

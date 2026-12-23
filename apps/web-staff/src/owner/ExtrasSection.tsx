@@ -151,10 +151,10 @@ export interface ExtrasSectionProps {
   readonly surchargesLocked?: boolean;
 }
 
-// Ein Aufpreisfeld; die Beschriftung nennt Vorlesern auch das Extra. Im Betreiber-Zugriff (ADR 0075) verweist es auf
-// den Grund im Kopf des Blatts.
+// Ein Aufpreisfeld; die Beschriftung nennt Vorlesern auch das Extra. Im Betreiber-Zugriff (ADR 0075) ohne
+// Befugnis verweist es auf den Grund im Kopf des Blatts.
 function SurchargeField(spec: PriceFieldSpec) {
-  const lockId = useWriteLockReasonId(useWriteLock());
+  const lockId = useWriteLockReasonId(useWriteLock('menu'));
   return (
     <div className="field">
       <label className="field__label" htmlFor={spec.id}>

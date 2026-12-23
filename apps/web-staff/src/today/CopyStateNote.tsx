@@ -1,5 +1,6 @@
 import type { PrintCopyLabel, PrintCopyState } from '@fluvo/schemas';
 import { AlertIcon, ClockIcon, TickIcon } from '../icons';
+import { useInOperatorAccess } from '../operator/write-lock';
 import { formatClock } from '../orders/format';
 import { notPrintedText, type PrintNotePage } from '../printing/print-status-texts';
 import { COPY_TEXT } from './print-texts';
@@ -23,6 +24,7 @@ export function CopyStateNote({
   // Noch nicht quittiert: „noch einmal drucken“ geht erst danach.
   readonly waitsForAcknowledgement?: boolean;
 }) {
+  const inAccess = useInOperatorAccess();
   const label = COPY_TEXT[copy].label;
   switch (state.state) {
     case 'not_requested':
@@ -52,7 +54,7 @@ export function CopyStateNote({
           <AlertIcon />
           <div>
             <b>{label} nicht gedruckt</b>
-            <span>{notPrintedText(state.reason, page, waitsForAcknowledgement)}</span>
+            <span>{notPrintedText(state.reason, page, { inAccess, waitsForAcknowledgement })}</span>
           </div>
         </div>
       );

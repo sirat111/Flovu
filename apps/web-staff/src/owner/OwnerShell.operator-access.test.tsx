@@ -1,6 +1,11 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { OrderingMenuSchema, type MenuMaintenance } from '@fluvo/schemas';
+import {
+  OPERATOR_PERMISSIONS,
+  OrderingMenuSchema,
+  type MenuMaintenance,
+  type OperatorPermission,
+} from '@fluvo/schemas';
 import type { OwnerMenuApi } from '../api/owner-menu';
 import { createWorkHolds, WorkHoldsProvider } from '../pwa/work-holds';
 import { IngredientsSheet } from './IngredientsSheet';
@@ -19,7 +24,7 @@ import {
 // Speisekarte im Betreiber-Zugriff (ADR 0075): Die Liste steht da. Was nur im Blatt eines Gerichts oder der
 // Kategorien steht (Extras, Pflicht-Auswahl, Zutaten, Allergene, Größen), bleibt lesbar: Die Blätter öffnen sich, ihre
 // Felder nehmen nichts an, jeder Knopf, der etwas ändert, ist gesperrt mit Grund. Anlegen ist schon auf der Seite
-// gesperrt. API hereingereicht, erfundene Testdaten.
+// gesperrt. Das gilt ohne Befugnisse wie mit allen außer `menu`. API hereingereicht, erfundene Testdaten.
 
 const PIZZA = '0a0a0a0a-0a0a-4a0a-8a0a-000000000001';
 const FUNGHI = '0b0b0b0b-0b0b-4b0b-8b0b-000000000001';
@@ -79,6 +84,9 @@ const MENU = OrderingMenuSchema.parse({
   incomplete: [],
 });
 
+const HAWAII_NAME = 'Pizza Hawaii (erfunden)';
+const SPINACI_NAME = 'Pizza Spinaci (erfunden)';
+
 const MAINTENANCE: MenuMaintenance = {
   categories: [
     {
@@ -106,8 +114,44 @@ const MAINTENANCE: MenuMaintenance = {
   ],
 };
 
+// Von der Karte genommen: eines mit Preisen (wiederherstellen), eines ohne Preis (Preis eintragen).
+const WITH_ARCHIVED: MenuMaintenance = {
+  ...MAINTENANCE,
+  archived: [
+    {
+      id: '0b0b0b0b-0b0b-4b0b-8b0b-000000000005',
+      name: HAWAII_NAME,
+      item_number: '31',
+      category_id: PIZZA,
+      archived_at: '2026-10-01T16:00:00.000Z',
+      variants: [{ id: '0c0c0c0c-0c0c-4c0c-8c0c-000000000007', name: 'klein', price_cents: 800 }],
+      options: [],
+    },
+    {
+      id: '0b0b0b0b-0b0b-4b0b-8b0b-000000000006',
+      name: SPINACI_NAME,
+      item_number: '32',
+      category_id: PIZZA,
+      archived_at: '2026-10-01T16:00:00.000Z',
+      variants: [],
+      options: [],
+    },
+  ],
+};
+
+// Alle Befugnisse des Zugriffs außer der für die Karte.
+const ALL_BUT_MENU: readonly OperatorPermission[] = OPERATOR_PERMISSIONS.filter(
+  (permission) => permission !== 'menu',
+);
+
+// Ohne Angabe: Der Server nennt keine Befugnisse.
+const LOCKED_CASES: readonly (readonly [string, readonly OperatorPermission[] | undefined])[] = [
+  ['ohne Befugnisse', undefined],
+  ['mit allen Befugnissen außer „menu“', ALL_BUT_MENU],
+];
+
 // Jede ändernde Anfrage zählt; der Server sagt „unklar“, falls doch eine hinausginge.
-function menuApi() {
+function menuApi(maintenance: MenuMaintenance = MAINTENANCE) {
   const writes: string[] = [];
   const write = (name: string) => () => {
     writes.push(name);
@@ -115,7 +159,7 @@ function menuApi() {
   };
   const api: OwnerMenuApi = {
     getMenu: () => Promise.resolve({ status: 'ok', menu: MENU }),
-    getMaintenance: () => Promise.resolve({ status: 'ok', maintenance: MAINTENANCE }),
+    getMaintenance: () => Promise.resolve({ status: 'ok', maintenance }),
     createItem: write('createItem'),
     changePrices: write('changePrices'),
     changeDetails: write('changeDetails'),
@@ -153,9 +197,13 @@ function menuApi() {
   return { api, writes };
 }
 
-function renderMenu(locked = true) {
-  const fake = menuApi();
-  (locked ? renderLocked : render)(
+// `false`: ohne Zugriff; sonst im Zugriff mit diesen Befugnissen (ohne Angabe keine).
+function renderMenu(
+  access: false | { readonly permissions?: readonly OperatorPermission[] | undefined } = {},
+  maintenance: MenuMaintenance = MAINTENANCE,
+) {
+  const fake = menuApi(maintenance);
+  const ui = (
     <WorkHoldsProvider value={createWorkHolds()}>
       <OwnerShell
         api={fake.api}
@@ -165,8 +213,10 @@ function renderMenu(locked = true) {
         onSessionExpired={vi.fn()}
         onSheetChange={vi.fn()}
       />
-    </WorkHoldsProvider>,
+    </WorkHoldsProvider>
   );
+  if (access === false) render(ui);
+  else renderLocked(ui, access.permissions);
   return fake;
 }
 
@@ -217,9 +267,12 @@ function expectChipGroupLocked(group: HTMLElement): void {
   }
 }
 
-describe('Speisekarte im Betreiber-Zugriff', () => {
+describe.each(LOCKED_CASES)('Speisekarte im Betreiber-Zugriff %s', (_, permissions) => {
+  const renderLockedMenu = (maintenance?: MenuMaintenance) =>
+    renderMenu({ permissions }, maintenance);
+
   it('zeigt die Liste; „Momentan aus“ und „Neuer Artikel“ sind gesperrt mit Grund', async () => {
-    const { writes } = renderMenu();
+    const { writes } = renderLockedMenu();
 
     expect(await screen.findByText(FUNGHI_NAME)).toBeDefined();
     expectReasonOnlyUnderTitle();
@@ -235,7 +288,7 @@ describe('Speisekarte im Betreiber-Zugriff', () => {
   });
 
   it('öffnet das Blatt eines Gerichts lesend: Felder nehmen nichts an, Ändern ist gesperrt', async () => {
-    const { writes } = renderMenu();
+    const { writes } = renderLockedMenu();
     fireEvent.click(await screen.findByRole('button', { name: `Bearbeiten: ${FUNGHI_NAME}` }));
     const sheet = await screen.findByRole('dialog');
     await within(sheet).findByRole('group', { name: 'Allergene' });
@@ -265,7 +318,7 @@ describe('Speisekarte im Betreiber-Zugriff', () => {
   });
 
   it('verbindet die Felder im Blatt eines Gerichts mit dem Grund im Kopf des Blatts', async () => {
-    renderMenu();
+    renderLockedMenu();
     fireEvent.click(await screen.findByRole('button', { name: `Bearbeiten: ${FUNGHI_NAME}` }));
     const sheet = await screen.findByRole('dialog');
     await within(sheet).findByRole('group', { name: 'Allergene' });
@@ -276,7 +329,7 @@ describe('Speisekarte im Betreiber-Zugriff', () => {
   });
 
   it('verbindet die Felder für neue Kategorien und Größen mit dem Grund im Kopf ihres Blatts', async () => {
-    renderMenu();
+    renderLockedMenu();
     fireEvent.click(await screen.findByRole('button', { name: /^Kategorien/ }));
     const sheet = await screen.findByRole('dialog', { name: 'Kategorien' });
     await within(sheet).findByText('Pizza (erfunden)');
@@ -288,7 +341,7 @@ describe('Speisekarte im Betreiber-Zugriff', () => {
   });
 
   it('öffnet Kategorien und Größen lesend; Anlegen, Umbenennen, Verschieben und Entfernen sind gesperrt', async () => {
-    const { writes } = renderMenu();
+    const { writes } = renderLockedMenu();
     fireEvent.click(await screen.findByRole('button', { name: /^Kategorien/ }));
     const sheet = await screen.findByRole('dialog', { name: 'Kategorien' });
     await within(sheet).findByText('Pizza (erfunden)');
@@ -319,6 +372,25 @@ describe('Speisekarte im Betreiber-Zugriff', () => {
       1,
     );
 
+    expect(writes).toEqual([]);
+  });
+
+  it('sperrt im Abgenommenen „Wiederherstellen“ und „Preis eintragen“ mit Grund und schickt nichts', async () => {
+    const { writes } = renderLockedMenu(WITH_ARCHIVED);
+    fireEvent.click(await screen.findByRole('button', { name: /^Ansehen \(/ }));
+
+    const restore = await screen.findByRole('button', {
+      name: (name) => name.startsWith(`Wiederherstellen: ${HAWAII_NAME}`),
+    });
+    const price = screen.getByRole('button', {
+      name: (name) => name.startsWith(`Preis eintragen: ${SPINACI_NAME}`),
+    });
+    expectEachLocked([restore, price], 0);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.queryAllByRole('dialog')).toHaveLength(0);
     expect(writes).toEqual([]);
   });
 });

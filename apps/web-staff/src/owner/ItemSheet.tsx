@@ -314,9 +314,9 @@ function ItemSheetBody({
     !saving;
   const chosenCategoryId = chosenGone ? categoryId : draft.categoryId;
   const moving = chosenCategoryId !== null && chosenCategoryId !== categoryId;
-  // Im Betreiber-Zugriff (ADR 0075) zeigt das Blatt nur, was gespeichert ist: Die Felder nehmen nichts an und
-  // verweisen auf den Grund im Kopf des Blatts.
-  const writeLock = useWriteLock();
+  // Im Betreiber-Zugriff (ADR 0075) ohne Befugnis zeigt das Blatt nur, was gespeichert ist: Die Felder nehmen nichts an
+  // und verweisen auf den Grund im Kopf des Blatts.
+  const writeLock = useWriteLock('menu');
   const readOnly = writeLock !== null;
   const lockId = useWriteLockReasonId(writeLock);
   const targetName = categories.find((c) => c.id === chosenCategoryId)?.name ?? '';
@@ -724,6 +724,7 @@ function ItemSheetBody({
     single && !moving && categorySizes.length > 0 ? (
       <ChoiceChips
         title="Preis gilt für"
+        permission="menu"
         options={[
           { id: '', label: 'Alle Größen' },
           ...categorySizes.map((size) => ({ id: size.id, label: size.name })),
@@ -870,6 +871,7 @@ function ItemSheetBody({
         {categories.length === 0 ? null : (
           <ChoiceChips
             title="Kategorie"
+            permission="menu"
             options={categories.map((c) => ({ id: c.id, label: c.name }))}
             isOn={(id) => id === chosenCategoryId}
             onPick={(id) => {

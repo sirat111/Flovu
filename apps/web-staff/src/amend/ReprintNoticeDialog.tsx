@@ -12,8 +12,13 @@ import { PrinterIcon } from '../icons';
 import { useHeldBackSignal } from '../new-order/use-sheet-history';
 import { formatCents } from '../orders/format';
 import { SheetLiveNote } from '../live/SheetLiveNote';
-import { BlockedLine, useBlockedReasonId, WRITE_LOCK_REASON } from '../operator/write-lock';
-import { NO_PRINTER_TEXT } from './ChangedBonOffer';
+import {
+  BlockedLine,
+  useBlockedReasonId,
+  useInOperatorAccess,
+  WRITE_LOCK_REASON,
+} from '../operator/write-lock';
+import { noPrinterText } from './ChangedBonOffer';
 
 // Pflicht-Hinweis (FA-11 3d, ADR 0022 Punkt 9, Prototyp annahme-bestellung `reprintSheet`): Von einer Lieferung liegt
 // schon ein Bon auf Papier, und Betrag oder Adresse haben sich geändert — der Fahrer kassiert bar nach dem Bon und
@@ -803,6 +808,7 @@ export function ReprintNoticeDialog({
 }: ReprintNoticeDialogProps) {
   const titleId = useId();
   const whatId = useId();
+  const inAccess = useInOperatorAccess();
   const [phase, setPhase] = useState<Phase>({ kind: 'asking' });
   const [pending, setPending] = useState<ReprintDecision | null>(null);
   const [cause, setCause] = useState<UnclearCause>('connection');
@@ -852,7 +858,7 @@ export function ReprintNoticeDialog({
     }
     if (next.kind === 'no_printer') {
       setPrintOff(true);
-      return setPhase({ kind: 'said', text: NO_PRINTER_TEXT, close: false });
+      return setPhase({ kind: 'said', text: noPrinterText(inAccess), close: false });
     }
     if (next.kind === 'unclear') {
       setPending(decision);

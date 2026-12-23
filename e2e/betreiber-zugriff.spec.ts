@@ -1,6 +1,5 @@
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import {
   accessAuditOf,
@@ -8,6 +7,7 @@ import {
   enrolSeedRestaurant,
   ensureDemoCustomers,
 } from './betreiber-konto.js';
+import { axeBothSchemes, LOCK_REASON, shot } from './betreiber-im-betrieb.js';
 
 // Der Betreiber im Betrieb eines Restaurants als Ganzes (ADR 0075), im echten Browser über beide Rechnernamen: von
 // der Kundenseite über die erneute Code-Abfrage in die Restaurant-App, dort durchgehend der Hinweisbalken und die
@@ -19,8 +19,6 @@ import {
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const SCHEMES = ['light', 'dark'] as const;
 const WIDTHS = [1280, 800, 390, 360] as const;
 const AXE_WIDTH_NARROW = 390;
 const MIN_TARGET_PX = 52;
@@ -41,7 +39,6 @@ const B_TRACES = [
   'Pizza Salami (erfunden)',
 ];
 
-const LOCK_REASON = 'Im Betreiber-Zugriff gesperrt.';
 const NOTE = 'Klingel geht nicht (erfunden)';
 const ACCESS_COOKIE = '__Host-flovu_staff_access';
 const STAFF_COOKIE = '__Host-fluvo_session';
@@ -158,29 +155,6 @@ async function enterRestaurant(page: Page, restaurant: string): Promise<Entered>
     origin,
     redeemCookies,
   };
-}
-
-async function shot(page: Page, name: string): Promise<void> {
-  await page.screenshot({
-    path: test.info().outputPath(`${name}.png`),
-    animations: 'disabled',
-    caret: 'hide',
-    fullPage: true,
-  });
-}
-
-// axe hell und dunkel, je mit Bild; danach wieder hell.
-async function axeBothSchemes(page: Page, name: string): Promise<void> {
-  for (const colorScheme of SCHEMES) {
-    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-    const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-    const severe = results.violations.filter(
-      (violation) => violation.impact === 'serious' || violation.impact === 'critical',
-    );
-    expect(severe, `axe ${name} ${colorScheme}`).toEqual([]);
-    await shot(page, `${name}-${colorScheme}`);
-  }
-  await page.emulateMedia({ colorScheme: 'light' });
 }
 
 // Ein gesperrter Knopf: sichtbar, fokussierbar, nennt den Grund, und ein Tipp schickt nichts Änderndes.
@@ -372,7 +346,7 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
       { action: 'operator.customer_access_started', customer: seedTenantId },
     ]);
 
-    // Annahme: die Bestellungen des Restaurants, „Neue Bestellung“ gesperrt.
+    // Annahme: die Bestellungen des Restaurants; „Neue Bestellung“ ist offen (`betreiber-zugriff-aufnahme.spec.ts`).
     await expect(page.getByRole('heading', { name: 'Quittieren', exact: true })).toBeVisible();
     await expect(
       page.getByRole('listitem').filter({ hasText: UNACKNOWLEDGED }).first(),
@@ -382,22 +356,14 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
     ).toBeVisible();
     const newOrder = page.getByRole('group', { name: 'Neue Bestellung' });
     for (const type of ['Lieferung', 'Abholung', 'Mitnehmen']) {
-      await expect(newOrder.getByRole('button', { name: type })).toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
+      await expectOpen(newOrder.getByRole('button', { name: type }));
     }
-    await expectLocked(page, newOrder.getByRole('button', { name: 'Lieferung' }), mutating);
     await axeBothSchemes(page, 'annahme');
 
-    // Detailblatt: „Ändern“ ist einzeln gesperrt, mit Grund am Ort; die Handlungen daneben sind offen.
+    // Detailblatt: „Ändern“ ist offen wie die Handlungen daneben, ohne Sperrgrund.
     const unacknowledged = await openOrder(page, UNACKNOWLEDGED);
-    await expectLocked(
-      page,
-      unacknowledged.getByRole('button', { name: 'Ändern', exact: true }),
-      mutating,
-    );
-    await expect(unacknowledged.getByText(LOCK_REASON)).toHaveCount(2); // sichtbare Zeile und Ansage nach dem Tipp
+    await expectOpen(unacknowledged.getByRole('button', { name: 'Ändern', exact: true }));
+    await expect(unacknowledged.getByText(LOCK_REASON)).toHaveCount(0);
     await expectOpen(unacknowledged.getByRole('button', { name: 'Stornieren' }));
     await axeBothSchemes(page, 'blatt-quittieren');
 
@@ -494,7 +460,7 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
     await views.getByRole('link', { name: 'Speisekarte' }).click();
     await expect(page).toHaveURL(`${origin}/inhaber/speisekarte`);
     await expectBar(page, RESTAURANT_B, 'in der Speisekarte');
-    await expectLocked(page, page.getByRole('button', { name: 'Neuer Artikel' }), mutating);
+    await expectOpen(page.getByRole('button', { name: 'Neuer Artikel' }));
 
     await views.getByRole('link', { name: 'Übersicht' }).click();
     await page.getByRole('link', { name: /^Kundendaten/ }).click();

@@ -95,8 +95,13 @@ function sentences(parts: readonly (string | null)[]): string {
   return parts.filter((part) => part !== null).join(' ');
 }
 
-// Was nach der Übernahme noch zu tun ist. Ohne Nummer, Name oder Adresse: Die Meldung wird angesagt.
-export function takenOverText(ticket: CallbackTicketView, place: FilledPlace): string {
+// Was nach der Übernahme noch zu tun ist. Ohne Nummer, Name oder Adresse: Die Meldung wird angesagt. Wer den
+// Zettel nicht erledigen darf (Betreiber-Zugriff, ADR 0075), hört den Satz dazu nicht.
+export function takenOverText(
+  ticket: CallbackTicketView,
+  place: FilledPlace,
+  canResolve = true,
+): string {
   return sentences([
     'Rückruf übernommen.',
     ticket.incomplete ? INCOMPLETE_TEXT : null,
@@ -106,7 +111,7 @@ export function takenOverText(ticket: CallbackTicketView, place: FilledPlace): s
       ? 'Gemerkte Adresse abfragen, nicht vorlesen.'
       : null,
     PLACE_TEXT[place],
-    'Nach dem Anruf in der Übersicht auf „Erledigt“ tippen.',
+    canResolve ? 'Nach dem Anruf in der Übersicht auf „Erledigt“ tippen.' : null,
   ]);
 }
 

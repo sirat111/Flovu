@@ -25,6 +25,8 @@ export interface DraftsBarProps {
   readonly full: boolean;
   readonly onShowOverview: () => void;
   readonly onShowAreaChoice: () => void;
+  // Ziel des Logos, wenn es nicht die Bereichswahl ist (Betreiber-Zugriff).
+  readonly target?: string;
   readonly onSelect: (id: string) => void;
   readonly onNew: () => void;
 }
@@ -35,6 +37,7 @@ export function DraftsBar({
   full,
   onShowOverview,
   onShowAreaChoice,
+  target,
   onSelect,
   onNew,
 }: DraftsBarProps) {
@@ -57,7 +60,11 @@ export function DraftsBar({
         <BackIcon />
         <span className="top__label">Übersicht</span>
       </button>
-      <BrandButton area="Annahme" onClick={onShowAreaChoice} />
+      <BrandButton
+        area="Annahme"
+        onClick={onShowAreaChoice}
+        {...(target === undefined ? {} : { target })}
+      />
       <div className="drafts">
         <div ref={groupRef} className="seg seg--drafts" role="group" aria-label="Offene Eingaben">
           {drafts.map((draft) => {

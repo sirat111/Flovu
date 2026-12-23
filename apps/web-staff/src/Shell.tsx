@@ -104,6 +104,7 @@ import { pathForView, viewFromPath, type ShellView } from './view-url';
 // demselben Zeichnen werden eine.
 
 const FULL_TEXT = `${MAX_DRAFTS} Eingaben offen — erst eine abschließen oder auf Papier aufnehmen.`;
+const FULL_TEXT_IN_ACCESS = `${MAX_DRAFTS} Eingaben offen — erst eine abschließen.`;
 
 // Wechsel der Verbindung, einmal angesagt in der immer eingehängten Region der Hülle — in jeder Ansicht,
 // nie zusätzlich auf einer Seite. Nach der Rückkehr in der Übersicht der Satz zum Nachtragen, mit einem
@@ -117,7 +118,8 @@ const BACK_OVERVIEW_MARKED_SAID =
   'Verbindung wieder da — Abgeholtes und Geliefertes nachtragen, offene Eingabe prüfen.';
 const RECOVERED_SAID = 'Nachtragen beendet.';
 
-// Ansicht zur Adresse; im Betreiber-Zugriff führt `/neu` zur Übersicht, auch in der Adresse.
+// Ansicht zur Adresse; im Betreiber-Zugriff ohne die Befugnis für Bestellungen führt `/neu` zur Übersicht, auch in der
+// Adresse.
 function viewAtPath(locked: boolean): ShellView {
   const wanted = viewFromPath(window.location.pathname);
   if (wanted !== 'new' || !locked) return wanted;
@@ -138,7 +140,7 @@ function navPersonOf(session: SessionResponse): NavPerson | 'operator' {
   };
 }
 
-// Im Betreiber-Zugriff bleiben die Knöpfe sichtbar und fokussierbar; ihr Grund steht direkt darüber, ein
+// Im Betreiber-Zugriff ohne die Befugnis für Bestellungen bleiben die Knöpfe sichtbar und fokussierbar; ihr Grund steht direkt darüber, ein
 // Tipp sagt ihn Vorlesern in der Status-Region der Hülle.
 function NewOrderButtons({
   onStart,
@@ -148,7 +150,7 @@ function NewOrderButtons({
   readonly onLocked: (reason: string) => void;
 }) {
   const whyId = useId();
-  const writeLock = useWriteLock();
+  const writeLock = useWriteLock('orders');
   return (
     <LockedHere why={writeLock} id={whyId}>
       <div className="seg seg--new" role="group" aria-label="Neue Bestellung">
@@ -206,6 +208,18 @@ function useLiveOutsideAccess(live: LiveSetup | undefined): LiveSetup | undefine
 // Die Suche nach dem Ende der Rufnummer ist ein POST: im Betreiber-Zugriff nur mit der Befugnis für Bestellungen.
 function useSearchIfAllowed(api: DaySearchApi | undefined): DaySearchApi | undefined {
   return useWriteLock('orders') === null ? api : undefined;
+}
+
+// Was im Betreiber-Zugriff für die ganze Hülle anders ist: Aufnehmen geht nur mit der Befugnis für Bestellungen, und
+// kein Text nennt das Papier — weder bei vollem Tablet noch nach einer Störung.
+function useShellAccess(outageMarks: OutageMarks) {
+  const inAccess = useInOperatorAccess();
+  return {
+    inAccess,
+    orderingLocked: useWriteLock('orders') !== null,
+    fullText: inAccess ? FULL_TEXT_IN_ACCESS : FULL_TEXT,
+    paperMarks: inAccess ? NO_OUTAGE_MARKS : outageMarks,
+  };
 }
 
 // Im Betreiber-Zugriff wird nichts nachgetragen.
@@ -478,9 +492,12 @@ function amendPropsOf(
   orders: OrderAmendApi | undefined,
   ordering: NewOrderApi,
   changedBon: OrderChangedBonApi | undefined,
+  banner: ReactNode,
 ): { readonly amend?: OrdersViewAmend } {
   if (orders === undefined) return {};
-  return { amend: { orders, ordering, ...(changedBon === undefined ? {} : { changedBon }) } };
+  return {
+    amend: { orders, ordering, banner, ...(changedBon === undefined ? {} : { changedBon }) },
+  };
 }
 
 // Platz für eine neue Eingabe: ist das Tablet voll, gibt eine im Hintergrund angelegte (noch nicht
@@ -557,8 +574,7 @@ export function Shell({
   snapshotNotSaved = false,
 }: ShellProps) {
   const offlineStatus = <OfflineStatus connection={connection} />;
-  // Im Betreiber-Zugriff steht „Neue Bestellung“ gesperrt da, `/neu` führt zur Übersicht.
-  const inAccess = useInOperatorAccess();
+  const { inAccess, orderingLocked, fullText, paperMarks } = useShellAccess(outageMarks);
   const searchApi = useSearchIfAllowed(daySearchApi);
   const liveSetup = useLiveOutsideAccess(liveGiven);
   // Sichtbar ist der aktive Entwurf; daneben stehen die anderen offenen Eingaben im Kopf.
@@ -593,7 +609,7 @@ export function Shell({
   const sessionExpiredWhileShown = useCallback(() => {
     if (shellMountedRef.current) onSessionExpiredRef.current();
   }, []);
-  const [view, setView] = useState<ShellView>(() => viewAtPath(inAccess));
+  const [view, setView] = useState<ShellView>(() => viewAtPath(orderingLocked));
   // Auf „Neue Bestellung“ nimmt jemand an, auch bevor etwas getippt ist: ein Neuladen schlösse die Tastatur
   // und setzte eine gewählte Abholung still auf Lieferung zurück. Das schließt auch die Blätter der Seite ein.
   useWorkHold(view === 'new');
@@ -652,7 +668,7 @@ export function Shell({
       if (before?.submission.kind !== 'sending' || candidate.submission.kind === 'sending')
         continue;
       if (view === 'new' && candidate.id === drafts.state.activeId) continue;
-      const text = outcomeText(candidate, outageMarks.has(candidate.id));
+      const text = outcomeText(candidate, paperMarks.has(candidate.id));
       if (text === null) continue;
       texts.push(text);
       watched.push(watching(candidate));
@@ -764,7 +780,7 @@ export function Shell({
       const opened = flushSync((): boolean => {
         const freed = makeRoom();
         if (startDraft(orderType) === 'full') {
-          announce(FULL_TEXT, { kind: 'full' });
+          announce(fullText, { kind: 'full' });
           return false;
         }
         if (wantsSearch) {
@@ -777,7 +793,7 @@ export function Shell({
       });
       if (opened && wantsSearch) searchFieldRef.current?.focus();
     },
-    [makeRoom, startDraft, announce, connection, speak, show, noteBesideNew],
+    [makeRoom, startDraft, announce, fullText, connection, speak, show, noteBesideNew],
   );
 
   // Kopfleiste auf `/neu`. Eine gesehene Bestätigung ist mit dem Wegschalten erledigt (wie beim Wechsel
@@ -845,7 +861,7 @@ export function Shell({
     show,
     announce: (text, draftId) =>
       announce(besideUnclear(text, drafts.state), takenScope(drafts.state, draftId)),
-    fullText: FULL_TEXT,
+    fullText,
   });
   const aiIntake = useShellAiIntake({
     api: aiIntakeApi,
@@ -869,13 +885,13 @@ export function Shell({
     // Bleibt die Ansicht gleich (etwa der Verlaufseintrag eines Blatts auf „Neue Bestellung“), gibt es
     // nichts zu betreten: Meldungen und „verdeckt“ bleiben, das Blatt regelt seinen Eintrag selbst.
     const onPopState = () => {
-      const next = viewAtPath(inAccess);
+      const next = viewAtPath(orderingLocked);
       if (next === viewRef.current) return;
       enter(next);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [enter, inAccess]);
+  }, [enter, orderingLocked]);
 
   const { channel: sheetLive, shellLive } = useSheetLive(live, covered);
 
@@ -980,6 +996,7 @@ export function Shell({
             onShowAreaChoice={onShowAreaChoice}
             onSelect={switchTo}
             onNew={openNewDraft}
+            {...brandTargetOf(session)}
           />
           {offlineStatus}
         </header>
@@ -1125,7 +1142,7 @@ export function Shell({
                 ordersRevision={live.state?.orders_revision}
                 onCommandDone={live.refresh}
                 {...(onOpenListLoaded === undefined ? {} : { onOpenListLoaded })}
-                {...amendPropsOf(orderAmendApi, newOrderApi, orderChangedBonApi)}
+                {...amendPropsOf(orderAmendApi, newOrderApi, orderChangedBonApi, banner)}
               />
             </main>
           )}

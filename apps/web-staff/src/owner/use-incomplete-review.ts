@@ -16,7 +16,7 @@ function failedText(result: ReviewIncompleteResult): string | null {
     case 'session_expired':
       return null;
     case 'forbidden':
-      return 'Als gesehen markieren darf nur der Inhaber.';
+      return 'Das darfst du nicht.';
     case 'rejected':
       return 'Nicht als gesehen markiert. Angezeigt ist der aktuelle Stand.';
     case 'unclear':

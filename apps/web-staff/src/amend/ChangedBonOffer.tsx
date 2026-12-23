@@ -1,6 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { OnlyCopy, OrderType } from '@fluvo/schemas';
 import type { ChangedBonOutcome, OrderChangedBonApi } from '../api/order-changed-bon';
+import {
+  describedByOf,
+  LockedHere,
+  useBlockedReasonId,
+  useInOperatorAccess,
+  useWriteLock,
+} from '../operator/write-lock';
 
 // Angebot nach dem Speichern, wenn der alte Bon schon in der Küche liegt (FA-11, Prototyp annahme-bestellung
 // `amendDoneView`): den geänderten Bon drucken („GEÄNDERT“, bei Lieferung zwei Exemplare, ohne geänderten Betrag nur
@@ -14,6 +21,11 @@ import type { ChangedBonOutcome, OrderChangedBonApi } from '../api/order-changed
 // Welche Exemplare kommen, weiß erst der Server: Der Satz davor sagt nichts darüber, wo welcher Bon liegt.
 export const CHANGED_BON_OFFER =
   'Der alte Bon ist schon gedruckt. Den geänderten Bon drucken oder den alten Zettel von Hand ergänzen.';
+
+// Im Betreiber-Zugriff (ADR 0075) steht niemand in der Küche: Statt des Handgriffs am Zettel heißt es, dem Restaurant
+// Bescheid zu geben.
+const CHANGED_BON_OFFER_IN_ACCESS =
+  'Der alte Bon ist schon gedruckt. Den geänderten Bon drucken oder dem Restaurant Bescheid geben.';
 
 type Phase =
   | { readonly kind: 'offer' }
@@ -38,32 +50,49 @@ export function printingText(orderType: OrderType, onlyCopy?: OnlyCopy): string 
 }
 
 const BY_HAND = 'den Zettel in der Küche von Hand ergänzen.';
-const PRINTER_BUSY_TEXT =
-  'Der Drucker druckt gerade einen Bon dieser Bestellung. Gleich noch einmal tippen oder den Zettel von Hand ergänzen.';
-export const NO_PRINTER_TEXT = `Kein Drucker eingerichtet: ${BY_HAND}`;
+const BY_HAND_IN_ACCESS = 'dem Restaurant Bescheid geben.';
+
+// Der nächste Schritt für die Küche, als Satzende.
+export function kitchenStep(inAccess: boolean): string {
+  return inAccess ? BY_HAND_IN_ACCESS : BY_HAND;
+}
+
+function printerBusyText(inAccess: boolean): string {
+  const step = inAccess ? BY_HAND_IN_ACCESS : 'den Zettel von Hand ergänzen.';
+  return `Der Drucker druckt gerade einen Bon dieser Bestellung. Gleich noch einmal tippen oder ${step}`;
+}
+export function noPrinterText(inAccess: boolean): string {
+  return `Kein Drucker eingerichtet: ${kitchenStep(inAccess)}`;
+}
 // Unklar heißt: Die Anforderung kann angekommen sein, der Bon kommt dann ohnehin.
 export const UNCLEAR_TEXT =
   'Keine sichere Antwort vom Server. Der Bon kommt womöglich trotzdem. Noch einmal tippen; er druckt nur einmal.';
 export const WAITING_TEXT = 'Der Bon ist noch nicht gedruckt. Er druckt mit der neuen Fassung.';
-const NOTHING_PRINTED_TEXT = `Es liegt kein Bon in der Küche, und es wartet auch keiner: ${BY_HAND}`;
 export const NOT_ACKNOWLEDGED_TEXT =
   'Noch nicht quittiert. Erst in der Übersicht quittieren, dann lässt sich der Bon unter „Heute“ neu drucken.';
-const NOT_REQUESTED_TEXT = `Kein geänderter Bon angefordert: ${BY_HAND}`;
+function notRequestedText(inAccess: boolean): string {
+  return `Kein geänderter Bon angefordert: ${kitchenStep(inAccess)}`;
+}
 
 function refusedPhase(
   error: Extract<ChangedBonOutcome, { readonly status: 'refused' }>['error'],
+  inAccess: boolean,
 ): Phase {
   switch (error) {
     case 'changed_bon_copy_busy':
-      return { kind: 'said', text: PRINTER_BUSY_TEXT, retry: true };
+      return { kind: 'said', text: printerBusyText(inAccess), retry: true };
     case 'no_printer':
-      return { kind: 'said', text: NO_PRINTER_TEXT, retry: false };
+      return { kind: 'said', text: noPrinterText(inAccess), retry: false };
     case 'not_acknowledged':
       return { kind: 'said', text: NOT_ACKNOWLEDGED_TEXT, retry: false };
     case 'bon_waiting':
       return { kind: 'said', text: WAITING_TEXT, retry: false };
     case 'nothing_printed':
-      return { kind: 'said', text: NOTHING_PRINTED_TEXT, retry: false };
+      return {
+        kind: 'said',
+        text: `Es liegt kein Bon in der Küche, und es wartet auch keiner: ${kitchenStep(inAccess)}`,
+        retry: false,
+      };
     case 'order_cancelled':
       return {
         kind: 'said',
@@ -79,15 +108,19 @@ function refusedPhase(
     case 'revision_changed':
       return {
         kind: 'said',
-        text: `Die Bestellung wurde inzwischen noch einmal geändert. Im Detailblatt nachsehen oder ${BY_HAND}`,
+        text: `Die Bestellung wurde inzwischen noch einmal geändert. Im Detailblatt nachsehen oder ${kitchenStep(inAccess)}`,
         retry: false,
       };
     default:
-      return { kind: 'said', text: NOT_REQUESTED_TEXT, retry: false };
+      return { kind: 'said', text: notRequestedText(inAccess), retry: false };
   }
 }
 
-function phaseAfter(outcome: ChangedBonOutcome, orderType: OrderType): Phase | 'expired' {
+function phaseAfter(
+  outcome: ChangedBonOutcome,
+  orderType: OrderType,
+  inAccess: boolean,
+): Phase | 'expired' {
   switch (outcome.status) {
     case 'requested':
       return { kind: 'said', text: printingText(orderType, outcome.onlyCopy), retry: false };
@@ -112,9 +145,9 @@ function phaseAfter(outcome: ChangedBonOutcome, orderType: OrderType): Phase | '
       return { kind: 'said', text: UNCLEAR_TEXT, retry: true };
     case 'not_found':
     case 'rejected':
-      return { kind: 'said', text: NOT_REQUESTED_TEXT, retry: false };
+      return { kind: 'said', text: notRequestedText(inAccess), retry: false };
     case 'refused':
-      return refusedPhase(outcome.error);
+      return refusedPhase(outcome.error, inAccess);
   }
 }
 
@@ -156,6 +189,12 @@ export function ChangedBonOffer({
   readonly onSessionExpired: () => void;
 }) {
   const offerId = useId();
+  const whyId = useId();
+  const inAccess = useInOperatorAccess();
+  // Ohne die Befugnis für Bons ist nur das Drucken gesperrt; der Grund steht direkt darüber, ein Tipp sagt ihn an.
+  const lock = useWriteLock('receipt');
+  const lockId = useBlockedReasonId(lock, whyId);
+  const [lockTaps, setLockTaps] = useState(0);
   const [phase, setPhase] = useState<Phase>({ kind: 'offer' });
   const keyRef = useRef<string | null>(null);
   const sendingRef = useRef(false);
@@ -177,6 +216,10 @@ export function ChangedBonOffer({
 
   const sending = phase.kind === 'sending';
   const print = () => {
+    if (lock !== null) {
+      setLockTaps((taps) => taps + 1);
+      return;
+    }
     // Ein Doppeltipp sendet einmal: Die Sperre greift vor dem nächsten Zeichnen.
     if (sendingRef.current || held) return;
     sendingRef.current = true;
@@ -188,7 +231,7 @@ export function ChangedBonOffer({
       .then((outcome) => {
         sendingRef.current = false;
         if (!mountedRef.current) return;
-        const next = phaseAfter(outcome, orderType);
+        const next = phaseAfter(outcome, orderType, inAccess);
         if (next === 'expired') {
           onSessionExpired();
           setPhase({ kind: 'offer' });
@@ -202,30 +245,37 @@ export function ChangedBonOffer({
       .catch(() => {
         sendingRef.current = false;
         if (!mountedRef.current) return;
-        const unclear = phaseAfter({ status: 'unclear', cause: 'server' }, orderType);
+        const unclear = phaseAfter({ status: 'unclear', cause: 'server' }, orderType, inAccess);
         if (unclear !== 'expired') setPhase(unclear);
       });
   };
 
   return (
     <div className="done__offer" aria-busy={sending || undefined}>
-      <p id={offerId}>{CHANGED_BON_OFFER}</p>
+      <p id={offerId}>{inAccess ? CHANGED_BON_OFFER_IN_ACCESS : CHANGED_BON_OFFER}</p>
       <p role="status">
         {phase.kind === 'said' ? <span key={phase.text}>{phase.text}</span> : null}
         {sending ? <span>Wird angefordert …</span> : null}
+        {lockTaps === 0 ? null : (
+          <span key={lockTaps} className="visually-hidden">
+            {lock}
+          </span>
+        )}
       </p>
       <div className="done__acts">
         {showPrint ? (
           <>
-            <button
-              type="button"
-              className="btn btn--primary btn--big"
-              aria-describedby={offerId}
-              aria-disabled={sending || held || undefined}
-              onClick={print}
-            >
-              Geänderten Bon drucken
-            </button>
+            <LockedHere why={lock} id={whyId}>
+              <button
+                type="button"
+                className="btn btn--primary btn--big"
+                aria-describedby={describedByOf(offerId, lockId)}
+                aria-disabled={sending || held || lock !== null || undefined}
+                onClick={print}
+              >
+                Geänderten Bon drucken
+              </button>
+            </LockedHere>
             <button
               type="button"
               className="btn btn--big"
@@ -234,7 +284,7 @@ export function ChangedBonOffer({
                 if (!sendingRef.current) onDone();
               }}
             >
-              Zettel von Hand ergänzen
+              {inAccess ? 'Ohne neuen Bon fertig' : 'Zettel von Hand ergänzen'}
             </button>
           </>
         ) : (
