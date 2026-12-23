@@ -1,5 +1,6 @@
 import { expectsContactName } from '@fluvo/core';
 import {
+  createCallRepeats,
   checkAnswerBySchema,
   handleFunctionCall,
   type CheckCallContext,
@@ -136,6 +137,7 @@ function recorder(saved: SavedOrderQuoteCheck = SAVED_PICKUP, sealing = true): R
       startedMs: 1000,
       checkAnswer: checkAnswerBySchema,
       expired: () => false,
+      repeats: createCallRepeats().of('tenant', 'call'),
     },
     reports,
     calls,

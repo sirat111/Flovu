@@ -49,16 +49,50 @@ describe('agentSpecOf', () => {
       role: 'order',
       restaurant_name: 'Trattoria Probe (erfunden)',
       menu_names: ['groß', 'Oliven (erfunden)', 'Pizza Probe (erfunden)'],
+      // Für die Anweisungen getrennt: Gericht und Größe; das Extra „Oliven“ steht in keiner Liste.
+      prompt_dish_names: ['Pizza Probe (erfunden)'],
+      prompt_size_names: ['groß'],
       template_version: 1,
       server_base_url: BASE_URL,
     });
+  });
+
+  // Gerichte und Größen für die Anweisungen (ADR 0068 Nachtrag 2026-12-23): Kombis zu den Gerichten, Extras und Wahlen in
+  // keiner Liste, jede Liste sortiert und eindeutig.
+  it('sorts dishes with combos and sizes into their own lists, leaving extras and choices out', () => {
+    const names: MenuNames = [
+      { name: 'Vorspeise (erfunden)', kinds: ['item'] },
+      { name: 'Abend-Kombi (erfunden)', kinds: ['combo'] },
+      { name: 'Party', kinds: ['size'] },
+      { name: 'Knoblauch (erfunden)', kinds: ['extra'] },
+      { name: 'Penne (erfunden)', kinds: ['choice'] },
+      { name: 'Family', kinds: ['size'] },
+    ];
+    const spec = agentSpecOf(input({ menuNames: names }));
+    expect(spec.prompt_dish_names).toEqual(['Abend-Kombi (erfunden)', 'Vorspeise (erfunden)']);
+    expect(spec.prompt_size_names).toEqual(['Family', 'Party']);
+  });
+
+  it('counts a name under every kind it has', () => {
+    const names: MenuNames = [{ name: 'Suppe (erfunden)', kinds: ['item', 'size'] }];
+    const spec = agentSpecOf(input({ menuNames: names }));
+    expect(spec.prompt_dish_names).toEqual(['Suppe (erfunden)']);
+    expect(spec.prompt_size_names).toEqual(['Suppe (erfunden)']);
   });
 
   it('yields a spec the schema accepts and nothing beyond it', () => {
     const spec = agentSpecOf(input());
     expect(AgentSpecSchema.parse(spec)).toEqual(spec);
     expect(Object.keys(spec).sort()).toEqual(
-      ['menu_names', 'restaurant_name', 'role', 'server_base_url', 'template_version'].sort(),
+      [
+        'menu_names',
+        'prompt_dish_names',
+        'prompt_size_names',
+        'restaurant_name',
+        'role',
+        'server_base_url',
+        'template_version',
+      ].sort(),
     );
   });
 
@@ -128,7 +162,9 @@ describe('agentSpecFingerprint', () => {
     const reordered = {
       server_base_url: s.server_base_url,
       template_version: s.template_version,
+      prompt_size_names: s.prompt_size_names,
       menu_names: s.menu_names,
+      prompt_dish_names: s.prompt_dish_names,
       restaurant_name: s.restaurant_name,
       role: s.role,
     };
@@ -148,6 +184,19 @@ describe('agentSpecFingerprint', () => {
     ['another server', input({ serverBaseUrl: 'https://fluvo-andere.invalid' })],
   ])('changes with %s', (_label, changed) => {
     expect(agentSpecFingerprint(agentSpecOf(changed))).not.toBe(agentSpecFingerprint(spec()));
+  });
+
+  // Die Namen für die Anweisungen gehören in den Fingerabdruck: Ändert sich nur eine der beiden Listen, muss er sich
+  // ändern, damit der Abgleich den neuen Prompt zu Retell bringt.
+  it('changes when only a prompt name list changes', () => {
+    const base = spec();
+    const withOtherDish = AgentSpecSchema.parse({
+      ...base,
+      prompt_dish_names: ['Pizza Anders (erfunden)'],
+    });
+    const withOtherSize = AgentSpecSchema.parse({ ...base, prompt_size_names: ['klein'] });
+    expect(agentSpecFingerprint(withOtherDish)).not.toBe(agentSpecFingerprint(base));
+    expect(agentSpecFingerprint(withOtherSize)).not.toBe(agentSpecFingerprint(base));
   });
 
   it('does not change when only the kinds of a name change', () => {
@@ -206,10 +255,11 @@ describe('agentSpecFrameFingerprint', () => {
 });
 
 // Der Rahmen entscheidet, ob ohne Befehl veroeffentlicht werden darf: Er muss jedes Feld der Spezifikation ausser den
-// Gerichtsnamen abdecken. Kommt ein Feld hinzu, verlangt die Typpruefung hier einen Eintrag, und der Test prueft, dass
-// eine Aenderung des Feldes den Rahmen aendert.
-describe('agentSpecFrameFingerprint covers every field but the menu names', () => {
-  type FrameField = Exclude<keyof AgentSpec, 'menu_names'>;
+// Namen abdecken (Karte wie Anweisungen). Kommt ein Feld hinzu, verlangt die Typpruefung hier einen Eintrag, und der Test
+// prueft, dass eine Aenderung des Feldes den Rahmen aendert.
+describe('agentSpecFrameFingerprint covers every field but the names', () => {
+  const NAME_FIELDS = ['menu_names', 'prompt_dish_names', 'prompt_size_names'] as const;
+  type FrameField = Exclude<keyof AgentSpec, (typeof NAME_FIELDS)[number]>;
 
   // Je Feld gueltige Werte, die sich nur in diesem Feld unterscheiden. Eine Rolle gibt es heute nur eine.
   const VARIANTS: { readonly [K in FrameField]: readonly AgentSpec[K][] } = {
@@ -229,10 +279,10 @@ describe('agentSpecFrameFingerprint covers every field but the menu names', () =
     return VARIANTS[key].map((value) => agentSpecFrameFingerprint(withField(key, value)));
   }
 
-  it('names exactly the fields of the schema except the menu names', () => {
+  it('names exactly the fields of the schema except the names', () => {
     expect(Object.keys(VARIANTS).sort()).toEqual(
       Object.keys(AgentSpecSchema.shape)
-        .filter((key) => key !== 'menu_names')
+        .filter((key) => !NAME_FIELDS.some((name) => name === key))
         .sort(),
     );
   });

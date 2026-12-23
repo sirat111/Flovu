@@ -6,12 +6,13 @@ import {
   seedTenant,
   seedVariant,
 } from '@fluvo/db/testing';
-import type { CheckCall } from '@fluvo/module-voice';
+import { createCallRepeats, type CallRepeats, type CheckCall } from '@fluvo/module-voice';
 import type { MenuItemCheck, OrderCheckAnswer } from '@fluvo/schemas';
 import type { DemoUi, Migrator } from './demo-fixtures.js';
 
 // Teil der Vorfuehrung „Anrufmanager KI: Prüf-Funktionen“: Echte Karten fuehren „Vesuvio“ in der Kategorie „Pizza“,
-// der Gast sagt „Pizza Vesuvio“ oder die Nummer. Ein eigenes Restaurant mit so einer Karte, alles erfunden.
+// der Gast sagt „Pizza Vesuvio“, die Nummer oder beides, gebeugt oder verhoert. Dazu ein Gespraech, das nicht vorankommt.
+// Ein eigenes Restaurant mit so einer Karte, alles erfunden.
 
 const PIZZAS = [
   { name: 'Vesuvio', itemNumber: '29' },
@@ -26,13 +27,17 @@ interface Asked {
   readonly answer: OrderCheckAnswer;
 }
 interface Tools<A extends Asked> {
-  ask(tenantId: string, call: CheckCall): Promise<A>;
+  ask(tenantId: string, call: CheckCall, callerPhone?: null, repeats?: CallRepeats): Promise<A>;
   line(ui: DemoUi, asked: A, ok: boolean): void;
 }
 
 const isDish = (name: string) => (result: MenuItemCheck) =>
   result.outcome === 'found' && result.item_name === name;
 
+const isSimilarTo = (name: string) => (result: MenuItemCheck) =>
+  result.outcome === 'similar' && result.candidates[0]?.name === name;
+
+const MIXED_SALAD = 'Gemischter Salat';
 // Den Namen gibt es zweimal, deshalb hoert der Gast ihn mit der Kategorie.
 const RUSTICA_PIZZA = 'Pizza Rustica';
 
@@ -47,7 +52,24 @@ const CALLS: readonly (readonly [string, (result: MenuItemCheck) => boolean])[] 
   // Spinat gibt es nur als Pizzabrötchen: Das ist keine Pizza.
   ['Pizza Spinat', (result) => result.outcome === 'not_found'],
   ['Pizzabrötchen Spinat', isDish('Spinat')],
+  // Wie Gäste wirklich reden: andere Endungen, Nummer und Name zusammen, Füllwörter.
+  ['ich hätte gern einen gemischten Salat', isDish(MIXED_SALAD)],
+  ['Nummer einundsechzig, gemischter Salat', isDish(MIXED_SALAD)],
+  ['den gemischten Salat, Nummer fruchtig', isDish(MIXED_SALAD)],
+  ['zwei Tonnara bitte', isDish('Tonnara')],
+  // Nummer und Name von zwei Gerichten: Die KI fragt, welches.
+  ['Nummer 29 Capri', (result) => result.outcome === 'ambiguous'],
+  // Verhört: immer nur die Rückfrage, nie still übernommen.
+  ['Pizza Vesufio', isSimilarTo('Vesuvio')],
+  ['Ordolana', isSimilarTo('Ortolana')],
 ];
+
+const SIZES = ['Family', 'Party 60 x 40 cm'] as const;
+const SPOKEN_SIZES = [
+  ['die Familiengröße', 'Family'],
+  ['die Partygröße', 'Party 60 x 40 cm'],
+  ['sechzig mal vierzig', 'Party 60 x 40 cm'],
+] as const;
 
 export async function demoDishNames<A extends Asked>(
   migrator: Migrator,
@@ -62,19 +84,27 @@ export async function demoDishNames<A extends Asked>(
   const pizza = await seedCategory(migrator, id, menuId, { name: 'Pizza', sortOrder: 0 });
   const pasta = await seedCategory(migrator, id, menuId, { name: 'Pasta', sortOrder: 1 });
   const breads = await seedCategory(migrator, id, menuId, { name: 'Pizzabrötchen', sortOrder: 2 });
+  const salads = await seedCategory(migrator, id, menuId, { name: 'Salate', sortOrder: 3 });
+  const trays = await seedCategory(migrator, id, menuId, { name: 'Bleche', sortOrder: 4 });
   const dishes = [
     ...PIZZAS.map((dish) => ({ ...dish, category: pizza })),
     { name: 'Rustica', itemNumber: '40', category: pasta },
     { name: 'Spinat', itemNumber: '50', category: breads },
+    { name: MIXED_SALAD, itemNumber: '61', category: salads },
   ];
   for (const { category, ...dish } of dishes) {
     const itemId = await seedItem(migrator, id, category, dish);
     await seedVariant(migrator, id, itemId, { name: 'Standard', priceCents: 900 });
   }
+  const tray = await seedItem(migrator, id, trays, { name: 'Blech Vulkano' });
+  for (const [sortOrder, name] of SIZES.entries()) {
+    await seedVariant(migrator, id, tray, { name, priceCents: 2000 + 500 * sortOrder, sortOrder });
+  }
 
   ui.print(
     '\n   Pizzeria Telefon C (erfunden) führt „Vesuvio“ (Nr. 29) und „Rustica“ (Nr. 23a) in der Kategorie Pizza,\n' +
-      '   dazu „Pizza Rustica Spezial“, drei weitere Pizzen, eine „Rustica“ bei Pasta und Pizzabrötchen „Spinat“. Der Gast sagt:',
+      '   dazu „Pizza Rustica Spezial“, drei weitere Pizzen, eine „Rustica“ bei Pasta, Pizzabrötchen „Spinat“ und\n' +
+      '   „Gemischter Salat“ (Nr. 61). Der Gast sagt:',
   );
   for (const [query, expected] of CALLS) {
     const asked = await ask(id, { name: 'check_menu_item', args: { query } });
@@ -82,4 +112,38 @@ export async function demoDishNames<A extends Asked>(
     ui.print(`   „${query}“`);
     line(ui, asked, answer.ok && answer.tool === 'check_menu_item' && expected(answer.result));
   }
+
+  ui.print(
+    '\n   „Blech Vulkano“ gibt es als „Family“ und „Party 60 x 40 cm“. Der Gast sagt zur Größe:',
+  );
+  for (const [size, expected] of SPOKEN_SIZES) {
+    const asked = await ask(id, {
+      name: 'check_menu_item',
+      args: { query: 'Blech Vulkano', size },
+    });
+    ui.print(`   „${size}“`);
+    line(ui, asked, answerOf(asked)?.variant_name === expected);
+  }
+
+  ui.print(
+    '\n   Ein Gespräch kommt nicht voran: zweimal ein ungültiger Aufruf, dann dreimal dieselbe Frage:',
+  );
+  const repeats = createCallRepeats().of(id, 'demo-loop');
+  const again = (args: unknown) => ask(id, { name: 'check_menu_item', args }, null, repeats);
+  for (const nextStep of ['retry_call', 'ask_which_item'] as const) {
+    const asked = await again({ gericht: 'Vesuvio' });
+    line(ui, asked, !asked.answer.ok && asked.answer.next_step === nextStep);
+  }
+  const said = new Set<string>();
+  for (const sentences of [1, 1, 2]) {
+    const asked = await again({ query: 'Blech Vulkano', size: 'die runde' });
+    said.add(asked.answer.say);
+    line(ui, asked, said.size === sentences);
+  }
+}
+
+function answerOf({ answer }: Asked) {
+  return answer.ok && answer.tool === 'check_menu_item' && answer.result.outcome === 'found'
+    ? answer.result
+    : undefined;
 }

@@ -58,6 +58,8 @@ export interface VoiceAgentAdmin<S = AgentSpec> {
   readonly provider: VoiceProviderName;
   // Version der Vorlage, nach der dieser Adapter baut; steht im Abgleich-Stand und im Fingerabdruck.
   readonly templateVersion: number;
+  // Die Namen der Karte passen nicht in die Anweisungen und fehlen dort ganz (ADR 0068 Nachtrag 2026-12-23).
+  menuNamesLeftOut(spec: S): boolean;
   // Legt Ablauf und Agent als Entwurf an. Wird nie von selbst wiederholt.
   createAgent(spec: S): Promise<
     VoiceAgentAdminResult<{

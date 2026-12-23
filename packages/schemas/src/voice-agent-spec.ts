@@ -42,14 +42,22 @@ const sortedAndUnique = (names: readonly string[]): boolean =>
     return previous === undefined || compareMenuNames(previous, name) < 0;
   });
 
+// Eine Namensliste der Karte: geordnet nach `menuNameKey`, jeder Schlüssel einmal.
+const sortedUniqueNames = z
+  .array(singleLineText(MAX_MENU_NAME_LENGTH))
+  .refine(sortedAndUnique, 'menu names must be sorted and unique');
+
 export const AgentSpecSchema = z
   .object({
     role: VoiceAgentRoleSchema,
     restaurant_name: singleLineText(MAX_RESTAURANT_NAME_LENGTH),
-    // Geordnet nach `menuNameKey`, jeder Schlüssel einmal: So hat dieselbe Karte genau eine Spezifikation.
-    menu_names: z
-      .array(singleLineText(MAX_MENU_NAME_LENGTH))
-      .refine(sortedAndUnique, 'menu names must be sorted and unique'),
+    // So hat dieselbe Karte genau eine Spezifikation.
+    menu_names: sortedUniqueNames,
+    // Die Namen für die Anweisungen der KI (ADR 0068 Punkt 3, Nachtrag 2026-12-23): Gerichte (mit Kombis) und Größen
+    // getrennt, damit die KI Verhörtes selbst erkennt und zurückfragt. Nur Namen — nie Preise, Verfügbarkeit, Allergene,
+    // Zutaten oder Nummern. Teilmenge von `menu_names`; der volle Fingerabdruck trägt sie, der Rahmen nicht.
+    prompt_dish_names: sortedUniqueNames,
+    prompt_size_names: sortedUniqueNames,
     template_version: z.number().int().positive(),
     server_base_url: ServerBaseUrlSchema,
   })

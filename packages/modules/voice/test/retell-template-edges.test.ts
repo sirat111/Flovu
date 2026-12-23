@@ -1,5 +1,6 @@
 import { expectsContactName } from '@fluvo/core';
 import {
+  createCallRepeats,
   checkAnswerBySchema,
   handleFunctionCall,
   type CheckCallContext,
@@ -185,6 +186,7 @@ async function answerOf(name: string, args: unknown, options: PortOptions): Prom
     startedMs: 0,
     checkAnswer: checkAnswerBySchema,
     expired: () => false,
+    repeats: createCallRepeats().of('tenant', 'call'),
   });
   // `create_order` ohne Antwort: Die Route antwortet 503, Retell wiederholt; scheitert auch die Wiederholung, bleibt
   // der Ausführungsstatus `failure`. Gelingt sie, zählt ihre Antwort, also einer der anderen Fälle.

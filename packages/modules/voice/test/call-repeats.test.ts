@@ -1,0 +1,273 @@
+import {
+  checkAnswerBySchema,
+  createCallRepeats,
+  handleFunctionCall,
+  type CallRepeats,
+  type CheckCall,
+  type OrderCheckPort,
+} from '@fluvo/module-voice';
+import {
+  MAX_SPOKEN_LENGTH,
+  OrderCheckAnswerSchema,
+  type AddressCheck,
+  type MenuItemCheck,
+  type OrderCheckAnswer,
+  type OrderCheckReport,
+} from '@fluvo/schemas';
+import { describe, expect, it } from 'vitest';
+
+// Kein Gespräch dreht sich im Kreis: Ein ungültiger Aufruf wird einmal still berichtigt, danach spricht die KI wieder
+// mit dem Gast; dieselbe Rückfrage bietet beim dritten Mal einen Ausweg. Erfundene Gerichte.
+
+const ITEM = '11111111-1111-4111-8111-111111111111';
+const VARIANT = '22222222-2222-4222-8222-222222222222';
+const GROUP = '33333333-3333-4333-8333-333333333333';
+const CHOICE = '44444444-4444-4444-8444-444444444444';
+
+const FOUND: MenuItemCheck = {
+  outcome: 'found',
+  next_step: 'proceed',
+  item_id: ITEM,
+  variant_id: VARIANT,
+  item_name: 'Vesuvio',
+  variant_name: null,
+  price_cents: 900,
+  option_ids: [],
+  option_names: [],
+  removed_ingredient_ids: [],
+  removed_names: [],
+};
+const NOT_FOUND: MenuItemCheck = { outcome: 'not_found', next_step: 'offer_alternative' };
+const KIND_ONLY: MenuItemCheck = { outcome: 'kind_only', next_step: 'ask_which_item' };
+const askSize = (item_name: string): MenuItemCheck => ({
+  outcome: 'size_unknown',
+  next_step: 'ask_size',
+  item_id: ITEM,
+  item_name,
+  sizes: [{ variant_id: VARIANT, name: 'Party' }],
+});
+const askChoice = (group: string): MenuItemCheck => ({
+  outcome: 'choice_needed',
+  next_step: 'ask_choice',
+  item_id: ITEM,
+  variant_id: VARIANT,
+  item_name: 'Grüner Salat',
+  groups: [{ group_id: GROUP, name: group, choices: [{ choice_id: CHOICE, name: 'Joghurt' }] }],
+});
+
+function unused(): never {
+  throw new Error('not expected here');
+}
+
+// Ein Gespräch: Jeder Schritt ist ein Aufruf mit dem Ergebnis, das der Kern dafür liefert.
+function conversation(repeats: CallRepeats = createCallRepeats().of('tenant', 'call')) {
+  const reports: OrderCheckReport[] = [];
+  const ask = async (
+    call: CheckCall,
+    core: { readonly dish?: MenuItemCheck; readonly address?: AddressCheck },
+  ): Promise<OrderCheckAnswer> => {
+    const checks: OrderCheckPort = {
+      checkMenuItem: async () => core.dish ?? unused(),
+      checkDeliveryAddress: async () => core.address ?? unused(),
+      expectsContactName: async () => unused(),
+      checkOpeningState: async () => unused(),
+      findKnownCustomer: async () => unused(),
+      saveQuote: async () => unused(),
+      openCallbackTicket: async () => unused(),
+      supersedeQuotes: async () => undefined,
+      createOrder: async () => unused(),
+    };
+    const answer = await handleFunctionCall(
+      call,
+      { callId: 'call', now: new Date('2026-10-06T10:00:00.000Z'), callerPhone: null },
+      {
+        checks,
+        report: (entry) => reports.push(entry),
+        elapsedMs: () => 0,
+        startedMs: 0,
+        checkAnswer: checkAnswerBySchema,
+        expired: () => false,
+        repeats,
+      },
+    );
+    if ('unavailable' in answer) throw new Error('a check always answers');
+    expect(OrderCheckAnswerSchema.safeParse(answer).success).toBe(true);
+    return answer;
+  };
+  return {
+    reports,
+    dish: (dish: MenuItemCheck) =>
+      ask({ name: 'check_menu_item', args: { query: 'Vesuvio' } }, { dish }),
+    address: (address: AddressCheck) =>
+      ask({ name: 'validate_address', args: { postal_code: '99901' } }, { address }),
+    invalidDish: () => ask({ name: 'check_menu_item', args: { note: 'x' } }, {}),
+    invalidAddress: () => ask({ name: 'validate_address', args: {} }, {}),
+    invalidQuote: () => ask({ name: 'quote_order', args: {} }, {}),
+  };
+}
+
+const SILENT = { ok: false, error: 'invalid_arguments', next_step: 'retry_call', say: '' };
+
+describe('invalid calls in a row', () => {
+  it('lets the AI correct one call silently, then makes it talk to the caller', async () => {
+    const call = conversation();
+    expect(await call.invalidDish()).toMatchObject(SILENT);
+    for (let again = 0; again < 3; again += 1) {
+      const answer = await call.invalidDish();
+      expect(answer).toMatchObject({ error: 'invalid_arguments', next_step: 'ask_which_item' });
+      expect(answer.say).toMatch(/\?$/);
+    }
+  });
+
+  it('hands over to a person when it never gets the call right, and reports it as a failure', async () => {
+    const call = conversation();
+    for (let i = 0; i < 4; i += 1) await call.invalidDish();
+    expect(await call.invalidDish()).toMatchObject({
+      ok: false,
+      error: 'check_failed',
+      next_step: 'hand_to_human',
+    });
+    expect(call.reports.map((r) => r.outcome)).toEqual([
+      'invalid_arguments',
+      'invalid_arguments',
+      'invalid_arguments',
+      'invalid_arguments',
+      'check_failed',
+    ]);
+    expect(call.reports.at(-1)?.error_class).toBe('invalid_repeatedly');
+  });
+
+  it('starts over after a valid call', async () => {
+    const call = conversation();
+    await call.invalidDish();
+    await call.dish(KIND_ONLY);
+    expect(await call.invalidDish()).toMatchObject(SILENT);
+  });
+
+  it('counts each function on its own', async () => {
+    const call = conversation();
+    await call.invalidDish();
+    expect(await call.invalidAddress()).toMatchObject(SILENT);
+    const answer = await call.invalidAddress();
+    expect(answer).toMatchObject({ error: 'invalid_arguments', next_step: 'ask_street' });
+    expect(answer.say).not.toBe('');
+  });
+
+  // Den Weg nach ungültigen Argumenten führt dort der Ablauf der Vorlage.
+  it('leaves quote_order as it is', async () => {
+    const call = conversation();
+    for (let i = 0; i < 6; i += 1) expect(await call.invalidQuote()).toMatchObject(SILENT);
+  });
+});
+
+describe('the same question again and again', () => {
+  it.each([
+    ['a dish not found', NOT_FOUND],
+    ['only the kind named', KIND_ONLY],
+    ['a size not understood', askSize('Vesuvio')],
+    ['a choice not understood', askChoice('Dressing')],
+  ])('offers to leave the dish out at the third time: %s', async (_label, result) => {
+    const call = conversation();
+    const first = await call.dish(result);
+    const second = await call.dish(result);
+    expect(second).toEqual(first);
+    for (let again = 0; again < 2; again += 1) {
+      const answer = await call.dish(result);
+      expect(answer.say).not.toBe(first.say);
+      expect(answer.say).toMatch(/weg\?$/);
+      // Nur der Satz ändert sich; die KI kennt weiter alle Kennungen.
+      expect(answer).toEqual({ ...first, say: answer.say });
+    }
+  });
+
+  it('does not claim to find nothing when there are several dishes to choose from', async () => {
+    const call = conversation();
+    for (let i = 0; i < 2; i += 1) await call.dish(KIND_ONLY);
+    const { say } = await call.dish(KIND_ONLY);
+    expect(say).not.toContain('finde ich');
+    expect(say).toContain('Nummer von der Karte');
+  });
+
+  it('still names what there is to choose from', async () => {
+    const call = conversation();
+    for (let i = 0; i < 2; i += 1) await call.dish(askChoice('Dressing'));
+    expect((await call.dish(askChoice('Dressing'))).say).toContain('Joghurt');
+  });
+
+  it('counts a question also when another one comes in between', async () => {
+    const call = conversation();
+    const first = await call.dish(askSize('Vesuvio'));
+    await call.dish(askSize('Rustica'));
+    await call.dish(askSize('Vesuvio'));
+    await call.dish(askSize('Rustica'));
+    expect((await call.dish(askSize('Vesuvio'))).say).not.toBe(first.say);
+  });
+
+  // Die KI prueft dabei gern auch die uebrigen Gerichte neu.
+  it('keeps counting when another dish is found in between', async () => {
+    const call = conversation();
+    const first = await call.dish(NOT_FOUND);
+    await call.dish(FOUND);
+    await call.dish(NOT_FOUND);
+    await call.dish(FOUND);
+    expect((await call.dish(NOT_FOUND)).say).not.toBe(first.say);
+  });
+
+  it('marks the way out in the report', async () => {
+    const call = conversation();
+    for (let i = 0; i < 3; i += 1) await call.dish(NOT_FOUND);
+    expect(call.reports.map((r) => r.flag)).toEqual([undefined, undefined, 'asked_repeatedly']);
+  });
+
+  it('never changes a dish found, however often', async () => {
+    const call = conversation();
+    const first = await call.dish(FOUND);
+    for (let i = 0; i < 5; i += 1) expect(await call.dish(FOUND)).toEqual(first);
+  });
+
+  it('offers pickup when the address stays unclear', async () => {
+    const unclear: AddressCheck = { outcome: 'street_not_found', next_step: 'ask_postal_code' };
+    const call = conversation();
+    const first = await call.address(unclear);
+    await call.address(unclear);
+    const third = await call.address(unclear);
+    expect(third.say).not.toBe(first.say);
+    expect(third.say).toMatch(/abholen\?$/);
+  });
+
+  it('keeps to the length of a spoken sentence', async () => {
+    const call = conversation();
+    const long = askSize('V'.repeat(MAX_SPOKEN_LENGTH));
+    for (let i = 0; i < 3; i += 1) {
+      expect((await call.dish(long)).say.length).toBeLessThanOrEqual(MAX_SPOKEN_LENGTH);
+    }
+  });
+});
+
+describe('createCallRepeats', () => {
+  it('counts each call of each restaurant on its own', () => {
+    const repeats = createCallRepeats();
+    expect(repeats.of('a', 'call').count('x')).toBe(1);
+    expect(repeats.of('a', 'call').count('x')).toBe(2);
+    expect(repeats.of('b', 'call').count('x')).toBe(1);
+    expect(repeats.of('a', 'other').count('x')).toBe(1);
+    // Kein Trennzeichen in einer Kennung lässt zwei Anrufe gleich aussehen.
+    expect(repeats.of('a:call', '').count('x')).toBe(1);
+  });
+
+  it('forgets the call not heard of for longest instead of growing', () => {
+    const repeats = createCallRepeats({ maxCalls: 2 });
+    repeats.of('t', 'first').count('x');
+    repeats.of('t', 'second').count('x');
+    repeats.of('t', 'first').count('x');
+    repeats.of('t', 'third').count('x');
+    expect(repeats.of('t', 'first').count('x')).toBe(3);
+    expect(repeats.of('t', 'second').count('x')).toBe(1);
+  });
+
+  it('keeps no more questions of one call than it can compare', () => {
+    const call = createCallRepeats().of('t', 'call');
+    for (let i = 0; i < 1000; i += 1) call.count(`question ${String(i)}`);
+    expect(call.count('question 0')).toBe(1);
+  });
+});

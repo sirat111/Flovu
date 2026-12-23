@@ -65,7 +65,8 @@ export const VoiceFunctionNameSchema = z.enum(VOICE_FUNCTION_NAMES);
 export type VoiceFunctionName = z.infer<typeof VoiceFunctionNameSchema>;
 
 // Was die KI als Naechstes tun soll, ohne Satz. Anweisungen an die KI stehen nur hier; `say` ist immer ein Satz an
-// den Anrufer. `retry_call`: den eigenen Aufruf berichtigen und wiederholen (wie oft, begrenzt der Prompt).
+// den Anrufer. `retry_call`: den eigenen Aufruf berichtigen und wiederholen; bei `check_menu_item` und `validate_address`
+// kommt es nie zweimal hintereinander, sonst begrenzt es der Ablauf der Vorlage.
 export const NextStepSchema = z.enum([
   'proceed',
   'retry_call',
@@ -97,9 +98,9 @@ export const MAX_SIZE_QUERY_LENGTH = 50;
 // als ID aus deren Liste (`item_id`) und wird ohne Namen aufgeloest. Die Groesse ordnet immer der Server aus den Worten
 // des Gastes zu (`size`), auch nach der Rueckfrage nach der Groesse, dann mit `item_id`. Das Schema nimmt jede
 // `variant_id` an; dass die KI sie nur aus einer frueheren Antwort nimmt, wenn sie ein bestaetigtes Gericht mit gleicher
-// Groesse neu prueft, verlangt nur der Prompt. Ob sie zum Gericht gehoert, prueft der Kern. Genau eines von `query`
-// und `item_id`; eine Groesse nur entweder per Name oder per ID: Beide zugleich koennten sich widersprechen, dann
-// berichtigt die KI ihren Aufruf, statt dass der Server eine Angabe still uebergeht.
+// Groesse neu prueft, verlangt nur der Prompt. Ob sie zum Gericht gehoert, prueft der Kern. Mindestens eines von `query`
+// und `item_id`. Schickt die KI Name und Kennung zugleich, entscheidet der Kern: Es gelten die Worte des Gastes, sobald
+// sie sicher etwas anderes nennen als die Kennung; bei der Groesse immer.
 //
 // Extras und Zutaten, die weg sollen, kommen als gesprochene Namen (`extras`, `without`) und als IDs aus einer
 // Rueckfrage (`option_ids`, `removed_ingredient_ids`). Beides zusammen wird vereinigt, nicht gegeneinander
@@ -146,14 +147,6 @@ export const CheckMenuItemArgsSchema = z
   .refine((args) => args.query !== undefined || args.item_id !== undefined, {
     message: 'one of query and item_id',
     path: ['query'],
-  })
-  .refine((args) => args.query === undefined || args.item_id === undefined, {
-    message: 'query or item_id, not both',
-    path: ['item_id'],
-  })
-  .refine((args) => args.size === undefined || args.variant_id === undefined, {
-    message: 'size by name or by ID, not both',
-    path: ['variant_id'],
   });
 export type CheckMenuItemArgs = z.infer<typeof CheckMenuItemArgsSchema>;
 
@@ -264,6 +257,8 @@ const Name = z.string().min(1);
 const ReopensAt = z.iso.datetime().nullable();
 
 export const MAX_ITEM_CANDIDATES = 5;
+// Nach dem Klang nennt eine Rueckfrage weniger: Es sind Vermutungen.
+export const MAX_SIMILAR_CANDIDATES = 3;
 export const MAX_PLACE_CANDIDATES = 5;
 // Mehr Extras oder Zutaten, als die KI am Telefon sinnvoll vorlesen kann, nennt eine Rueckfrage nicht.
 export const MAX_EXTRA_CANDIDATES = 5;
@@ -480,6 +475,14 @@ export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
       outcome: z.literal('ambiguous'),
       next_step: z.literal('ask_which_item'),
       candidates: z.array(ItemCandidateSchema).min(2).max(MAX_ITEM_CANDIDATES).readonly(),
+    })
+    .strict(),
+  // Kein Gericht heisst so, diese klingen aehnlich („Vesufio“): nur zum Nachfragen, auch bei einem einzigen.
+  z
+    .object({
+      outcome: z.literal('similar'),
+      next_step: z.literal('ask_which_item'),
+      candidates: z.array(ItemCandidateSchema).min(1).max(MAX_SIMILAR_CANDIDATES).readonly(),
     })
     .strict(),
   // Der Gast nannte nur die Sorte („Pizza“), und es gibt mehr Gerichte davon, als eine Rueckfrage nennen kann.
@@ -1058,6 +1061,17 @@ export const OrderCheckAnswerSchema = z.union([
       say: z.literal(''),
     })
     .strict(),
+  // Der naechste ungueltige Aufruf hintereinander: Die KI fragt den Gast, statt still weiter zu wiederholen.
+  z
+    .object({
+      ok: z.literal(false),
+      tool: VoiceFunctionNameSchema,
+      error: z.literal('invalid_arguments'),
+      next_step: z.enum(['ask_which_item', 'ask_street']),
+      issues: z.array(CheckIssueSchema).max(MAX_CHECK_ISSUES).readonly(),
+      say: SpokenSchema,
+    })
+    .strict(),
   z
     .object({
       ok: z.literal(false),
@@ -1105,13 +1119,14 @@ export const CheckErrorClassSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,5
 // fehlende Rueckrufnummer; `ticket_already_resolved`: Er war schon erledigt, die neue Uebergabe steht auf keiner offenen
 // Liste. `consent_ignored`: eine Antwort auf
 // „Adresse merken?“, die weder „ja“, „nein“ noch „unklar“ ist, oder ein „ja“ oder „nein“ ohne bekannte Fassung oder ohne
-// uebermittelte Rufnummer.
+// uebermittelte Rufnummer. `asked_repeatedly`: Das Gespraech kam nicht voran, die Antwort bietet dem Gast einen Ausweg.
 export const CheckFlagSchema = z.enum([
   'ticket_incomplete',
   'ticket_repeated',
   'ticket_number_added',
   'ticket_already_resolved',
   'consent_ignored',
+  'asked_repeatedly',
 ]);
 export type CheckFlag = z.infer<typeof CheckFlagSchema>;
 

@@ -80,6 +80,13 @@ describe('readAgentSpec', () => {
         'Pizza Probe (erfunden)',
         'Pizza Weg (erfunden)',
       ],
+      // Für die Anweisungen: die Gerichte und die eine Größe getrennt.
+      prompt_dish_names: [
+        'Pizza Muster (erfunden)',
+        'Pizza Probe (erfunden)',
+        'Pizza Weg (erfunden)',
+      ],
+      prompt_size_names: ['klein'],
       template_version: 1,
       server_base_url: 'https://fluvo-test.invalid',
     });

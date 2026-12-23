@@ -46,8 +46,8 @@ Unklar bleibt die **fiskalische** Seite des Storno.
 **Wer:** Sirat, mit dem Piloten.
 
 ### Q5 · Sehr große Speisekarten im Voice-Prompt
-Karten mit 150+ Artikeln und vielen Optionen können Prompt-Größe, Kosten und Latenz sprengen. **Wege:** nur Kategorien und Namen in den Prompt, Details per `check_menu_item`; oder Suche komplett per Function Call.
-**Klären durch:** Messung mit der echten Karte des Piloten.
+**Stand (v10):** Namen von Gerichten und Größen im Aufnahme-Knoten bis 4.000 Zeichen, größere Karten ohne Liste (ADR 0068).
+**Offen:** dieselben Testsätze mit und ohne Liste, Verständnis und Kosten vergleichen.
 
 ### Q6 · Geocoder für `validate_address`
 Liegt im latenzkritischen Pfad und verarbeitet Adressen (Unterauftragsverarbeiter, EU-Standort, Kosten).
