@@ -150,6 +150,7 @@ export function OperatorApp() {
           focusHeading={view.focusHeading}
           onSignedOut={onSignedOut}
           onSessionLost={onSessionLost}
+          say={say}
           shout={shout}
         />
       ) : null}

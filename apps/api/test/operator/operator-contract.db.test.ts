@@ -7,6 +7,7 @@ import {
   COOKIE_NAME,
   type Harness,
   newCustomer,
+  OPERATOR_HOST,
   RESTAURANT_HOST,
   send,
   signedInHarness,
@@ -158,6 +159,18 @@ describe('operator contract ways', () => {
       const before = await state();
       for (const id of [saved, empty, randomUUID()]) await readContract(h, id);
       expect(await state()).toEqual(before);
+    });
+
+    // Die Seite eines Kunden fragt den Vertrag nur an, wenn der Server ihn anbietet; mit und ohne Fassung.
+    it('offers the contract on the page of every customer', async () => {
+      for (const customer of [await newCustomer(migrator), await customerWith(terms())]) {
+        const res = await readCustomer(h, customer);
+        expect(res.statusCode).toBe(200);
+        expect(res.json()).toEqual({
+          customer: expect.objectContaining({ tenant_id: customer }),
+          has_contract: true,
+        });
+      }
     });
 
     // Der Tag kommt von der hereingereichten Uhr und gilt in Deutschland, nicht in UTC.
@@ -542,8 +555,34 @@ describe('operator contract ways', () => {
         await off.app.close();
       }
     });
+
+    // Aus ist die Antwort über einen Kunden dieselbe wie vor dem Vertrag.
+    it('the page of a customer does not offer the contract', async () => {
+      const customer = await customerWith(terms());
+      const off = await signedInHarness(
+        undefined,
+        switchedOn === undefined ? {} : { contract: switchedOn },
+      );
+      try {
+        const res = await readCustomer(off, customer);
+        expect(res.statusCode).toBe(200);
+        expect(res.json()).toEqual({ customer: expect.objectContaining({ tenant_id: customer }) });
+        expect(res.json()).not.toHaveProperty('has_contract');
+      } finally {
+        await off.app.close();
+      }
+    });
   });
 });
+
+// `GET /api/operator/customers/:tenantId`, die Antwort, mit der die Kundenseite lädt.
+function readCustomer(harness: Harness, tenantId: string) {
+  return harness.app.inject({
+    method: 'GET',
+    url: `/api/operator/customers/${tenantId}`,
+    headers: { host: OPERATOR_HOST, cookie: harness.cookie },
+  });
+}
 
 interface ReadVersion {
   readonly version_no: number;

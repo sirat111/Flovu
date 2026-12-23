@@ -22,11 +22,18 @@ export type CustomersResult =
   | { readonly kind: 'unavailable' };
 
 export type CustomerResult =
-  // `canEnter`: Der Server bietet den Weg in den Betrieb an.
-  | { readonly kind: 'ok'; readonly customer: OperatorCustomer; readonly canEnter: boolean }
+  // `canEnter`: Der Server bietet den Weg in den Betrieb an; `hasContract`: den Vertrag je Kunde.
+  | LoadedCustomer
   | { readonly kind: 'not-found' }
   | { readonly kind: 'signed-out' }
   | { readonly kind: 'unavailable' };
+
+export interface LoadedCustomer {
+  readonly kind: 'ok';
+  readonly customer: OperatorCustomer;
+  readonly canEnter: boolean;
+  readonly hasContract: boolean;
+}
 
 export async function loadCustomers(signal: AbortSignal): Promise<CustomersResult> {
   const reply = await send(CUSTOMERS_PATH, { method: 'GET' }, signal);
@@ -56,8 +63,8 @@ export async function loadCustomer(tenantId: string, signal: AbortSignal): Promi
   // Eine Antwort über einen anderen Kunden wird nicht gezeigt.
   if (!parsed.success || parsed.data.customer.tenant_id !== tenantId)
     return { kind: 'unavailable' };
-  const { customer, can_enter: canEnter = false } = parsed.data;
-  return { kind: 'ok', customer, canEnter };
+  const { customer, can_enter: canEnter = false, has_contract: hasContract = false } = parsed.data;
+  return { kind: 'ok', customer, canEnter, hasContract };
 }
 
 // `not-found`: Den Weg gibt es für diesen Kunden nicht (mehr).

@@ -48,6 +48,8 @@ const env = {
   // Der Weg in den Betrieb eines Kunden gehoert zur Vorfuehrung; in Produktion bleibt der Schalter aus, bis Q116
   // beantwortet ist (ADR 0075 Nachtrag 2026-12-14 Punkt 4).
   FLOVU_OPERATOR_CUSTOMER_ACCESS: 'on',
+  // Ebenso der Vertrag je Kunde (ADR 0069, Nachtrag 2026-12-22).
+  FLOVU_OPERATOR_CONTRACT: 'on',
 };
 
 const server = spawn(

@@ -89,6 +89,19 @@ describe('can_enter in OperatorCustomerResponseSchema', () => {
   });
 });
 
+describe('has_contract in OperatorCustomerResponseSchema', () => {
+  it('is either true or missing, next to can_enter', () => {
+    const both = { customer: CUSTOMER, can_enter: true, has_contract: true };
+    expect(OperatorCustomerResponseSchema.parse(both)).toEqual(both);
+    const only = { customer: CUSTOMER, has_contract: true };
+    expect(OperatorCustomerResponseSchema.parse(only)).toEqual(only);
+    for (const has_contract of [false, null, 'true', 1]) {
+      const answer = { customer: CUSTOMER, has_contract };
+      expect(OperatorCustomerResponseSchema.safeParse(answer).success).toBe(false);
+    }
+  });
+});
+
 describe('the package entry', () => {
   it('offers the same schemas as the narrow entry of the operator app', () => {
     expect(OperatorCustomerAccessBodySchema).toBeDefined();

@@ -13,6 +13,8 @@
     ['neu', 'Formular: erste'],
     ['nachtrag', 'Formular: Nachtrag'],
     ['weitere', 'Formular: weitere'],
+    ['geplant', 'Formular: nach der Pause'],
+    ['davor', 'Formular: vor der ersten'],
     ['eingabe', 'Eingabefehler'],
     ['konflikt', 'Zweites Fenster'],
   ];
@@ -120,7 +122,7 @@
         <p class="form__hint">${o.source} ${NET}</p>
         <div class="form__row">
           ${field('from', 'Gültig ab', o.from, { type: 'date', error: o.bad ? 'Datum fehlt oder ist ungültig.' : '', hints: o.fromHints })}
-          <div class="field"><label class="field__label" for="status">Status</label><div class="field__box"><select class="field__input field__select" id="status" aria-describedby="status-hint"><option>in Einrichtung</option><option selected>aktiv</option><option>pausiert</option><option>gekündigt</option></select><svg class="icon field__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></div><p class="field__hint" id="status-hint"></p></div>
+          <div class="field"><label class="field__label" for="status">Status</label><div class="field__box"><select class="field__input field__select" id="status" aria-describedby="status-hint">${['in Einrichtung', 'aktiv', 'pausiert', 'gekündigt'].map((s) => `<option${s === (o.status || 'aktiv') ? ' selected' : ''}>${s}</option>`).join('')}</select><svg class="icon field__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></div><p class="field__hint" id="status-hint"></p></div>
         </div>
       </div>
       <div class="form__group" role="group" aria-labelledby="g-modules">
@@ -140,7 +142,8 @@
     </form>`;
 
   const LIST = 'Vorausgefüllt mit der Preisliste, gültig ab 16.12.2026.';
-  const LAST = 'Vorausgefüllt mit der zuletzt angelegten Fassung, gültig ab 16.12.2026.';
+  const VALID = 'Vorausgefüllt mit der am 16.12.2026 geltenden Fassung, gültig ab 16.12.2026.';
+  const NEXT = 'Gilt nur, bis die Fassung ab 01.02.2027 beginnt. Diese bleibt unverändert.';
   const PAST = 'Liegt in der Vergangenheit: Die Fassung gilt rückwirkend.';
   const pages = {
     ohne: () => customer(`<p class="calm">Noch kein Vertrag. Die erste Fassung wird aus der Preisliste vorausgefüllt.</p>${newButton('Vertrag anlegen', 'neu')}`),
@@ -154,9 +157,11 @@
       <section class="block" aria-labelledby="v"><h2 id="v">Abgelöste Fassung für ${NAME}</h2>${facts([['Status', 'aktiv'], ['Gültig ab', '01.12.2026'], ['Angelegt', '03.12.2026, 09:00']])}${booked()}</section>`,
     neu: () => form({ source: LIST, from: '2026-12-16' }),
     nachtrag: () => form({ source: 'Für den 01.10.2026 gibt es keine Preisliste. Vorausgefüllt ist die heutige, gültig ab 16.12.2026.', from: '2026-10-01', fromHints: [PAST], ticked: ['kitchen'] }),
-    weitere: () => form({ source: LAST, from: '2026-12-16', later: true, fromHints: ['Ab 16.12.2026 gibt es schon eine Fassung. Die neue ersetzt sie.'] }),
-    eingabe: () => form({ source: LAST, from: '', later: true, bad: true }),
-    konflikt: () => form({ source: LAST, from: '2026-12-16', later: true, conflict: true, fromHints: ['Ab 16.12.2026 gibt es schon eine Fassung. Die neue ersetzt sie.'] }),
+    weitere: () => form({ source: VALID, from: '2026-12-16', later: true, fromHints: ['Ab 16.12.2026 gibt es schon eine Fassung. Die neue ersetzt sie.', NEXT] }),
+    geplant: () => form({ source: 'Vorausgefüllt mit der am 01.03.2027 geltenden Fassung, gültig ab 01.02.2027.', from: '2027-03-01', later: true, status: 'pausiert' }),
+    davor: () => form({ source: 'Am 01.11.2026 gilt noch keine Fassung. Vorausgefüllt mit der ersten, gültig ab 03.11.2026.', from: '2026-11-01', later: true, status: 'in Einrichtung', fromHints: [PAST, 'Gilt nur, bis die Fassung ab 03.11.2026 beginnt. Diese bleibt unverändert.'] }),
+    eingabe: () => form({ source: VALID, from: '', later: true, bad: true }),
+    konflikt: () => form({ source: VALID, from: '2026-12-16', later: true, conflict: true, fromHints: ['Ab 16.12.2026 gibt es schon eine Fassung. Die neue ersetzt sie.', NEXT] }),
   };
   document.getElementById('app').innerHTML = (pages[state] || pages.ohne)();
 

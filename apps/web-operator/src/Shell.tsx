@@ -18,6 +18,8 @@ const NOT_FOUND = 'Seite nicht gefunden';
 // Ein unerwarteter Fehler beim Abmelden heißt: Die Sitzung gilt nicht als beendet.
 const FAILED: () => SignOutResult = () => 'failed';
 
+const NO_SAY = (): void => undefined;
+
 // Unterseite eines Bereichs: das Stück der Adresse hinter dem Bereich.
 type Detail = NonNullable<AppArea['detail']>;
 
@@ -59,7 +61,10 @@ function pageAt(rawPath: string, visible: readonly AppArea[]): Page {
 
 function headingOf(page: Page): string {
   if (page.kind === 'area') return page.area.label;
-  if (page.kind === 'detail') return page.detail.heading;
+  if (page.kind === 'detail') {
+    const { heading } = page.detail;
+    return typeof heading === 'string' ? heading : heading(page.rest);
+  }
   if (page.kind === 'not-found') return NOT_FOUND;
   return SHELL_TITLE;
 }
@@ -84,6 +89,7 @@ export function Shell({
   focusHeading,
   onSignedOut,
   onSessionLost,
+  say = NO_SAY,
   shout,
   areas = AREAS,
 }: {
@@ -91,6 +97,8 @@ export function Shell({
   readonly onSignedOut: () => void;
   // Ein Weg eines Bereichs hat 401 bekommen: Der Server kennt die Sitzung nicht mehr.
   readonly onSessionLost?: () => void;
+  // Höfliche Ansage; ohne Angabe sagt die Hülle nichts höflich an.
+  readonly say?: (text: string) => void;
   readonly shout: (text: string) => void;
   readonly areas?: readonly AppArea[];
 }) {
@@ -128,11 +136,12 @@ export function Shell({
 
   const hooks = useMemo<PageHooks>(
     () => ({
+      say,
       shout,
       sessionLost: onSessionLost ?? (() => undefined),
       focusHeading: () => headingRef.current?.focus(),
     }),
-    [shout, onSessionLost],
+    [say, shout, onSessionLost],
   );
 
   const end = async (): Promise<void> => {
