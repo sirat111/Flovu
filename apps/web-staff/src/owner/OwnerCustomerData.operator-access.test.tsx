@@ -5,8 +5,10 @@ import type { OwnerRetentionApi } from '../api/owner-retention';
 import { createWorkHolds, WorkHoldsProvider } from '../pwa/work-holds';
 import { OwnerCustomerData } from './OwnerCustomerData';
 import {
+  allPermissionsBut,
   expectLockedWithReason,
   expectReasonOnlyUnderTitle,
+  pageReasonDetail,
   LockedAccess,
 } from './operator-access.test-support';
 
@@ -35,7 +37,7 @@ describe('Kundendaten im Betreiber-Zugriff', () => {
     const onSheetChange = vi.fn();
     render(
       <WorkHoldsProvider value={createWorkHolds()}>
-        <LockedAccess>
+        <LockedAccess permissions={allPermissionsBut()}>
           <OwnerCustomerData
             api={all.api}
             retentionApi={all.retentionApi}
@@ -54,6 +56,9 @@ describe('Kundendaten im Betreiber-Zugriff', () => {
     const retention = await screen.findByRole('region', { name: 'Löschfristen' });
     expect(await within(retention).findByText(/^18 Monate/)).toBeDefined();
     expectReasonOnlyUnderTitle();
+    expect(pageReasonDetail()).toBe(
+      'Die Löschfristen kannst du ansehen, aber nicht ändern. Die Suche nach Kundendaten ist gesperrt.',
+    );
     const field = screen.getByLabelText('Rufnummer');
     fireEvent.change(field, { target: { value: '030 23125 017' } });
     fireEvent.keyDown(field, { key: 'Enter' });

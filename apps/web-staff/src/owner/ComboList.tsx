@@ -192,7 +192,7 @@ function ComboCard({
   readonly onEdit: () => void;
 }) {
   const incomplete = isIncomplete(combo);
-  const writeLock = useWriteLock();
+  const writeLock = useWriteLock('offers');
   const notes = comboNotes(combo);
   const notToday = combo.active && !combo.applies_today;
   const sum = combo.cheapest_list_price_sum_cents;
@@ -282,7 +282,7 @@ function ComboCard({
           onBlocked={onBlocked}
           onPress={onToggle}
         />
-        {/* Die Karte zeigt, was gespeichert ist; im Betreiber-Zugriff (ADR 0075) öffnet sich deshalb kein Blatt. */}
+        {/* Die Karte zeigt, was gespeichert ist; ohne Befugnis im Betreiber-Zugriff öffnet sich deshalb kein Blatt. */}
         <ActButton
           label="Bearbeiten"
           srLabel={combo.name}

@@ -436,7 +436,7 @@ export function OwnerClosing({
             <p className="page__sub">{closing.is_today ? 'Laufender Geschäftstag' : 'Vortag'}</p>
           )}
         </div>
-        <PageAccessReason />
+        <PageAccessReason detail="Den Tagesabschluss kannst du ansehen, aber nicht ändern." />
         {standingNote}
         {offline && closing !== null ? (
           <div className="note note--error" role="status">

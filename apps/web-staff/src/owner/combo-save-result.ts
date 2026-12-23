@@ -213,7 +213,7 @@ export function comboRejectionAction(
     case 'invalid':
       return invalidAction(form, outcome.paths);
     case 'forbidden':
-      return topError(form, 'Das darf nur der Inhaber.');
+      return topError(form, 'Das darfst du nicht.');
     case 'rate_limited':
       return topError(
         form,

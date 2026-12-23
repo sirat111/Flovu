@@ -41,6 +41,7 @@ import {
   useWriteLock,
   useWriteLockReasonId,
   PageAccessReason,
+  PageAccessScope,
 } from '../operator/write-lock';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { formatCents, formatClock, ORDER_TYPE_LABEL } from '../orders/format';
@@ -220,7 +221,7 @@ function problemText(problem: OpeningWindowProblem, cutoff: string): string {
 function failureText(outcome: HoursRejection): string {
   switch (outcome.status) {
     case 'forbidden':
-      return 'Das darf nur der Inhaber.';
+      return 'Das darfst du nicht.';
     case 'rate_limited':
       return `Gerade zu viele Änderungen. In ${outcome.retryAfterSeconds} Sekunden noch einmal speichern.`;
     case 'invalid':
@@ -289,7 +290,7 @@ function DayBar({
 }
 
 // Die Woche, je Tag eine Zeile mit den Zeiten als Text und Balken; ein Tipp öffnet das Blatt des Tages. Die Zeile zeigt
-// alles, was gespeichert ist; im Betreiber-Zugriff (ADR 0075) öffnet sie deshalb kein Blatt, sondern nennt den Grund,
+// alles, was gespeichert ist; ohne Befugnis im Betreiber-Zugriff öffnet sie deshalb kein Blatt, sondern nennt den Grund,
 // der unter dem Seitentitel steht.
 function WeekList({
   data,
@@ -304,7 +305,7 @@ function WeekList({
   readonly onOpen: (weekday: number) => void;
   readonly onBlocked: (why: string) => void;
 }) {
-  const writeLock = useWriteLock();
+  const writeLock = useWriteLock('opening_hours');
   const lockId = useWriteLockReasonId(writeLock);
   return (
     <ul className="week" aria-labelledby={labelledBy}>
@@ -408,7 +409,16 @@ function InputField({
   );
 }
 
-export function OwnerHours({
+// Im Betreiber-Zugriff (ADR 0075) ist die Seite mit der Befugnis `opening_hours` offen, sonst ganz gesperrt.
+export function OwnerHours(props: OwnerHoursProps) {
+  return (
+    <PageAccessScope permission="opening_hours">
+      <OwnerHoursPage {...props} />
+    </PageAccessScope>
+  );
+}
+
+function OwnerHoursPage({
   api,
   connection,
   timezone,
@@ -437,7 +447,7 @@ export function OwnerHours({
   });
   const guard = useSheetTapGuard();
   const { backCount } = useOutageChanges(connection);
-  const blockedReason = useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY);
+  const blockedReason = useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY, 'opening_hours');
   const why = blockedReason ?? (busy ? BUSY_WHY : null);
   useWorkHold(busy || sheet !== null);
 

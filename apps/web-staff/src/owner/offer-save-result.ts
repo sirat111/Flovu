@@ -215,7 +215,7 @@ function rejectedAction(outcome: OfferSaveRejection, context: ResultContext): Sa
     case 'conflict':
       return conflictAction(outcome.error, outcome.itemIds, context);
     case 'forbidden':
-      return formError('Das darf nur der Inhaber.');
+      return formError('Das darfst du nicht.');
     case 'rate_limited':
       return formError(
         `Gerade zu viele Änderungen. In ${outcome.retryAfterSeconds} Sekunden noch einmal speichern.`,

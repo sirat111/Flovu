@@ -164,7 +164,7 @@ function PageTitle({
         </h1>
         <p className="page__sub">Auskunft und Löschung · nur Inhaber</p>
       </div>
-      <PageAccessReason />
+      <PageAccessReason detail="Die Löschfristen kannst du ansehen, aber nicht ändern. Die Suche nach Kundendaten ist gesperrt." />
     </>
   );
 }
