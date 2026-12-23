@@ -84,9 +84,11 @@ function Customer({
     <>
       <Head customer={state.customer} />
       {state.canEnter ? <EnterRestaurant tenantId={tenantId} /> : null}
-      {blocks.map((block) => (
-        <Block key={block.id} block={block} tenantId={tenantId} />
-      ))}
+      {blocks
+        .filter((block) => block.offered?.(state) ?? true)
+        .map((block) => (
+          <Block key={block.id} block={block} tenantId={tenantId} />
+        ))}
     </>
   );
 }

@@ -78,9 +78,14 @@ export const OperatorCustomersResponseSchema = z
 export type OperatorCustomersResponse = z.infer<typeof OperatorCustomersResponseSchema>;
 
 // `can_enter` steht nur da, wenn der Server den Weg in den Betrieb anbietet (ADR 0075 Nachtrag 2026-12-14 Punkt 4);
-// ist er aus, ist die Antwort dieselbe wie ohne ihn.
+// ist er aus, ist die Antwort dieselbe wie ohne ihn. Ebenso `has_contract` für den Vertrag je Kunde (ADR 0069, Nachtrag
+// 2026-12-22): Ohne das Feld fragt die Seite den Vertrag gar nicht erst an.
 export const OperatorCustomerResponseSchema = z
-  .object({ customer: OperatorCustomerSchema, can_enter: z.literal(true).optional() })
+  .object({
+    customer: OperatorCustomerSchema,
+    can_enter: z.literal(true).optional(),
+    has_contract: z.literal(true).optional(),
+  })
   .strict();
 export type OperatorCustomerResponse = z.infer<typeof OperatorCustomerResponseSchema>;
 

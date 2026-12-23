@@ -35,8 +35,8 @@ export const FIELD_LABELS: Readonly<Record<FieldId, string>> = {
 };
 
 // Der Umrechner unterscheidet falsche Schreibweise und zu hohen Wert nicht; der Satz nennt deshalb beides.
-const MONEY_INVALID = `Betrag wie 12,50 eingeben, höchstens ${formatCents(PRICE_LIST_MAX_CENTS)}.`;
-const RATE_INVALID = `Satz wie 1,23 eingeben, höchstens ${formatRate(PRICE_LIST_MAX_COMMISSION_BP)}.`;
+export const MONEY_INVALID = `Betrag wie 12,50 eingeben, höchstens ${formatCents(PRICE_LIST_MAX_CENTS)}.`;
+export const RATE_INVALID = `Satz wie 1,23 eingeben, höchstens ${formatRate(PRICE_LIST_MAX_COMMISSION_BP)}.`;
 export const DATE_INVALID = 'Datum fehlt oder ist ungültig.';
 export const DATE_IN_PAST = 'Nur heute oder später.';
 

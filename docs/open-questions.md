@@ -481,7 +481,7 @@ AP-219, AP-226.
 **Wer:** Sirat (Q9).
 
 ### Q112 · Aufbewahrung im Betreiber-Bereich
-Auch Rechnungsdaten, Betreiber-Protokoll (samt Endegrund): Frist, Löschung?
+Rechnungsdaten, Verträge, Betreiber-Protokoll (samt Endegrund): Frist, Löschung?
 **Wer:** Steuerberaterin, Anwalt (Q10).
 
 ### Q113 · Vertragstext zur Provision
