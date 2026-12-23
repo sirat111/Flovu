@@ -4,7 +4,7 @@
 
 - **Vorführung** der vier Schritte durch Sirat. Vorher wird der gemeinsame Pull Request zu Schritt 2 bis 4 nicht gemergt; er ist ein Entwurf. Schritt 1 liegt auf `main` ([Flovu#377](https://github.com/sirat111/Flovu/pull/377)).
 - **Nicht ausgeliefert.** Der Schalter bleibt in Produktion aus bis Q116; dort ist „Adresse merken?“ durch den Betreiber dazugekommen.
-- **Wackeltest:** `e2e/app-fassung.spec.ts` („eine offene Eingabe bleibt stehen …“) lief in der CI zu Flovu#377 einmal in die Zeitgrenze, danach grün. Die Ursache ist nicht belegt.
+- **Wackeltest:** `e2e/app-fassung.spec.ts` („eine offene Eingabe bleibt stehen …“) lief in der CI zu Flovu#377 einmal in die Zeitgrenze. Ursache belegt, Test korrigiert; die Schwäche der App dahinter ist nicht behoben (Reste in AP-245).
 - **Ungeprüft:** Vorleser (NVDA, TalkBack), echter Drucker, echtes Tablet.
 
 ## Nächster Schritt
