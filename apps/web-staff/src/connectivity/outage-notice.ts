@@ -36,20 +36,26 @@ export function outageNoticeOf(connection: ConnectionStatus): OutageNotice | nul
 }
 
 // Nach gelungener Anmeldung lädt nur der Start nicht: hier sagt der Hinweis, wann er lädt.
+const START_LOADS: Record<'offline' | 'degraded', string> = {
+  degraded: 'Der Start lädt, sobald der Server wieder antwortet.',
+  offline: 'Der Start lädt, sobald wieder Internet da ist.',
+};
 const ENTERING_NOTICE: Record<'offline' | 'degraded', OutageNotice> = {
-  degraded: {
-    ...NOTICE.degraded,
-    detail: `Der Start lädt, sobald der Server wieder antwortet. ${PAPER}`,
-  },
-  offline: {
-    ...NOTICE.offline,
-    detail: `Der Start lädt, sobald wieder Internet da ist. ${PAPER}`,
-  },
+  degraded: { ...NOTICE.degraded, detail: `${START_LOADS.degraded} ${PAPER}` },
+  offline: { ...NOTICE.offline, detail: `${START_LOADS.offline} ${PAPER}` },
 };
 
 export function enteringOutageNoticeOf(connection: ConnectionStatus): OutageNotice | null {
   return connection === 'offline' || connection === 'degraded'
     ? ENTERING_NOTICE[connection]
+    : outageNoticeOf(connection);
+}
+
+// Beim Start im Betreiber-Zugriff (ADR 0075): angemeldet ist der Betreiber schon, und der Weg auf Papier ist eine
+// Anweisung an das Personal.
+export function accessStartNoticeOf(connection: ConnectionStatus): OutageNotice | null {
+  return connection === 'offline' || connection === 'degraded'
+    ? { ...NOTICE[connection], detail: START_LOADS[connection] }
     : outageNoticeOf(connection);
 }
 

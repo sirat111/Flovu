@@ -27,7 +27,7 @@ import { createHealthApi, type HealthApi } from './api/health';
 import { createStaffAccessApi, type StaffAccessApi } from './api/staff-access';
 import { DEFAULT_TIMEOUT_MS } from './api/http';
 import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
-import { outageNoticeOf } from './connectivity/outage-notice';
+import { accessStartNoticeOf, outageNoticeOf } from './connectivity/outage-notice';
 import { OutageAnnouncer } from './connectivity/OutageNote';
 import { createTransportSignal, type TransportSignal } from './connectivity/transport-signal';
 import { useConnectivity, type ConnectivityTicker } from './connectivity/use-connectivity';
@@ -814,7 +814,8 @@ function AppScreens({
     dispatch({ type: 'connection_changed' });
     if (connection === 'online' && isOffline(seenConnection)) dispatch({ type: 'connection_back' });
   }
-  const notice = outageNoticeOf(connection);
+  const startNoticeOf = staffAccessMark ? accessStartNoticeOf : outageNoticeOf;
+  const notice = startNoticeOf(connection);
   const outage = isOffline(connection);
   // Muss das Tablet neu eingerichtet werden, gehören die Eingaben zu keinem Gerät mehr: verwerfen. Ein
   // Personenwechsel oder eine neue Anmeldung lässt sie stehen.
@@ -1464,6 +1465,7 @@ function AppScreens({
       {shellShown ? null : (
         <OutageAnnouncer
           connection={connection}
+          withPaper={!staffAccessMark && state.screen !== 'access_page'}
           {...(outageSayDelayMs === undefined ? {} : { mountDelayMs: outageSayDelayMs })}
         />
       )}
@@ -1525,7 +1527,7 @@ function AppScreens({
           session={state.session}
           area={state.area}
           ending={state.ending}
-          returnsAfterEnd={access.returnsAfterEnd}
+          returnsAfterEnd={access.returnsAfterEnd && !hasPendingSubmission(drafts.state)}
           onEnd={access.endAccess}
           onToOwner={access.toOwner}
           onToAnnahme={access.toAnnahme}
@@ -1537,7 +1539,9 @@ function AppScreens({
     }
 
     if (state.screen === 'loading') {
-      return <LoadingScreen connection={connection} statusRef={loadingRef} />;
+      return (
+        <LoadingScreen connection={connection} noticeOf={startNoticeOf} statusRef={loadingRef} />
+      );
     }
 
     if (state.screen === 'start_error') {

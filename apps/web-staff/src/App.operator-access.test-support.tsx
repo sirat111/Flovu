@@ -248,7 +248,11 @@ export function renderApp(
       orderReprintApi={{
         requestReprint: async (_id, body) => {
           h.sent.push(`reprint:${body.copy_label}`);
-          return { status: 'requested' };
+          if (answer === 'session_expired') {
+            h.session = { status: 'unauthenticated' };
+            return { status: 'session_expired' };
+          }
+          return { status: answer === 'forbidden' ? 'rejected' : 'requested' };
         },
       }}
       orderChangedBonApi={{

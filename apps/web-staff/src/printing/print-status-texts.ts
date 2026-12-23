@@ -38,6 +38,7 @@ export interface PrintNoteText {
 }
 
 const PRINTS_THEN = 'der Bon druckt dann von selbst.';
+const REVOKED = 'Drucker ist abgemeldet und druckt nicht mehr.';
 
 // Warum ein Exemplar nicht gedruckt ist, mit dem Handgriff. „Druckt dann von selbst“ nur, wo der Bon nach dem
 // Handgriff wirklich von selbst kommt: Ein abgemeldeter Drucker holt nie mehr ab, ein unbestätigt geholter Bon kann
@@ -49,8 +50,7 @@ export const NOT_PRINTED_TEXT: Readonly<Record<NotPrintedReason, string>> = {
   printer_silent: `Drucker antwortet nicht. Strom und Netzkabel prüfen, ${PRINTS_THEN}`,
   printer_fault: `Drucker meldet eine Störung. Aus- und wieder einschalten, ${PRINTS_THEN}`,
   still_waiting: `Drucker holt den Bon nicht ab. Drucker prüfen, ${PRINTS_THEN}`,
-  printer_revoked:
-    'Drucker ist abgemeldet und druckt nicht mehr. Bon von Hand schreiben und den Inhaber ansprechen.',
+  printer_revoked: `${REVOKED} Bon von Hand schreiben und den Inhaber ansprechen.`,
   fetched_unconfirmed:
     'Drucker hat den Bon geholt, aber nicht bestätigt. Am Drucker nachsehen; fehlt der Bon, noch einmal drucken.',
   failed: 'Drucken hat nicht geklappt. Bitte noch einmal drucken.',
@@ -94,11 +94,16 @@ function reprintAfterAcknowledging(reason: NotPrintedReason, page: PrintNotePage
   }
 }
 
+// Im Betreiber-Zugriff (ADR 0075) ohne den Weg auf Papier: Der ist eine Anweisung an das Personal.
 export function notPrintedText(
   reason: NotPrintedReason,
   page: PrintNotePage,
-  waitsForAcknowledgement = false,
+  {
+    inAccess,
+    waitsForAcknowledgement = false,
+  }: { readonly inAccess: boolean; readonly waitsForAcknowledgement?: boolean },
 ): string {
+  if (inAccess && reason === 'printer_revoked') return REVOKED;
   if (waitsForAcknowledgement) {
     return reprintAfterAcknowledging(reason, page) ?? NOT_PRINTED_TEXT[reason];
   }
@@ -155,10 +160,14 @@ export function printerNote(
 }
 
 // Zeile zu einem Bon, der zu lange wartet oder nicht gedruckt wurde, mit der Ursache seines eigenen Druckers.
-export function waitingNote(job: WaitingPrintJob, page: PrintNotePage): PrintNoteText {
+export function waitingNote(
+  job: WaitingPrintJob,
+  page: PrintNotePage,
+  inAccess: boolean,
+): PrintNoteText {
   return {
     title: `Bestellung ${job.order_number}: ${COPY_NAME[job.copy_label]} nicht gedruckt`,
-    detail: notPrintedText(job.cause, page),
+    detail: notPrintedText(job.cause, page, { inAccess }),
   };
 }
 

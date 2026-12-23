@@ -196,6 +196,11 @@ describe('Betreiber-Zugriff: Eingaben enden mit dem Zugriff', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Trotzdem anlegen' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Zugriff beenden' }));
+    // Die Seite bleibt stehen, also wird kein Rückweg versprochen.
+    expect(
+      within(screen.getByRole('region', { name: 'Betreiber-Zugriff' })).getByRole('status')
+        .textContent,
+    ).toBe('Zugriff wird beendet.');
 
     await screen.findByRole('heading', { level: 1, name: 'Zugriff beendet' });
     await screen.findByText(/Eine Bestellung blieb ohne Bestätigung/);

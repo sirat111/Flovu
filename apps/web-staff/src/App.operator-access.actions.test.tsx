@@ -12,6 +12,7 @@ import {
   settle,
   UNACKNOWLEDGED,
 } from './App.operator-access.test-support';
+import { PRINT_FAILED_TEXT } from './today/print-texts';
 import { createTransportSignal } from './connectivity/transport-signal';
 import { expectLockedAtPlace } from './owner/operator-access.test-support';
 import { fakeHealth } from '../test/health-doubles';
@@ -279,6 +280,30 @@ describe('Betreiber-Zugriff: Bon und Suche', () => {
     press(await openToday(), 'Fahrer/Kunde drucken');
 
     await waitFor(() => expect(h.sent).toEqual(['reprint:fahrer_kunde']));
+  });
+
+  it('zeigt und sagt eine Ablehnung des Nachdrucks', async () => {
+    renderApp({ path: '/heute', answer: 'forbidden' });
+    const sheet = await openToday();
+
+    press(sheet, 'Fahrer/Kunde drucken');
+
+    await waitFor(() =>
+      expect(sheet.querySelector('.note--error')?.textContent).toContain(PRINT_FAILED_TEXT),
+    );
+    expect(
+      [...sheet.querySelectorAll('[role="status"], [role="alert"]')].map(
+        (said) => said.textContent,
+      ),
+    ).toContain(PRINT_FAILED_TEXT);
+  });
+
+  it('führt beim Nachdruck nach dem Ende des Zugriffs zu „Zugriff beendet“', async () => {
+    renderApp({ path: '/heute', answer: 'session_expired' });
+
+    press(await openToday(), 'Fahrer/Kunde drucken');
+
+    await screen.findByRole('heading', { level: 1, name: 'Zugriff beendet' });
   });
 
   it('sperrt den Nachdruck ohne diese Befugnis, mit dem Grund am Ort', async () => {

@@ -20,7 +20,7 @@ import {
 // „Heute“, Titel als Name, Text und Schritte als Beschreibung. „+ Neue Bestellung“ und der Kopf bleiben nutzbar; die Seite „Neue
 // Bestellung“ sperrt selbst das Anlegen.
 //
-// Im Betreiber-Zugriff (ADR 0075) wird nichts aufgenommen und nichts nachgetragen: Ohne Netz bleibt nur der Titel mit
+// Im Betreiber-Zugriff (ADR 0075) wird nichts nachgetragen: Ohne Netz bleibt nur der Titel mit
 // dem angezeigten Stand, ohne die Schritte auf Papier, denn die sind Anweisungen an das Personal (den Grund der
 // gesperrten Knöpfe nennt dann die Hülle). Nach der Rückkehr steht kein Hinweis da; die Ansage „Verbindung wieder da.“
 // der Hülle genügt.

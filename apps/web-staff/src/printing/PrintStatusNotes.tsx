@@ -10,6 +10,7 @@ import {
 } from 'react';
 import type { PrintingStatusResponse } from '@fluvo/schemas';
 import { AlertIcon } from '../icons';
+import { useInOperatorAccess } from '../operator/write-lock';
 import {
   COPY_NAME,
   printerFaultReason,
@@ -70,6 +71,7 @@ function notesOf(
   unknownSince: string | null,
   timezone: string,
   page: PrintNotePage,
+  inAccess: boolean,
 ): Notes {
   if (unknownSince !== null) {
     return {
@@ -90,7 +92,7 @@ function notesOf(
     lines: [
       ...printer,
       ...shown.map((job) => ({
-        ...waitingNote(job, page),
+        ...waitingNote(job, page, inAccess),
         key: `${job.order_id}:${job.copy_label}`,
         open: {
           orderId: job.order_id,
@@ -113,8 +115,9 @@ export function printStatusEntries(
   unknownSince: string | null,
   timezone: string,
   page: PrintNotePage,
+  inAccess: boolean,
 ): ReadonlyMap<string, string> {
-  const { lines, more } = notesOf(status, unknownSince, timezone, page);
+  const { lines, more } = notesOf(status, unknownSince, timezone, page, inAccess);
   const entries = new Map(lines.map((line) => [line.key, `${line.title} ${line.detail}`]));
   if (more > 0) entries.set('more', `${moreText(more)}.`);
   return entries;
@@ -168,7 +171,8 @@ export function PrintStatusNotes({
   fallbackFocusRef,
   page = 'today',
 }: PrintStatusNotesProps) {
-  const { lines, more } = notesOf(status, unknownSince, timezone, page);
+  const inAccess = useInOperatorAccess();
+  const { lines, more } = notesOf(status, unknownSince, timezone, page, inAccess);
   const { rootRef, onFocus, onBlur } = useNoteFocus(fallbackFocusRef);
   if (lines.length === 0) return null;
   return (
@@ -226,8 +230,9 @@ export function PrintStatusAlert({
   children,
   page = 'today',
 }: PrintStatusAlertProps) {
-  const entries = printStatusEntries(status, unknownSince, timezone, 'today');
-  const spoken = printStatusEntries(status, unknownSince, timezone, page);
+  const inAccess = useInOperatorAccess();
+  const entries = printStatusEntries(status, unknownSince, timezone, 'today', inAccess);
+  const spoken = printStatusEntries(status, unknownSince, timezone, page, inAccess);
   const [sheets, setSheets] = useState(0);
   // Offene modale Ebenen über Seite oder Blatt: solange eine offen ist, wird wie bei `paused` nichts angesagt und
   // nichts als gesagt gemerkt.

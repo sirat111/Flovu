@@ -464,6 +464,54 @@ describe('Betreiber-Zugriff: nichts auf dem Rechner', () => {
     expect(h.storage.counts.read).toBe(0);
   });
 
+  // Der Weg auf Papier ist eine Anweisung an das Personal, und angemeldet wird hier niemand.
+  it.each([
+    ['ohne Netz', 'unreachable', 'Keine Verbindung.', /sobald wieder Internet da ist/],
+    ['bei gestörtem Server', 'server_error', 'Server gestört.', /sobald der Server wieder/],
+  ] as const)(
+    'nennt %s beim Start weder Papier noch Anmelden, sichtbar wie angesagt',
+    async (_label, status, title, waitsFor) => {
+      let answer: (result: GetSessionResult) => void = () => undefined;
+      renderApp({
+        extra: {
+          api: {
+            getSession: () => new Promise<GetSessionResult>((resolve) => (answer = resolve)),
+            listPeople: async () => ({ status: 'ok', people: [] }),
+            login: async () => ({ status: 'invalid' }),
+            logout: async () => ({ status: 'ok' }),
+          },
+          transport: createTransportSignal(),
+          healthApi: fakeHealth(status).api,
+          connectivityTicker: () => () => undefined,
+          outageSayDelayMs: 0,
+        },
+      });
+      act(() => {
+        window.dispatchEvent(new Event('offline'));
+      });
+      // Das Netz ist zurück, der Server antwortet aber mit einem Fehler: gestört statt offline.
+      if (status === 'server_error') {
+        act(() => {
+          window.dispatchEvent(new Event('online'));
+        });
+      }
+
+      // Noch beim Laden: der Hinweis und die Ansage der Region.
+      const note = await screen.findByRole('group', { name: title });
+      expect(note.textContent).toMatch(waitsFor);
+      await waitFor(() =>
+        expect(document.querySelector('p[aria-live="polite"]')?.textContent).toBe(title),
+      );
+      expect(document.body.textContent).not.toMatch(/Papier|Anmelden/);
+
+      // Und auf dem Start-Fehler.
+      await act(async () => answer({ status: 'network' }));
+      const heading = await screen.findByRole('heading', { level: 1, name: title });
+      expect(heading.closest('main')?.textContent).toMatch(waitsFor);
+      expect(document.body.textContent).not.toMatch(/Papier|Anmelden/);
+    },
+  );
+
   it('schreibt im Profil keine Themenwahl', async () => {
     renderApp({ path: '/inhaber/profil' });
     await screen.findByRole('heading', { level: 1, name: 'Profil' });
