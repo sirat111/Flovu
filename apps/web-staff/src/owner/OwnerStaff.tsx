@@ -494,7 +494,7 @@ export function OwnerStaff({
             Mitarbeiter und Geräte
           </h1>
         </div>
-        <PageAccessReason />
+        <PageAccessReason detail="Personen und Geräte kannst du ansehen, aber nicht ändern." />
         {offline && ready !== null ? (
           <div className="note note--error" role="status">
             <OfflineIcon />

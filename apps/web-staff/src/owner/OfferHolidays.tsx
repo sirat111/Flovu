@@ -8,6 +8,8 @@ import { AlertIcon, CalendarIcon, PlusIcon } from '../icons';
 import {
   BlockedLine,
   describedByOf,
+  SectionAccessReason,
+  SectionReasonScope,
   useReadOnlyField,
   useWriteLock,
   useWriteLockReasonId,
@@ -111,8 +113,8 @@ function HolidayRow({
 
 function AddFields({ ids, state }: { readonly ids: string; readonly state: HolidaysState }) {
   const { form } = state;
-  // Im Betreiber-Zugriff (ADR 0075) nehmen die Felder nichts an und verweisen auf den Grund; eingetragen wird ohnehin
-  // nichts.
+  // Im Betreiber-Zugriff (ADR 0075) sind Feiertage immer gesperrt, auch neben offenen Angeboten: Die Felder nehmen nichts
+  // an und verweisen auf den Grund.
   const readOnly = useReadOnlyField(state.busy !== null);
   const lockId = useWriteLockReasonId(useWriteLock());
   const dateId = `${ids}-holiday-date`;
@@ -248,6 +250,7 @@ export function OfferHolidays({
           {holidays.length === 0 ? 'Feiertage' : `Feiertage · ${holidays.length}`}
         </h2>
       </div>
+      <SectionAccessReason />
       <p className="panel__hint">{HOLIDAYS_RULE}</p>
       {holidays.length === 0 ? (
         <p className="panel__hint">{NO_HOLIDAYS}</p>
@@ -288,12 +291,14 @@ export function OfferHolidaysSection({
   const state = useOfferHolidays(inputs, data?.upcoming_holidays ?? null, why);
   if (data === null) return null;
   return (
-    <OfferHolidays
-      ids={ids}
-      holidays={data.upcoming_holidays}
-      why={why}
-      state={state}
-      onBlocked={inputs.announce}
-    />
+    <SectionReasonScope>
+      <OfferHolidays
+        ids={ids}
+        holidays={data.upcoming_holidays}
+        why={why}
+        state={state}
+        onBlocked={inputs.announce}
+      />
+    </SectionReasonScope>
   );
 }

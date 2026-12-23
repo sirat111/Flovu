@@ -157,7 +157,7 @@ describe('OwnerOffers: an und aus', () => {
   });
 
   it.each([
-    [{ status: 'forbidden' } as const, 'Das darf nur der Inhaber.'],
+    [{ status: 'forbidden' } as const, 'Das darfst du nicht.'],
     [
       { status: 'rate_limited', retryAfterSeconds: 30 } as const,
       'Gerade zu viele Änderungen. In 30 Sekunden noch einmal versuchen.',

@@ -611,7 +611,7 @@ function OwnerOverviewPage({
 // hat dafür keine eigene Ansage. Außerhalb des Zugriffs sperrt hier nichts mit einer Meldung, dann keine Status-Region.
 export function OwnerOverview(props: OwnerOverviewProps) {
   return (
-    <BlockedNoticeArea announces={useWriteLock() !== null}>
+    <BlockedNoticeArea announces={useWriteLock('orders') !== null}>
       <OwnerOverviewPage {...props} />
     </BlockedNoticeArea>
   );

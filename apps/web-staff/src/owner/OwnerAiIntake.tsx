@@ -135,7 +135,7 @@ export function OwnerAiIntake({
             KI und Annahmestopp
           </h1>
         </div>
-        <PageAccessReason />
+        <PageAccessReason detail="KI und Annahmestopp kannst du ansehen, aber nicht ändern." />
         {load.kind === 'ready' && text !== null ? (
           <section className="now now--calm" aria-labelledby={nowId}>
             {nowSymbol(load.state)}

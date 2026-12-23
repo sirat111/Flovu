@@ -34,7 +34,7 @@ Baut auf AP-223 und [AP-224](AP-224-betreiber-kundenzugriff-haertung.md) auf. Be
 - [x] Schritt 1: Der Betreiber kann eine Bestellung weiterschalten, quittieren, stornieren, Notiz und Zeit ändern, die Adresse nachtragen, nachdrucken und über die Tagessuche finden; im Verlauf steht jede dieser Handlungen als „Betreiber“
 - [x] Schritt 2: Der Betreiber kann eine Bestellung aufnehmen (Abholung, Mitnehmen, Lieferung, mit Kombi) und eine bestehende ändern; Gesamtpreis von Hand, Mindestbestellwert erlassen und offene Straße oder Hausnummer sind gesperrt und stehen in keiner Anfrage; es gibt keinen Kundenvorschlag und keine Anfrage an die Kundensuche
 - [ ] Schritt 3: Der Betreiber kann die Karte pflegen (Artikel, Preise, Pflichtangaben, Verfügbarkeit, Archiv, Zutaten, Optionen, Kategorien, Größen, Wahlgruppen)
-- [ ] Schritt 4: Der Betreiber kann Angebote und Kombis, Liefergebiete und Abholzeit, Öffnungszeiten und Schließtage pflegen und den Hinweis auf unvollständige Bestellungen als gesehen markieren
+- [x] Schritt 4: Der Betreiber kann Angebote und Kombis, Liefergebiete und Abholzeit, Öffnungszeiten und Schließtage pflegen und den Hinweis auf unvollständige Bestellungen als gesehen markieren
 - [ ] Weiter gesperrt, je mit dem sichtbaren Satz „Im Betreiber-Zugriff gesperrt.“ und einem Test „Tipp sendet nichts“: Personen, PIN und Geräte; Auskunft und Löschung von Kundendaten; Aufbewahrungsfristen; Rückruf-Zettel erledigen; Tagesabschluss; Feiertage für Angebote; KI-Annahme schalten
 - [ ] Kein geöffnetes Bedienelement spricht einen Weg an, den der Server sperrt; lehnt der Server eine geöffnete Handlung trotzdem ab (403), sagt die App das sichtbar und als Ansage; endet der Zugriff mitten in einer Eingabe (401), erscheint „Zugriff beendet“
 - [ ] Im Zugriff unverändert: nichts wird auf dem Rechner abgelegt (Entwürfe und Idempotenz-Schlüssel nur im Arbeitsspeicher), keine zeitgesteuerte Anfrage (aufgefrischt wird nur nach einer Handlung), keine Live-Verbindung, kein Fehler-Meldeweg
@@ -186,6 +186,13 @@ Punkte der Abnahme, die mehrere Schritte betreffen, bleiben offen, bis der letzt
 **Reste:**
 
 - Im Artifact „flovu Fokus“ fehlen ältere Bausteine der Live-Meldung (pulsierender Knopf, Zähler in der Leiste, „1 Minute stumm“), auch ihre Beschreibung. Nicht Teil dieses Pakets.
+
+**Schritt 4 gebaut und geprüft (2026-12-23), Vorführung steht aus.** Mit der jeweiligen Befugnis sind Angebote und Kombis, Lieferzonen und Abholzeit, Öffnungszeiten und Schließtage sowie „Gesehen“ an unvollständigen Bestellungen bedienbar. Die Feiertage bleiben gesperrt, der Grund steht einmal in ihrem Abschnitt. Mitarbeiter, Kundendaten, Tagesabschluss und KI tragen einen zweiten Satz. Prüfkette und Browser-Läufe (`betreiber-*` und die Läufe zu diesen Seiten) grün, fünf Prüfer ohne Blocker.
+
+- Lehnt der Server ab (403), steht auf den geöffneten Seiten „Das darfst du nicht.“ statt „Das darf nur der Inhaber.“, wie in der Annahme; das gilt auch für Personen des Restaurants.
+- Bei Kundendaten weicht der zweite Satz vom Muster ab, weil die Suche ganz gesperrt ist: „Die Löschfristen kannst du ansehen, aber nicht ändern. Die Suche nach Kundendaten ist gesperrt.“
+- **Rest:** An einem Schließtag, den der Betreiber einträgt, steht kein Name, weil der Server dort keinen liefert; im Protokoll steht „Betreiber“.
+- **Ungeprüft:** Vorleser und echtes Gerät.
 
 **Vorab-Entwurf im Prototyp (2026-12-22), Knopf im Hinweis, Sperrgrund und zweiter Satz sind entschieden.** Startseite des Prototyps, Abschnitt „Betreiber-Zugriff in der Restaurant-App · Entwurf“: Hinweisbalken mit dem neuen Text, eine gesperrte Handlung neben offenen und als einzige Handlung (Rückruf-Zettel „Erledigt“), ganz gesperrte Seite (Mitarbeiter und Geräte), gesperrtes Feld der Aufnahme (Gesamtpreis). Nur vorhandene Bausteine, bis auf den gewählten Rand am Knopf im Hinweis und die Farbe des Sperrgrunds; beide sind mit Schritt 1 Bausteine geworden. Gemeinsames Stück: `prototyp/shared/zugriff.js` und `zugriff.css` (nur Seitenlayout).
 

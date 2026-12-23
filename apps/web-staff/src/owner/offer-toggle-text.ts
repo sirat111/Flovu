@@ -35,7 +35,7 @@ const STILL_OLD = 'Der neue Stand ließ sich nicht laden: Die Karte zeigt noch d
 function rejectedText(outcome: Rejected, after: AfterReload): string {
   switch (outcome.status) {
     case 'forbidden':
-      return 'Das darf nur der Inhaber.';
+      return 'Das darfst du nicht.';
     case 'rate_limited':
       return `Gerade zu viele Änderungen. In ${outcome.retryAfterSeconds} Sekunden noch einmal versuchen.`;
     case 'invalid':
