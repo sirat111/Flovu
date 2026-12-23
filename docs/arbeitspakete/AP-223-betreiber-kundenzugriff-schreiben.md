@@ -1,14 +1,14 @@
 # AP-223 · Betreiber-Bereich: im Betrieb eines Kunden handeln (S2 · Schreiben und Zuschreibung)
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-22
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-23
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-16
 - **Phase:** Sichern
 - **Rang:** 5.62 — Risiko: Handlungen des Betreibers landen im unveränderlichen Event-Log eines Kunden
 - **Epic:** AP-205
-- **In Arbeit seit:** 2026-12-16 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-16 · **Fertig am:** 2026-12-23
 
 ## Ziel
 
@@ -64,7 +64,7 @@ Dateien, die andere Sitzungen gleichzeitig ändern: `apps/api/src/app.ts` (AP-22
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; 64 Routen freigeschaltet, 17 gesperrt; vier Alt-Tests hielten „der Betreiber ändert nichts“ fest und prüfen jetzt eine weiterhin gesperrte Handlung bzw. genau die Einträge zum Zugriff (Anforderung geändert)
 - [x] 4 · Prüfen — nach dem Nachziehen von `main` erneut durch `code-reviewer`, `security-reviewer`, `tenant-isolation-guard` (ohne Vorwissen, 2026-12-18), Blocker: keine. Davor `/review` durch `code-reviewer`, `security-reviewer`, `tenant-isolation-guard`, `database-reviewer`, `type-design-analyzer`, `compliance-guard`, `react-reviewer`, `silent-failure-hunter` (ohne Vorwissen), Blocker: keine. Behoben nach Test zuerst: Fehler des Restaurant-Protokolls ist benannt und trägt den Fehlercode der Datenbank bis in die Meldung; Beginn-Fehlschlag durch die ganze App geprüft; Lesen über die Restaurant-Grenze geprüft; Akteur-Präfixe aus einer Quelle. Nachprüfung der Nachbesserung ohne Blocker
 - [x] 5 · Verifizieren — `/verify`: Standards (`pnpm check:throwaway` grün in einem Durchgang am 2026-12-18, nach dem Nachziehen von `main`; der erste Versuch brach an einer zu verzweigten Funktion im Inhaber-Protokoll ab, sie ist aufgeteilt) · Sicherheit (`security-reviewer` und `tenant-isolation-guard` ohne Blocker, keine Geheimnisse, `pnpm audit --prod`: eine mittlere Lücke in `semver` über `fastify`, nicht aus diesem Paket) · Abdeckung (Akteur, `createOrder`, Mandantentrennung, Event-Log je mit Tests; von Hand geprüft, `pnpm test:coverage` nicht gelaufen). Nicht gelaufen: Browser-Tests (Playwright)
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-23 (`pnpm demo:betreiber:throwaway` auf `main`, Abschnitte 81 bis 87 wie erwartet)
 
 ## Braucht von Sirat
 
@@ -95,7 +95,7 @@ Angefragt 2026-12-16.
 
 ## Ergebnis
 
-Gebaut, geprüft und am 2026-12-22 mit Pull Request 368 nach `main` gemergt; nicht ausgeliefert; die Vorführung steht aus.
+Gebaut, geprüft und am 2026-12-22 mit Pull Request 368 nach `main` gemergt; nicht ausgeliefert. Die Vorführung hat Sirat am 2026-12-23 bestätigt.
 
 - Der Betreiber handelt im Betrieb als `operator:<Konto-ID>`; Verlauf, Inhaber-Protokoll und Tageszahlen zeigen „Betreiber“ ohne Name.
 - Standard „abgewiesen“ mit Freischaltung je Route: 64 Routen offen, 19 gesperrt (dazu KI-Annahme schalten und Durchstell-Nummer, über die nichts entschieden ist); lesende Routen sind pauschal offen und verändern nichts (durchgesehen 2026-12-16).
