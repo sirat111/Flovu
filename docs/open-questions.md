@@ -352,7 +352,7 @@ Die offenen Eingaben („Entwürfe") der Seite „Neue Bestellung" liegen **nur 
 
 ### Q76 · Die Tablet-App meldet Fehler an keine Fehlerüberwachung
 **Entschieden (ADR 0060):** die App meldet personenfrei an einen eigenen fluvo-Endpunkt; gebaut in AP-089.
-`apps/web-staff` schickt Fehler an keine Fehlerüberwachung. Passt eine mit Zod geprüfte Server-Antwort nicht (Schema-Bruch nach einseitigem Update — vgl. Q63), sieht das Personal einen allgemeinen Fehler, **niemand bei fluvo erfährt davon**. Q52 behandelt Sentry bisher nur für den **Server**. **Sentry (EU-Region)** wäre auch hier ein **neuer Unterauftragsverarbeiter** → Rückfrage. **Zu klären:** melden über Sentry im Browser oder personenfrei an einen eigenen fluvo-Endpunkt (kein neuer Dienst)? Mit darf: nur Fehlerart, Route, App-Fassung, IDs — nie Payloads, Namen, Rufnummern, Adressen, Suchbegriffe, Geräte-Token (Regel 8, [ADR 0037](decisions/0037-anmelde-oberflaeche-geraetetoken-cookie-dauer-csrf.md)).
+`apps/web-staff` schickt Fehler an keine Fehlerüberwachung. Passt eine mit Zod geprüfte Server-Antwort nicht (Schema-Bruch nach einseitigem Update — vgl. Q63), sieht das Personal einen allgemeinen Fehler, **niemand bei fluvo erfährt davon**. Q52 behandelt Sentry bisher nur für den **Server**. **Sentry (EU-Region)** wäre auch hier ein **neuer Unterauftragsverarbeiter** → Rückfrage. Mit darf: nur Fehlerart, Route, App-Fassung, IDs — nie Payloads, Namen, Rufnummern, Adressen, Suchbegriffe, Geräte-Token (Regel 8, [ADR 0037](decisions/0037-anmelde-oberflaeche-geraetetoken-cookie-dauer-csrf.md)).
 **Weitere lokal-sichtbare Fehler für den Melde-Adapter:** ein werfender Zuhörer des Transport-Signals (`connectivity/transport-signal.ts`, heute nur `transport-listener-error` in der Konsole — kann die Verbindungserkennung lahmlegen); Fehler ruhender DB-Verbindungen auf stderr statt im API-Log (AP-076); der Tipp-Schutz verwirft Klicks still (`use-sheet-tap-guard.ts`/`use-box-tap.ts`) — verworfene Tipps je Grund (`second_click`, `untouched`, `foreign_row`) personenfrei mitzählen, sonst fällt ein Aussperren niemandem auf.
 **Beide Wege offen halten:** Schema-Brüche weiter als typisiertes Ergebnis (`timedRequest`/`readParsed` in `apps/web-staff/src/api/http.ts`), Melde-Adapter an **einer** Stelle einhängbar; kein externer Dienst ohne Sirats Ja.
 **Wer:** offen nur noch die Zustellung an einen echten Wächter (AP-158) — vor dem ersten nicht-lokalen Betrieb.
@@ -466,7 +466,7 @@ Beim Umstellen wird der ältere Eintrag gelöscht, protokolliert als `consent.re
 **Wer:** Sirat, Anwalt.
 
 ### Q116 · Betreiber-Zugriff auf den Kundenbetrieb
-Genügen Beginn und Ende ohne Grund?
+Genügen Beginn und Ende ohne Grund? Der Betreiber gibt Gästedaten auch selbst ein ([AP-245](arbeitspakete/AP-245-betreiber-app-oeffnen.md)).
 **Wer:** Anwalt; siehe [AP-222](arbeitspakete/AP-222-betreiber-kundenzugriff.md).
 
 ### Q119 · Abruf der Anrufliste bei Retell
