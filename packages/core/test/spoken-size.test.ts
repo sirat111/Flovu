@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickBySizeWord, pickBySpokenSize } from '../src/spoken-size.js';
+import { pickBySizeName, pickBySizeWord, pickBySpokenSize } from '../src/spoken-size.js';
 
 // Erfundene Größen einer Karte; gewählt wird per Maß, wie die Spracherkennung es schreibt.
 const named = (...names: string[]) => names.map((name) => ({ name }));
@@ -188,5 +188,61 @@ describe('pickBySizeWord', () => {
     [PIZZA, 'eher keine große'],
   ])('%j: „%s“ is never guessed', (sizes, spoken) => {
     expect(pickBySizeWord(sizes, spoken)).toBeNull();
+  });
+});
+
+const PARTY = named('26 cm', '32 cm', 'Family', 'Party 60 x 40 cm');
+
+describe('pickBySizeName', () => {
+  it.each([
+    [PARTY, 'die Party', 'Party 60 x 40 cm'],
+    [PARTY, 'Partygröße', 'Party 60 x 40 cm'],
+    [PARTY, 'die Partygröße bitte', 'Party 60 x 40 cm'],
+    [PARTY, 'in der Party-Größe', 'Party 60 x 40 cm'],
+    [PARTY, 'Party Größe', 'Party 60 x 40 cm'],
+    [PARTY, 'Partypizza', 'Party 60 x 40 cm'],
+    [PARTY, 'eine Party Pizza', 'Party 60 x 40 cm'],
+    [PARTY, 'ja, dann die Party', 'Party 60 x 40 cm'],
+    [PARTY, 'die Family', 'Family'],
+    [PARTY, 'Familygröße', 'Family'],
+    [PARTY, 'Familiengröße', 'Family'],
+    [PARTY, 'die Familienpizza', 'Family'],
+    [named('Normal', 'Familie'), 'die Family', 'Familie'],
+    [named('Normal', 'Familie'), 'die normale', 'Normal'],
+    [named('Normal', 'Familie'), 'die normale Größe', 'Normal'],
+    [named('Pizza', 'Blech'), 'das Blech', 'Blech'],
+    // Zwei Kantenlängen, in jeder Reihenfolge und Schreibweise.
+    [PARTY, 'sechzig mal vierzig', 'Party 60 x 40 cm'],
+    [PARTY, 'vierzig mal sechzig Zentimeter', 'Party 60 x 40 cm'],
+    [PARTY, '60 x 40', 'Party 60 x 40 cm'],
+    [PARTY, '60x40 cm', 'Party 60 x 40 cm'],
+    [PARTY, 'die Party sechzig mal vierzig', 'Party 60 x 40 cm'],
+    [named('30x40', '60x40'), 'dreißig mal vierzig', '30x40'],
+  ])('%j: „%s“ is %s', (sizes, spoken, expected) => {
+    expect(pickBySizeName(sizes, spoken)?.name).toBe(expected);
+  });
+
+  it.each([
+    [PARTY, ''],
+    [PARTY, 'die'],
+    [PARTY, 'die Größe'],
+    [PARTY, 'Pizza'],
+    [PARTY, 'nicht die Party'],
+    [PARTY, 'keine Party'],
+    [PARTY, 'Party oder Family'],
+    [PARTY, 'die Party mit Salami'],
+    [PARTY, 'die Party?'],
+    [PARTY, 'zwei Party'],
+    [PARTY, 'fünfzig mal vierzig'],
+    [PARTY, 'Riesengröße'],
+    [PARTY, 'die Family sechzig mal vierzig'],
+    [named('Party klein', 'Party groß'), 'die Party'],
+    [named('60 x 40 cm dünn', '60 x 40 cm dick'), 'sechzig mal vierzig'],
+    // Stufen und Steigerungen entscheidet `pickBySizeWord`, nie der Name allein.
+    [named('Klein (26 cm)', 'Mittel (32 cm)', 'Groß (40 cm)'), 'kleiner'],
+    [named('Klein (26 cm)', 'Groß (32 cm)'), 'zu groß'],
+    [named('Klein (26 cm)', 'Groß (32 cm)'), 'nicht groß'],
+  ])('%j: „%s“ is never guessed', (sizes, spoken) => {
+    expect(pickBySizeName(sizes, spoken)).toBeNull();
   });
 });

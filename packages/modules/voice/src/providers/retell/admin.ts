@@ -30,6 +30,7 @@ import {
   checkFallbackSetup,
   checkRetellSetup,
   FALLBACK_TEMPLATE_VERSION,
+  menuNamesLeftOut,
   TEMPLATE_VERSION,
 } from './template/index.js';
 
@@ -277,18 +278,22 @@ interface RetellAgentVariant<S> {
   readonly templateVersion: number;
   build(spec: S): RetellSetup;
   check(spec: S, setup: RetellSetup): readonly string[];
+  menuNamesLeftOut(spec: S): boolean;
 }
 
 const ORDER_VARIANT: RetellAgentVariant<AgentSpec> = {
   templateVersion: TEMPLATE_VERSION,
   build: buildRetellSetup,
   check: (_spec, setup) => checkRetellSetup(setup),
+  menuNamesLeftOut,
 };
 
 const FALLBACK_VARIANT: RetellAgentVariant<FallbackAgentSpec> = {
   templateVersion: FALLBACK_TEMPLATE_VERSION,
   build: buildFallbackSetup,
   check: (spec, setup) => checkFallbackSetup(setup, { transferNumber: spec.transfer_number }),
+  // Der Notfall-Agent kennt keine Karte.
+  menuNamesLeftOut: () => false,
 };
 
 // Die Einrichtung aus der Vorlage, nur wenn die Prüfliste sie annimmt.
@@ -674,6 +679,7 @@ function createAdmin<S>(
   return {
     provider: 'retell',
     templateVersion: variant.templateVersion,
+    menuNamesLeftOut: (spec) => variant.menuNamesLeftOut(spec),
     createAgent: (spec) => createAgent(client, variant, spec),
     writeDraft: (ref, spec, options) => writeDraft(client, variant, ref, spec, options),
     publish: (ref, version) => publish(client, ref, version),

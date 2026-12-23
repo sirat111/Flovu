@@ -1,4 +1,5 @@
 import {
+  createCallRepeats,
   checkAnswerBySchema,
   handleFunctionCall,
   tenantCheckPort,
@@ -60,6 +61,7 @@ function deps(): CheckCallDeps {
     startedMs: 0,
     checkAnswer: checkAnswerBySchema,
     expired: () => false,
+    repeats: createCallRepeats().of('tenant', 'call'),
   };
 }
 

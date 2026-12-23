@@ -64,6 +64,11 @@ const MENU = {
       { item_id: VARIANT, name: 'Pizza Margherita Spezial' },
     ],
   },
+  similar: {
+    outcome: 'similar',
+    next_step: 'ask_which_item',
+    candidates: [{ item_id: ITEM, name: 'Frutti di Mare' }],
+  },
   not_found: { outcome: 'not_found', next_step: 'offer_alternative' },
   indistinguishable: { outcome: 'indistinguishable', next_step: 'hand_to_human' },
   kind_only: { outcome: 'kind_only', next_step: 'ask_which_item' },

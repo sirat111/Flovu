@@ -34,6 +34,8 @@ export { callerPhoneOf, parseRetellFunctionCall, readRetellCallEvent } from './p
 export { readRetellInboundCall, retellInboundResponse } from './inbound.js';
 export {
   buildRetellSetup,
+  menuNamesLeftOut,
+  menuNamesPromptChars,
   checkRetellSetup,
   RETELL_MODEL,
   TEMPLATE_VERSION as RETELL_TEMPLATE_VERSION,

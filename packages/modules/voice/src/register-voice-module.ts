@@ -108,6 +108,7 @@ function registerDriftTimers(ctx: ModuleContext, drift: VoiceDriftTimerOptions |
 // automatisch veröffentlicht: Ein neu geschriebener Entwurf (`written`, nicht veröffentlicht) geht sofort an den
 // Meldeweg; ein bloß aktueller Entwurf (`unchanged`) mit ausstehendem Veröffentlichen bleibt eine Logzeile (der
 // Drift-Abgleich erinnert täglich). Der Bestell-Agent steht bei ausstehendem Veröffentlichen wie bisher nur im Log.
+// Passen die Namen der Karte nicht mehr in die Anweisungen, steht das ebenfalls im Log.
 // Drosselt der Anbieter, endet der Lauf dieser Rolle für die übrigen.
 async function syncTenant(
   deps: VoiceAgentSyncDeps,
@@ -119,11 +120,15 @@ async function syncTenant(
   const outcome = await syncInScope(scope, deps, role, { trigger: 'automatic' }, now);
   const { result } = outcome;
   if (result.ok) {
-    if (!outcome.publishPending) return {};
-    if (role === 'fallback' && result.outcome === 'written') {
+    if (role === 'fallback' && outcome.publishPending && result.outcome === 'written') {
       return { notices: [{ code: code('publish_pending') }] };
     }
-    return { logs: [{ level: 'warn', code: code('publish_pending') }] };
+    const warnings = [
+      ...(outcome.publishPending ? [code('publish_pending')] : []),
+      ...(result.menu_names_left_out === true ? [code('menu_names_left_out')] : []),
+    ];
+    if (warnings.length === 0) return {};
+    return { logs: warnings.map((warning) => ({ level: 'warn', code: warning })) };
   }
   return syncFailure(scope, role, code, result, outcome.retired, now);
 }

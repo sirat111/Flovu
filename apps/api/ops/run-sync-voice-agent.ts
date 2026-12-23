@@ -134,6 +134,10 @@ function createFailureText(result: CreateFailure): string {
 const PENDING_HINT =
   'Stand pending: noch nicht abgeglichen, pnpm voice:sync-agent erneut aufrufen.';
 
+// Die KI arbeitet dann wie ohne Namensliste; der Server findet Gerichte weiter, die KI fragt nur öfter nach.
+const MENU_NAMES_LEFT_OUT_HINT =
+  'Die Karte ist zu groß für die Anweisungen der KI: Die Namensliste fehlt dort ganz. Wie viel zu groß, sagt pnpm voice:measure-menu.';
+
 // Nennt ein Ergebnis die Rolle oder trägt es einen zweiten (`fallback`), gleicht der Befehl beide Agenten ab und sagt je
 // Zeile, welcher gemeint ist. Ohne beides geben die Texte von oben aus (Bestandsverhalten).
 const AGENT_LABEL: Readonly<Record<VoiceAgentRole, string>> = {
@@ -391,6 +395,7 @@ async function create(
   io.out(`Agent angelegt für Restaurant ${tenantId} (Entwurf, nicht veröffentlicht)`);
   io.out(`Agent-ID bei Retell  ${result.provider_agent_id}`);
   io.out(`Abgleich-Stand       ${result.status}`);
+  if (result.menu_names_left_out === true) io.out(MENU_NAMES_LEFT_OUT_HINT);
   if (result.read_back_error !== undefined) {
     // Angelegt und eingetragen, aber nicht bestätigt: Der nächste Abgleich schreibt den Entwurf neu.
     const http =
@@ -417,6 +422,7 @@ function reportCreatedBoth(
   io.out(`Agenten angelegt für Restaurant ${tenantId} (Entwurf, nicht veröffentlicht)`);
   io.out(`Bestell-Agent: Agent-ID bei Retell ${result.provider_agent_id}, Stand ${result.status}`);
   io.out(`Notfall-Agent: Agent-ID bei Retell ${f.provider_agent_id}, Stand ${f.status}`);
+  if (result.menu_names_left_out === true) io.out(MENU_NAMES_LEFT_OUT_HINT);
   const warned = [
     warnOnCreatedAgent('order', result, io),
     warnOnCreatedAgent('fallback', f, io),
@@ -471,6 +477,7 @@ async function sync(
     }
     if (result.status === 'pending') io.out(PENDING_HINT);
   }
+  if (result.menu_names_left_out === true) io.out(MENU_NAMES_LEFT_OUT_HINT);
   // Gelingt auch der Notfall-Agent, folgt sein Stand als eigene Zeile(n).
   if (result.fallback !== undefined) {
     for (const line of fallbackSyncOkLines(result.fallback)) io.out(line);

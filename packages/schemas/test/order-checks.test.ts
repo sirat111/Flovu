@@ -61,14 +61,23 @@ describe('check_menu_item arguments', () => {
     }
   });
 
-  it('needs exactly one of query and item ID, and a size either by name or by ID', () => {
+  it('needs a query or an item ID, both as what they are', () => {
     for (const args of [
-      { query: 'Pizza', item_id: ITEM_ID },
       { item_id: 'Pizza Margherita' },
       { query: 'Pizza', variant_id: 'groß' },
-      { item_id: ITEM_ID, size: 'groß', variant_id: VARIANT_ID },
+      { size: 'groß' },
     ]) {
       expect(CheckMenuItemArgsSchema.safeParse(args).success, JSON.stringify(args)).toBe(false);
+    }
+  });
+
+  // Die KI schickt den Namen gern neben der Kennung mit; was gilt, entscheidet der Kern.
+  it('takes name and ID together, for the dish and for the size', () => {
+    for (const args of [
+      { query: 'Pizza', item_id: ITEM_ID },
+      { item_id: ITEM_ID, size: 'groß', variant_id: VARIANT_ID },
+    ]) {
+      expect(CheckMenuItemArgsSchema.safeParse(args).success, JSON.stringify(args)).toBe(true);
     }
   });
 
@@ -432,6 +441,54 @@ describe('check_menu_item result when only the kind is named', () => {
         say: 'Davon gibt es mehrere. Sagen Sie mir bitte den genauen Namen.',
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('check_menu_item result when a name only sounds alike', () => {
+  const candidates = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ item_id: ITEM_ID, name: `Vesuvio ${String(i)}` }));
+
+  it('asks about one to three dishes', () => {
+    const similar = { outcome: 'similar', next_step: 'ask_which_item' } as const;
+    for (const count of [1, 2, 3]) {
+      expect(
+        MenuItemCheckSchema.safeParse({ ...similar, candidates: candidates(count) }).success,
+      ).toBe(true);
+    }
+    for (const broken of [
+      { ...similar, candidates: [] },
+      { ...similar, candidates: candidates(4) },
+      { ...similar, next_step: 'proceed', candidates: candidates(1) },
+      { ...similar, candidates: candidates(1), query: 'Vesufio' },
+    ]) {
+      expect(MenuItemCheckSchema.safeParse(broken).success, JSON.stringify(broken)).toBe(false);
+    }
+  });
+});
+
+describe('invalid arguments the AI does not get right', () => {
+  const rejected = {
+    ok: false,
+    tool: 'check_menu_item',
+    error: 'invalid_arguments',
+    issues: [{ path: 'item_id', code: 'invalid_format' }],
+  } as const;
+
+  it('is a silent retry, or a sentence that asks the caller again', () => {
+    for (const answer of [
+      { ...rejected, next_step: 'retry_call', say: '' },
+      { ...rejected, next_step: 'ask_which_item', say: 'Welches Gericht möchten Sie?' },
+      { ...rejected, tool: 'validate_address', next_step: 'ask_street', say: 'Wo wohnen Sie?' },
+    ]) {
+      expect(OrderCheckAnswerSchema.safeParse(answer).success, JSON.stringify(answer)).toBe(true);
+    }
+    for (const answer of [
+      { ...rejected, next_step: 'retry_call', say: 'Welches Gericht möchten Sie?' },
+      { ...rejected, next_step: 'ask_which_item', say: '' },
+      { ...rejected, next_step: 'proceed', say: 'Weiter.' },
+    ]) {
+      expect(OrderCheckAnswerSchema.safeParse(answer).success, JSON.stringify(answer)).toBe(false);
+    }
   });
 });
 

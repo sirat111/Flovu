@@ -1,4 +1,5 @@
 import {
+  createCallRepeats,
   checkAnswerBySchema,
   handleFunctionCall,
   tenantCheckPort,
@@ -113,6 +114,7 @@ async function ask(
     startedMs: 0,
     checkAnswer: checkAnswerBySchema,
     expired: () => false,
+    repeats: createCallRepeats().of('tenant', 'call'),
   };
   const answer = await handleFunctionCall(call, { callId, now: NOW, callerPhone }, deps);
   if ('unavailable' in answer) throw new Error('expected an answer');

@@ -153,6 +153,24 @@ describe('voice:measure-menu', () => {
     expect(run.out).not.toContain('Testgericht');
   });
 
+  it('says whether the names fit into the instructions of the agent, with the count of characters', async () => {
+    const fits = await measure(['--dir', DIR]);
+    expect(line(fits.out, 'Namen in den Anweisungen der KI')).toMatch(/^ja, \d+ von 4000 Zeichen$/);
+
+    const header = templateText('gerichte.csv').split(/\r?\n/)[0] ?? '';
+    const rows = Array.from(
+      { length: 220 },
+      (_, i) => `Nudeln;;Testgericht mit langem Namen ${i + 1};;5,00;;;;keine;7 %;;;;;`,
+    );
+    const items = bytesOf(`${[header, ...rows].join('\r\n')}\r\n`);
+    const large = await measure(['--dir', DIR], async () => folder({ 'gerichte.csv': items }));
+    expect(large.code).toBe(0);
+    expect(line(large.out, 'Namen in den Anweisungen der KI')).toMatch(
+      /^nein, Karte zu groß \(\d+ von 4000 Zeichen\); die KI arbeitet ohne Namensliste$/,
+    );
+    expect(large.out).not.toContain('Testgericht');
+  });
+
   it('refuses a menu with errors without naming a value', async () => {
     const items = bytesOf(
       templateText('gerichte.csv').replace('8,50 €;10,50 €', 'achtfuffzig;zehnfuffzig'),

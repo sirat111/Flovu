@@ -9,6 +9,20 @@ import { ComboAnswerSchema } from './order-checks.js';
 // Retell nimmt höchstens so viele Hörhilfe-Wörter je Liste, am Agenten wie an einem Knoten.
 export const RETELL_MAX_BOOSTED_KEYWORDS = 100;
 
+// Die Namen der Karte in den Anweisungen der KI (ADR 0068 Punkt 3, Nachtrag 2026-12-23): Gerichte und Größen stehen als
+// Daten im Knoten der Aufnahme, jede Art in einer eigenen Zeile mit festem Anfang. Bauer und Prüfliste lesen den Anfang
+// von hier: Die Prüfliste blendet diese Zeilen aus ihren Text-Regeln (Preis, Rufnummer, Testwert) aus, denn „0,33 l“
+// oder „Pizza Nr. 12“ ist ein Name, kein Preis und keine Nummer.
+export const RETELL_MENU_DISH_PREFIX = 'Gerichte auf der Karte: ';
+export const RETELL_MENU_SIZE_PREFIX = 'Größen auf der Karte: ';
+
+// Obergrenze der Namensliste im Prompt, in Zeichen über beide Zeilen zusammen (ADR 0068 Nachtrag 2026-12-23): rund 200
+// Gerichte passen, das sind grob 1.200 Token. Retell rechnet über 4.000 Token je Anfrage anteilig mehr ab und zählt dabei
+// Anweisungen, Funktionen und den bisherigen Gesprächsverlauf mit; eine große Karte kann ein Gespräch also teurer
+// machen, die Grenze hält das klein. Eine größere Karte entfällt ganz, nie halb: Sonst hielte die KI fehlende Gerichte
+// für nicht vorhanden.
+export const RETELL_MENU_NAMES_PROMPT_MAX_CHARS = 4_000;
+
 // Die festen Werte der Einrichtung an einer Stelle: Die Vorlage im Adapter setzt sie, die Prüfliste prüft gegen sie.
 // So prüft die Prüfliste nicht gegen den Bauer selbst. Jede Änderung braucht eine neue Vorlagen-Version (ADR 0068).
 
@@ -227,6 +241,7 @@ export const RETELL_SETUP_RULES = [
   'webhook', // R12: nur `call_ended`, feste Adresse ohne Platzhalter
   'transfer_number_scope', // R13: Durchstell-Nummer nur im Durchstell-Knoten
   'boosted_keywords', // R14: Hörhilfe-Wörter in der Grenze, ohne Platzhalter
+  'menu_names', // ADR 0068 Punkt 3 (Nachtrag 2026-12-23): Namen der Karte nur im Aufnahme-Knoten, ohne geschweifte Klammern
   'language', // Deutsch
   'model', // Sprachmodell aus RETELL_MODELS, nur getrennte Spracherkennung
   'price_in_text', // Regel 5: kein Betrag in einem Text, den die KI liest oder spricht
