@@ -61,7 +61,7 @@ import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { logInvalidResponse } from '../maintenance-notes.js';
 import { createSeenOnce } from '../seen-once.js';
-import { actorOf, authOf, deviceThrottleKey } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, OPERATOR_MAY } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 import { answerOrderPreview } from './order-preview.js';
 
@@ -417,21 +417,25 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     'throttle.search',
   );
 
-  app.post('/orders/search', { preHandler: throttleSearch }, async (request, reply) => {
-    const auth = authOf(request);
-    const body = await parseBody(PhoneSuffixSearchBodySchema, request.body, reply);
-    if (body === undefined) return reply;
-    const now = opts.deps.now();
-    const result = await withTenant(auth.tenantId, (tx) =>
-      searchOrderIdsByPhoneSuffix(tx, now, body.phone_suffix, { limit: opts.listLimit }),
-    );
-    const checked = PhoneSuffixSearchResponseSchema.safeParse(result);
-    if (!checked.success) {
-      logInvalidResponse(request, 'invalid_response', auth.tenantId, checked.error);
-      throw new Error('POST /orders/search: Antwort entspricht nicht dem Lese-Schema');
-    }
-    return reply.code(200).send(checked.data);
-  });
+  app.post(
+    '/orders/search',
+    { ...OPERATOR_MAY, preHandler: throttleSearch },
+    async (request, reply) => {
+      const auth = authOf(request);
+      const body = await parseBody(PhoneSuffixSearchBodySchema, request.body, reply);
+      if (body === undefined) return reply;
+      const now = opts.deps.now();
+      const result = await withTenant(auth.tenantId, (tx) =>
+        searchOrderIdsByPhoneSuffix(tx, now, body.phone_suffix, { limit: opts.listLimit }),
+      );
+      const checked = PhoneSuffixSearchResponseSchema.safeParse(result);
+      if (!checked.success) {
+        logInvalidResponse(request, 'invalid_response', auth.tenantId, checked.error);
+        throw new Error('POST /orders/search: Antwort entspricht nicht dem Lese-Schema');
+      }
+      return reply.code(200).send(checked.data);
+    },
+  );
 
   // Vorschau einer Bestellung (ADR 0040): Rechnung und Urteil, ohne etwas anzulegen. Ablehnungen sind
   // das Ergebnis (200), kein Fehler — die Annahme zeigt sie an, bevor sie anlegt. Der Body kennt nur
@@ -444,11 +448,11 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     'throttle.preview',
   );
 
-  app.post('/orders/preview', { preHandler: throttlePreview }, (request, reply) =>
+  app.post('/orders/preview', { ...OPERATOR_MAY, preHandler: throttlePreview }, (request, reply) =>
     answerOrderPreview(request, reply, opts.deps.now()),
   );
 
-  app.post('/orders', async (request, reply) => {
+  app.post('/orders', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CreateOrderBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -464,7 +468,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     return reply;
   });
 
-  app.post<OrderParams>('/orders/:id/advance', async (request, reply) => {
+  app.post<OrderParams>('/orders/:id/advance', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(AdvanceOrderBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -481,7 +485,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
 
   // Quittieren (Merkmal, kein Zustand). Eine ungueltige ID antwortet wie fremd/unbekannt mit 404 statt
   // 400, damit die Route kein Orakel fuer ID-Formen ist (gleiches Verhalten wie `GET /orders/:id`).
-  app.post<OrderParams>('/orders/:id/acknowledge', async (request, reply) => {
+  app.post<OrderParams>('/orders/:id/acknowledge', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(AcknowledgeOrderBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -500,7 +504,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
 
   // Nachtrag fehlender Strasse und Hausnummer (ADR 0022, Nachtrag 2026-11-04). Annahme und Inhaber duerfen
   // beide, wie beim Quittieren. Die Adresse steht nur im Body. Ungueltige ID wie fremd/unbekannt: 404.
-  app.post<OrderParams>('/orders/:id/delivery-address', async (request, reply) => {
+  app.post<OrderParams>('/orders/:id/delivery-address', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CompleteDeliveryAddressBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -552,7 +556,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
   // Der Text steht nur im Body. Ungueltige ID wie fremd/unbekannt: 404.
   app.post<OrderParams>(
     '/orders/:id/note',
-    { preHandler: throttleNote },
+    { ...OPERATOR_MAY, preHandler: throttleNote },
     async (request, reply) => {
       const auth = authOf(request);
       const body = await parseBody(ChangeOrderNoteBodySchema, request.body, reply);
@@ -603,7 +607,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
 
   // Zeit umstellen (FA-05): ein Merkmal, keine Fassung und kein Betrag. Annahme und Inhaber duerfen beide.
   // Ungueltige ID wie fremd/unbekannt: 404.
-  app.post<OrderParams>('/orders/:id/time', async (request, reply) => {
+  app.post<OrderParams>('/orders/:id/time', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(RescheduleOrderBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -622,7 +626,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
 
   // Bei Erfolg sagt die Antwort, was mit dem Bon ist (ADR 0009: kein Storno-Bon), gelesen in derselben Transaktion
   // direkt nach dem Storno. Auch eine Wiederholung bekommt ihn, damit die Annahme denselben Satz sagt.
-  app.post<OrderParams>('/orders/:id/cancel', async (request, reply) => {
+  app.post<OrderParams>('/orders/:id/cancel', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CancelOrderBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -638,7 +642,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
   // sein Bon steht.
   app.post<OrderParams>(
     '/orders/:id/amend',
-    { preHandler: throttleAmend },
+    { ...OPERATOR_MAY, preHandler: throttleAmend },
     async (request, reply) => {
       const auth = authOf(request);
       const body = await parseBody(AmendOrderBodySchema, request.body, reply);

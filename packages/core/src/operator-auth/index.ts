@@ -41,6 +41,7 @@ export {
   OPERATOR_SESSION_IDLE_MS,
   type OperatorSession,
   type OperatorSessions,
+  type OperatorSessionsDeps,
 } from './sessions.js';
 export {
   confirmOperatorCode,

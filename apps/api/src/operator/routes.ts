@@ -15,6 +15,7 @@ import {
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ErrorReportPoint } from '../error-report/point.js';
 import { billingDetailsArea } from './areas/billing-details.js';
+import { contractArea } from './areas/contract.js';
 import { customersArea } from './areas/customers.js';
 import { priceListArea } from './areas/price-list.js';
 import type { OperatorAreaOptions, OperatorAreaPlugin } from './areas/types.js';
@@ -27,6 +28,7 @@ import {
   OPERATOR_COOKIE_NAME,
   type OperatorAccountCheck,
   type OperatorSessionEnded,
+  type OperatorSessions,
   operatorSessionToken,
   requireOperatorSession,
 } from './session-guard.js';
@@ -70,12 +72,17 @@ export interface OperatorRoutesOptions {
   readonly areas?: readonly OperatorAreaPlugin[];
   // Ersetzt die Kontopruefung je Anfrage; nur fuer Tests ohne Datenbank.
   readonly checkSession?: OperatorAccountCheck;
+  // Speicher der Betreiber-Sitzungen, von der Einhaengestelle angelegt (siehe `createOperatorSessionStore`); ohne
+  // Angabe ein eigener, fuer Tests, die nur diese Wege einhaengen.
+  readonly sessions?: OperatorSessions;
   // Gerufen, wenn eine Betreiber-Sitzung endet (abgemeldet, neu angemeldet oder von der Pruefung verworfen): Der
   // Zugriff des Kontos auf den Betrieb eines Restaurants endet mit ihr (ADR 0075 Punkt 2). Als Rueckruf, damit dieser
   // Ordner den Speicher der Zugriffs-Sitzungen nicht kennt.
   readonly onSessionEnded?: OperatorSessionEnded;
   // Wege der Rechnungsdaten; ohne Angabe aus.
   readonly billingDetails?: boolean;
+  // Wege des Vertrags je Kunde; ohne Angabe aus.
+  readonly contract?: boolean;
   // Der Weg in den Betrieb eines Kunden (ADR 0075); ohne Angabe gibt es ihn nicht.
   readonly customerAccess?: CustomerAccessOptions;
 }
@@ -89,6 +96,7 @@ export const OPERATOR_AREAS: readonly OperatorAreaPlugin[] = Object.freeze([
   customersArea,
   priceListArea,
   billingDetailsArea,
+  contractArea,
 ]);
 
 export interface OriginSetting {
@@ -156,7 +164,7 @@ function strictOriginCheck(origin: string, now: () => Date) {
 }
 
 export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (app, opts) => {
-  const sessions = createOperatorSessions({ randomBytes: opts.randomBytes });
+  const sessions = opts.sessions ?? createOperatorSessions({ randomBytes: opts.randomBytes });
   const pauses = createPasswordPauses();
   const perSource = createIpThrottle({
     limit: opts.limits.perSourceLimit,
@@ -282,6 +290,7 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
   const areaOptions: OperatorAreaOptions = {
     now: opts.now,
     billingDetails: opts.billingDetails ?? false,
+    contract: opts.contract ?? false,
     ...(opts.customerAccess === undefined
       ? {}
       : {

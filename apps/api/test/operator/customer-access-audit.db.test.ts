@@ -325,6 +325,8 @@ describe('the start of an operator access in operator_audit_log', () => {
       via: 'web',
       customer_tenant_id: tenantA,
       changed_fields: null,
+      // Den Grund nennt nur ein Ende (Migration 0072).
+      end_reason: null,
     });
     expect(row?.in_window).toBe(true);
     for (const secret of [ticket, cookie.slice(STAFF_ACCESS_COOKIE_NAME.length + 1), SOURCE]) {
@@ -443,17 +445,42 @@ describe('the end of an operator access in operator_audit_log', () => {
   });
 });
 
-// Das Protokoll des Zugriffs ist allein Sache des Betreiber-Bereichs: In keiner Tabelle der Restaurants entsteht etwas,
-// auch nicht im Event-Log (dessen Einträge `operator.entered/left` kommen mit einem eigenen Schritt).
+// Beginn und Ende stehen außer im Betreiber-Protokoll im Event-Log des jeweiligen Restaurants (`operator.entered/left`,
+// ADR 0075 Punkt 4), je Ereignis mit seiner Zeile im Ausgang (ADR 0056). Sonst entsteht in keiner Tabelle der
+// Restaurants etwas.
 describe('restaurant tables during an operator access', () => {
-  it('gain no row in A or B from entering, switching, reading, signing out and the sweep', async () => {
+  // Die Ereignisse eines Restaurants, die seit `known` dazugekommen sind, in der Reihenfolge des Schreibens.
+  async function newEvents(tenantId: string, known: ReadonlySet<string> = new Set()) {
+    return runAsTenant(migrator, tenantId, async () => {
+      const result = await migrator.query<{ id: string; type: string; actor: string }>(
+        'select id::text as id, type, actor from order_events order by occurred_at, id',
+      );
+      return result.rows.filter((row) => !known.has(row.id));
+    });
+  }
+  const idsOf = async (tenantId: string) => new Set((await newEvents(tenantId)).map((e) => e.id));
+  const access = (type: 'entered' | 'left', by: Account) => ({
+    type: `operator.${type}`,
+    actor: `operator:${by.accountId}`,
+  });
+  // Die Zeilenzahlen von vorher, gewachsen nur um die Ereignisse und ihre Zeilen im Ausgang.
+  const withEvents = (before: Record<string, number>, added: number): Record<string, number> => ({
+    ...before,
+    order_events: (before['order_events'] ?? 0) + added,
+    event_dispatch: (before['event_dispatch'] ?? 0) + added,
+  });
+
+  it('gain only the operator.entered/left entries of their own restaurant from entering, switching, reading, signing out and the sweep', async () => {
     const h = harness();
     const account = await createAccount(h.clock);
     const other = await createAccount(h.clock);
     const operatorCookie = await signIn(h, account);
     const beforeA = await restaurantRows(tenantA);
     const beforeB = await restaurantRows(tenantB);
+    const knownA = await idsOf(tenantA);
+    const knownB = await idsOf(tenantB);
     expect(Object.keys(beforeA)).toContain('order_events');
+    expect(Object.keys(beforeA)).toContain('event_dispatch');
 
     const inA = await enter(h, account, tenantA);
     expect((await readSession(h, inA)).statusCode).toBe(200);
@@ -471,8 +498,20 @@ describe('restaurant tables during an operator access', () => {
       endedIn(tenantB),
     ]);
     expect(await accessEntriesOf(other.accountId)).toEqual([startedIn(tenantA), endedIn(tenantA)]);
-    expect(await restaurantRows(tenantA)).toEqual(beforeA);
-    expect(await restaurantRows(tenantB)).toEqual(beforeB);
+    const writtenA = await newEvents(tenantA, knownA);
+    const writtenB = await newEvents(tenantB, knownB);
+    expect(writtenA.map(({ type, actor }) => ({ type, actor }))).toEqual([
+      access('entered', account),
+      access('left', account),
+      access('entered', other),
+      access('left', other),
+    ]);
+    expect(writtenB.map(({ type, actor }) => ({ type, actor }))).toEqual([
+      access('entered', account),
+      access('left', account),
+    ]);
+    expect(await restaurantRows(tenantA)).toEqual(withEvents(beforeA, writtenA.length));
+    expect(await restaurantRows(tenantB)).toEqual(withEvents(beforeB, writtenB.length));
   });
 });
 

@@ -7,10 +7,10 @@ import { sql, withOperator } from '@fluvo/db/operator';
 import type { DbClient } from '@fluvo/db/testing';
 import type { ErrorReport } from '@fluvo/schemas';
 import { buildApp } from '../../src/app.js';
-import { movableClock } from '../helpers/clock.js';
+import { type MovableClock, movableClock } from '../helpers/clock.js';
 
-// Gemeinsame Stützen der Tests zu den Rechnungsdaten-Wegen: angemeldeter Betreiber, Anfragen, gespeicherter Zustand.
-// Alle Angaben sind erfunden.
+// Gemeinsame Stützen der Tests zu den Wegen der Daten je Kunde (Rechnungsdaten, Vertrag): angemeldeter Betreiber,
+// Anfragen, gespeicherter Zustand. Alle Angaben sind erfunden.
 
 export const OPERATOR_HOST = 'betrieb.flovu.test';
 export const RESTAURANT_HOST = 'app.flovu.test';
@@ -48,11 +48,23 @@ export interface Harness {
   readonly reports: ErrorReport[];
   readonly accountId: string;
   readonly cookie: string;
+  // Die Uhr der App; die Anmeldung hat sie schon um zwei Abschnitte des zweiten Faktors vorgestellt.
+  readonly clock: MovableClock;
+}
+
+export interface HarnessOptions {
+  // Schalter des Vertrags; `undefined` lässt ihn weg wie ein Server ohne die Einstellung.
+  readonly contract?: boolean;
+  // Startzeit der Uhr.
+  readonly start?: Date;
 }
 
 // `switchedOn` ist der Schalter der Rechnungsdaten; `undefined` lässt ihn weg wie ein Server ohne die Einstellung.
-export async function signedInHarness(switchedOn: boolean | undefined): Promise<Harness> {
-  const clock = movableClock(START);
+export async function signedInHarness(
+  switchedOn: boolean | undefined,
+  options: HarnessOptions = {},
+): Promise<Harness> {
+  const clock = movableClock(options.start ?? START);
   const logLines: string[] = [];
   const reports: ErrorReport[] = [];
   const app = buildApp({
@@ -64,6 +76,7 @@ export async function signedInHarness(switchedOn: boolean | undefined): Promise<
       port: 443,
       totpKey: TOTP_KEY,
       ...(switchedOn === undefined ? {} : { billingDetails: switchedOn }),
+      ...(options.contract === undefined ? {} : { contract: options.contract }),
     },
   });
   const login = `op.${randomUUID().slice(0, 8)}`;
@@ -92,6 +105,7 @@ export async function signedInHarness(switchedOn: boolean | undefined): Promise<
     reports,
     accountId: created.accountId,
     cookie: `${COOKIE_NAME}=${cookie.value}`,
+    clock,
   };
 }
 
@@ -151,7 +165,7 @@ export async function newCustomer(migrator: DbClient): Promise<string> {
     migrator,
     randomUUID(),
     {
-      name: `Test-Pizzeria Rechnungsdaten ${randomUUID().slice(0, 8)} (erfunden)`,
+      name: `Test-Pizzeria Kunde ${randomUUID().slice(0, 8)} (erfunden)`,
       timezone: 'Europe/Berlin',
       business_day_cutoff: '05:00',
       transfer_phone: '+49 30 23125 908',

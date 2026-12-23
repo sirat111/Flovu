@@ -67,3 +67,5 @@ export { operatorPriceListVersions } from './operator-price-list-versions.js';
 export { tenantDirectory } from './tenant-directory.js';
 // Rechnungsdaten je Kunde: traegt tenant_id, geschrieben nur von fluvo_operator (ADR 0069 Nachtrag 2026-12-16)
 export { operatorBillingDetails } from './operator-billing-details.js';
+// Vertrag je Kunde: traegt tenant_id, nur angefuegt von fluvo_operator (ADR 0069 Nachtrag 2026-12-22)
+export { operatorContractVersions } from './operator-contract-versions.js';

@@ -28,6 +28,7 @@ import {
 import { buildApp } from '../src/app.js';
 import { createModuleRegistry } from '../src/modules.js';
 import { SESSION_COOKIE } from './helpers/auth-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 // ADR 0035 D7: Das Testdaten-Kommando legt wiederholbar ein vorfuehrbares Restaurant an.
 // `runSeed` ist der Kern dieses Kommandos (der Kommando-Wrapper, `pnpm seed`, setzt die DB zuvor
 // zurueck — `runSeed` selbst NICHT). Die Tests setzen die DB bewusst NICHT zurueck: die DB-Testdateien
@@ -328,7 +329,7 @@ describe('runSeed (Testdaten-Kommando)', () => {
       expect(json).toMatchObject({ role: 'annahme' });
       // Weder Geraete-Token noch PIN tauchen in der Antwort auf.
       expect(res.body).not.toContain(summary.deviceToken);
-      expect(res.body).not.toContain(annahme.pin);
+      expect(searchableFor(res.body, annahme.pin)).not.toContain(annahme.pin);
     } finally {
       await app.close();
     }

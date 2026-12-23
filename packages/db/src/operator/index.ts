@@ -12,6 +12,13 @@ export { assertOperatorDatabaseEnv, limitOperatorPool, operatorPoolMax } from '.
 export { appendOperatorAudit } from './audit.js';
 export { readBillingDetails, saveBillingDetails } from './billing-details.js';
 export {
+  appendContractVersion,
+  readContractVersions,
+  type AppendContractVersionInput,
+  type AppendContractVersionResult,
+  type ContractReading,
+} from './contract.js';
+export {
   appendPriceListVersion,
   findPriceListVersionOn,
   listPriceListVersions,

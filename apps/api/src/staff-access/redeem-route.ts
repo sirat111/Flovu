@@ -9,12 +9,14 @@ import {
 import { isDocumentNavigation } from '../plugins/security-headers.js';
 import { createWindowGate, type IpThrottle } from '../throttle.js';
 import {
+  StaffAccessStartLeftOpen,
   StaffAccessStartNotRecorded,
   type StaffAccessAuditWrite,
-  type StaffAccessEndRecorder,
 } from './access-audit.js';
 import { setStaffAccessMark } from './access-mark.js';
-import type { StaffAccessStore } from './session-store.js';
+import type { BeforeAccessCheck } from './before-access-check.js';
+import type { StaffAccessEnd, StaffAccessEnding } from './end-of-access.js';
+import type { PendingStaffAccess, StaffAccessCommit, StaffAccessStore } from './session-store.js';
 
 // Einloese-Weg der Uebergabe vom Betreiber- zum Restaurant-Namen (ADR 0075 Punkt 1, Nachtrag 2026-12-14 Punkt 1): Die
 // Betreiber-App schickt das Einmal-Ticket als Formular, das der Browser selbst absendet; nur so wird die Antwort 303
@@ -28,7 +30,8 @@ import type { StaffAccessStore } from './session-store.js';
 //
 // Weil der Browser das Formular selbst abschickt, saehe der Mensch bei einem Fehlschlag die nackte Antwort. Ist die
 // Anfrage eine Navigation, leitet der Weg deshalb auf eine Seite der Restaurant-App: eine fuer jede Abweisung (Ticket,
-// Form, Herkunft), eine fuer die Drossel, eine fuer eine Stoerung. Jede andere Anfrage bekommt die Antwort wie bisher.
+// Form, Herkunft, ein Zugriff, der schon waehrend seines Beginns endete), eine fuer die Drossel, eine fuer eine
+// Stoerung. Jede andere Anfrage bekommt die Antwort wie bisher.
 
 export const STAFF_ACCESS_PREFIX = '/staff-access';
 export const STAFF_ACCESS_REDEEM_PATH = '/redeem';
@@ -66,10 +69,26 @@ export interface StaffAccessRedeemOptions {
   readonly warnForbiddenOrigin: ForbiddenOriginWarning;
   // Schreibt den Beginn ins Betreiber-Protokoll; wirft sie, entsteht kein Zugriff.
   readonly audit: StaffAccessAuditWrite;
-  readonly recordEnd: StaffAccessEndRecorder;
+  // Die eine Stelle fuer jedes Ende: fuer die verdraengte Sitzung und fuer eine, die waehrend ihres Beginns endete. Sie
+  // zaehlt die laufende Einloesung als ausstehendes Ende und benennt einen Beginn, der ohne Ende stehen blieb.
+  readonly ending: Pick<StaffAccessEnding, 'end' | 'whileStarting' | 'startLeftOpen'>;
   // Meldet einen Serverfehler, den dieser Weg einer Navigation als Seite beantwortet, an den Meldeweg der App; sonst
   // meldete ihn niemand, weil er den Fehlerweg der App nie erreicht.
   readonly reportFailure: (request: FastifyRequest, error: unknown) => void;
+  // Meldet einen Zugriff, der wirklich begonnen hat (ADR 0075 Punkt 6): nach dem geschriebenen Beginn und nach dem
+  // Anlegen der Sitzung, je Beginn einmal. Synchron; wirft er, beginnt der Zugriff trotzdem.
+  readonly onStarted: (started: StaffAccessStarted) => void;
+  // Laeuft vor dem Vormerken mit derselben Uhr (siehe `BeforeAccessCheck`): Ist die Betreiber-Sitzung des Kontos
+  // inzwischen still abgelaufen, ist sein Ticket danach weg, und die Einloesung wird abgewiesen wie jedes unbrauchbare
+  // Ticket, ohne dass ein Beginn entsteht. Noch einmal nach dem geschriebenen Beginn, direkt vor dem Anlegen: Lief die
+  // Betreiber-Sitzung waehrend des Schreibens ab, ist die Vormerkung gestrichen, und es entsteht kein Zugriff. Wirft
+  // nicht; die Einhaengestelle reicht ihn mit `guardBeforeAccessCheck` herein.
+  readonly beforeAccessCheck?: BeforeAccessCheck;
+}
+
+// Was ein begonnener Zugriff seiner Meldung mitgibt: nur das Restaurant, nie Konto, Ticket oder Sitzungswert.
+export interface StaffAccessStarted {
+  readonly tenantId: string;
 }
 
 function firstHeader(value: string | string[] | undefined): string | undefined {
@@ -83,6 +102,34 @@ function ticketOf(body: unknown): string | null {
   if (fields.length !== 1) return null;
   const form = StaffAccessRedeemFormSchema.safeParse(Object.fromEntries(fields));
   return form.success ? form.data.ticket : null;
+}
+
+// Wirft das Anlegen nach geschriebenem Beginn (ein Fehler im Code), entsteht kein Zugriff, und der Fehler geht weiter.
+// Kein Grund eines Endes passt: Eine Sitzung gab es nie, und das Restaurant hat den Beginn angenommen
+// (`start_not_recorded` sagte das Gegenteil). Der Beginn bleibt deshalb ohne Ende stehen und wird als offen benannt.
+function commitOrNameOpenStart(
+  opts: Pick<StaffAccessRedeemOptions, 'store' | 'ending'>,
+  redeemed: PendingStaffAccess,
+): StaffAccessCommit {
+  try {
+    return opts.store.commit(redeemed);
+  } catch (error) {
+    // Erst benennen, dann streichen: Wirft das Streichen, ist der offene Beginn trotzdem benannt, und weiter geht der
+    // Fehler des Anlegens, nicht der des Streichens.
+    opts.ending.startLeftOpen(
+      redeemed.access.tenantId,
+      new StaffAccessStartLeftOpen(
+        new AggregateError([error], 'staff access: session could not be opened after its start'),
+      ),
+    );
+    try {
+      opts.store.abandon(redeemed);
+    } catch {
+      // Der Fehler des Anlegens geht ohnehin an den Fehlerweg und der offene Beginn ist benannt; ein zweiter Fehler
+      // desselben Speichers ersetzte nur den Anlass.
+    }
+    throw error;
+  }
 }
 
 export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions> = async (
@@ -107,6 +154,22 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
       );
     }
     return failed(request, reply);
+  };
+
+  // Der Zugriff steht schon, Beleg ist das Betreiber-Protokoll: Eine gescheiterte Meldung haelt ihn nicht auf und steht
+  // nur als feste Zeile im Log, ohne den Text des Fehlers.
+  const announceStart = (request: FastifyRequest, started: StaffAccessStarted): void => {
+    try {
+      opts.onStarted(started);
+    } catch (error) {
+      request.log.error(
+        {
+          event: 'staff_access.start_notice_failed',
+          error_class: error instanceof Error ? error.name : typeof error,
+        },
+        'staff access: start of an access could not be reported',
+      );
+    }
   };
 
   // Der Weg ist bewusst eine Anfrage von einem anderen Namen; die allgemeine Herkunftspruefung laesst genau die
@@ -180,16 +243,11 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
     return toPage(reply, STAFF_ACCESS_PAGE_PATHS.failed);
   });
 
-  app.post(STAFF_ACCESS_REDEEM_PATH, async (request, reply) => {
-    // Die Form wird vor dem Einloesen geprueft: Ein Ticket in falscher Form bleibt unverbraucht.
-    const ticket = ticketOf(request.body);
-    if (ticket === null) return refused(request, reply);
-    const redeemed = opts.store.redeemTicket(ticket, opts.now());
-    if (redeemed === null) return refused(request, reply);
-    // Erst das Ende der verdraengten Sitzung, dann der Beginn der neuen: So steht es auch im Protokoll.
-    if (redeemed.ended !== null) await opts.recordEnd(redeemed.ended);
-    // Kein Zugriff ohne Protokoll: Laesst sich der Beginn nicht schreiben, endet die Sitzung im Speicher, bevor ihr
-    // Wert den Server verlaesst. Die Antwort ist ein Serverfehler, kein 401, damit die Stoerung auffaellt.
+  // Kein Zugriff ohne Protokoll: Die Sitzung ist nur vorgemerkt, bis der Beginn steht; so sieht und beendet sie vorher
+  // kein anderer Weg, und kein Ende steht vor seinem Beginn. Laesst sich der Beginn nicht schreiben, verschwindet die
+  // Vormerkung ohne Ende, bevor ihr Wert den Server verlaesst. Die Antwort ist ein Serverfehler, kein 401, damit die
+  // Stoerung auffaellt; steht der Beginn dabei im Betreiber-Protokoll ohne Ende, benennt die Ende-Stelle diese Luecke.
+  const writeStart = async (redeemed: PendingStaffAccess): Promise<void> => {
     try {
       await opts.audit({
         event: 'started',
@@ -197,9 +255,42 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
         tenantId: redeemed.access.tenantId,
       });
     } catch (error) {
-      opts.store.endSession(redeemed.session);
+      opts.store.abandon(redeemed);
+      if (error instanceof StaffAccessStartLeftOpen) {
+        opts.ending.startLeftOpen(redeemed.access.tenantId, error);
+      }
       throw new StaffAccessStartNotRecorded(error);
     }
+  };
+
+  // Hat waehrend des Beginns das Ende der Betreiber-Sitzung, das Herunterfahren oder ein neueres Ticket die Vormerkung
+  // gestrichen, schreibt dieser Weg ihr Ende jetzt, nach dem Beginn, und setzt kein Cookie. Das ist ein erwartbarer
+  // Wettlauf, keine Stoerung: Antwort wie fuer ein unbrauchbares Ticket, eine Zeile auf Info-Stufe, keine Meldung.
+  const open = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    redeemed: PendingStaffAccess,
+    endHere: StaffAccessEnd,
+  ): Promise<FastifyReply> => {
+    // Erst das Ende der verdraengten Sitzung, dann der Beginn der neuen: So steht es auch im Protokoll.
+    if (redeemed.ended !== null) await opts.ending.end(redeemed.ended, 'displaced');
+    await writeStart(redeemed);
+    // Was waehrend des Schreibens still ablief, wirkt hier, vor dem Anlegen; ohne Pause dazwischen.
+    opts.beforeAccessCheck?.(opts.now());
+    const committed = commitOrNameOpenStart(opts, redeemed);
+    if (!committed.ok) {
+      await endHere(redeemed.access, committed.reason);
+      request.log.info(
+        {
+          event: 'staff_access.redeem_ended_during_start',
+          reason: committed.reason,
+          tenant_id: redeemed.access.tenantId,
+        },
+        'staff access: access ended while its start was being written, redeem refused',
+      );
+      return failed(request, reply);
+    }
+    announceStart(request, { tenantId: redeemed.access.tenantId });
     // Traegt der Browser schon eine Personen-Sitzung dieses Namens, wiese der Sitzungs-Hook beide Cookies zusammen
     // ab. Geloescht wird immer, nicht nur wenn es mitkam: Das Formular kommt vom Betreiber-Namen, und ist das eine
     // andere Site, schickt der Browser das `Strict`-Cookie nicht mit, obwohl es da ist. Geloescht wird nur das Cookie
@@ -208,5 +299,19 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
     reply.setCookie(STAFF_ACCESS_COOKIE_NAME, redeemed.session, STAFF_ACCESS_COOKIE_OPTIONS);
     setStaffAccessMark(reply);
     return reply.code(303).header('Location', '/').send();
+  };
+
+  app.post(STAFF_ACCESS_REDEEM_PATH, async (request, reply) => {
+    // Die Form wird vor dem Einloesen geprueft: Ein Ticket in falscher Form bleibt unverbraucht.
+    const ticket = ticketOf(request.body);
+    if (ticket === null) return refused(request, reply);
+    const now = opts.now();
+    opts.beforeAccessCheck?.(now);
+    const redeemed = opts.store.reserveTicket(ticket, now);
+    if (redeemed === null) return refused(request, reply);
+    // Vom Vormerken bis zum Ausgang zaehlt die Einloesung beim Herunterfahren als ausstehendes Ende.
+    return opts.ending.whileStarting(redeemed.access.tenantId, (endHere) =>
+      open(request, reply, redeemed, endHere),
+    );
   });
 };

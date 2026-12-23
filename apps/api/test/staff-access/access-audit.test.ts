@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { ErrorReport } from '@fluvo/schemas';
+import type { CustomerAccessEndReason, ErrorReport } from '@fluvo/schemas';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp, type BuildAppOptions } from '../../src/app.js';
@@ -50,11 +50,15 @@ const FAILURE_TEXT = 'erfundene Stoerung im Protokoll 0301';
 // Obergrenze des Standard-Takts: Ein abgelaufener Zugriff steht spätestens nach einer Minute im Protokoll.
 const MAX_SWEEP_INTERVAL_MS = 60_000;
 
-interface AuditEntry {
-  readonly event: 'started' | 'ended';
-  readonly accountId: string;
-  readonly tenantId: string;
-}
+// Ein Ende nennt seinen Grund, ein Beginn nie (ADR 0075 Punkt 4, Migration 0072).
+type AuditEntry =
+  | { readonly event: 'started'; readonly accountId: string; readonly tenantId: string }
+  | {
+      readonly event: 'ended';
+      readonly accountId: string;
+      readonly tenantId: string;
+      readonly reason: CustomerAccessEndReason;
+    };
 
 interface AuditRecorder {
   // Jeder Aufruf, auch einer, der scheitert.
@@ -88,10 +92,15 @@ const started = (tenantId: string, accountId: string = ACCOUNT): AuditEntry => (
   accountId,
   tenantId,
 });
-const ended = (tenantId: string, accountId: string = ACCOUNT): AuditEntry => ({
+const ended = (
+  tenantId: string,
+  reason: CustomerAccessEndReason,
+  accountId: string = ACCOUNT,
+): AuditEntry => ({
   event: 'ended',
   accountId,
   tenantId,
+  reason,
 });
 
 interface Harness {
@@ -205,11 +214,12 @@ async function enter(
   return accessValueOf(res);
 }
 
-// Eine Anfrage der Zugriffs-Sitzung ohne Datenbank: 403 heißt erkannt (nur lesen), 401 nicht (mehr) angemeldet.
+// Eine Anfrage der Zugriffs-Sitzung ohne Datenbank an eine Route, die für den Betreiber gesperrt bleibt (Person
+// anlegen, ADR 0075 Punkt 3): 403 heißt erkannt, 401 nicht (mehr) angemeldet.
 function useAccess(h: Harness, value: string): Promise<LightMyRequestResponse> {
   return h.app.inject({
     method: 'POST',
-    url: '/api/orders',
+    url: '/api/users',
     remoteAddress: SOURCE,
     headers: {
       host: RESTAURANT_HOST,
@@ -317,12 +327,12 @@ describe('a start entry that cannot be written', () => {
     const res = await redeem(h, issue(h, RESTAURANT_B));
     expect(res.statusCode).toBe(500);
     expect(accessCookieIn(res)).toBeUndefined();
-    expect(h.audit.written).toEqual([started(RESTAURANT_A), ended(RESTAURANT_A)]);
+    expect(h.audit.written).toEqual([started(RESTAURANT_A), ended(RESTAURANT_A, 'displaced')]);
     expect(h.store.storedKeys()).toEqual([]);
     expect((await useAccess(h, old)).statusCode).toBe(401);
     h.clock.advance(STAFF_ACCESS_ABSOLUTE_MS);
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'displaced')]);
   });
 
   it('opens access again once the log can be written', async () => {
@@ -344,7 +354,7 @@ describe('the end of an operator access in the operator log', () => {
     await enter(h, RESTAURANT_B);
     expect(h.audit.written).toEqual([
       started(RESTAURANT_A),
-      ended(RESTAURANT_A),
+      ended(RESTAURANT_A, 'displaced'),
       started(RESTAURANT_B),
     ]);
   });
@@ -373,7 +383,10 @@ describe('the end of an operator access in the operator log', () => {
     h.account.usable = false;
     expect((await useAccess(h, value)).statusCode).toBe(401);
     expect((await useAccess(h, value)).statusCode).toBe(401);
-    expect(h.audit.written).toEqual([started(RESTAURANT_A), ended(RESTAURANT_A)]);
+    expect(h.audit.written).toEqual([
+      started(RESTAURANT_A),
+      ended(RESTAURANT_A, 'account_invalid'),
+    ]);
   });
 
   // Eine Störung der Kontoprüfung ist kein Urteil über das Konto: Die Sitzung bleibt, also kein Ende.
@@ -424,11 +437,11 @@ describe('the sweep of expired operator access sessions', () => {
     await enter(h);
     h.clock.advance(STAFF_ACCESS_IDLE_MS);
     await h.ticks.fire();
-    expect(h.audit.written).toEqual([started(RESTAURANT_A), ended(RESTAURANT_A)]);
+    expect(h.audit.written).toEqual([started(RESTAURANT_A), ended(RESTAURANT_A, 'expired')]);
     await h.ticks.fire();
     h.clock.advance(STAFF_ACCESS_ABSOLUTE_MS);
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'expired')]);
   });
 
   it('writes one end for a session at its absolute limit while in use', async () => {
@@ -443,7 +456,7 @@ describe('the sweep of expired operator access sessions', () => {
     expect(endedEntries(h)).toEqual([]);
     h.clock.advance(step);
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'expired')]);
   });
 
   // Eine Anfrage auf eine abgelaufene Sitzung beendet nichts im Protokoll; das Ende meldet der Takt, genau einmal.
@@ -454,7 +467,7 @@ describe('the sweep of expired operator access sessions', () => {
     expect((await useAccess(h, value)).statusCode).toBe(401);
     expect(endedEntries(h)).toEqual([]);
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'expired')]);
   });
 
   it('writes the ends of several expired sessions, each once', async () => {
@@ -464,7 +477,10 @@ describe('the sweep of expired operator access sessions', () => {
     h.clock.advance(STAFF_ACCESS_IDLE_MS);
     await h.ticks.fire();
     expect(endedEntries(h)).toEqual(
-      expect.arrayContaining([ended(RESTAURANT_A, ACCOUNT), ended(RESTAURANT_B, OTHER_ACCOUNT)]),
+      expect.arrayContaining([
+        ended(RESTAURANT_A, 'expired', ACCOUNT),
+        ended(RESTAURANT_B, 'expired', OTHER_ACCOUNT),
+      ]),
     );
     expect(endedEntries(h)).toHaveLength(2);
   });
@@ -491,7 +507,7 @@ describe('the sweep of expired operator access sessions', () => {
     expect(failed).toHaveLength(1);
     expect(JSON.parse(failed[0] ?? '')).toMatchObject({ level: 50 });
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'expired')]);
     expectNoSecretsIn(h.logLines.join('\n') + JSON.stringify(h.reports), []);
   });
 });
@@ -505,7 +521,7 @@ describe('one end per session', () => {
     expect((await useAccess(h, value)).statusCode).toBe(401);
     h.clock.advance(STAFF_ACCESS_ABSOLUTE_MS);
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'account_invalid')]);
   });
 
   it('when a new ticket replaced a session that had already expired unswept', async () => {
@@ -514,10 +530,14 @@ describe('one end per session', () => {
     h.clock.advance(STAFF_ACCESS_IDLE_MS);
     await enter(h, RESTAURANT_B);
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    // Eine schon abgelaufene Sitzung endet immer mit `expired`, auch wenn ein neues Ticket sie herausnimmt.
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'expired')]);
     h.clock.advance(STAFF_ACCESS_IDLE_MS);
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A), ended(RESTAURANT_B)]);
+    expect(endedEntries(h)).toEqual([
+      ended(RESTAURANT_A, 'expired'),
+      ended(RESTAURANT_B, 'expired'),
+    ]);
   });
 });
 
@@ -580,14 +600,14 @@ describe('an end entry that cannot be written', () => {
     h.audit.failWhen((entry) => entry.event === 'ended' && entry.tenantId === RESTAURANT_A);
     h.clock.advance(STAFF_ACCESS_IDLE_MS);
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_B, OTHER_ACCOUNT)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_B, 'expired', OTHER_ACCOUNT)]);
     expect(h.store.storedKeys()).toEqual([]);
     expect(h.ticks.scheduled()).toHaveLength(1);
     expectAuditFailureReported(h, RESTAURANT_A);
     // Kein zweiter Versuch für dieselbe Sitzung im nächsten Durchlauf.
     h.audit.failWhen(() => false);
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_B, OTHER_ACCOUNT)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_B, 'expired', OTHER_ACCOUNT)]);
   });
 });
 
@@ -666,6 +686,6 @@ describe('the sweep and the switch', () => {
     expect(res.statusCode).toBe(303);
     clock.advance(STAFF_ACCESS_IDLE_MS);
     await vi.advanceTimersByTimeAsync(MAX_SWEEP_INTERVAL_MS);
-    expect(audit.written).toEqual([started(RESTAURANT_A), ended(RESTAURANT_A)]);
+    expect(audit.written).toEqual([started(RESTAURANT_A), ended(RESTAURANT_A, 'expired')]);
   });
 });

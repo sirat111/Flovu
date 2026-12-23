@@ -13,6 +13,7 @@ import {
   seedUser,
   sha256Hex,
 } from '@fluvo/db/testing';
+import { searchableFor } from './helpers/control-values.js';
 
 // Kern-Befehl `setStaffPin(tx, input, deps)` (ADR 0026 Teilentscheidung 5). Setzt den
 // PIN einer `annahme`-Person neu (hashPin). Rechte-Guard: nur `owner` (sonst `forbidden`). Fremde/
@@ -108,7 +109,7 @@ describe('setStaffPin — owner-only PIN reset', () => {
     );
     const events = await pinSetEvents(tenant.id);
     expect(events).toHaveLength(1);
-    expect(JSON.stringify(events).includes(NEW_PIN)).toBe(false);
+    expect(searchableFor(JSON.stringify(events), NEW_PIN)).not.toContain(NEW_PIN);
   });
 
   it('a non-owner caller is forbidden and changes nothing', async () => {

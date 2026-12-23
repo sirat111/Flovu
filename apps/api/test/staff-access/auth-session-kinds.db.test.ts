@@ -13,6 +13,7 @@ import {
   type StaffAccessStore,
 } from '../../src/staff-access/session-store.js';
 import { seedSignedInSession, type SessionFixture } from '../helpers/auth-fixture.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Zwei Sitzungsarten im Restaurant-Sitzungs-Hook (ADR 0025, ADR 0075 Nachtrag 2026-12-14 Punkt 2 und 5), mit
 // echter Personen-Sitzung aus der Datenbank und Zugriffs-Sitzung aus dem Arbeitsspeicher nebeneinander.
@@ -64,7 +65,7 @@ function openAccess(store: StaffAccessStore, tenantId: string): string {
     { accountId: ACCOUNT, tenantId, credentialsMark: '2026-12-14 08:00:00.123456+00' },
     now,
   );
-  const redeemed = store.redeemTicket(ticket, now);
+  const redeemed = redeemTicket(store, ticket, now);
   if (redeemed === null) throw new Error('test setup: ticket could not be redeemed');
   return redeemed.session;
 }

@@ -24,11 +24,21 @@ interface SessionEntry extends OperatorSession {
   lastUsedAt: number;
 }
 
+export interface OperatorSessionsDeps extends RandomBytes {
+  // Gerufen, wenn eine Sitzung endet, ohne dass jemand `end(token)` gerufen hat: abgelaufen oder von einer weiteren
+  // Anmeldung verdraengt. Was am Konto haengt, endet mit ihr (ADR 0075 Punkt 2). Je Sitzung genau einmal, nachdem sie
+  // aus dem Speicher ist, und nur mit der Konto-ID. Synchron und darf nicht werfen: Er laeuft mitten in `start`,
+  // `resolve` und `sweep`. `end(token)` meldet nicht, weil wer abmeldet, das Ende selbst meldet und darauf wartet.
+  readonly onSessionGone?: (accountId: string) => void;
+}
+
 export interface OperatorSessions {
   start(signedIn: OperatorSession, now: Date): string;
   // Jede gueltige Nutzung verlaengert den Leerlauf, nie den absoluten Deckel.
   resolve(token: string, now: Date): OperatorSession | null;
   end(token: string): void;
+  // Vergisst jede abgelaufene Sitzung und meldet sie, auch ohne Anfrage; fuer einen Takt.
+  sweep(now: Date): void;
   size(): number;
   // Nur die gespeicherten Schluessel (Hashes), zum Pruefen, dass kein Token im Speicher liegt.
   storedKeys(): string[];
@@ -43,24 +53,30 @@ function isExpired(entry: SessionEntry, now: number): boolean {
   );
 }
 
-export function createOperatorSessions(deps: RandomBytes): OperatorSessions {
+export function createOperatorSessions(deps: OperatorSessionsDeps): OperatorSessions {
   const sessions = new Map<string, SessionEntry>();
 
+  function forget(key: string, entry: SessionEntry): void {
+    sessions.delete(key);
+    deps.onSessionGone?.(entry.accountId);
+  }
+
   function forgetExpired(now: number): void {
-    for (const [key, entry] of sessions) if (isExpired(entry, now)) sessions.delete(key);
+    for (const [key, entry] of sessions) if (isExpired(entry, now)) forget(key, entry);
   }
 
   // Die aelteste Sitzung (nach Beginn) unter den Eintraegen, die `match` erfuellen.
   function dropOldest(match: (entry: SessionEntry) => boolean): void {
-    let oldestKey: string | undefined;
-    let oldestStart = Number.POSITIVE_INFINITY;
+    let oldest: [string, SessionEntry] | undefined;
     for (const [key, entry] of sessions) {
-      if (match(entry) && entry.startedAt.getTime() < oldestStart) {
-        oldestKey = key;
-        oldestStart = entry.startedAt.getTime();
+      if (
+        match(entry) &&
+        (oldest === undefined || entry.startedAt.getTime() < oldest[1].startedAt.getTime())
+      ) {
+        oldest = [key, entry];
       }
     }
-    if (oldestKey !== undefined) sessions.delete(oldestKey);
+    if (oldest !== undefined) forget(...oldest);
   }
 
   const countOf = (accountId: string): number =>
@@ -87,7 +103,7 @@ export function createOperatorSessions(deps: RandomBytes): OperatorSessions {
       const entry = sessions.get(key);
       if (entry === undefined) return null;
       if (isExpired(entry, now.getTime())) {
-        sessions.delete(key);
+        forget(key, entry);
         return null;
       }
       entry.lastUsedAt = now.getTime();
@@ -95,6 +111,9 @@ export function createOperatorSessions(deps: RandomBytes): OperatorSessions {
     },
     end(token) {
       sessions.delete(hashOf(token));
+    },
+    sweep(now) {
+      forgetExpired(now.getTime());
     },
     size() {
       return sessions.size;

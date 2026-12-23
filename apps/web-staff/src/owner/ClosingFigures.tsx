@@ -10,6 +10,7 @@ const ACTOR_LABEL: Readonly<Record<Exclude<ClosingActor['kind'], 'staff'>, strin
   voice: 'KI am Telefon',
   device: 'Gerät',
   system: 'System',
+  operator: 'Betreiber',
   unknown: 'Unbekannt',
 };
 

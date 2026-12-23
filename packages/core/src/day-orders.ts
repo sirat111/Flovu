@@ -149,7 +149,8 @@ export async function readDayFigures(tx: Tx, day: DayContext): Promise<DayFigure
 
 // Storno und Ohne-Übergabe-Ende der Tagesmenge je Akteur (FA-16-T28), gezählt am jüngsten Endereignis — dieselbe
 // Menge wie `readDayFigures`, damit die Summe der Personen die Tageszahl ergibt. Beim Personal kommt der Name dazu, den
-// der Inhaber vergeben hat; der Join ist wie alle hier zusätzlich zur RLS an den Tenant gebunden.
+// der Inhaber vergeben hat; der Join ist wie alle hier zusätzlich zur RLS an den Tenant gebunden. Er vergleicht den
+// ganzen Akteur mit `user:<id>`: Der Betreiber `operator:<id>` bekommt nie den Namen einer Person (ADR 0075 Punkt 3).
 export interface DayEndActorRow {
   readonly actor: string;
   readonly displayName: string | null;

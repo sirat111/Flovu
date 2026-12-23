@@ -32,7 +32,7 @@ const NO_END = () => undefined;
 export function LockedAccess({ children }: { readonly children: ReactNode }) {
   return (
     <WriteLockProvider locked>
-      <AccessBanner session={SESSION} ending="idle" onEnd={NO_END} />
+      <AccessBanner session={SESSION} ending="idle" returnsAfterEnd={false} onEnd={NO_END} />
       {children}
     </WriteLockProvider>
   );

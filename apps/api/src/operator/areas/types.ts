@@ -8,6 +8,8 @@ export interface OperatorAreaOptions {
   // Schalter hängt immer in `OPERATOR_AREAS` und bietet seine Wege nur an, wenn der Schalter an ist; aus antwortet er
   // dadurch wie ein unbekannter Weg.
   readonly billingDetails: boolean;
+  // Vertrag je Kunde (`FLOVU_OPERATOR_CONTRACT`, ADR 0069, Nachtrag 2026-12-22), nach derselben Regel.
+  readonly contract: boolean;
   // Der Weg in den Betrieb eines Kunden; fehlt er, ist der Zugriff aus (ADR 0075 Nachtrag 2026-12-14 Punkt 4).
   readonly customerAccess?: CustomerAccessEntry;
 }

@@ -54,6 +54,9 @@ import {
 const NOT_FOUND = { error: 'not_found' };
 const UNAUTHORIZED = { error: 'unauthorized' };
 const WRONG_CODE = { error: 'wrong_code' };
+// Die Meldung, die jeder Zugriff bei seinem Beginn schickt (ADR 0075 Punkt 6), ohne Konto.
+const startReportFor = (tenantId: string) =>
+  expect.objectContaining({ kind: 'server.operator_customer_access_started', tenant_id: tenantId });
 
 let migrator: DbClient;
 let restaurantA: Restaurant;
@@ -219,7 +222,8 @@ describe('a code that does not hold', () => {
       expect(wrong.statusCode).toBe(422);
     }
     expect((await restaurantGet(h, '/api/session', access)).statusCode).toBe(200);
-    expect(h.reports).toEqual([]);
+    // Nur die Meldung des Beginns (ADR 0075 Punkt 6).
+    expect(h.reports).toEqual([startReportFor(restaurantA.tenantId)]);
 
     const fifth = await askAccess(h, cookie, restaurantA.tenantId, wrongCodeOf(h, account));
     expect(fifth.statusCode).toBe(401);
@@ -235,6 +239,7 @@ describe('a code that does not hold', () => {
     expect((await restaurantGet(h, '/api/session', access)).statusCode).toBe(401);
 
     expect(h.reports).toEqual([
+      startReportFor(restaurantA.tenantId),
       expect.objectContaining({ kind: 'server.operator_locked', error_type: 'hard_lock_entered' }),
     ]);
     const reported = JSON.stringify(h.reports);

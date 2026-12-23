@@ -214,6 +214,9 @@ export const EVENT_PAYLOAD_FIELDS = {
   'menu_offer.archived': Object.keys(OfferArchivedPayloadSchema.shape),
   'offer_holiday.added': Object.keys(OfferHolidayEventPayloadSchema.shape),
   'offer_holiday.removed': Object.keys(OfferHolidayEventPayloadSchema.shape),
+  // Ohne Payload: Das Konto steht nur im Akteur (ADR 0075 Punkt 4).
+  'operator.entered': [],
+  'operator.left': [],
   'voice_intake.switched': Object.keys(VoiceIntakeSwitchedPayloadSchema.shape),
 } as const satisfies Record<OrderEventType, readonly string[]>;
 

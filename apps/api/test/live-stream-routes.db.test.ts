@@ -38,6 +38,7 @@ import {
   seedReprintRestaurant,
   type ReprintRestaurant,
 } from './helpers/reprint-route-fixture.js';
+import { redeemTicket } from './helpers/staff-access-redeem.js';
 
 // `GET /api/live/stream` (ADR 0076) ueber einen echten HTTP-Port: Die Leitung sagt nur „neu laden“, nie was. NOTIFY umgeht
 // RLS, darum der Zwei-Tenant-Beleg mit echten Kern-Befehlen gegen PostgreSQL. Takte loest der Test von Hand aus.
@@ -226,7 +227,7 @@ describe('GET /api/live/stream', () => {
         },
         NOW,
       );
-      const redeemed = store.redeemTicket(ticket, NOW);
+      const redeemed = redeemTicket(store, ticket, NOW);
       if (redeemed === null) throw new Error('Testaufbau: Ticket nicht eingeloest');
       const signals = fakeSignals();
       const port = await serve({

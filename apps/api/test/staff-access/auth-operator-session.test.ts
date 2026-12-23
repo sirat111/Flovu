@@ -18,6 +18,7 @@ import {
   STAFF_ACCESS_IDLE_MS,
   type StaffAccessStore,
 } from '../../src/staff-access/session-store.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Sitzungsart „Betreiber im Betrieb" im Restaurant-Sitzungs-Hook (ADR 0075 Punkt 2, Nachtrag 2026-12-14 Punkt 2, 4
 // und 5). Ohne Datenbank: Die Zugriffs-Sitzung lebt nur im Arbeitsspeicher und wird über eine als Option
@@ -26,9 +27,9 @@ import {
 //
 // Nur lesen als Standard (Nachtrag Punkt 2): Für die Betreiber-Sitzung weist `requireSession` jede Methode außer
 // GET und HEAD mit 403 ab, bevor weitere Vorläufe, Body-Prüfung oder Handler laufen — für jede Route, auch künftige.
-// Ausnahme nur, wo eine Route sich per Routen-Konfiguration freischaltet (gedacht für „Zugriff beenden"). Grund:
-// Ohne Akteur `operator:<id>` stünde eine Handlung als Person des Restaurants im Event-Log und ließe sich nie
-// berichtigen (Regel 7).
+// Ausnahme nur, wo eine Route sich per Routen-Konfiguration freischaltet; welche das sind, legt
+// `operator-write-routes.test.ts` fest (ADR 0075 Punkt 3). Grund für den Standard: Eine neue Route, die niemand
+// eingeordnet hat, darf der Betreiber nicht benutzen.
 
 const START = new Date('2026-12-14T09:00:00.000Z');
 
@@ -64,7 +65,7 @@ function openAccess(
     { ...target, credentialsMark: '2026-12-14 08:00:00.123456+00' },
     now,
   );
-  const redeemed = store.redeemTicket(ticket, now);
+  const redeemed = redeemTicket(store, ticket, now);
   if (redeemed === null) throw new Error('test setup: ticket could not be redeemed');
   return redeemed.session;
 }
@@ -338,7 +339,7 @@ describe('requireSession with an operator access session', () => {
     const store = newStore();
     const live = openAccess(store, { accountId: OTHER_ACCOUNT, tenantId: RESTAURANT_B }, START);
     const ended = openAccess(store, { accountId: ACCOUNT, tenantId: RESTAURANT_A }, START);
-    store.endSession(ended);
+    store.endSession(ended, START);
     const ticket = store.issueTicket(
       {
         accountId: ACCOUNT,
@@ -504,10 +505,15 @@ describe('actorOf', () => {
     expect(actorOf(staffAuth(STAFF_DEVICE))).toBe(`user:${STAFF_USER}`);
   });
 
-  // Der Akteur `operator:<id>` steht noch nicht im Schema; durch „nur lesen" ist der Aufruf nie erreichbar. Wird er
-  // es doch, soll es laut scheitern statt einen falschen Akteur ins Event-Log zu schreiben.
-  it('throws for an operator access session instead of inventing an actor', () => {
-    expect(() => actorOf(operatorAuth(ACCOUNT, RESTAURANT_A, START))).toThrow();
+  // Der Betreiber handelt als er selbst (ADR 0075 Punkt 3): erkennbar, ohne Namen und nie als Person des Restaurants.
+  it('gives operator:<account id> for an operator access session', () => {
+    expect(actorOf(operatorAuth(ACCOUNT, RESTAURANT_A, START))).toBe(`operator:${ACCOUNT}`);
+  });
+
+  it('never gives a person of the restaurant for an operator, even when ids are the same value', () => {
+    const operator = actorOf(operatorAuth(STAFF_USER, RESTAURANT_A, START));
+    expect(operator).toBe(`operator:${STAFF_USER}`);
+    expect(operator).not.toBe(actorOf(staffAuth(STAFF_DEVICE)));
   });
 });
 

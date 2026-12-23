@@ -10,7 +10,7 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody } from '../http-result.js';
 import { createTenantNotes, logInvalidResponse } from '../maintenance-notes.js';
-import { authOf, deviceThrottleKey } from '../plugins/auth.js';
+import { authOf, deviceThrottleKey, OPERATOR_MAY } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Lesewege der Annahme zum Bestellen: die Karte und die Artikelsuche. Tenant kommt nur aus der Sitzung;
@@ -95,16 +95,22 @@ export const menuRoutes: FastifyPluginAsync<MenuRoutesOptions> = async (app, opt
 
   // Der Begriff steht nur im Body (ADR 0038); ein Query-Parameter wird nicht gelesen. Vorgeschlagen
   // wird nur, was auf der Karte bestellbar steht.
-  app.post('/menu/search', { preHandler: throttleSearch }, async (request, reply) => {
-    const auth = authOf(request);
-    const body = await parseBody(MenuSearchBodySchema, request.body, reply);
-    if (body === undefined) return reply;
-    const suggestions = await withTenant(auth.tenantId, (tx) => searchOrderingMenu(tx, body.query));
-    const checked = MenuSearchResponseSchema.safeParse({ suggestions });
-    if (!checked.success) {
-      logInvalidResponse(request, 'invalid_menu_response', auth.tenantId, checked.error);
-      throw new Error('POST /menu/search: Antwort entspricht nicht dem Lese-Schema');
-    }
-    return reply.code(200).send(checked.data);
-  });
+  app.post(
+    '/menu/search',
+    { ...OPERATOR_MAY, preHandler: throttleSearch },
+    async (request, reply) => {
+      const auth = authOf(request);
+      const body = await parseBody(MenuSearchBodySchema, request.body, reply);
+      if (body === undefined) return reply;
+      const suggestions = await withTenant(auth.tenantId, (tx) =>
+        searchOrderingMenu(tx, body.query),
+      );
+      const checked = MenuSearchResponseSchema.safeParse({ suggestions });
+      if (!checked.success) {
+        logInvalidResponse(request, 'invalid_menu_response', auth.tenantId, checked.error);
+        throw new Error('POST /menu/search: Antwort entspricht nicht dem Lese-Schema');
+      }
+      return reply.code(200).send(checked.data);
+    },
+  );
 };

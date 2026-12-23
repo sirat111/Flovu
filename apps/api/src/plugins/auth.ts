@@ -73,10 +73,11 @@ export function clearStaffAccessCookie(request: FastifyRequest, reply: FastifyRe
   reply.clearCookie(STAFF_ACCESS_COOKIE_NAME, STAFF_ACCESS_COOKIE_OPTIONS);
 }
 
-// Dieselbe Form, die `signIn` protokolliert. Fuer den Betreiber gibt es im Schema noch keinen Akteur (ADR 0075
-// Punkt 3); lieber laut scheitern, als eine Handlung im Event-Log einer Person des Restaurants zuzuschreiben.
+// Der Akteur einer Handlung hinter der Sitzung. Fuer die Person dieselbe Form, die `signIn` protokolliert. Der
+// Betreiber handelt als er selbst und nie als Person des Restaurants (ADR 0075 Punkt 3): Das Praefix trennt ihn von
+// jeder Person, auch wenn Konto- und Personen-ID denselben Wert haetten.
 export function actorOf(auth: RequestAuth): string {
-  if (auth.kind === 'operator') throw new Error('actorOf: no actor for an operator access session');
+  if (auth.kind === 'operator') return `operator:${auth.accountId}`;
   return `user:${auth.userId}`;
 }
 
@@ -154,6 +155,12 @@ export function staffAuthOf(request: FastifyRequest): StaffAuth {
 // Was die Zugriffs-Sitzung des Betreibers ohne Freischaltung der Route darf (ADR 0075 Nachtrag 2026-12-14 Punkt 2).
 const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
 
+// Routen-Option, mit der sich eine aendernde Route fuer die Zugriffs-Sitzung des Betreibers freischaltet (ADR 0075
+// Punkt 3). Eine Route mit eigenen Optionen nimmt sie dazu: `{ ...OPERATOR_MAY, preHandler: … }`. Hat die Route ein
+// eigenes `config`, gehoert die Freischaltung dort hinein (`config: { ...OPERATOR_MAY.config, … }`), weil das flache
+// Zusammenfuehren sie sonst mit dem eigenen `config` ueberschreibt und die Route fuer den Betreiber gesperrt bleibt.
+export const OPERATOR_MAY = { config: { operatorAccess: 'allow-write' } } as const;
+
 export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (app, opts) => {
   // Unsigniert: das Sitzungs-Token ist selbst 256 Bit Zufall und wird serverseitig nachgeschlagen.
   await app.register(fastifyCookie);
@@ -205,8 +212,9 @@ export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (app, opt
       return;
     }
     request.auth = auth;
-    // Nur lesen als Standard, hier im Hook und damit fuer jede Route, auch kuenftige: Ohne Akteur fuer den Betreiber
-    // stuende seine Handlung als Person des Restaurants im Event-Log und liesse sich nie berichtigen.
+    // Nur lesen als Standard, hier im Hook und damit fuer jede Route, auch kuenftige: Was der Betreiber aendern darf,
+    // schaltet jede Route einzeln frei (ADR 0075 Punkt 3). Eine Route, die niemand eingeordnet hat, bleibt ihm
+    // damit verschlossen, auch die gesperrten Handlungen an Personen, Fristen und Kasse.
     if (
       auth.kind === 'operator' &&
       !READ_METHODS.has(request.method) &&

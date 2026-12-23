@@ -13,14 +13,16 @@ import {
 } from '../../src/staff-access/session-store.js';
 import type { IpThrottleConfig } from '../../src/throttle.js';
 import { movableClock, type MovableClock } from '../helpers/clock.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Einlöse-Weg `POST /api/staff-access/redeem` und das Einhängen der Zugriffs-Sitzung (ADR 0075 Punkt 1 und 2,
 // Nachtrag 2026-12-14 Punkt 1, 4 und 5), ohne Datenbank: Die Kontoprüfung je Anfrage ist am Betreiber-Teil ersetzt
 // (`operator.checkSession`, Muster `session-guard.ts`), Tickets legt der Test direkt im Speicher an, den er `buildApp`
-// hereinreicht — eine Betreiber-Route zum Anlegen gibt es in diesem Schritt noch nicht.
+// hereinreicht; den Weg des Betreiber-Bereichs zum Ticket zeigen die Tests unter `test/operator/`.
 //
 // Ob die Zugriffs-Sitzung im Sitzungs-Hook ankommt, zeigt eine schreibende Restaurant-Route ohne Datenbank: Ohne
-// Sitzung antwortet sie 401, mit Zugriffs-Sitzung 403 (Riegel „nur lesen“ im Hook, vor jedem Datenbankzugriff).
+// Sitzung antwortet sie 401, mit Zugriffs-Sitzung 403, weil sie für den Betreiber gesperrt ist (Standard „abgewiesen“
+// im Hook, vor jedem Datenbankzugriff).
 //
 // Vorgeschlagene Formen, die diese Tests festlegen:
 // - `BuildAppOptions.operator.customerAccess` schaltet den Zugriff an (nur mit Betreiber-Bereich, deshalb dort); darin
@@ -198,12 +200,12 @@ function accessValueOf(res: LightMyRequestResponse): string {
   );
 }
 
-// Eine schreibende Restaurant-Route ohne Datenbankzugriff vor der Sitzung: 401 ohne gültige Sitzung, 403 für die
-// Zugriffs-Sitzung (nur lesen).
+// Eine schreibende Restaurant-Route ohne Datenbankzugriff vor der Sitzung, die für den Betreiber gesperrt bleibt
+// (Person anlegen, ADR 0075 Punkt 3): 401 ohne gültige Sitzung, 403 für die Zugriffs-Sitzung.
 function writeAsRestaurant(h: Harness, cookie?: string): Promise<LightMyRequestResponse> {
   return h.app.inject({
     method: 'POST',
-    url: '/api/orders',
+    url: '/api/users',
     remoteAddress: SOURCE,
     headers: {
       host: RESTAURANT_HOST,
@@ -252,9 +254,10 @@ describe('redeem switched off', () => {
   it('ignores the access cookie in the session hook', async () => {
     const on = harness();
     const off = harness({ customerAccess: false });
-    const value = on.store.redeemTicket(issue(on), START)?.session;
+    const value = redeemTicket(on.store, issue(on), START)?.session;
     if (value === undefined) throw new Error('test setup: ticket not redeemed');
-    // Mit Schalter erkennt der Hook die Sitzung (403 nur lesen); ohne Schalter ist sie keine (401).
+    // Mit Schalter erkennt der Hook die Sitzung (403, Route für den Betreiber gesperrt); ohne Schalter ist sie keine
+    // (401).
     expect((await writeAsRestaurant(on, accessCookie(value))).statusCode).toBe(403);
     const ignored = await writeAsRestaurant(off, accessCookie(value));
     expect(ignored.statusCode).toBe(401);
@@ -385,7 +388,7 @@ describe('a failed redeem', () => {
       },
       h.clock.deps.now(),
     );
-    const session = h.store.redeemTicket(other, h.clock.deps.now())?.session;
+    const session = redeemTicket(h.store, other, h.clock.deps.now())?.session;
     if (session === undefined) throw new Error('test setup: ticket not redeemed');
     return session;
   }

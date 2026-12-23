@@ -114,8 +114,9 @@ export type State =
       readonly area: AccessArea;
       readonly ending: AccessEnding;
     }
-  // Zugriff beendet oder Einlösen gescheitert; ohne Sitzung.
-  | { readonly screen: 'access_page'; readonly page: AccessPage };
+  // Zugriff beendet oder Einlösen gescheitert; ohne Sitzung. `returnTo`: geprüfter Rückweg in den Betreiber-Bereich nach
+  // „Zugriff beenden“, nur im Arbeitsspeicher; sonst `null`.
+  | { readonly screen: 'access_page'; readonly page: AccessPage; readonly returnTo: string | null };
 
 export type SigninState = Extract<State, { readonly screen: 'signin' }>;
 
@@ -186,4 +187,8 @@ export type Action =
   | { readonly type: 'operator_area'; readonly area: AccessArea }
   | { readonly type: 'end_access_pending' }
   | { readonly type: 'end_access_failed' }
-  | { readonly type: 'show_access_page'; readonly page: AccessPage };
+  | {
+      readonly type: 'show_access_page';
+      readonly page: AccessPage;
+      readonly returnTo?: string | null;
+    };
