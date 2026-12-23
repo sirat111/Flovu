@@ -22,8 +22,22 @@ export function combineRules(first, second) {
   );
 }
 
-const isTest = (path) => path !== null && /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path);
-const SKIP_MARK = /\b(?:it|test|describe|suite)(?:\.\w+)*\.(?:skip|skipIf|runIf|todo|only|fixme|fails)\b/g;
+// Nur wo Vitest und Playwright suchen: Ein Test unter docs/ oder __fixtures__/ läuft nie.
+const isTest = (path) =>
+  path !== null &&
+  /^(?:apps|packages|tools|e2e|\.claude)\/(?:.*\/)?[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path) &&
+  !/\/(?:__fixtures__|dist|node_modules)\//.test(path);
+const SKIP_MARK = new RegExp(
+  [
+    String.raw`\b(?:it|test|describe|suite)(?:\.\w+)*\.(?:skip|skipIf|runIf|todo|only|fixme|fails)\b`,
+    String.raw`[{,]\s*(?:skip|todo|only|fails)\s*:`,
+    String.raw`\b(?:ctx|context|testInfo)\.skip\s*\(`,
+    String.raw`(?<![\w.])skip\s*\(`,
+  ].join('|'),
+  'g',
+);
+const EXPECTATION = /\bexpect(?:\.\w+)*\s*\(/g;
+const SWITCHED_OFF = /eslint-disable|@ts-(?:ignore|expect-error|nocheck)|fluvo-pii-ok/g;
 const TEST_CASE = /\b(?:it|test)(?:\.\w+)*\s*\(/g;
 const COMMENT = /^\s*(?:\/\/|\/?\*)/;
 // Eine Zeile einer Testtabelle (`it.each`): ein Wert, eine Liste oder ein Objekt mit Komma am Ende.
@@ -38,41 +52,52 @@ function testCases(line) {
   return (line.match(TEST_CASE)?.length ?? 0) + separators;
 }
 
-const skipMarks = (line) => line.match(SKIP_MARK)?.length ?? 0;
+const count = (pattern) => (line) => line.match(pattern)?.length ?? 0;
+const skipMarks = count(SKIP_MARK);
+const switchedOff = count(SWITCHED_OFF);
+const expectations = (line) => (COMMENT.test(line) ? 0 : count(EXPECTATION)(line));
 
 /** Summe über die neuen Zeilen, abzüglich der entfernten. */
-function netCount(patch, count) {
+function netCount(patch, measure) {
   let net = 0;
   for (const line of patch.split('\n')) {
-    if (line.startsWith('+')) net += count(line.slice(1));
-    else if (line.startsWith('-')) net -= count(line.slice(1));
+    if (line.startsWith('+')) net += measure(line.slice(1));
+    else if (line.startsWith('-')) net -= measure(line.slice(1));
   }
   return net;
 }
 
-function weakenedTests(files) {
+/** Meldet, wenn über alle Testdateien zusammen weniger übrig bleibt, und nennt die Datei mit dem größten Verlust. */
+function shrunk(patches, measure, reason) {
+  const byFile = patches.map(({ path, patch }) => ({ path, net: netCount(patch, measure) }));
+  if (byFile.reduce((sum, { net }) => sum + net, 0) >= 0) return [];
+  const [most] = byFile.toSorted((a, b) => a.net - b.net);
+  return [{ reason, path: most.path }];
+}
+
+function weakenedChecks(files) {
   const found = [];
-  const casesByFile = [];
+  const patches = [];
   for (const { path, previous, status, changes, patch } of files) {
     const deleted = isTest(path) ? status === 'removed' : status === 'renamed' && isTest(previous);
+    if (patch !== null && netCount(patch, switchedOff) > 0) found.push({ reason: 'Prüfung im Code abgeschaltet', path });
     if (deleted) found.push({ reason: 'Test gelöscht', path: isTest(path) ? path : previous });
     else if (!isTest(path)) continue;
     else if (patch === null && changes > 0) found.push({ reason: 'Test nicht lesbar', path });
     else if (patch !== null) {
       if (netCount(patch, skipMarks) > 0) found.push({ reason: 'Test übersprungen', path });
-      casesByFile.push({ path, net: netCount(patch, testCases) });
+      patches.push({ path, patch });
     }
   }
-  const total = casesByFile.reduce((sum, { net }) => sum + net, 0);
-  if (total < 0) {
-    const [most] = casesByFile.toSorted((a, b) => a.net - b.net);
-    found.push({ reason: 'Weniger Testfälle', path: most.path });
-  }
-  return found;
+  return [
+    ...found,
+    ...shrunk(patches, testCases, 'Weniger Testfälle'),
+    ...shrunk(patches, expectations, 'Weniger Erwartungen'),
+  ];
 }
 
 /** Alle Gründe, warum ein Mensch vor dem Merge hinsehen muss; leer heißt: der Wächter darf mergen. */
-export function highRiskReasons({ files, rules, changedScripts }) {
+export function highRiskReasons({ files, rules, changedManifests }) {
   const compiled = Object.entries(rules).map(([reason, globs]) => [reason, globs.map(toPattern)]);
   const found = [];
   for (const file of files) {
@@ -83,7 +108,7 @@ export function highRiskReasons({ files, rules, changedScripts }) {
       }
     }
   }
-  for (const path of changedScripts) found.push({ reason: 'Prüfregeln', path });
+  for (const path of changedManifests) found.push({ reason: 'Skripte oder neue Pakete', path });
   if (files.length >= MAX_LISTED_FILES) found.push({ reason: 'Zu viele Dateien', path: `${files.length} Dateien` });
-  return [...found, ...weakenedTests(files)];
+  return [...found, ...weakenedChecks(files)];
 }

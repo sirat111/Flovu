@@ -5,7 +5,7 @@ import { LOCAL_RULES, combineRules, highRiskReasons } from '../lib/high-risk.mjs
 const file = (path, extra = {}) => ({ path, previous: null, status: 'modified', changes: 2, patch: null, ...extra });
 const testFile = (patch, extra = {}) => file('packages/core/test/price.test.ts', { patch, ...extra });
 const reasons = (files, options = {}) =>
-  highRiskReasons({ files, rules: LOCAL_RULES, changedScripts: [], ...options }).map((r) => r.reason);
+  highRiskReasons({ files, rules: LOCAL_RULES, changedManifests: [], ...options }).map((r) => r.reason);
 
 describe('Pfade der Stufe „hoch“', () => {
   it.each([
@@ -18,6 +18,13 @@ describe('Pfade der Stufe „hoch“', () => {
     ['.claude/settings.json', 'Prüfregeln'],
     ['.claude/rules/testing.md', 'Prüfregeln'],
     ['vitest.config.ts', 'Prüfregeln'],
+    ['pnpm-workspace.yaml', 'Prüfregeln'],
+    ['docs/briefing.md', 'Prüfregeln'],
+    ['.claude/skills/fluvo-testlauf/SKILL.md', 'Prüfregeln'],
+    ['.claude/skills/fluvo-multi-tenant/SKILL.md', 'Prüfregeln'],
+    ['packages/db/test/helpers/tenants.ts', 'Prüfregeln'],
+    ['packages/db/test/global-setup.db.ts', 'Prüfregeln'],
+    ['apps/web-staff/test/setup.ts', 'Prüfregeln'],
     ['eslint.config.mjs', 'Prüfregeln'],
     ['tsconfig.base.json', 'Prüfregeln'],
     ['apps/web-staff/tsconfig.json', 'Prüfregeln'],
@@ -41,7 +48,7 @@ describe('Pfade der Stufe „hoch“', () => {
     ['deploy/server/proxy/dynamic/fluvo.yml', 'Auslieferung auf den Server'],
     ['Dockerfile', 'Auslieferung auf den Server'],
   ])('%s gehört zu %s', (path, reason) => {
-    expect(highRiskReasons({ files: [file(path)], rules: LOCAL_RULES, changedScripts: [] })).toEqual([
+    expect(highRiskReasons({ files: [file(path)], rules: LOCAL_RULES, changedManifests: [] })).toEqual([
       { reason, path },
     ]);
   });
@@ -74,7 +81,7 @@ describe('Pfade der Stufe „hoch“', () => {
     const tracked = execFileSync('git', ['ls-files'], { maxBuffer: 1 << 26 }).toString().trim().split('\n');
     const dead = Object.entries(LOCAL_RULES).flatMap(([reason, globs]) =>
       globs.filter(
-        (glob) => !tracked.some((path) => highRiskReasons({ files: [file(path)], rules: { [reason]: [glob] }, changedScripts: [] }).length > 0),
+        (glob) => !tracked.some((path) => highRiskReasons({ files: [file(path)], rules: { [reason]: [glob] }, changedManifests: [] }).length > 0),
       ),
     );
     expect(dead).toEqual([]);
@@ -82,13 +89,13 @@ describe('Pfade der Stufe „hoch“', () => {
 
   it('vereint zwei Listen: Was eine von beiden schützt, bleibt geschützt', () => {
     const rules = combineRules({ Geld: ['a.ts'] }, { Geld: ['b.ts'], Neu: ['c.ts'] });
-    expect(['a.ts', 'b.ts', 'c.ts', 'd.ts'].map((path) => highRiskReasons({ files: [file(path)], rules, changedScripts: [] }).length)).toEqual([1, 1, 1, 0]);
+    expect(['a.ts', 'b.ts', 'c.ts', 'd.ts'].map((path) => highRiskReasons({ files: [file(path)], rules, changedManifests: [] }).length)).toEqual([1, 1, 1, 0]);
   });
 });
 
 describe('geschwächte Prüfung', () => {
-  it('meldet geänderte Skripte in package.json', () => {
-    expect(reasons([file('package.json')], { changedScripts: ['packages/db/package.json'] })).toEqual(['Prüfregeln']);
+  it('meldet geänderte Skripte und neue Pakete in package.json', () => {
+    expect(reasons([file('package.json')], { changedManifests: ['packages/db/package.json'] })).toEqual(['Skripte oder neue Pakete']);
   });
 
   it('meldet eine gelöschte oder zu Nicht-Test umbenannte Testdatei', () => {
@@ -100,6 +107,41 @@ describe('geschwächte Prüfung', () => {
   it.each(['it.skip(', 'describe.skip(', 'test.todo(', 'it.only(', 'it.skipIf(slow)(', 'test.fixme('])(
     'meldet eine neue Marke %s',
     (mark) => expect(reasons([testFile(`@@ -1 +1 @@\n+  ${mark}'x', () => {});\n+  it('y', () => {});`)])).toEqual(['Test übersprungen']),
+  );
+
+  it.each(["it('x', { skip: true }, f);", "it('x', { timeout: 5, todo: true }, f);", 'ctx.skip();', 'context.skip();', '  skip();'])(
+    'meldet auch die Form %s',
+    (line) => expect(reasons([testFile(`@@ -0,0 +1,2 @@\n+  ${line}\n+  it('y', f);`)])).toEqual(['Test übersprungen']),
+  );
+
+  it('hält Text und fremde Felder nicht für eine Marke', () => {
+    const lines = ["it('runs read-only: a write is rejected', f);", "it('fails: 503', f);", 'queue.skip(3);', 'list.map(skipEmpty);'];
+    expect(reasons([testFile(`@@ -0,0 +1,4 @@\n${lines.map((line) => `+  ${line}`).join('\n')}`)])).toEqual([]);
+  });
+
+  it.each(['docs/price.test.ts', 'packages/core/__fixtures__/price.test.ts', 'packages/core/dist/price.test.ts'])(
+    'meldet einen Test, der nach %s verschoben nicht mehr läuft',
+    (path) => {
+      const moved = file(path, { status: 'renamed', previous: 'packages/core/test/price.test.ts', changes: 0 });
+      expect(reasons([moved])).toEqual(['Test gelöscht']);
+    },
+  );
+
+  it('meldet, wenn insgesamt weniger geprüft wird', () => {
+    const fewer = testFile('@@ -1,2 +1 @@\n-  expect(a).toBe(1);\n-  expect.soft(b).toBe(2);\n+  expect(a).toBe(1);');
+    expect(reasons([fewer])).toEqual(['Weniger Erwartungen']);
+    const elsewhere = file('packages/core/test/total.test.ts', { patch: '@@ -0,0 +1 @@\n+  expect(b).toBe(2);' });
+    expect(reasons([fewer, elsewhere])).toEqual([]);
+    expect(reasons([testFile('@@ -1 +1 @@\n-  expect(a).toBe(1);\n+  // expect(a).toBe(1);')])).toEqual(['Weniger Erwartungen']);
+  });
+
+  it.each(['/* eslint-disable max-lines */', '// eslint-disable-next-line no-empty', '// @ts-expect-error', '// @ts-nocheck', '// fluvo-pii-ok: x'])(
+    'meldet %s im Code',
+    (line) => {
+      const code = (patch) => file('packages/core/src/menu-reads.ts', { patch });
+      expect(reasons([code(`@@ -0,0 +1 @@\n+${line}`)])).toEqual(['Prüfung im Code abgeschaltet']);
+      expect(reasons([code(`@@ -1 +1 @@\n-${line}\n+  ${line}`)])).toEqual([]);
+    },
   );
 
   it('meldet keine Marke, die nur verschoben oder entfernt wurde', () => {

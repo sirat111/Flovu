@@ -25,8 +25,8 @@
 ## Abnahmekriterien
 
 - [x] Der Wächter mergt Änderungen der Stufe „hoch“ nie und nennt Bereich und Datei
-- [x] Er hält auch bei gelöschten, übersprungenen oder insgesamt weniger Tests an und bei geänderten Skripten in `package.json`
-- [x] Es gilt immer auch die Liste auf `main`: Ein Zweig kann sie nicht für sich selbst lockern
+- [x] Er hält auch bei gelöschten, übersprungenen oder insgesamt weniger Tests und Erwartungen an, bei abgeschalteten Prüfungen im Code und bei geänderten Skripten oder neuen Paketen
+- [x] Es gilt immer auch die Liste auf `main`: Ein Zweig kann sie nicht für sich selbst lockern, auch nicht mit einem eigenen Wächter
 - [x] Kein Eintrag der Liste zeigt ins Leere (Test)
 - [x] Reine Doku und gewöhnliche Änderungen mergt er weiter von selbst
 - [x] `pnpm seed` und `pnpm demo` prüfen die Datenbank, bevor sie die Anwendung laden
@@ -36,7 +36,7 @@
 - [x] 1 · Planen — Freigabe durch Sirat am 2026-12-23
 - [x] 2 · Testen zuerst — `high-risk.test.mjs`, `pr-merge.test.mjs` und `destructive-scripts-pilot-guard.test.ts` waren rot
 - [x] 3 · Bauen — Tests grün, Abbruch nach 0,09 statt 2,6 Sekunden
-- [x] 4 · Prüfen — zwei Prüfer ohne Vorwissen; zwei Blocker (Testlisten mit `it.each`, eine Anmelde-Datei) behoben
+- [x] 4 · Prüfen — drei Prüfer ohne Vorwissen; zwei Blocker (Testlisten mit `it.each`, eine Anmelde-Datei) behoben
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün; an zehn echten Pull Requests lesend erprobt; `pnpm demo` und `pnpm seed` an einer Wegwerf-Datenbank grün
 - [ ] 6 · Vorführen und Sichern
 
@@ -49,4 +49,4 @@
 
 **Ursache des zufälligen Rots:** Der Test startet Vorführung und Testdaten sechsmal als eigenes Programm. Jedes lud erst die ganze Anwendung und prüfte dann die Datenbank. Auf dem ausgelasteten Rechner dauerte das länger als die Grenze von 60 Sekunden. Der Schutz steht jetzt am Anfang.
 
-**Grenze des Wächters:** Er schützt vor Versehen, nicht vor Absicht. Gemessen an den Merges vom 9. bis 22. Dezember wären 46 von 69 liegen geblieben, weil viele Pakete mehrere heikle Bereiche zugleich anfassen; kleinere Pakete senken den Anteil.
+**Grenze des Wächters:** Er schützt vor Versehen, nicht vor Absicht. Gemessen an den Merges vom 9. bis 22. Dezember wären 50 von 69 liegen geblieben, weil viele Pakete mehrere heikle Bereiche zugleich anfassen; kleinere Pakete senken den Anteil.

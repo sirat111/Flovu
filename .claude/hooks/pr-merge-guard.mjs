@@ -45,7 +45,7 @@ const TEXT = {
   red: (r) => `NICHT gemergt, rot: ${r.failed.join(', ')}. Ursache beheben und pushen. ${AGAIN(r.number)}`,
   conflict: (r) => `NICHT gemergt: Konflikt mit main. Auflösen und pushen. ${AGAIN(r.number)}`,
   protected: (r) =>
-    `CI grün, aber NICHT gemergt, Stufe „hoch“: ${reasonList(r.reasons)}. Sirat in Alltagssprache sagen, was sich dort ändert, und ihn selbst mergen lassen.`,
+    `CI grün, aber NICHT gemergt, Stufe „hoch“: ${reasonList(r.reasons)}. Sirat in Alltagssprache sagen, was sich dort ändert, und ihn selbst mergen lassen. Liegt es nur an der Fassung des Wächters: aus einem Ordner auf aktuellem main neu starten.`,
   draft: () => 'Entwurf, wird nicht gemergt. `gh pr ready` startet den Wächter.',
   closed: () => 'Ohne Merge geschlossen, Wächter beendet.',
   fork: () => 'Kommt aus einem fremden Repo, wird nie automatisch gemergt.',

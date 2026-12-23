@@ -22,7 +22,15 @@
     "tools/lint-limits/**",
     "tools/merge-gate/**",
     "tools/process-traces/**",
-    "tools/throwaway-db/**"
+    "tools/throwaway-db/**",
+    ".claude/skills/fluvo-multi-tenant/**",
+    ".claude/skills/fluvo-testlauf/**",
+    "docs/briefing.md",
+    "pnpm-workspace.yaml",
+    "**/test/helpers/**",
+    "**/test/global-setup*.ts",
+    "**/test/load-env.ts",
+    "**/test/setup.ts"
   ],
   "Datenbank und Mandantentrennung": [
     "packages/db/migrations/**",
