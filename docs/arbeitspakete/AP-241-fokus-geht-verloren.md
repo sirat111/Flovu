@@ -1,14 +1,14 @@
 # AP-241 · Tastatur-Fokus geht nach einem Tipp nicht mehr verloren
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-18 · **Zuletzt geändert:** 2026-12-18
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-18 · **Zuletzt geändert:** 2026-12-23
 - **Herkunft:** Vorschlag Jarvis (Fund aus [Flovu#356](https://github.com/sirat111/Flovu/pull/356))
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-18
 - **Phase:** Sichern
 - **Rang:** 2.95415 — Notwendigkeit: kann jeden Pull Request am Pflicht-Tor `e2e-gate` zufällig rot machen und nimmt Menschen mit Tastatur oder Vorleser den Platz
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-18 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-18 · **Fertig am:** 2026-12-23
 
 ## Ziel
 
@@ -77,17 +77,17 @@ Klappt man im Positionsblatt die Extras zu, gehört der Fokus auf den Knopf „E
 - [x] 3 · Bauen — Scheibe A: 3.271 Tests der Bestellbereiche und der App-Hülle grün; Scheibe B: 4.376 Tests samt Inhaber-Bereich grün
 - [x] 4 · Prüfen — Scheibe A: `code-reviewer`, `react-reviewer`, `a11y-architect` ohne Vorwissen, Blocker: keine. Scheibe B ebenso; behoben: Der Testhelfer räumt seine Fokus-Regel jetzt auch nach einem Abbruch weg
 - [x] 5 · Verifizieren — Scheibe A am 2026-12-18: `pnpm check:throwaway` grün (19.594 Unit- und Oberflächen-, 7.928 Datenbank-Tests); `extras-tastatur`, `suche-extras` und `zoom-kontrast` im Browser unverändert grün (64 Tests); keine neue Abhängigkeit, `pnpm audit --prod`: eine mittlere Meldung; `security-reviewer` ohne Blocker; Abdeckung nur für die geänderten Dateien gemessen (Zeilen 99 %, Zweige 93 %), weil die Wegwerf-Datenbank `test:coverage` nicht zulässt. Scheibe B am 2026-12-18: `pnpm check:throwaway` grün (19.825 und 7.949 Tests); danach nur Testhelfer und Doku geändert, betroffene Tests erneut grün; `security-reviewer` ohne Blocker; Browser-Tests nur in der CI, Abdeckung nicht gemessen
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-23 (`pnpm serve:throwaway` auf `main`)
 
 ## Braucht von Sirat
 
 - Ansage zum Code: am 2026-12-18 erteilt.
 - Ansage zu Commit, Push und Pull Request: für beide Scheiben am 2026-12-18 erteilt.
-- Vorführung am Tablet, möglichst mit TalkBack: Prüfer und Tests sahen kein echtes Gerät.
-- Merge der beiden Pull Requests, Scheibe A zuerst.
+- Vorführung: am 2026-12-23 bestätigt, an der lokal gestarteten App.
+- Merge: beide Pull Requests am 2026-12-18 gemergt.
 
 ## Ergebnis
 
-Scheibe A (Bestellseiten, [Flovu#358](https://github.com/sirat111/Flovu/pull/358)) und Scheibe B (Inhaber-Bereich) sind gebaut und geprüft: Das Nachziehen des Fokus läuft direkt beim Zeichnen und kann beim nächsten Tipp nicht mehr ausstehen. Der Testhelfer `apps/web-staff/test/pending-effects.tsx` stellt die Lücke ohne Wartezeit her und meldet sich, wenn er sie nicht trifft.
+Scheibe A (Bestellseiten, [Flovu#358](https://github.com/sirat111/Flovu/pull/358)) und Scheibe B (Inhaber-Bereich, [Flovu#359](https://github.com/sirat111/Flovu/pull/359)) sind gebaut, geprüft und in `main`: Das Nachziehen des Fokus läuft direkt beim Zeichnen und kann beim nächsten Tipp nicht mehr ausstehen. Der Testhelfer `apps/web-staff/test/pending-effects.tsx` stellt die Lücke ohne Wartezeit her und meldet sich, wenn er sie nicht trifft.
 
-**Offen:** Vorführung, Merge.
+**Ungeprüft:** echtes Tablet mit Tastatur und TalkBack.
