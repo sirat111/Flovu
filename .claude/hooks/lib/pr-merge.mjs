@@ -1,0 +1,169 @@
+// Regeln des Merge-Wächters (pr-merge-guard.mjs), ohne Netz und ohne eigene Uhr. GitHub sperrt `main` selbst,
+// solange `merge-gate` und `e2e-gate` nicht grün sind (.github/rulesets/main.json). Der Wächter ist strenger:
+// Auch jede Prüfung, die GitHub nicht verlangt (Image, Türsteher, Server), muss fertig und grün sein.
+
+export const REPO = 'sirat111/Flovu';
+const REQUIRED_GATES = ['merge-gate', 'e2e-gate'];
+// Damit kann ein Pull Request seine eigene Prüfung ändern; Grün beweist dann nichts (docs/entwicklung.md
+// „Schutz von main“).
+const PROTECTED_PATHS = ['.github/', 'tools/merge-gate/'];
+
+const MINUTE = 60_000;
+export const LIMITS = Object.freeze({
+  pollMs: MINUTE / 2,
+  totalMs: 170 * MINUTE,
+  newPullRequestMs: 15 * MINUTE,
+  updates: 5,
+  mergeAttempts: 3,
+  errorsInARow: 20,
+  // So lange darf GitHub nach dem letzten grünen Lauf brauchen, bis es den Merge freigibt.
+  stuckPolls: 20,
+});
+
+export const isProtectedPath = (path) => PROTECTED_PATHS.some((prefix) => path.startsWith(prefix));
+
+const PASSED = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
+const UNFINISHED = new Set(['', 'PENDING', 'EXPECTED']);
+
+// Nach einer Wiederholung stehen alter und neuer Lauf nebeneinander; es zählt der neuere.
+function latestChecks(rollup) {
+  const latest = new Map();
+  for (const item of rollup ?? []) {
+    const name = item.name ?? item.context;
+    const key = `${item.workflowName ?? ''}/${name}`;
+    const startedAt = item.startedAt ?? '';
+    const known = latest.get(key);
+    if (known && known.startedAt > startedAt) continue;
+    const unfinished = item.status !== undefined && item.status !== 'COMPLETED';
+    latest.set(key, { name, startedAt, result: unfinished ? '' : (item.conclusion ?? item.state ?? '') });
+  }
+  return [...latest.values()];
+}
+
+const stop = (outcome, extra = {}) => ({ action: 'stop', outcome, ...extra });
+
+/** Was mit dem Pull Request in diesem Augenblick zu tun ist: merge, update, wait oder stop. */
+export function decide(pr) {
+  if (pr.state === 'MERGED') return stop('merged');
+  if (pr.state !== 'OPEN') return stop('closed');
+  if (pr.isDraft) return stop('draft');
+  if (pr.isCrossRepository) return stop('fork');
+  if (pr.baseRefName !== 'main') return stop('other-base');
+
+  const checks = latestChecks(pr.statusCheckRollup);
+  // Unbekannte Ergebnisse zählen als rot, nicht als grün.
+  const failed = checks.filter((c) => !PASSED.has(c.result) && !UNFINISHED.has(c.result));
+  if (failed.length > 0) return stop('red', { failed: failed.map((c) => c.name) });
+  if (pr.mergeStateStatus === 'DIRTY') return stop('conflict');
+  if (pr.mergeStateStatus === 'BEHIND') return { action: 'update' };
+
+  const gatesGreen = REQUIRED_GATES.every((gate) =>
+    checks.some((c) => c.name === gate && c.result === 'SUCCESS'),
+  );
+  const green = gatesGreen && checks.every((c) => PASSED.has(c.result));
+  if (!green) return { action: 'wait', green: false };
+  return pr.mergeStateStatus === 'CLEAN' ? { action: 'merge' } : { action: 'wait', green: true };
+}
+
+// `gh` am Anfang eines Befehls, auch nach `&&`, in `$(…)`, nach `$url =` oder Umgebungsvariablen.
+const ghCommand = (sub) => new RegExp(`(?:^|[\\n;&|(=])\\s*(?:\\w+=\\S*\\s+)*gh\\s+pr\\s+${sub}\\b[^\\n;&|]*`, 'i');
+const CREATE = ghCommand('create');
+const READY = ghCommand('ready');
+
+/** Der Pull Request, den ein Befehl erstellt oder freigegeben hat; null, wenn der Befehl das nicht tat. */
+export function pullRequestFromHook(input) {
+  const command = String(input.tool_input?.command ?? '');
+  const response = input.tool_response ?? {};
+  const output = typeof response === 'string' ? response : `${response.stdout ?? ''}\n${response.stderr ?? ''}`;
+  const create = CREATE.exec(command);
+  const ready = create ? null : READY.exec(command);
+  if (!create && !ready) return null;
+
+  const pattern = create
+    ? new RegExp(`https://github\\.com/${REPO}/pull/(\\d+)`, 'gi')
+    : new RegExp(`${REPO}#(\\d+) is (?:marked as|already) "ready for review"`, 'gi');
+  const numbers = [...new Set([...output.matchAll(pattern)].map((match) => Number(match[1])))];
+  if (numbers.length === 1) return { number: numbers[0], created: Boolean(create) };
+  if (numbers.length === 0) {
+    if (/\s--(?:help|dry-run|web|undo)\b/.test((create ?? ready)[0])) return null;
+    if (/https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/i.test(output)) return null;
+  }
+  return { unclear: true };
+}
+
+const VIEW_FIELDS =
+  'number,state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeStateStatus,createdAt,statusCheckRollup';
+
+/** Die vier Zugriffe auf GitHub; `gh` ruft die Kommandozeile auf und liefert ihre Ausgabe. */
+export function createGitHub(gh) {
+  const api = `repos/${REPO}/pulls`;
+  return {
+    view: async (number) =>
+      JSON.parse(await gh('pr', 'view', String(number), '--repo', REPO, '--json', VIEW_FIELDS)),
+    // Über die Schnittstelle statt `gh pr view --json files`: das endet nach 100 Dateien. Bei Umbenennungen
+    // zählt auch der alte Ort.
+    files: async (number) => {
+      const jq = '.[] | [.filename, .previous_filename // empty] | @json';
+      const lines = await gh('api', '--paginate', `${api}/${number}/files?per_page=100`, '--jq', jq);
+      return lines.split('\n').filter(Boolean).flatMap((line) => JSON.parse(line));
+    },
+    merge: (number, sha) =>
+      gh('pr', 'merge', String(number), '--repo', REPO, '--merge', '--match-head-commit', sha),
+    update: (number, sha) =>
+      gh('api', '--method', 'PUT', `${api}/${number}/update-branch`, '-f', `expected_head_sha=${sha}`),
+  };
+}
+
+/**
+ * Beobachtet einen Pull Request, bis er gemergt ist oder ein Mensch gebraucht wird. `github` liefert view,
+ * files, merge und update; gemergt wird nur genau der Commit, dessen Prüfungen grün waren.
+ */
+export async function watchPullRequest({ number, github, now, sleep, justCreated = false }) {
+  const start = now();
+  let updates = 0;
+  let updatedSha = null;
+  let mergeAttempts = 0;
+  let refusal = 'Merge angenommen, aber ohne Wirkung';
+  let errors = 0;
+  let stuck = 0;
+  const end = (outcome, extra = {}) => ({ number, updates, outcome, ...extra });
+
+  for (let first = true; now() - start < LIMITS.totalMs; first = false) {
+    if (!first) await sleep(LIMITS.pollMs);
+    try {
+      const pr = await github.view(number);
+      if (first && justCreated && now() - Date.parse(pr.createdAt) > LIMITS.newPullRequestMs) {
+        return end('not-new');
+      }
+      const next = decide(pr);
+      if (next.action === 'stop') {
+        const { action: _action, outcome, ...details } = next;
+        return end(outcome, outcome === 'merged' ? { byGuard: mergeAttempts > 0 } : details);
+      }
+      if (next.action === 'merge') {
+        const locked = (await github.files(number)).filter(isProtectedPath);
+        if (locked.length > 0) return end('protected', { files: locked });
+        if (mergeAttempts >= LIMITS.mergeAttempts) return end('merge-refused', { detail: refusal });
+        mergeAttempts += 1;
+        try {
+          await github.merge(number, pr.headRefOid);
+        } catch (error) {
+          // Vielleicht kam nur die Antwort nicht an; die nächste Abfrage zeigt es.
+          refusal = error.message;
+        }
+      } else if (next.action === 'update' && pr.headRefOid !== updatedSha) {
+        if (updates >= LIMITS.updates) return end('always-behind');
+        await github.update(number, pr.headRefOid);
+        updates += 1;
+        updatedSha = pr.headRefOid;
+      }
+      stuck = next.green ? stuck + 1 : 0;
+      if (stuck >= LIMITS.stuckPolls) return end('stuck', { detail: pr.mergeStateStatus });
+      errors = 0;
+    } catch (error) {
+      errors += 1;
+      if (errors >= LIMITS.errorsInARow) return end('github-error', { detail: error.message });
+    }
+  }
+  return end('timeout');
+}
