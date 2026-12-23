@@ -549,51 +549,88 @@ describe('migrateDatabase: lock timeout', () => {
 
 // Ein Umbau, der mit einer anderen Sitzung in eine Verklemmung geraet, bricht PostgreSQL mit 40P01 ab. Wie nach der
 // Sperrfrist ist die Transaktion zurueckgerollt, ein neuer Versuch gefahrlos.
+//
+// Wen PostgreSQL abbricht, haengt an der Reihenfolge: Jede Sitzung prueft je Wartevorgang genau einmal, nach
+// `deadlock_timeout`, und bricht sich selbst ab, wenn der Kreis dann geschlossen ist. Der Umbau muss den Kreis deshalb
+// als Letzter schliessen, nachdem die Pruefung der anderen Sitzung ohne Befund vorbei ist. Die Testmigration wartet
+// dafuer zwischen ihren beiden Tabellen an einer dritten, dem Tor.
 describe('migrateDatabase: deadlock', () => {
+  // Die Fristen steigen: Wartezeit im Testaufbau, Test, Sperrfrist des Umbaus. So nennt ein haengender Aufbau seinen
+  // Grund, und ein `lock_timeout` innerhalb der Testfrist kann nur von der Verklemmung kommen.
+  const WAIT_LIMIT_MS = 25_000;
+  const TEST_TIMEOUT_MS = 90_000;
+  const LOCK_TIMEOUT_MS = '180000';
   let holder: Client | undefined;
+  let gatekeeper: Client | undefined;
 
   afterEach(async () => {
+    // Zuerst das Tor: Bricht der Test vorher ab, wartet der Umbau noch dort und `holder` auf den Umbau.
+    await gatekeeper?.query('rollback').catch(() => undefined);
+    await closeQuietly(gatekeeper);
+    gatekeeper = undefined;
     await holder?.query('rollback').catch(() => undefined);
     await closeQuietly(holder);
     holder = undefined;
   });
 
-  // Bis der Umbau auf die Sperre der zweiten Tabelle wartet; die erste haelt er dann schon.
-  async function untilMigrationWaits(): Promise<void> {
-    for (let attempt = 0; attempt < 200; attempt += 1) {
+  // Bis eine Sitzung seit `checks` mal `deadlock_timeout` auf die Tabelle wartet, gemessen an der Uhr der Datenbank.
+  async function untilWaitingFor(table: string, checks: number): Promise<void> {
+    const deadline = Date.now() + WAIT_LIMIT_MS;
+    while (Date.now() < deadline) {
       const res = await migrator.query<{ n: number }>(
-        `select count(*)::int as n from pg_stat_activity
-          where wait_event_type = 'Lock' and query like '%migrator_fixture_deadlock"."second%'`,
+        `select count(*)::int as n from pg_locks
+          where not granted and relation = to_regclass($1)
+            and clock_timestamp() - waitstart >= $2::int * current_setting('deadlock_timeout')::interval`,
+        [table, checks],
       );
       if ((res.rows[0]?.n ?? 0) > 0) return;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    throw new Error('migration never waited for the lock');
+    throw new Error(`test: no session waited long enough for ${table}`);
   }
 
-  it('reports a deadlock like the lock timeout and leaves nothing applied', async () => {
-    await migrator.query('create schema migrator_fixture_deadlock');
-    await migrator.query('create table migrator_fixture_deadlock.first (id integer)');
-    await migrator.query('create table migrator_fixture_deadlock.second (id integer)');
-    holder = await connectMigrator();
-    await holder.query('begin');
-    await holder.query('lock table migrator_fixture_deadlock.second in access share mode');
+  it(
+    'reports a deadlock like the lock timeout and leaves nothing applied',
+    async () => {
+      await migrator.query('create schema migrator_fixture_deadlock');
+      await migrator.query('create table migrator_fixture_deadlock.first (id integer)');
+      await migrator.query('create table migrator_fixture_deadlock.gate (id integer)');
+      await migrator.query('create table migrator_fixture_deadlock.second (id integer)');
+      gatekeeper = await connectMigrator();
+      await gatekeeper.query('begin');
+      await gatekeeper.query('lock table migrator_fixture_deadlock.gate in access exclusive mode');
+      holder = await connectMigrator();
+      await holder.query('begin');
+      await holder.query('lock table migrator_fixture_deadlock.second in access share mode');
 
-    // Die Sperrfrist liegt weit ueber der Pruefung auf Verklemmung (1 s): Abgebrochen wird an der Verklemmung.
-    const running = migrateDatabase(config({ FLOVU_MIGRATE_LOCK_TIMEOUT_MS: '20000' }), {
-      migrationsFolder: DEADLOCK.folder,
-      migrationsSchema: DEADLOCK.ledger,
-    });
-    await untilMigrationWaits();
-    // Die zweite Sitzung greift jetzt nach der ersten Tabelle, die der Umbau haelt: eine Verklemmung. Der Umbau wartet
-    // schon laenger und erkennt sie zuerst; danach bekommt die Sitzung ihre Sperre.
-    const holding = holder.query('lock table migrator_fixture_deadlock.first in access share mode');
+      const running = migrateDatabase(config({ FLOVU_MIGRATE_LOCK_TIMEOUT_MS: LOCK_TIMEOUT_MS }), {
+        migrationsFolder: DEADLOCK.folder,
+        migrationsSchema: DEADLOCK.ledger,
+      });
+      // Am Tor haelt der Umbau die erste Tabelle schon und hat die zweite noch nicht verlangt.
+      await untilWaitingFor('migrator_fixture_deadlock.gate', 0);
+      const holding = holder.query(
+        'lock table migrator_fixture_deadlock.first in access share mode',
+      );
+      // Sofort abgefangen: Bricht der Aufbau danach ab, verdeckt keine unbehandelte Ablehnung seinen Grund.
+      const settled = Promise.allSettled([running, holding]);
+      // Die Pruefung von `holder` kommt nach einer Frist; die beiden weiteren sind Abstand fuer einen langsamen Rechner.
+      await untilWaitingFor('migrator_fixture_deadlock.first', 3);
+      // Jetzt verlangt der Umbau die zweite Tabelle und schliesst den Kreis. Nur seine Pruefung steht noch aus.
+      await gatekeeper.query('commit');
 
-    expect(await running).toEqual({ ok: false, error: 'lock_timeout' });
-    await holding;
-    expect(await exists('migrator_fixture_deadlock.created_before_deadlock')).toBe(false);
-    expect(await ledgerCreatedAt(DEADLOCK.ledger)).toEqual([]);
-  });
+      const [migration, other] = await settled;
+      expect(migration).toEqual({
+        status: 'fulfilled',
+        value: { ok: false, error: 'lock_timeout' },
+      });
+      // Die andere Sitzung laeuft weiter und bekommt ihre Sperre.
+      expect(other.status).toBe('fulfilled');
+      expect(await exists('migrator_fixture_deadlock.created_before_deadlock')).toBe(false);
+      expect(await ledgerCreatedAt(DEADLOCK.ledger)).toEqual([]);
+    },
+    TEST_TIMEOUT_MS,
+  );
 });
 
 // Eine Migration kann ihre eigene, kuerzere Sperrfrist setzen (`SET LOCAL lock_timeout`), etwa unter der Pruefung auf
