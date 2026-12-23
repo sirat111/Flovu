@@ -1,14 +1,14 @@
 # AP-245 · Betreiber-Bereich: Restaurant-App im Zugriff öffnen (S4)
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-19 · **Zuletzt geändert:** 2026-12-23
 - **Herkunft:** Vorschlag Jarvis (nach Sirats Vorführung am 2026-12-19: „ich kann nur ansehen“)
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Schritt 1, danach Schritte 2 bis 4)
-- **Phase:** 6 · Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 5.64 — Nutzen: ohne geöffnete App kann der Betreiber im Browser nicht helfen; Risiko: ein Fehlklick steht unveränderlich im Event-Log eines Kunden
 - **Epic:** AP-205
-- **In Arbeit seit:** 2026-12-23 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-23 · **Fertig am:** 2026-12-23
 
 ## Ziel
 
@@ -136,7 +136,7 @@ Bekannte Grenzen, die bleiben (Sirat 2026-12-19): Der Betreiber sieht neue Beste
 - [x] 3 · Bauen — alle vier Schritte: Tests grün, keine Hook-Blockade offen; Schutztests durch probeweises Entfernen der Sperre rot gesehen
 - [x] 4 · Prüfen — Schritt 1: `code-reviewer`, `react-reviewer`, `a11y-architect`, `security-reviewer`, `tenant-isolation-guard`, `type-design-analyzer`, `silent-failure-hunter` (ohne Vorwissen), Blocker: keine. Schritte 2 bis 4 je mit eigenen Prüfern, Blocker: keine. Zusammenführung: `code-reviewer`, Blocker: keine; sein Fund (Papier beim Start ohne Netz) ist behoben
 - [x] 5 · Verifizieren — Schritt 1: `pnpm check:throwaway` grün, Browser-Läufe `betreiber-*` 14 von 14; `pnpm audit --prod` meldet nur das Paketwerkzeug pnpm ([Flovu#375](https://github.com/sirat111/Flovu/pull/375)); Abdeckung gezielt gemessen (`write-lock.tsx` 97 %, Bestell-Befehle und Nachdruck über 92 %), nicht über das ganze Repo. Gemeinsamer Stand der vier Schritte: `pnpm check:throwaway` grün (im zweiten Anlauf; im ersten liefen zwei Tests des Vorführ-Skripts in die Zeitgrenze, allein grün), 93 von 93 Browser-Läufen (`betreiber-*`, Hülle, Offline, Rückrufe, Anmelden); Abdeckung nicht über das ganze Repo, `pnpm test:coverage` braucht eine Umgebungsdatei
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung aller vier Schritte bestätigt am 2026-12-23; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
@@ -165,12 +165,11 @@ Angefragt 2026-12-19.
 
 Offen:
 
-- Vorführung der vier Schritte in einem Durchgang bestätigen; danach den gemeinsamen Pull Request freigeben
 - Antwort des Anwalts auf Q116, bevor der Schalter in Produktion angeht (wie AP-222)
 
 ## Ergebnis
 
-**Alle vier Schritte gebaut und geprüft (2026-12-23), Vorführung steht aus.** Schritt 1 liegt auf `main` ([Flovu#377](https://github.com/sirat111/Flovu/pull/377)), Schritte 2 bis 4 kommen in einem gemeinsamen Pull Request (Sirat 2026-12-23). Nicht ausgeliefert; der Schalter bleibt in Produktion aus (Q116). Am Verhalten des Servers änderte sich nur die Auskunft über die Befugnisse.
+**Alle vier Schritte gebaut, geprüft und vorgeführt (2026-12-23).** Schritt 1 liegt auf `main` ([Flovu#377](https://github.com/sirat111/Flovu/pull/377)), Schritte 2 bis 4 kamen in einem gemeinsamen Pull Request ([Flovu#381](https://github.com/sirat111/Flovu/pull/381)). Nicht ausgeliefert; der Schalter bleibt in Produktion aus (Q116). Am Verhalten des Servers änderte sich nur die Auskunft über die Befugnisse.
 
 - **Schritt 1:** Die App kennt die Befugnisse und öffnet damit die Bestell-Handlungen samt Nachdruck und Suche in „Heute“. „Im Zugriff“ und „darf ich das“ sind getrennt: kein Takt, keine Live-Meldung, nichts auf dem Rechner.
 - **Schritt 2:** Der Betreiber nimmt Bestellungen auf, ändert sie und druckt den geänderten Bon; einen Rückruf-Zettel kann er in die Annahme übernehmen, erledigen nicht. Gesamtpreis von Hand, Mindestbestellwert und offene Adresse sind gesperrt, nach derselben Regel im Schema-Paket, die der Server prüft. Entwürfe enden mit dem Zugriff; blieb eine Anlage ohne Bestätigung, sagt „Zugriff beendet“ das.
