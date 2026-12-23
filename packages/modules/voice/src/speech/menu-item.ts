@@ -110,6 +110,11 @@ export function speakMenuItemCheck(result: MenuItemCheck, call: SpokenMenuItemCa
         `Meinen Sie ${either(result.candidates.map((c) => c.name))}?`,
         'Dazu gibt es mehrere Gerichte. Welches genau?',
       );
+    case 'similar':
+      return fitting(
+        `Meinen Sie ${either(result.candidates.map((c) => c.name))}?`,
+        'Das habe ich nicht genau verstanden. Wie heißt das Gericht?',
+      );
     case 'combo_found':
     case 'combo_ambiguous':
     case 'combo_unavailable':

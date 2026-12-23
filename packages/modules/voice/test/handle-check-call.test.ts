@@ -1,6 +1,7 @@
 import { expectsContactName, type OrderCheckContext } from '@fluvo/core';
 import {
   checkAnswerBySchema,
+  createCallRepeats,
   handleFunctionCall,
   type CheckCall,
   type CheckCallContext,
@@ -179,6 +180,7 @@ function recorder(mode: 'answer' | 'throw'): Recorder {
       startedMs: 1000,
       checkAnswer: checkAnswerBySchema,
       expired: () => false,
+      repeats: createCallRepeats().of('tenant', CALL_ID),
     },
     reports,
     calls,
@@ -509,17 +511,43 @@ describe('handleCheckCall: invalid arguments', () => {
   });
 
   // Ohne Pfad wuesste die KI nicht, welches Feld sie berichtigen soll.
-  it.each([
-    [{ item_id: ITEM, size: 'groß', variant_id: VARIANT }, 'variant_id'],
-    [{ query: 'Pizza Probe', item_id: ITEM }, 'item_id'],
-    [{ size: 'groß' }, 'query'],
-  ])('names the field of a conflicting dish or size: %j', async (args, path) => {
+  it('names the field that is missing', async () => {
     const rec = recorder('answer');
-    const answer = await handleCheckCall({ name: 'check_menu_item', args }, CTX, rec.deps);
+    const call = { name: 'check_menu_item', args: { size: 'groß' } };
+    const answer = await handleCheckCall(call, CTX, rec.deps);
     if (answer.ok || answer.error !== 'invalid_arguments') throw new Error('expected rejection');
-    expect(answer.issues).toEqual([{ path, code: 'custom' }]);
+    expect(answer.issues).toEqual([{ path: 'query', code: 'custom' }]);
     expect(rec.calls).toEqual([]);
   });
+
+  // Was der Gast nicht gesagt hat, schickt das Sprachmodell gern leer mit; die Menge gehoert erst ans Angebot.
+  it.each([
+    [{ query: 'Vesuvio', item_id: null, size: '', variant_id: null, order_type: '' }],
+    [{ query: 'Vesuvio', extras: null, without: [], choice_ids: null, option_ids: null }],
+    [{ query: 'Vesuvio', extras: ['', ' '], without: [null], removed_ingredient_ids: [''] }],
+    [{ query: ' Vesuvio ', quantity: 2 }],
+  ])('drops what was not said: %j', async (args) => {
+    const rec = recorder('answer');
+    const answer = await handleCheckCall({ name: 'check_menu_item', args }, CTX, rec.deps);
+    expect(answer).toMatchObject({ ok: true, result: { outcome: 'found' } });
+    const [passed] = rec.calls[0]?.args ?? [];
+    expect(passed).toMatchObject({ query: 'Vesuvio' });
+    expect(Object.keys(passed ?? {}).sort()).not.toEqual(
+      expect.arrayContaining(['item_id', 'size', 'variant_id', 'order_type', 'quantity']),
+    );
+  });
+
+  // Ein Wunsch in einem unbekannten Feld ginge sonst still verloren.
+  it.each([{ note: 'schön scharf' }, { choice: 'Penne' }, { extras: [7] }, { size: 32 }])(
+    'still rejects what it cannot read: %j',
+    async (more) => {
+      const rec = recorder('answer');
+      const args = { query: 'Vesuvio', ...more };
+      const answer = await handleCheckCall({ name: 'check_menu_item', args }, CTX, rec.deps);
+      expect(answer).toMatchObject({ ok: false, error: 'invalid_arguments' });
+      expect(rec.calls).toEqual([]);
+    },
+  );
 
   it('rejects arguments that are no object at all', async () => {
     for (const args of [null, 'Pizza', 42, [PHONE]]) {

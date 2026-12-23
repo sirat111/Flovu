@@ -52,6 +52,7 @@ const RULE_LABELS: Readonly<Record<RetellSetupRule, string>> = {
   webhook: 'nur das Ereignis „Anruf beendet“ an eine feste Adresse',
   transfer_number_scope: 'Durchstell-Nummer nur im Durchstell-Knoten',
   boosted_keywords: 'Hörhilfe-Wörter in der Grenze, ohne Platzhalter',
+  menu_names: 'Namen der Karte nur im Aufnahme-Knoten, ohne geschweifte Klammern',
   language: 'Deutsch',
   model: 'Sprachmodell der Vorlage',
   price_in_text: 'kein Betrag in einem Text der KI',

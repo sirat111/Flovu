@@ -7,6 +7,8 @@ import {
   RETELL_GREETING,
   RETELL_LISTENING_NODE_IDS,
   RETELL_MAX_BOOSTED_KEYWORDS,
+  RETELL_MENU_DISH_PREFIX,
+  RETELL_MENU_SIZE_PREFIX,
   RETELL_PRIVACY_TEXT,
   RETELL_SETUP_LIMITS,
   RETELL_SETUP_RULES,
@@ -68,6 +70,23 @@ const HANDOVER_PROMISE = /verbinde|verbunden|zurückruf|ruft Sie[^.]*zurück/i;
 const SERVER_SENTENCE = /\{\{\s*[A-Za-z0-9_]*say[A-Za-z0-9_]*\s*\}\}/;
 // Ein Satz in deutschen Anführungszeichen innerhalb eines Prompts: Den spricht die KI wörtlich.
 const QUOTED = /„([^“"]*)[“"]/g;
+
+// Die Namen der Karte stehen als Daten im Aufnahme-Knoten (ADR 0068 Nachtrag 2026-12-23), je Art eine Zeile mit festem
+// Anfang. Für die Text-Regeln (Preis, Rufnummer, Testwert) sind sie keine Anweisung: „0,33 l“ oder „Pizza Nr. 12“ ist
+// ein Name. Darum fallen diese Zeilen aus dem geprüften Text; ein echter Preis in einem festen Satz bleibt sichtbar.
+const MENU_NAMES_NODE: (typeof RETELL_LISTENING_NODE_IDS)[number] = 'take';
+const MENU_NAME_PREFIXES = [RETELL_MENU_DISH_PREFIX, RETELL_MENU_SIZE_PREFIX];
+const isMenuNameLine = (line: string): boolean =>
+  MENU_NAME_PREFIXES.some((prefix) => line.startsWith(prefix));
+const menuNameLinesOf = (value: unknown): string[] =>
+  stringsOf(value)
+    .flatMap((text) => text.split('\n'))
+    .filter(isMenuNameLine);
+const withoutMenuNameLines = (text: string): string =>
+  text
+    .split('\n')
+    .filter((line) => !isMenuNameLine(line))
+    .join('\n');
 
 const KNOWN_FUNCTIONS: ReadonlySet<string> = new Set(VOICE_FUNCTION_NAMES);
 // Nächste Schritte, nach denen ein Satz des Servers gesprochen werden darf: alle außer der Übergabe.
@@ -142,7 +161,7 @@ function templateTexts(flow: RetellFlow): string[] {
       nodes: flow.nodes.map((node) =>
         Object.fromEntries(Object.entries(node).filter(([key]) => key !== 'boosted_keywords')),
       ),
-    }),
+    }).map(withoutMenuNameLines),
     ...Object.values(flow.default_dynamic_variables).map(withoutName),
   ];
 }
@@ -334,8 +353,23 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
           RETELL_BUILTIN_VARIABLES.has(name) || Object.hasOwn(flow.default_dynamic_variables, name),
       ),
   test_value: (setup) =>
-    !stringsOf(setup).some((s) => STUDIO_TEST_VALUES.some((value) => s.includes(value))),
-  phone_number: (setup) => !stringsOf(setup).some((s) => PHONE.test(s)),
+    !stringsOf(setup)
+      .map(withoutMenuNameLines)
+      .some((s) => STUDIO_TEST_VALUES.some((value) => s.includes(value))),
+  phone_number: (setup) =>
+    !stringsOf(setup)
+      .map(withoutMenuNameLines)
+      .some((s) => PHONE.test(s)),
+  // Die Namen der Karte stehen nur im Aufnahme-Knoten und tragen keine geschweiften Klammern: Ein `{{…}}` aus einem Namen
+  // ergäbe eine Retell-Variable (wie bei der Hörhilfe, R14). Anderswo machten sie jede Anfrage länger, im globalen Prompt
+  // die an jedem Knoten.
+  menu_names: ({ flow }) => {
+    const elsewhere = { ...flow, nodes: flow.nodes.filter((node) => node.id !== MENU_NAMES_NODE) };
+    return (
+      menuNameLinesOf(elsewhere).length === 0 &&
+      menuNameLinesOf(flow).every((line) => !/[{}]/.test(line))
+    );
+  },
   code_node: ({ flow }) => flow.nodes.every((node) => node.type !== 'code'),
   // Jede Kennung gibt es nur einmal: Unter einer doppelten Kennung stünde nicht fest, welchen Knoten eine Kante oder
   // welches Werkzeug ein Knoten meint, und die Prüfliste sähe womöglich ein anderes Werkzeug als Retell.

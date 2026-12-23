@@ -4,7 +4,7 @@
 - **Angelegt:** 2026-12-19 · **Zuletzt geändert:** 2026-12-23
 - **Herkunft:** Vorschlag Jarvis (nach Sirats Vorführung am 2026-12-19: „ich kann nur ansehen“)
 - **Roadmap-Schritt:** 7
-- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (nur Schritt 1)
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Schritt 1, danach Schritte 2 bis 4)
 - **Phase:** 6 · Vorführen und Sichern
 - **Rang:** 5.64 — Nutzen: ohne geöffnete App kann der Betreiber im Browser nicht helfen; Risiko: ein Fehlklick steht unveränderlich im Event-Log eines Kunden
 - **Epic:** AP-205
@@ -157,6 +157,7 @@ Angefragt 2026-12-19.
   - Vor Schritt 1 ein Entwurf im Prototyp für „gesperrt neben offen“ und den neuen Balken
 - Bau-Platz: AP-245 belegt keinen Platz, solange nicht gebaut wird; seit der Code-Ansage am 2026-12-23 ist es `in Arbeit`
 - Start des Pakets in einer eigenen Sitzung: 2026-12-23 („Ap 245 startest du in einer separten Sitzung“). Das ist keine Code-Ansage
+- Code-Ansage: Schritt 1 am 2026-12-23 („Ja, Schritt 1 bauen“); Schritte 2, 3 und 4 am selben Tag, parallel in eigenen Sitzungen („Alle andere schritte separat in ihren eignen sitzung und worktreee starten“)
 - Start des Vorab-Schritts „Entwurf im Prototyp“: erteilt am 2026-12-22 („Ja, so starten“; von der koordinierenden Sitzung im Wortlaut übermittelt). Das ist keine Code-Ansage und keine Freigabe für Commit oder Push
 - Knopf im Hinweis: bekommt einen Rand in der Farbe des Hinweises (Sirat 2026-12-22: „Ja, deutlicher“, dann „A · Rand“). Der Baustein ist mit Schritt 1 geändert, im Repo und im Artifact
 - Sperrgrund am Ort: neutral statt in Fehlerfarbe (Sirat 2026-12-22: „Neutral“). Es ist die Farbe des Hinweisbalkens (`.blocked--info`), mit Schritt 1 im Repo und im Artifact
@@ -164,7 +165,7 @@ Angefragt 2026-12-19.
 
 Offen:
 
-- Code-Ansage für Schritt 2, 3 und 4, je einzeln (Schritt 1: erteilt am 2026-12-23, „Ja, Schritt 1 bauen“)
+- Vorführung von Schritt 1 bestätigen und [Flovu#377](https://github.com/sirat111/Flovu/pull/377) mergen
 - Antwort des Anwalts auf Q116, bevor der Schalter in Produktion angeht (wie AP-222)
 
 ## Ergebnis

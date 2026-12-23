@@ -13,6 +13,7 @@ import {
   checkFallbackSetup,
   checkRetellSetup,
   FALLBACK_TEMPLATE_VERSION,
+  menuNamesLeftOut,
   TEMPLATE_VERSION,
 } from '../providers/retell/template/index.js';
 
@@ -183,18 +184,19 @@ function publishForeignOn<S>(agent: MutableAgent<S> | undefined): void {
 }
 
 export function createFakeAgentAdmin(options: FakeAgentAdminOptions = {}): FakeAgentAdmin {
-  return createFakeAdmin(TEMPLATE_VERSION, passesChecklist, options);
+  return createFakeAdmin(TEMPLATE_VERSION, passesChecklist, menuNamesLeftOut, options);
 }
 
 export function createFakeFallbackAgentAdmin(
   options: FakeAgentAdminOptions = {},
 ): FakeFallbackAgentAdmin {
-  return createFakeAdmin(FALLBACK_TEMPLATE_VERSION, passesFallbackChecklist, options);
+  return createFakeAdmin(FALLBACK_TEMPLATE_VERSION, passesFallbackChecklist, () => false, options);
 }
 
 function createFakeAdmin<S>(
   templateVersion: number,
   passes: (spec: S) => boolean,
+  leftOut: (spec: S) => boolean,
   options: FakeAgentAdminOptions,
 ): FakeAdmin<S> {
   const calls: FakeAdminCall<S>[] = [];
@@ -225,6 +227,7 @@ function createFakeAdmin<S>(
   return {
     provider: 'retell',
     templateVersion,
+    menuNamesLeftOut: leftOut,
     calls,
     deadlines,
 

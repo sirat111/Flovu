@@ -1,6 +1,7 @@
 import {
   buildRetellSetup,
   checkRetellSetup,
+  menuNamesLeftOut,
   RETELL_MODEL,
   RETELL_TEMPLATE_VERSION,
 } from '@fluvo/module-voice';
@@ -9,6 +10,9 @@ import {
   OrderCheckAnswerSchema,
   QuoteOrderArgsSchema,
   RETELL_MAX_BOOSTED_KEYWORDS,
+  RETELL_MENU_DISH_PREFIX,
+  RETELL_MENU_NAMES_PROMPT_MAX_CHARS,
+  RETELL_MENU_SIZE_PREFIX,
   RETELL_ORDER_RESPONSE_VARIABLES,
   RETELL_ORDER_VARIABLES,
   RETELL_QUOTE_OUTCOME_FIELDS,
@@ -25,12 +29,14 @@ import {
 import { describe, expect, it } from 'vitest';
 import {
   BASE_URL,
+  DISH_NAMES,
   edgesOf,
   GREETING,
   generated,
   manyNames,
   RESTAURANT_NAME,
   RETELL_BUILTIN_VARIABLES,
+  SIZE_NAMES,
   specWith,
   startNode,
   stringsOf,
@@ -1207,6 +1213,88 @@ describe('finding a dish by kind or number', () => {
   });
 });
 
+// Die Namen der Karte in den Anweisungen (ADR 0068 Nachtrag 2026-12-23): Gerichte und Größen stehen als Daten nur im
+// Aufnahme-Knoten, nur zum Verstehen. Nie Preise, Verfügbarkeit, Allergene, Zutaten oder Nummern-Zuordnung. Eine zu große
+// Karte entfällt ganz, nicht halb; dann ist die Aufnahme wie ohne Liste.
+describe('the menu names in the order-taking node', () => {
+  const takeOf = (overrides: Parameters<typeof generated>[0] = {}): string => {
+    const node = generated(overrides).flow.nodes.find((n) => n.id === 'take');
+    return node?.instruction?.text ?? '';
+  };
+
+  it('lists the dishes and the sizes as data, framed as understanding only', () => {
+    const text = takeOf();
+    expect(text).toContain(`${RETELL_MENU_DISH_PREFIX}${[...DISH_NAMES].join(', ')}`);
+    expect(text).toContain(`${RETELL_MENU_SIZE_PREFIX}${[...SIZE_NAMES].join(', ')}`);
+    expect(text).toContain('nur damit du den Gast richtig verstehst');
+    expect(text).toContain('Lies die Liste nie vor und biete nichts daraus von dir aus an.');
+  });
+
+  it('keeps the list out of the global prompt, where it would weigh on every node', () => {
+    const { flow } = generated();
+    expect(flow.global_prompt).not.toContain(RETELL_MENU_DISH_PREFIX);
+    expect(flow.global_prompt).not.toContain(RETELL_MENU_SIZE_PREFIX);
+  });
+
+  it('tells how to use a near-match and a size, and keeps the rule to never guess', () => {
+    const text = takeOf();
+    expect(text).toContain('einen grünen Salat');
+    expect(text).toContain('Frutti di Maro');
+    expect(text).toContain('„Meinen Sie …?"');
+    expect(text).toContain('die Partygröße');
+    // Die „Rate nie“-Regel steht weiter im globalen Prompt.
+    expect(generated().flow.global_prompt).toContain('Rate nie.');
+  });
+
+  it('gives the name of the list in place of the words of the guest, with the kind and number he said', () => {
+    // Ohne diesen Vorrang stünde die Liste gegen die Beschreibung von `query` („wie der Gast sie sagt“).
+    expect(takeOf()).toContain(
+      'gib als query den Namen aus der Liste statt seiner Worte, mit Sorte und Nummer davor, wenn er sie genannt hat',
+    );
+  });
+
+  it('puts only the bare names on the two data lines, nothing about price or availability', () => {
+    const lines = takeOf().split('\n');
+    const dishLine = lines.find((line) => line.startsWith(RETELL_MENU_DISH_PREFIX)) ?? '';
+    const sizeLine = lines.find((line) => line.startsWith(RETELL_MENU_SIZE_PREFIX)) ?? '';
+    expect(dishLine).toBe(`${RETELL_MENU_DISH_PREFIX}${[...DISH_NAMES].join(', ')}`);
+    expect(sizeLine).toBe(`${RETELL_MENU_SIZE_PREFIX}${[...SIZE_NAMES].join(', ')}`);
+    // Nur Namen: kein Betrag, keine Verfügbarkeit, keine Zutat auf den Datenzeilen.
+    for (const line of [dishLine, sizeLine]) {
+      expect(line).not.toMatch(/€|\bEUR\b|\bEuro\b|verfügbar|kostet/);
+    }
+  });
+
+  it('passes the setup check even though a size name reads like a measure', () => {
+    // „0,33 l“ ist eine Größe, kein Preis: Die Prüfliste blendet die Namenszeilen aus ihren Text-Regeln aus.
+    expect(SIZE_NAMES).toContain('0,33 l');
+    expect(checkRetellSetup(generated())).toEqual([]);
+    expect(menuNamesLeftOut(specWith())).toBe(false);
+  });
+
+  it('drops the whole list when it would not fit, leaving the order-taking as without a list', () => {
+    const huge = manyNames(300);
+    const withList = takeOf();
+    const text = takeOf({ prompt_dish_names: huge });
+    expect(text).not.toContain(RETELL_MENU_DISH_PREFIX);
+    expect(text).not.toContain('nur damit du den Gast richtig verstehst');
+    // Ohne Liste ist der Aufnahme-Prompt wieder die reine Vorlage.
+    expect(withList.length).toBeGreaterThan(text.length);
+    expect(menuNamesLeftOut(specWith({ prompt_dish_names: huge }))).toBe(true);
+    expect(checkRetellSetup(generated({ prompt_dish_names: huge }))).toEqual([]);
+    expect(huge.join(', ').length).toBeGreaterThan(RETELL_MENU_NAMES_PROMPT_MAX_CHARS);
+  });
+
+  it('shows no list for an empty menu, and nothing is left out', () => {
+    const text = takeOf({ menu_names: [], prompt_dish_names: [], prompt_size_names: [] });
+    expect(text).not.toContain(RETELL_MENU_DISH_PREFIX);
+    expect(text).not.toContain(RETELL_MENU_SIZE_PREFIX);
+    expect(
+      menuNamesLeftOut(specWith({ menu_names: [], prompt_dish_names: [], prompt_size_names: [] })),
+    ).toBe(false);
+  });
+});
+
 // Nur die Ansicht im Dashboard: Ohne Positionen legt Retell alle Knoten übereinander.
 describe('the layout in the dashboard', () => {
   const { flow } = generated();
@@ -1256,7 +1344,7 @@ describe('the order from the quote to create_order', () => {
   };
 
   it('is a new version of the template', () => {
-    expect(RETELL_TEMPLATE_VERSION).toBe(9);
+    expect(RETELL_TEMPLATE_VERSION).toBe(10);
   });
 
   it('passes the setup check with a node that creates the order', () => {

@@ -1,4 +1,5 @@
 import {
+  createCallRepeats,
   checkAnswerBySchema,
   handleFunctionCall,
   type CheckCallContext,
@@ -72,6 +73,7 @@ function recorder(createOrder?: OrderCheckPort['createOrder']): Recorder {
       startedMs: 1000,
       checkAnswer: checkAnswerBySchema,
       expired: () => false,
+      repeats: createCallRepeats().of('tenant', 'call'),
     },
     reports,
     errors,

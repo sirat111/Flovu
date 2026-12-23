@@ -1,6 +1,7 @@
 import { closingLockKey, updateMenuItem } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
+  createCallRepeats,
   checkAnswerBySchema,
   handleFunctionCall,
   tenantCheckPort,
@@ -75,6 +76,7 @@ function deps(
     startedMs: 0,
     checkAnswer,
     expired,
+    repeats: createCallRepeats().of('tenant', 'call'),
   };
 }
 

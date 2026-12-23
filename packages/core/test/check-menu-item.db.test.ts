@@ -1725,3 +1725,116 @@ describe('checkMenuItem: a dish named with its category or its number', () => {
     },
   );
 });
+
+describe('checkMenuItem: a dish named as people talk', () => {
+  const inKindShop = (args: CheckMenuItemArgs): Promise<MenuItemCheck> =>
+    check(args, kindShop.tenantId);
+
+  it.each([
+    'Nummer 29 Vesuvio',
+    'die Vesuvio, die Nummer neunundzwanzig',
+    'Pizza Vesuvio bitte',
+    'zwei Vesuvio',
+  ])('finds the Vesuvio for „%s“', async (query) => {
+    expect(await inKindShop({ query })).toMatchObject({
+      outcome: 'found',
+      item_id: kindShop.vesuvio,
+    });
+  });
+
+  it('asks when number and name belong to different dishes', async () => {
+    const result = await inKindShop({ query: 'Nummer 29 Tiramisu' });
+    expect(result).toEqual({
+      outcome: 'ambiguous',
+      next_step: 'ask_which_item',
+      candidates: [
+        { item_id: kindShop.vesuvio, name: 'Vesuvio' },
+        { item_id: kindShop.tiramisu, name: 'Tiramisu' },
+      ],
+    });
+  });
+
+  it('only asks about a dish that sounds alike, then takes the answer', async () => {
+    const result = await inKindShop({ query: 'Pizza Vesufio' });
+    expect(result).toEqual({
+      outcome: 'similar',
+      next_step: 'ask_which_item',
+      candidates: [{ item_id: kindShop.vesuvio, name: 'Vesuvio' }],
+    });
+    expect(await inKindShop({ item_id: kindShop.vesuvio })).toMatchObject({ outcome: 'found' });
+  });
+
+  it('names the category when two dishes that sound alike share the name', async () => {
+    const result = await inKindShop({ query: 'Rustika' });
+    if (result.outcome !== 'similar') throw new Error('expected a question');
+    expect(new Set(result.candidates)).toEqual(
+      new Set([
+        { item_id: kindShop.rustica, name: 'Pizza Rustica' },
+        { item_id: kindShop.rusticaPasta, name: 'Pasta Rustica' },
+        { item_id: kindShop.rusticaSpecial, name: 'Pizza Rustica Spezial' },
+      ]),
+    );
+  });
+
+  it('never offers twins that sound alike, since no answer could tell them apart', async () => {
+    expect(await inKindShop({ query: 'Fanta Zwillink' })).toEqual({
+      outcome: 'not_found',
+      next_step: 'offer_alternative',
+    });
+  });
+});
+
+describe('checkMenuItem: name and ID in one call', () => {
+  const inKindShop = (args: CheckMenuItemArgs): Promise<MenuItemCheck> =>
+    check(args, kindShop.tenantId);
+
+  it.each(['Rustica', 'Pasta Rustica', 'Pasta', 'ja genau', 'Rustika'])(
+    'takes the ID when the name „%s“ fits it or fits no dish for sure',
+    async (query) => {
+      expect(await inKindShop({ query, item_id: kindShop.rusticaPasta })).toMatchObject({
+        outcome: 'found',
+        item_id: kindShop.rusticaPasta,
+      });
+    },
+  );
+
+  it('takes the name the caller says when it is another dish than the ID', async () => {
+    expect(await inKindShop({ query: 'Vesuvio', item_id: kindShop.rusticaPasta })).toMatchObject({
+      outcome: 'found',
+      item_id: kindShop.vesuvio,
+    });
+  });
+
+  // Die KI schickt zum neuen, verhoerten Gericht gern noch die Kennung des letzten mit.
+  it.each([
+    ['Pizza Vesufio', { outcome: 'similar', next_step: 'ask_which_item' }],
+    ['Pizza', { next_step: 'ask_which_item' }],
+  ])('asks when „%s“ can only mean another dish than the ID', async (query, question) => {
+    const result = await inKindShop({ query, item_id: kindShop.rusticaPasta });
+    expect(result).toMatchObject(question);
+    expect(JSON.stringify(result)).not.toContain(kindShop.rusticaPasta);
+  });
+
+  it('takes the name when no dish has the ID', async () => {
+    const item_id = '00000000-0000-4000-8000-000000000000';
+    expect(await inKindShop({ query: 'Vesuvio', item_id })).toMatchObject({
+      outcome: 'found',
+      item_id: kindShop.vesuvio,
+    });
+  });
+
+  it('goes by the spoken size, not by the size ID of before', async () => {
+    const args = { item_id: shop.margherita.itemId, variant_id: shop.margherita.small };
+    expect(await check({ ...args, size: 'doch die große' })).toMatchObject({
+      outcome: 'found',
+      variant_id: shop.margherita.large,
+    });
+    expect(await check({ ...args, size: 'die riesige' })).toMatchObject({
+      outcome: 'size_unknown',
+    });
+    // Die Groesse eines anderen Gerichts zaehlt neben den Worten des Gastes nicht.
+    expect(
+      await check({ ...args, variant_id: shop.partyTray.partyLarge, size: 'groß' }),
+    ).toMatchObject({ outcome: 'found', variant_id: shop.margherita.large });
+  });
+});

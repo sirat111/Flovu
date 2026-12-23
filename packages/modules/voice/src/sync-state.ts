@@ -129,6 +129,13 @@ export interface AgentRoleBinding<S = AgentSpec> {
   frameFingerprint(spec: S): AgentSpecFingerprint;
 }
 
+// Das Feld eines gelungenen Ergebnisses, wenn die Namen der Karte nicht in die Anweisungen passen; sonst nichts.
+export const menuNamesLeftOutOf = <S>(
+  binding: AgentRoleBinding<S>,
+  spec: S,
+): { readonly menu_names_left_out?: true } =>
+  binding.admin.menuNamesLeftOut(spec) ? { menu_names_left_out: true } : {};
+
 // Fängt eine ungültige Spezifikation als Ergebnis ab; jeder andere Fehler bleibt ein Wurf.
 async function readSpecOrInvalid<S>(read: () => Promise<S>): Promise<S | 'spec_invalid'> {
   try {
