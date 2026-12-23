@@ -17,6 +17,7 @@ const FROZEN: Readonly<Record<number, { readonly sha256: string; readonly bytes:
   8: { sha256: '70e2eec5274b572d387ca53b6c63a7030846b4580d57bcc33d090949a865aaa6', bytes: 42111 },
   9: { sha256: '7a95a5652e60a326f1d4d9cba02d4bd22dbe6e7f48c98c9f8f619e55c60307bb', bytes: 42880 },
   10: { sha256: '2e79f5ef9f910cf95bc0071ee000701d84c7cb4357acb2dcfa0d415a3704b081', bytes: 44457 },
+  11: { sha256: '3e5418d0864f6434162d4561934f7813caf0f522fb479bf3889332045e6f4b47', bytes: 45069 },
 };
 
 const fingerprint = (setup: unknown) => {

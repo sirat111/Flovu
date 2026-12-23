@@ -2,12 +2,12 @@ import { z } from 'zod';
 import { FORBIDDEN_CHAR_CLASS } from './street.js';
 
 // Die Namen der Speisekarte, wie ein Gast sie am Telefon oder im Chat sagt: Gerichte, Größen, Wahlen der
-// Pflicht-Auswahl, Extras und Kombis. Nur Namen — kein Preis, keine Verfügbarkeit, keine Beschreibung, keine Allergene,
-// keine IDs. Gedacht als Hörhilfe für eine Spracherkennung und als Maß dafür, wie groß eine Karte ist (Q5, ADR 0068).
-// Kategorien, Namen von Wahlgruppen und Zutaten gehören nicht dazu.
+// Pflicht-Auswahl, Extras, Kombis und Kategorien („eine Pizza …“). Nur Namen — kein Preis, keine Verfügbarkeit, keine
+// Beschreibung, keine Allergene, keine IDs. Gedacht als Hörhilfe für eine Spracherkennung und als Maß dafür, wie groß eine Karte ist (Q5, ADR 0068).
+// Namen von Wahlgruppen und Zutaten gehören nicht dazu.
 
 // Feste Reihenfolge der Arten, auch innerhalb eines Eintrags.
-export const MENU_NAME_KINDS = ['item', 'size', 'choice', 'extra', 'combo'] as const;
+export const MENU_NAME_KINDS = ['item', 'size', 'choice', 'extra', 'combo', 'category'] as const;
 export const MenuNameKindSchema = z.enum(MENU_NAME_KINDS);
 export type MenuNameKind = z.infer<typeof MenuNameKindSchema>;
 

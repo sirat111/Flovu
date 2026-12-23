@@ -207,7 +207,7 @@ const LEVEL_WORDS: Readonly<Record<string, Level>> = {
 };
 // Steigerungen („kleiner bitte“, „die groessere“) heissen bei drei Groessen „eine Nummer anders“, nicht die kleinste
 // oder groesste; sie zaehlen darum nur bei genau zwei. „kleiner“ steht hier, weil es zugleich Grundform („ein kleiner“)
-// und Steigerung ist. „groesser“ dagegen nicht: Die Normalisierung macht nur „ß“ zu „ss“ und laesst „ö“ stehen, also
+// und Steigerung ist; nach „in“ („in kleiner“, also in kleiner Groesse) ist es die Grundform. „groesser“ dagegen nicht: Die Normalisierung macht nur „ß“ zu „ss“ und laesst „ö“ stehen, also
 // bleibt „grösser“ von „grosser“ (= „großer“) verschieden.
 const COMPARATIVE_WORDS: Readonly<Record<string, Level>> = {
   kleiner: 'small',
@@ -260,6 +260,8 @@ const LEVEL_FILLERS: ReadonlySet<string> = new Set([
   'nur',
   'wir',
   'nehmen',
+  'in',
+  'als',
 ]);
 
 const levelOf = (word: string): Level | undefined =>
@@ -279,7 +281,60 @@ function spokenLevel(
   if (!words.every((word) => levelOf(word) !== undefined)) return undefined;
   const [level, other] = levelsOf(words);
   if (level === undefined || other !== undefined) return undefined;
-  return { level, comparative: words.some((word) => own(COMPARATIVE_WORDS, word) !== undefined) };
+  const comparative =
+    words.some((word) => own(COMPARATIVE_WORDS, word) !== undefined) && !isBaseFormOfSmall(spoken);
+  return { level, comparative };
+}
+
+// „in kleiner“, „in einer kleiner“: gebeugt, nicht gesteigert. „in kleinerer“ bleibt eine Steigerung.
+function isBaseFormOfSmall(spoken: string): boolean {
+  const tokens = tokensOf(spoken).filter((token) => !ARTICLES.has(token));
+  return tokens.every(
+    (token, i) =>
+      own(COMPARATIVE_WORDS, token) === undefined ||
+      (token === 'kleiner' && tokens[i - 1] === 'in'),
+  );
+}
+
+// Hinter diesen Woertern gehoert eine Stufe nicht zur Groesse des Gerichts („nicht gross“, „mit kleiner …“).
+const NOT_BEFORE_SIZE: ReadonlySet<string> = new Set([
+  'nicht',
+  'kein',
+  'keine',
+  'keinen',
+  'keiner',
+  'zu',
+  'statt',
+  'mit',
+  'ohne',
+  'und',
+  'oder',
+  'von',
+]);
+
+// Steht die Stufe im Namen, den die KI schickt („Pizza Tonno in klein“, „die grosse Tonno“), werden Gericht und Groesse
+// getrennt; beide in den Worten des Gastes. Nur ein Stufenwort am Anfang oder Ende, daneben hoechstens Fuellwoerter.
+export function splitSpokenSize(
+  query: string,
+): { readonly query: string; readonly size: string } | undefined {
+  const words = query.split(/[\s,]+/u).filter((word) => word !== '');
+  const bare = words.map((word) => tokensOf(word).join(' '));
+  const levels = bare.flatMap((word, i) => (levelOf(word) === undefined ? [] : [i]));
+  const [at, second] = levels;
+  if (at === undefined || second !== undefined) return undefined;
+  const isFiller = (word: string | undefined): boolean =>
+    word !== undefined && LEVEL_FILLERS.has(word);
+  const pair = (size: readonly string[], rest: readonly string[]) =>
+    rest.length === 0 ? undefined : { query: rest.join(' '), size: size.join(' ') };
+  if (bare.slice(at + 1).every(isFiller)) {
+    let from = at;
+    while (from > 0 && isFiller(bare[from - 1])) from -= 1;
+    if (NOT_BEFORE_SIZE.has(bare[from - 1] ?? '')) return undefined;
+    return pair(words.slice(from), words.slice(0, from));
+  }
+  return bare.slice(0, at).every(isFiller)
+    ? pair(words.slice(0, at + 1), words.slice(at + 1))
+    : undefined;
 }
 
 // Das Mass einer Groesse in der kleinsten Einheit ihrer Dimension, oder keines, wenn der Name nicht genau ein Mass mit
@@ -349,7 +404,6 @@ export function pickBySizeWord<T extends { readonly name: string }>(
 // Woerter fuer das, was die Groesse hat: „Partygrösse“, „Partypizza“, „die Party Pizza“ meinen „Party“.
 const SIZED_NOUNS = ['grösse', 'pizza', 'blech', 'portion'] as const;
 const FAMILY: ReadonlySet<string> = new Set(['family', 'familie', 'familien']);
-const NAME_FILLERS: ReadonlySet<string> = new Set([...LEVEL_FILLERS, 'in']);
 const EDGE_UNITS: ReadonlySet<string> = new Set(['cm', 'zentimeter', 'zentimetern']);
 
 interface NamedSize {
@@ -390,7 +444,7 @@ export function pickBySizeName<T extends { readonly name: string }>(
   spoken: string,
 ): T | null {
   if (isQuestion(spoken)) return null;
-  const said = namedSizeOf(spoken, NAME_FILLERS);
+  const said = namedSizeOf(spoken, LEVEL_FILLERS);
   if (said.words.some((word) => levelOf(word) !== undefined)) return null;
   const named = sizes.map((size) => {
     const onMenu = namedSizeOf(size.name, NO_WORDS);

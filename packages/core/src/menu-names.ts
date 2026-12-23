@@ -12,8 +12,8 @@ import {
 } from '@fluvo/schemas';
 import { TENANT } from './sql-helpers.js';
 
-// Die Namensliste der Speisekarte (ADR 0068): nur die Namen, die ein Gast sagt — Gerichte, Größen, Wahlen, Extras und
-// Kombis. Kanalneutral; die KI am Telefon nimmt sie als Hörhilfe, der Messbefehl zählt sie (Q5).
+// Die Namensliste der Speisekarte (ADR 0068): nur die Namen, die ein Gast sagt — Gerichte, Größen, Wahlen, Extras,
+// Kombis und Kategorien. Kanalneutral; die KI am Telefon nimmt sie als Hörhilfe, der Messbefehl zählt sie (Q5).
 //
 // Archiviertes fehlt. „Gerade nicht verfügbar“ und ausgeschaltete Kombis bleiben drin: Die Spracherkennung soll das
 // Gericht verstehen, damit die Prüfung sagen kann, dass es aus ist. Gleiche Namen werden zusammengelegt
@@ -48,6 +48,9 @@ export function collectMenuNames(raw: readonly RawMenuName[]): MenuNames {
 // Die Namen eines Import-Plans, vor dem Zusammenlegen. Kombis kennt das Import-Format nicht.
 export function importPlanMenuNames(plan: MenuImportPlan): readonly RawMenuName[] {
   return plan.categories.flatMap((category) => [
+    ...(category.items.length === 0
+      ? []
+      : [{ kind: 'category', name: category.name } satisfies RawMenuName]),
     ...category.sizes.map((name): RawMenuName => ({ kind: 'size', name })),
     ...category.items.flatMap((item) => [
       { kind: 'item', name: item.name } satisfies RawMenuName,
@@ -103,6 +106,15 @@ export async function readMenuNames(tx: Tx): Promise<MenuNames> {
      where o.tenant_id = ${TENANT} and o.kind = 'combo' and o.archived_at is null
   `);
 
+  // Eine Kategorie ohne Gericht sagt kein Gast.
+  const categories = await tx.execute<NameRow>(sql`
+    select distinct c.name
+      from menu_categories c
+      join menu_items i on i.category_id = c.id and i.tenant_id = c.tenant_id
+     where c.tenant_id = ${TENANT} and i.tenant_id = ${TENANT}
+       and c.archived_at is null and i.archived_at is null
+  `);
+
   const named = (kind: MenuNameKind, rows: readonly NameRow[]): RawMenuName[] =>
     rows.map((row) => ({ kind, name: row.name }));
   return collectMenuNames([
@@ -114,5 +126,6 @@ export async function readMenuNames(tx: Tx): Promise<MenuNames> {
     ...named('extra', extras.rows),
     ...named('choice', choices.rows),
     ...named('combo', combos.rows),
+    ...named('category', categories.rows),
   ]);
 }

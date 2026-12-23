@@ -43,11 +43,18 @@ export const soundOf = (text: string): string =>
 
 // Wie viele Buchstaben sich zwischen zwei Klaengen unterscheiden (fehlend, zu viel oder anders), oder `undefined`, wenn
 // es fuer eine Rueckfrage zu viele sind: hoechstens einer je vier Buchstaben und nie mehr als zwei. Sonst klaenge bei
-// langen Namen „Pizza …“ wie „Pasta …“.
+// langen Namen „Pizza …“ wie „Pasta …“. Gleicher Klang zaehlt auch bei kurzen Woertern.
 export function soundDistance(a: string, b: string): number | undefined {
+  if (a === b && a.length >= MIN_ROOT) return 0;
   const most = Math.min(2, Math.floor(Math.max(a.length, b.length) / 4));
   if (Math.min(a.length, b.length) < MIN_ROOT || most === 0) return undefined;
   if (Math.abs(a.length - b.length) > most) return undefined;
+  const distance = lettersApart(a, b);
+  return distance <= most ? distance : undefined;
+}
+
+// Wie viele Buchstaben zwei Klaenge trennen, ohne Grenze.
+export function lettersApart(a: string, b: string): number {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i += 1) {
     const next = [i];
@@ -57,6 +64,5 @@ export function soundDistance(a: string, b: string): number | undefined {
     }
     row = next;
   }
-  const distance = row[b.length] ?? 0;
-  return distance <= most ? distance : undefined;
+  return row[b.length] ?? 0;
 }

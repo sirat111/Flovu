@@ -7,6 +7,7 @@ import {
 } from '@fluvo/module-voice';
 import {
   CheckMenuItemArgsSchema,
+  compareMenuNames,
   OrderCheckAnswerSchema,
   QuoteOrderArgsSchema,
   RETELL_MAX_BOOSTED_KEYWORDS,
@@ -181,7 +182,8 @@ describe('buildRetellSetup', () => {
       });
     });
 
-    // Retell schaltet die alten Modellfelder ab; gesendet wird das Modell nur in `model_config.primary.model`.
+    // Retell schaltet die alten Modellfelder ab; gesendet wird das Sprachmodell nur in `model_config.primary.model`. Das
+    // Modell der Spracherkennung (`custom_stt_config.model`) ist ein anderes Feld.
     it('sends none of the old model fields, at no depth of flow or agent', () => {
       const LEGACY = new Set([
         'model',
@@ -201,7 +203,9 @@ describe('buildRetellSetup', () => {
         if (typeof value !== 'object' || value === null) return;
         for (const [key, inner] of Object.entries(value)) {
           const at = `${path}.${key}`;
-          if (LEGACY.has(key) && at !== 'flow.model_config.primary.model') found.push(at);
+          const isCurrent =
+            at === 'flow.model_config.primary.model' || at.endsWith('.custom_stt_config.model');
+          if (LEGACY.has(key) && !isCurrent) found.push(at);
           walk(inner, at);
         }
       };
@@ -262,19 +266,74 @@ describe('buildRetellSetup', () => {
 
     it('takes words only from the menu names and keeps each list within the limit', () => {
       for (const names of [specWith().menu_names, manyNames(150), []]) {
-        const setup = generated({ menu_names: names });
+        const setup = generated({ menu_names: names, prompt_dish_names: names });
         for (const list of lists(setup)) {
           expect(list.length).toBeLessThanOrEqual(RETELL_MAX_BOOSTED_KEYWORDS);
-          for (const word of list) expect(names).toContain(word);
+          for (const word of list) expect(names.some((name) => name.includes(word))).toBe(true);
         }
       }
     });
 
     it('picks the same words for the same large menu', () => {
       const names = manyNames(150);
-      expect(lists(generated({ menu_names: names }))).toEqual(
-        lists(generated({ menu_names: names })),
+      const build = () => lists(generated({ menu_names: names, prompt_dish_names: names }));
+      expect(build()).toEqual(build());
+    });
+
+    // Passt nicht jeder Name hinein, zählt nicht das Alphabet, sondern was die Spracherkennung am ehesten verhört.
+    describe('on a large menu', () => {
+      // 150 verschiedene erfundene Wörter ohne italienische Schreibweise.
+      const PARTS = ['bar', 'del', 'fir', 'kom', 'lun', 'mar', 'nol', 'pir', 'rem', 'sol', 'tur'];
+      const everydayWord = (i: number): string =>
+        `${PARTS[i % 11] ?? ''}${PARTS[Math.floor(i / 11) % 11] ?? ''}${i < 121 ? 'en' : 'er'}`;
+      const plain = Array.from(
+        { length: 60 },
+        (_, i) => `Abendteller ${String.fromCharCode(65 + (i % 26))}${String(i)}`,
       );
+      const drinks = Array.from({ length: 60 }, (_, i) => `0,${String(i + 10)} l`);
+      const foreign = ['Zuppa Finta', 'Vongole Prova', 'Tonno Prova', 'Gnocchi Finta'];
+      const dishes = [...plain, ...foreign].sort(compareMenuNames);
+      const sizes = [...drinks].sort(compareMenuNames);
+      const kinds = ['Pizza', 'Salate'];
+      const spec = {
+        menu_names: [...dishes, ...sizes, ...kinds].sort(compareMenuNames),
+        prompt_dish_names: dishes,
+        prompt_size_names: sizes,
+        category_names: kinds,
+      };
+      const words = (overrides = {}) => generated({ ...spec, ...overrides }).agent.boosted_keywords;
+
+      it('carries the foreign words of every dish and the kinds, wherever they stand', () => {
+        expect(words()).toEqual(
+          expect.arrayContaining([
+            'Pizza',
+            'Salate',
+            'Zuppa',
+            'Finta',
+            'Vongole',
+            'Tonno',
+            'Prova',
+            'Gnocchi',
+          ]),
+        );
+      });
+
+      it('names each word once and no measure', () => {
+        const list = words();
+        expect(new Set(list.map((word) => word.toLowerCase())).size).toBe(list.length);
+        for (const word of list) expect(word).toMatch(/^\p{L}{4,}$/u);
+      });
+
+      it('puts foreign words before everyday ones when not all fit', () => {
+        const everyday = Array.from({ length: 150 }, (_, i) => `Teller ${everydayWord(i)}`);
+        const list = words({
+          menu_names: [...everyday, ...foreign, ...kinds].sort(compareMenuNames),
+          prompt_dish_names: [...everyday, ...foreign].sort(compareMenuNames),
+          prompt_size_names: [],
+        });
+        expect(list).toHaveLength(RETELL_MAX_BOOSTED_KEYWORDS);
+        expect(list).toEqual(expect.arrayContaining(['Pizza', 'Zuppa', 'Tonno', 'Gnocchi']));
+      });
     });
   });
 
@@ -1086,12 +1145,28 @@ describe('turn-taking while the guest speaks', () => {
     expect(agent.responsiveness).toBeUndefined();
   });
 
-  // Ein anderer Erkennungsmodus (`accurate` oder `custom`) kann einen anderen Anbieter der Spracherkennung wählen, also
-  // einen neuen Unterauftragsverarbeiter (ADR 0068, Nachtrag 2026-12-17); die Erkennung bleibt bei Retells Standard.
-  it('leaves speech recognition to the default of Retell', () => {
-    for (const where of [agent, ...flow.nodes]) {
-      expect(Object.hasOwn(where, 'stt_mode')).toBe(false);
-      expect(Object.hasOwn(where, 'custom_stt_config')).toBe(false);
+  // Retell schließt einen Satz sonst schon nach einer Zehntelsekunde Stille ab. Anbieter und Modell bleiben die, die
+  // Retell für diesen Agenten ohnehin nimmt; ein anderer wäre ein neuer Unterauftragsverarbeiter (ADR 0068).
+  it('lets the speech recognition wait for more words wherever the guest orders or answers', () => {
+    for (const id of ['start', 'take', 'delivery', 'quote_again', 'quote_ask', 'hint_back']) {
+      const node = flow.nodes.find((n) => n.id === id);
+      expect(node?.stt_mode, id).toBe('custom');
+      expect(node?.custom_stt_config, id).toMatchObject({
+        provider: 'deepgram',
+        model: 'nova-3',
+      });
+      const pause = node?.custom_stt_config?.endpointing_ms ?? 0;
+      // Mehr als eine Sprechpause im Satz, nicht mehr als die Sekunde, die die KI dort ohnehin wartet.
+      expect(pause, id).toBeGreaterThanOrEqual(500);
+      expect(pause, id).toBeLessThanOrEqual(1000);
+    }
+  });
+
+  it('keeps the default recognition for a yes, the order itself and the agent', () => {
+    const patient = ['start', 'take', 'delivery', 'quote_again', 'quote_ask', 'hint_back'];
+    for (const where of [agent, ...flow.nodes.filter((node) => !patient.includes(node.id))]) {
+      expect(where.stt_mode).toBeUndefined();
+      expect(where.custom_stt_config).toBeUndefined();
     }
   });
 
@@ -1344,7 +1419,7 @@ describe('the order from the quote to create_order', () => {
   };
 
   it('is a new version of the template', () => {
-    expect(RETELL_TEMPLATE_VERSION).toBe(10);
+    expect(RETELL_TEMPLATE_VERSION).toBe(11);
   });
 
   it('passes the setup check with a node that creates the order', () => {

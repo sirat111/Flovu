@@ -44,7 +44,8 @@ const RULE_LABELS: Readonly<Record<RetellSetupRule, string>> = {
   contact_memory: 'Kontaktgedächtnis und DNC-Erkennung aus',
   max_call_duration: 'Höchstdauer eines Anrufs',
   silence: 'Erinnerung und Ende bei Stille',
-  turn_taking: 'Wartezeit nur, wo der Gast bestellt, angepasst an sein Tempo',
+  turn_taking:
+    'KI und Spracherkennung warten nur, wo der Gast bestellt; Anbieter der Spracherkennung fest',
   function_endpoint: 'ein Eingang für alle Funktionen, mit signiertem Anruf',
   function_unknown: 'nur Funktionen, die der Server beantwortet',
   function_timeout: 'Frist und Wiederholung je Funktion',
@@ -217,7 +218,7 @@ export async function demoVoiceAgent(migrator: Migrator, ui: DemoUi): Promise<vo
   const specB = await specOf(b);
   ui.check(
     agentSpecFingerprint(specB) === fingerprintB &&
-      specB.menu_names.join('|') === 'Currywurst' &&
+      specB.prompt_dish_names.join('|') === 'Currywurst' &&
       !specB.restaurant_name.includes('Pizzeria'),
     `B unverändert (Fingerabdruck ${short(fingerprintB)}), nur seine eigene Karte`,
   );

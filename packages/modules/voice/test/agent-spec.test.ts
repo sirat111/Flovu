@@ -52,6 +52,7 @@ describe('agentSpecOf', () => {
       // Für die Anweisungen getrennt: Gericht und Größe; das Extra „Oliven“ steht in keiner Liste.
       prompt_dish_names: ['Pizza Probe (erfunden)'],
       prompt_size_names: ['groß'],
+      category_names: [],
       template_version: 1,
       server_base_url: BASE_URL,
     });
@@ -73,6 +74,25 @@ describe('agentSpecOf', () => {
     expect(spec.prompt_size_names).toEqual(['Family', 'Party']);
   });
 
+  // Die Sorte sagt der Gast fast immer mit („eine Pizza …“), also gehört sie zur Hörhilfe, nie zu den Gerichten.
+  it('lists the kinds of the menu on their own, never among the dishes', () => {
+    const names: MenuNames = [
+      { name: 'Pizza', kinds: ['category'] },
+      { name: 'Salat', kinds: ['item', 'category'] },
+    ];
+    const spec = agentSpecOf(input({ menuNames: names }));
+    expect(spec.menu_names).toEqual(['Pizza', 'Salat']);
+    expect(spec.category_names).toEqual(['Pizza', 'Salat']);
+    expect(spec.prompt_dish_names).toEqual(['Salat']);
+  });
+
+  it('changes the fingerprint when a kind is renamed', () => {
+    const spec = agentSpecOf(input());
+    expect(agentSpecFingerprint({ ...spec, category_names: ['Pizza'] })).not.toBe(
+      agentSpecFingerprint(spec),
+    );
+  });
+
   it('counts a name under every kind it has', () => {
     const names: MenuNames = [{ name: 'Suppe (erfunden)', kinds: ['item', 'size'] }];
     const spec = agentSpecOf(input({ menuNames: names }));
@@ -88,6 +108,7 @@ describe('agentSpecOf', () => {
         'menu_names',
         'prompt_dish_names',
         'prompt_size_names',
+        'category_names',
         'restaurant_name',
         'role',
         'server_base_url',
@@ -162,6 +183,7 @@ describe('agentSpecFingerprint', () => {
     const reordered = {
       server_base_url: s.server_base_url,
       template_version: s.template_version,
+      category_names: s.category_names,
       prompt_size_names: s.prompt_size_names,
       menu_names: s.menu_names,
       prompt_dish_names: s.prompt_dish_names,
@@ -258,7 +280,12 @@ describe('agentSpecFrameFingerprint', () => {
 // Namen abdecken (Karte wie Anweisungen). Kommt ein Feld hinzu, verlangt die Typpruefung hier einen Eintrag, und der Test
 // prueft, dass eine Aenderung des Feldes den Rahmen aendert.
 describe('agentSpecFrameFingerprint covers every field but the names', () => {
-  const NAME_FIELDS = ['menu_names', 'prompt_dish_names', 'prompt_size_names'] as const;
+  const NAME_FIELDS = [
+    'menu_names',
+    'prompt_dish_names',
+    'prompt_size_names',
+    'category_names',
+  ] as const;
   type FrameField = Exclude<keyof AgentSpec, (typeof NAME_FIELDS)[number]>;
 
   // Je Feld gueltige Werte, die sich nur in diesem Feld unterscheiden. Eine Rolle gibt es heute nur eine.

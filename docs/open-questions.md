@@ -46,13 +46,13 @@ Unklar bleibt die **fiskalische** Seite des Storno.
 **Wer:** Sirat, mit dem Piloten.
 
 ### Q5 · Sehr große Speisekarten im Voice-Prompt
-**Stand (v10):** Namen von Gerichten und Größen im Aufnahme-Knoten bis 4.000 Zeichen, größere Karten ohne Liste (ADR 0068).
-**Offen:** dieselben Testsätze mit und ohne Liste, Verständnis und Kosten vergleichen.
+**Stand:** Namen von Gerichten und Größen im Aufnahme-Knoten bis 4.000 Zeichen, sonst ohne Liste; Hörhilfe über 100 Namen: schwierige Wörter der ganzen Karte (ADR 0068).
+**Offen:** Verständnis und Kosten mit und ohne Liste vergleichen.
 
 ### Q6 · Geocoder für `validate_address`
-Liegt im latenzkritischen Pfad und verarbeitet Adressen (Unterauftragsverarbeiter, EU-Standort, Kosten).
-**Stand:** Die **Zonen-Zuordnung** macht deterministischer Code über die PLZ-/Ortsteil-Liste (`delivery_zone_areas`, `resolveDeliveryZone`), **nicht** der Geocoder (AP-020 ohne Geocoder gebaut). **Straßenvorschläge** laufen über die gemeinsame OSM-Straßentabelle `streets` ([ADR 0029](decisions/0029-strassenliste-ohne-tenant-id.md), Ausnahme von Regel 6, `findStreetSuggestions`, nur PLZ der eigenen Zonen, Zwei-Tenant-Test). Für beides kein Unterauftragsverarbeiter nötig. Keine/mehrere Zonen → KI übergibt (FA-03), Annahme wählt (FA-05).
-**Offen (unkritisch, blockiert nichts):** Geocoder-Wahl **nur noch** für die Existenzprüfung der Adresse und die Ergänzung eines fehlenden Ortsteils (die Straßentabelle belegt Existenz nicht amtlich). Kandidaten: EU-OSM-Dienste, Nominatim/Photon, kommerziell — Zeitlimit und Cache nötig. ODbL → Q57.
+Verarbeitet Adressen im latenzkritischen Pfad (Unterauftragsverarbeiter, EU-Standort, Kosten).
+**Stand:** Die **Zonen-Zuordnung** macht deterministischer Code über die PLZ-/Ortsteil-Liste (`delivery_zone_areas`, `resolveDeliveryZone`), **nicht** der Geocoder. **Straßenvorschläge** laufen über die gemeinsame OSM-Straßentabelle `streets` ([ADR 0029](decisions/0029-strassenliste-ohne-tenant-id.md), Ausnahme von Regel 6, `findStreetSuggestions`, nur PLZ der eigenen Zonen, Zwei-Tenant-Test). Keine/mehrere Zonen → KI übergibt (FA-03), Annahme wählt (FA-05).
+**Offen (unkritisch):** Geocoder **nur noch** für die Existenzprüfung der Adresse und die Ergänzung eines fehlenden Ortsteils (die Straßentabelle belegt Existenz nicht amtlich). Kandidaten: EU-OSM-Dienste, Nominatim/Photon, kommerziell — Zeitlimit und Cache nötig. ODbL → Q57.
 **Wer:** Sirat nach Vorschlag des `architect` (nur Existenzprüfung/Ortsteil-Ergänzung).
 
 ### Q7 · Online-Zahlung: Mollie oder Stripe
@@ -508,4 +508,8 @@ Skill `karte-erfassen`: Öffentliche Karten künftiger Kunden gehen an den KI-An
 
 ### Q121 · Zweite Nummer zum Durchstellen
 Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`, Sicherungen und fest im Notfall-Agenten bei Retell (USA). Offen: Rolle von flovu, Frist nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-230, AP-239.
+**Wer:** Anwalt.
+
+### Q122 · Spracherkennung hinter Retell
+Fest: Deepgram, bei Ausfall ein anderer (ADR 0068, Version 11). Deckt der AVV alle? Verarbeitungsort?
 **Wer:** Anwalt.
