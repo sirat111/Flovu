@@ -14,7 +14,7 @@ Pfade ohne Präfix meinen `apps/web-staff/src/`. Hier steht nur, was fast jede A
 - Der Service Worker cacht nur die App-Hülle (`pwa/pwa-config.ts`); `/api/*` kommt nie aus dem Cache.
 - Auf dem Gerät liegen nur: ein Nur-Lese-Stand der offenen Bestellungen in IndexedDB (`outage/`, ADR 0051) und in `localStorage` Geräte-Code, Themenwahl und der Merker „Löschen offen“.
 - Listen laden beim Öffnen, per Knopf, bei Rückkehr in den Tab, nach Rückkehr der Verbindung und wenn der Server eine Änderung meldet. Im Takt fragen nur der Live-Stand, Druckstatus und Rückruf-Zettel nach, alle über `connectivity/use-background-poll.ts`; nie eine ganze Liste im Takt laden.
-- Live-Meldung (ADR 0076, `live/`): Maßgeblich ist die Abfrage `/api/live/state` (5 s, mit stehender Leitung 30 s); die SSE-Leitung stößt sie nur an. Eine Änderung der Kennung lädt nach (`use-reload-on-revision.ts`). Was klingelt, entscheidet der Server. Kein WebSocket.
+- Live-Meldung (ADR 0076, `live/`): Maßgeblich ist die Abfrage `/api/live/state` (5 s, mit stehender Leitung 30 s); die SSE-Leitung stößt sie nur an. Eine Änderung der Kennung lädt nach (`use-reload-on-revision.ts`); sie gilt erst als geladen, wenn das Laden geglückt ist, sonst folgt still ein neuer Versuch (2, 4, 8, dann alle 15 s; nach 429 frühestens nach `Retry-After`; nicht ohne Verbindung, nicht nach Sitzungsende). Neue Nutzer melden jeden geglückten Abruf über `noteLoaded`. Scheitert die Abfrage 20 s lang, stößt sie die Prüfung der Verbindung an (`reportOutage`), damit auch ein ruhendes Tablet den Weg auf Papier zeigt. Was klingelt, entscheidet der Server. Kein WebSocket.
 
 ## Später — nicht bauen ohne Ansage
 

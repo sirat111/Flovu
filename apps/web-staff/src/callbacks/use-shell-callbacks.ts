@@ -86,6 +86,7 @@ export function useShellCallbacks(
     onSessionExpired,
     offline: isOffline(connection),
     paused: view !== 'orders',
+    checking: connection === 'checking',
     revision: live.state?.callbacks_revision,
     heard: live.heardCallbacks,
   });

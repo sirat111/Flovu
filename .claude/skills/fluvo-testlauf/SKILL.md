@@ -14,7 +14,7 @@ Diese Regeln gelten für **jeden**, der etwas ausführt: Jarvis, `tdd-guide`, `e
 | Schwer — nur einzeln, hinter der Wartehilfe | Leicht — jederzeit |
 |---|---|
 | `pnpm check`, `pnpm check:throwaway` | `pnpm typecheck` |
-| `pnpm test`, `pnpm test:db`, `pnpm test:coverage` | `pnpm check:traces`, `check:docs`, `check:architektur` |
+| `pnpm test`, `pnpm test:db`, `pnpm test:coverage` | `pnpm check:traces`, `check:migrations`, `check:docs`, `check:architektur` |
 | `pnpm test:e2e`, `pnpm test:e2e:throwaway` | `pnpm depcruise`, `pnpm format:check` |
 | `pnpm lint` (ganzes Repo) | einzelne Testdateien, Lint über einzelne Dateien |
 

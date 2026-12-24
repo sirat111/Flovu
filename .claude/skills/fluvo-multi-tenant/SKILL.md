@@ -153,6 +153,8 @@ Regeln beider Varianten:
 
 ## Tabellenentwurf
 
+Migrationen fügen nur hinzu, weil ein Rückroll die Datenbank nicht zurückspielt: neue Spalten an bestehenden Tabellen ohne `NOT NULL` oder mit Vorgabewert, neue Regeln so, dass die vorige Fassung weiter schreiben kann (`pnpm check:migrations`, `docs/entwicklung.md` „Migrationen“).
+
 - `tenant_id uuid not null references tenants(id)` auf jeder Tabelle.
 - Eindeutigkeit je Tenant: `unique (tenant_id, phone)`.
 - Indizes beginnen mit `tenant_id`.

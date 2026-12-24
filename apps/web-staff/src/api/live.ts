@@ -35,8 +35,9 @@ async function stateOf(res: Response): Promise<GetLiveStateResult> {
   return state === undefined ? { status: 'error' } : { status: 'ok', state };
 }
 
-// Ohne Meldung an den Verbindungszustand: Die Abfrage läuft im Hintergrund (wie der Druckzustand); ob die Verbindung
-// trägt, entscheidet, was jemand auslöst, und die Gesundheitsprüfung.
+// Ohne Meldung jeder einzelnen Abfrage an den Verbindungszustand: Sie läuft im Hintergrund (wie der Druckzustand), ein
+// kurzer Aussetzer soll niemanden auf Papier schicken. Scheitert sie anhaltend, stößt die Hülle die Gesundheitsprüfung
+// an (`live/use-shell-live.ts`).
 export function createLiveApi(
   fetchImpl: typeof fetch = fetch,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
