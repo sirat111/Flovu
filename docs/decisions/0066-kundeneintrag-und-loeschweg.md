@@ -260,7 +260,7 @@ Entschieden von Sirat (E16 am 2026-12-02, Umsetzung am 2026-12-11), gebaut in AP
 
 ## Nachtrag 2026-12-24 · Zeitgrenze des Löschregisters nach einem Einbruch (zu Abschnitt 7)
 
-**Status:** vorgeschlagen (`architect`, 2026-12-24); gilt mit Sirats Zustimmung. Schränkt das Restrisiko „gefälschte Register-Objekte“ aus Abschnitt 7 ein.
+**Status:** angenommen (Sirat, 2026-12-24; Vorschlag `architect`). Schränkt das Restrisiko „gefälschte Register-Objekte“ aus Abschnitt 7 ein.
 
 1. **Woran der Zeitpunkt hängt.** `register-fetch --before <UTC-Zeitpunkt>` nimmt nur Einträge, die der Speicher vorher abgelegt hat. Maßgeblich ist allein dessen eigenes `LastModified` (streng kleiner), nicht `occurred_at`, die Nummer im Namen oder das Sperr-Datum: Die setzt der Server, und mit ihm, wer ihn übernommen hat.
 2. **Nie still.** Fehlt die Zeit bei einem Eintrag oder kam er zwischen Auflisten und Holen neu an, bricht der Lauf ab. Der Zeitpunkt wird als UTC im festen Format verlangt und darf nicht in der Zukunft liegen. Danach enthält der Ordner genau die Auswahl; Ausgeschlossene werden gezählt.

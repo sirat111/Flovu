@@ -59,8 +59,7 @@ Die [Ernstfall-Anleitung](../betrieb-ernstfall.md) nannte seit dem 2026-11-30 di
 
 ## Braucht von Sirat
 
-- Zustimmung zu den drei Nachträgen vom 2026-12-24 in ADR 0064 und ADR 0066 (angefragt 2026-12-24).
-- Vorführung und Merge (angefragt 2026-12-24); Stufe „hoch“, der Merge-Wächter mergt nicht.
+- Vorführung. Den drei Nachträgen vom 2026-12-24 (ADR 0064, ADR 0066) und dem Merge hat Sirat am 2026-12-24 zugestimmt.
 - Anwaltsfrage in Q10: Genügt es nach einem Einbruch, echte Löschungen nach Rückfrage beim Restaurant von Hand zu wiederholen?
 - Antworten auf die Fragen in der Ernstfall-Anleitung (Namen der Tresor-Einträge, Kurzname im Ernstfall, Übung mit echten Daten).
 
@@ -71,7 +70,7 @@ Die [Ernstfall-Anleitung](../betrieb-ernstfall.md) nannte seit dem 2026-11-30 di
 - **Klartext im Protokoll:** Dienst `backup-open` in `deploy/server/compose.yml` ohne Protokoll und ohne Netz; der Dienst `backup` lehnt `decrypt` und `register-decrypt` ab. Beim Einspielen schreibt auch die Datenbank keine gescheiterte Zeile mehr in ihr Protokoll. `check:restore` prüft beides samt Gegenprobe und spielt das Löschregister mit durch.
 - **Zertifikat:** `deploy/server/temporary-certificate.sh create|remove`. `check:deploy` geht damit den ersten Start und den Wechsel zum echten Zertifikat.
 - **Zeitgrenze:** `register-fetch --before <UTC-Zeitpunkt>` nach der Ablage-Zeit des Speichers.
-- **Entscheidungen:** ADR 0064, zwei Nachträge 2026-12-24; ADR 0066, Nachtrag 2026-12-24 (alle vorgeschlagen).
+- **Entscheidungen:** ADR 0064, zwei Nachträge 2026-12-24; ADR 0066, Nachtrag 2026-12-24 (alle angenommen).
 
 **Offen**
 

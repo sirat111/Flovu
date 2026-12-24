@@ -164,7 +164,7 @@ Die Auslagerungsdatei (swap) auf dem Server ist **aus oder verschlüsselt**, wei
 
 ## Nachtrag 2026-12-24 — Öffnen einer Sicherung ohne Protokoll (zu Abschnitten 4 und 5)
 
-**Status:** vorgeschlagen (`architect`, 2026-12-24); gilt mit Sirats Zustimmung.
+**Status:** angenommen (Sirat, 2026-12-24; Vorschlag `architect`).
 
 **Anlass.** Im Ernstfall schreiben `decrypt` und `register-decrypt` den Klartext nach stdout, für die Leitung zum nächsten Befehl. Liefen sie im Dienst `backup`, schriebe Docker diese Ausgabe ins journald (Regel 8, ADR 0062 „nie auf der Platte“).
 
@@ -172,7 +172,7 @@ Die Auslagerungsdatei (swap) auf dem Server ist **aus oder verschlüsselt**, wei
 
 ## Nachtrag 2026-12-24 — Erster Start ohne echtes Zertifikat (zu Abschnitt 4 und zum Nachtrag 2026-11-17)
 
-**Status:** vorgeschlagen (`architect`, 2026-12-24); gilt mit Sirats Zustimmung.
+**Status:** angenommen (Sirat, 2026-12-24; Vorschlag `architect`).
 
 **Anlass.** Zeigt die Adresse noch nicht auf den Server, stellt keine Zertifikatsstelle eines aus, und der Türsteher mit strenger SNI (`sniStrict` bleibt) antwortet nicht: Das Lebenszeichen des ersten Deployments scheitert.
 
