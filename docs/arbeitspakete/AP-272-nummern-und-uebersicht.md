@@ -87,7 +87,7 @@ Für Zweige, die erst nach diesem Paket nach `main` kommen, gilt die Fassung von
 
 ## Braucht von Sirat
 
-- Blick auf die Vorführung und Entscheidung vor dem Merge (angefragt 2026-12-24).
+- Blick auf die Vorführung. Dem Merge und dem Nachtrag in ADR 0018 hat er am 2026-12-24 zugestimmt.
 
 ## Ergebnis
 
