@@ -10,6 +10,8 @@
 # Migrationen angewandt, warnt er mit ihrer Zahl: Die vorige Fassung läuft dann auf der umgebauten
 # Datenbank, was nur trägt, weil Umbauten nur hinzufügen. Wird die vorige Fassung nicht gesund, startet er
 # die bisherige wieder und lässt die Zustandsdateien, wie sie waren.
+# Nach Erfolg ist die letzte Zeile `Stand: Rückweg <Zeit> app=… ops=… backup=…`, wie in deploy.log. Gelöscht wird hier nie
+# etwas.
 set -euo pipefail
 
 here="${BASH_SOURCE[0]%/*}"
@@ -68,3 +70,4 @@ if ((OPERATOR_WARNINGS > 0)); then
 else
   say "Fertig: app=$PREV_APP läuft und antwortet durch den Türsteher."
 fi
+state_line rollback "$LOGGED_AT" "$PREV_APP" "$PREV_OPS" "$PREV_BACKUP"

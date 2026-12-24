@@ -16,6 +16,11 @@
 //   logs      ein Wort `logs` (Protokoll eines Dienstes lesen)
 //   up        ein Wort `up`
 //   stop      `stop`, `down`, `rm` oder `kill`
+//   images    `image ls` (Images auf dem Rechner): gibt ctl/images aus, eine Zeile `<repo>@sha256:…` je Image
+//   rmi       `image rm`: streicht das letzte Argument aus ctl/images; scheitert wie Docker, wenn es dort fehlt
+//             (No such image) oder in ctl/rmi-fails steht (conflict … being used by stopped container)
+//   containers `container ls`: eine Kennung je Zeile in ctl/in-use
+//   inspect   `container inspect`: gibt ctl/in-use aus, je Container `<image-kennung> <image-name>`
 //   other     alles andere: Exit 0, keine Ausgabe
 // Wie Compose liest es die Images aus allen `--env-file` (die spätere gewinnt) und lässt gesetzte
 // Umgebungsvariablen vorgehen. Ein gelungenes `up` merkt sich das laufende Programm-Image in
@@ -44,6 +49,7 @@ export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const DEPLOY = join(ROOT, 'deploy', 'server', 'deploy.sh');
 export const ROLLBACK = join(ROOT, 'deploy', 'server', 'rollback.sh');
 export const RECREATE_PROXY = join(ROOT, 'deploy', 'server', 'recreate-proxy.sh');
+export const STATUS = join(ROOT, 'deploy', 'server', 'status.sh');
 const HBA = join(ROOT, 'deploy', 'server', 'postgres', 'pg_hba.conf');
 // Pflicht-Variablen der Aufstellung, wie Compose sie mit `${NAME:?…}` verlangt.
 const COMPOSE_REQUIRED = [
@@ -62,7 +68,13 @@ export const BASH = findBash();
 // Erkennbar erfundene Images: Ablage `registry.flovu.test`, Digests aus einem einzigen Zeichen.
 export const digest = (char) => `sha256:${char.repeat(64)}`;
 export function release(tag) {
-  const chars = { A: ['a', 'b', 'c'], B: ['d', 'e', 'f'], C: ['1', '2', '3'] }[tag];
+  const chars = {
+    A: ['a', 'b', 'c'],
+    B: ['d', 'e', 'f'],
+    C: ['1', '2', '3'],
+    D: ['4', '5', '6'],
+    E: ['7', '8', '9'],
+  }[tag];
   return {
     FLOVU_APP_IMAGE: `registry.flovu.test/fluvo/app@${digest(chars[0])}`,
     FLOVU_OPS_IMAGE: `registry.flovu.test/fluvo/ops@${digest(chars[1])}`,
@@ -146,6 +158,12 @@ case "$joined" in
   *" up "*) step=up ;;
   *" stop "* | *" down "* | *" rm "* | *" kill "*) step=stop ;;
 esac
+case "$joined" in
+  *" image ls "*) step=images ;;
+  *" image rm "*) step=rmi ;;
+  *" container ls "*) step=containers ;;
+  *" container inspect "*) step=inspect ;;
+esac
 printf '%s|app=%s|ops=%s|backup=%s|secrets=%s|%s\n' "$step" "$app" "${'$'}{eff[FLOVU_OPS_IMAGE]:-}" \
   "${'$'}{eff[FLOVU_BACKUP_IMAGE]:-}" "${'$'}{eff[FLOVU_SECRETS_DIR]:-}" "$*" >>"$ctl/calls.log"
 if [ -f "$ctl/leak" ]; then
@@ -189,6 +207,31 @@ case "$step" in
     if [ -f "$ctl/up-fails" ] && grep -Fxq -- "$app" "$ctl/up-fails"; then code=1; fi
     ;;
   stop) : >"$ctl/running-app" ;;
+  images) [ -f "$ctl/images" ] && cat "$ctl/images" ;;
+  rmi)
+    ref="${'$'}{@: -1}"
+    if [ -f "$ctl/rmi-fails" ] && grep -Fxq -- "$ref" "$ctl/rmi-fails"; then
+      printf 'Error response from daemon: conflict: unable to delete %s (must be forced) - image is being used by stopped container 0f1e2d\n' "$ref" >&2
+      code=1
+    elif [ -f "$ctl/images" ] && grep -Fxq -- "$ref" "$ctl/images"; then
+      grep -Fxv -- "$ref" "$ctl/images" >"$ctl/images.next"
+      mv -f "$ctl/images.next" "$ctl/images"
+      printf 'Deleted: %s\n' "$ref"
+    else
+      printf 'Error response from daemon: No such image: %s\n' "$ref" >&2
+      code=1
+    fi
+    ;;
+  containers)
+    if [ -f "$ctl/in-use" ]; then
+      n=0
+      while IFS= read -r line; do
+        n=$((n + 1))
+        printf 'container%s\n' "$n"
+      done <"$ctl/in-use"
+    fi
+    ;;
+  inspect) [ -f "$ctl/in-use" ] && cat "$ctl/in-use" ;;
   health)
     running="$(cat "$ctl/running-app" 2>/dev/null)"
     if [ -z "$running" ]; then code=1; fi
@@ -283,7 +326,7 @@ export function createServer() {
     FLOVU_OPERATOR_HOST: `betrieb-${ENV_VALUE_MARKER}.flovu.test`,
   };
   writeFileSync(serverEnv, envText(serverEnvValues));
-  for (const tag of ['A', 'B', 'C']) writeFileSync(join(dir, `release-${tag}.env`), envText(release(tag)));
+  for (const tag of ['A', 'B', 'C', 'D', 'E']) writeFileSync(join(dir, `release-${tag}.env`), envText(release(tag)));
 
   const pathName = pathKey();
   const baseEnv = {
@@ -360,6 +403,17 @@ export function createServer() {
     },
     recreateProxy(args = [], options = undefined) {
       return server.run(RECREATE_PROXY, args, options);
+    },
+    status(args = [], options = undefined) {
+      return server.run(STATUS, args, options);
+    },
+    /** Images auf dem Rechner, je Zeile `<repo>@sha256:…` (ctl/images). */
+    setImages(refs) {
+      writeFileSync(join(ctl, 'images'), refs.map((ref) => `${ref}\n`).join(''));
+    },
+    images() {
+      const path = join(ctl, 'images');
+      return existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter((line) => line !== '') : [];
     },
     /** Legt eine laufende Fassung als release.env in den Zustandsordner, ohne Deploy-Lauf. */
     setRunningRelease(tag) {

@@ -526,11 +526,24 @@ operator_probe() {
   done
 }
 
-# Eine Zeile je Lauf in deploy.log.
+# Eine Zeile je Lauf in deploy.log; ihre Zeit steht danach in LOGGED_AT (für state_line).
 log_line() {
   now
   printf '%s %s %s app=%s ops=%s backup=%s migrations=%s\n' "$NOW" "$1" "$2" "$3" "$4" "$5" "$6" \
     >>"$STATE_DIR/deploy.log"
+  LOGGED_AT="$NOW"
+}
+
+# Eine Zeile in deploy.log, wie log_line sie schreibt: Zeit, Art, Ergebnis, die drei Images, Migrationen.
+LOG_LINE_PATTERN='^([^ ]+) (deploy|rollback) (ok|fehler) app=([^ ]+) ops=([^ ]+) backup=([^ ]+) migrations=([0-9]{1,6}|unbekannt)$'
+
+# Die Zeile, mit der deploy.sh und rollback.sh nach Erfolg enden und status.sh den Stand nennt: Art (`deploy` oder
+# `rollback`), Zeit und Images genau wie in der Zeile in deploy.log, keine zweite Quelle. Ohne Uhrzeit davor, damit sie
+# unter den übrigen Zeilen auffällt und sich als Ganzes kopieren lässt.
+state_line() {
+  local kind=Auslieferung
+  [[ "$1" == rollback ]] && kind='Rückweg'
+  printf 'Stand: %s %s app=%s ops=%s backup=%s\n' "$kind" "$2" "$3" "$4" "$5"
 }
 
 # Migrationen, die seit dem letzten gelungenen Lauf mit dieser Fassung angewandt wurden — auch von
@@ -539,21 +552,160 @@ log_line() {
 migrations_since() {
   local app="$1" ops="$2" backup="$3" line sum=0 unknown=0
   local log="$STATE_DIR/deploy.log"
-  local pattern='^[^ ]+ (deploy|rollback) (ok|fehler) app=([^ ]+) ops=([^ ]+) backup=([^ ]+) migrations=([0-9]{1,6}|unbekannt)$'
   if [[ -f "$log" ]]; then
     while IFS= read -r line || [[ -n "$line" ]]; do
-      [[ "$line" =~ $pattern ]] || continue
-      if [[ "${BASH_REMATCH[2]}" == ok && "${BASH_REMATCH[3]}" == "$app" &&
-        "${BASH_REMATCH[4]}" == "$ops" && "${BASH_REMATCH[5]}" == "$backup" ]]; then
+      [[ "$line" =~ $LOG_LINE_PATTERN ]] || continue
+      if [[ "${BASH_REMATCH[3]}" == ok && "${BASH_REMATCH[4]}" == "$app" &&
+        "${BASH_REMATCH[5]}" == "$ops" && "${BASH_REMATCH[6]}" == "$backup" ]]; then
         sum=0
         unknown=0
-      elif [[ "${BASH_REMATCH[1]}" == deploy && "${BASH_REMATCH[6]}" == unbekannt ]]; then
+      elif [[ "${BASH_REMATCH[2]}" == deploy && "${BASH_REMATCH[7]}" == unbekannt ]]; then
         unknown=1
-      elif [[ "${BASH_REMATCH[1]}" == deploy ]]; then
-        sum=$((sum + 10#${BASH_REMATCH[6]}))
+      elif [[ "${BASH_REMATCH[2]}" == deploy ]]; then
+        sum=$((sum + 10#${BASH_REMATCH[7]}))
       fi
     done <"$log"
   fi
   SINCE="$sum"
   SINCE_UNKNOWN="$unknown"
+}
+
+# Docker ohne Compose. Die Sperre (fd 9) geht wie bei dc nicht mit.
+dk() {
+  docker "$@" 9>&-
+}
+
+# --- Alte Fassungen aufräumen (nur deploy.sh, nur nach Erfolg) ----------------------------------------------------------
+
+# Behalten werden die laufende Fassung, die vorige (Rückweg) und eine davor.
+KEEP_RELEASES=3
+CLEANUP_WARNED=0
+
+cleanup_skipped() {
+  warn "Aufräumen übersprungen: $1; nichts gelöscht. Die Auslieferung gilt. Alte Fassungen bei Bedarf von Hand (docs/betrieb-notfallplan.md, Fall D)."
+  CLEANUP_WARNED=1
+}
+
+# Entfernt die Images älterer Fassungen: Argumente sind die drei Images der neuen Fassung, dahinter die der vorigen, falls
+# es eine gibt. Die Reihenfolge kommt nur aus deploy.log, jüngste Zeile zuerst: Erfolgreiche Läufe (auch Rückwege) zählen
+# als Fassung, bis drei verschiedene beisammen sind; was erst in älteren Zeilen steht (auch gescheiterte Läufe), ist alt.
+# Ist eine Zeile nicht in der Form von log_line, nennt sie ein Image ohne Digest, ist die neue Fassung nicht die jüngste
+# oder die vorige nicht unter den drei, wird nichts gelöscht. Nur Images aus deploy.log kommen in Frage, also nie fremde
+# (Datenbank, Türsteher); nie eines, das ein Container benutzt (nach Kennung oder Name), und nie mit Zwang — Docker lehnt
+# dann selbst ab. Endet immer mit 0: Ein Fehler hier ändert nichts an der Auslieferung, er steht als Warnung da
+# (CLEANUP_WARNED=1). Die Ausgabe von Docker bleibt ungezeigt; ausgewertet wird nur, ob ein Container im Weg ist.
+clean_old_images() {
+  local log="$STATE_DIR/deploy.log" line ref status release id name out reason found i count=0 removed=0
+  local -a lines=() images=() order=() candidates=() present=() ids=()
+  local -A seen=() keep=() recent=() old=() listed=() used=()
+  CLEANUP_WARNED=0
+  for ref in "$@"; do keep["$ref"]=1; done
+
+  if ! mapfile -t lines 2>/dev/null <"$log"; then
+    cleanup_skipped 'deploy.log nicht lesbar'
+    return 0
+  fi
+  for ((i = ${#lines[@]} - 1; i >= 0; i--)); do
+    if [[ ! "${lines[i]}" =~ $LOG_LINE_PATTERN ]]; then
+      cleanup_skipped "deploy.log, Zeile $((i + 1)) hat eine unbekannte Form"
+      return 0
+    fi
+    status="${BASH_REMATCH[3]}"
+    images=("${BASH_REMATCH[4]}" "${BASH_REMATCH[5]}" "${BASH_REMATCH[6]}")
+    for ref in "${images[@]}"; do
+      if [[ ! "$ref" =~ $IMAGE_PATTERN ]]; then
+        cleanup_skipped "deploy.log, Zeile $((i + 1)) nennt ein Image ohne Digest"
+        return 0
+      fi
+    done
+    if ((count >= KEEP_RELEASES)); then
+      for ref in "${images[@]}"; do old["$ref"]=1; done
+      continue
+    fi
+    for ref in "${images[@]}"; do recent["$ref"]=1; done
+    release="${images[*]}"
+    if [[ "$status" == ok && -z "${seen[$release]+x}" ]]; then
+      seen["$release"]=1
+      order+=("$release")
+      count=$((count + 1))
+    fi
+  done
+
+  for ref in "${!old[@]}"; do
+    if [[ -z "${keep[$ref]+x}" && -z "${recent[$ref]+x}" ]]; then candidates+=("$ref"); fi
+  done
+  if ((${#candidates[@]} == 0)); then
+    say 'Aufräumen: keine alten Fassungen zu entfernen.'
+    return 0
+  fi
+
+  if [[ "${order[0]:-}" != "$1 $2 $3" ]]; then
+    cleanup_skipped 'deploy.log nennt als jüngste erfolgreiche Fassung nicht die neue'
+    return 0
+  fi
+  if (($# == 6)); then
+    found=0
+    for release in "${order[@]}"; do
+      if [[ "$release" == "$4 $5 $6" ]]; then found=1; fi
+    done
+    if ((found == 0)); then
+      cleanup_skipped "deploy.log führt die vorige Fassung (release.previous.env) nicht unter den $KEEP_RELEASES jüngsten"
+      return 0
+    fi
+  fi
+
+  if ! out="$(dk image ls --digests --no-trunc --format '{{.Repository}}@{{.Digest}}' 2>/dev/null)"; then
+    cleanup_skipped 'Docker nannte die Images nicht (image ls gescheitert)'
+    return 0
+  fi
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    if [[ -n "$line" ]]; then listed["$line"]=1; fi
+  done <<<"$out"
+  for ref in "${candidates[@]}"; do
+    if [[ -n "${listed[$ref]+x}" ]]; then present+=("$ref"); fi
+  done
+  if ((${#present[@]} == 0)); then
+    say 'Aufräumen: keine alten Fassungen zu entfernen.'
+    return 0
+  fi
+
+  if ! out="$(dk container ls -aq --no-trunc 2>/dev/null)"; then
+    cleanup_skipped 'Docker nannte die Container nicht (container ls gescheitert)'
+    return 0
+  fi
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    if [[ -n "$line" ]]; then ids+=("$line"); fi
+  done <<<"$out"
+  if ((${#ids[@]} > 0)); then
+    if ! out="$(dk container inspect --format '{{.Image}} {{.Config.Image}}' "${ids[@]}" 2>/dev/null)"; then
+      cleanup_skipped 'Docker nannte nicht, welche Images die Container benutzen (container inspect gescheitert)'
+      return 0
+    fi
+    while IFS=' ' read -r id name _; do
+      if [[ -n "$id" ]]; then used["$id"]=1; fi
+      name="${name%$'\r'}"
+      if [[ -n "$name" ]]; then used["$name"]=1; fi
+    done <<<"$out"
+  fi
+
+  mapfile -t present < <(printf '%s\n' "${present[@]}" | sort)
+  for ref in "${present[@]}"; do
+    if [[ -n "${used[${ref##*@}]+x}" || -n "${used[$ref]+x}" ]]; then
+      say "Aufräumen: $ref bleibt, ein Container benutzt es."
+      continue
+    fi
+    if out="$(dk image rm "$ref" 2>&1)"; then
+      say "Aufräumen: entfernt $ref"
+      removed=$((removed + 1))
+      continue
+    fi
+    reason='Docker lehnte ab, Meldung nicht gezeigt'
+    if [[ "$out" == *conflict* || "$out" == *"being used"* ]]; then reason='ein Container benutzt es noch'; fi
+    warn "Aufräumen: $ref nicht entfernt ($reason). Die Auslieferung gilt."
+    CLEANUP_WARNED=1
+  done
+  out=''
+  say "Aufräumen: $removed Image(s) alter Fassungen entfernt; behalten: die laufende Fassung, die vorige und eine davor."
 }

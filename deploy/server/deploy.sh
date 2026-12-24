@@ -32,6 +32,10 @@
 #      die Startprobe des Betreiber-Zugangs aus dem Protokoll des Programms. Nimmt die Datenbank ihn nicht an oder
 #      fehlt die Zeile, warnt er laut und endet mit „Fertig mit Warnung“, rollt aber nicht zurück: Die Restaurants
 #      brauchen diesen Zugang nicht. Eine Zeile nennt den Stand der Erlaubnisliste (nicht gesetzt oder Zahl der Einträge).
+#   8. Nach Erfolg aufräumen (clean_old_images in lib.sh): Es bleiben die laufende Fassung, die vorige und eine davor;
+#      ältere eigene Images entfernt der Befehl ohne Zwang, Reihenfolge nur aus deploy.log. Scheitert das, endet er mit
+#      „Fertig mit Warnung“, die neue Fassung bleibt. Letzte Zeile: `Stand: Auslieferung <Zeit> app=… ops=… backup=…`,
+#      Zeit und Images wie in deploy.log (status.sh zeigt sie jederzeit).
 # Jeder Lauf nach der Vorprüfung schreibt eine Zeile in deploy.log. Ein gescheiterter Lauf lässt
 # release.env und release.previous.env, wie sie waren.
 #
@@ -231,13 +235,13 @@ if start_release "$next"; then
   operator_probe "$current"
   guide='docs/betrieb-betreiber-bereich.md'
   say_operator_allow_state
+  to_check=''
   case "$OPERATOR_PROBE" in
     reachable)
       say 'Betreiber-Zugang zur Datenbank: angenommen.'
-      say "Fertig: app=$NEW_APP läuft und antwortet durch den Türsteher; $migrations Migration(en) angewandt."
-      exit 0
       ;;
     unreachable)
+      to_check='Betreiber-Bereich'
       if [[ -n "$OPERATOR_SQLSTATE" ]]; then
         warn "Betreiber-Bereich: Die Datenbank nimmt den Betreiber-Zugang nicht an (SQLSTATE $OPERATOR_SQLSTATE). Die Restaurants laufen, der Betreiber-Bereich nicht ($guide)."
       else
@@ -245,10 +249,23 @@ if start_release "$next"; then
       fi
       ;;
     *)
+      to_check='Betreiber-Bereich'
       warn "Betreiber-Bereich: Die Startprobe des Betreiber-Zugangs steht nicht im Protokoll des Programms; ob er geht, ist offen. Nachsehen: docker compose … logs app, Ereignis server.operator_db_reachable ($guide)."
       ;;
   esac
-  say "Fertig mit Warnung: app=$NEW_APP läuft und antwortet durch den Türsteher; $migrations Migration(en) angewandt. Kein Rückroll; Betreiber-Bereich prüfen (WARNUNG oben)."
+  # Erst jetzt, mit der neuen Fassung in release.env und ihrer Zeile in deploy.log; die vorige bleibt für den Rückweg.
+  if ((first)); then
+    clean_old_images "$NEW_APP" "$NEW_OPS" "$NEW_BACKUP"
+  else
+    clean_old_images "$NEW_APP" "$NEW_OPS" "$NEW_BACKUP" "$CUR_APP" "$CUR_OPS" "$CUR_BACKUP"
+  fi
+  if ((CLEANUP_WARNED)); then to_check="${to_check:+$to_check und }Aufräumen"; fi
+  if [[ -z "$to_check" ]]; then
+    say "Fertig: app=$NEW_APP läuft und antwortet durch den Türsteher; $migrations Migration(en) angewandt."
+  else
+    say "Fertig mit Warnung: app=$NEW_APP läuft und antwortet durch den Türsteher; $migrations Migration(en) angewandt. Kein Rückroll; $to_check prüfen (WARNUNG oben)."
+  fi
+  state_line deploy "$LOGGED_AT" "$NEW_APP" "$NEW_OPS" "$NEW_BACKUP"
   exit 0
 fi
 
