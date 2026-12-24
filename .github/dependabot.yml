@@ -1,4 +1,5 @@
-# Schlägt Paket-Updates als Pull Request vor. Gemergt wird von Hand, ein Auto-Merge ist nicht eingerichtet.
+# Schlägt neue Fassungen von Paketen, GitHub-Abläufen und Docker-Images als Pull Request vor. Gemergt wird von
+# Hand, ein Auto-Merge ist nicht eingerichtet.
 # Die Wartezeit lässt frisch veröffentlichte Fassungen erst liegen: Ein gekapertes Paket fällt meist in
 # den ersten Tagen auf.
 version: 2
@@ -46,3 +47,39 @@ updates:
     groups:
       actions:
         patterns: ['*']
+
+  # Das Dockerfile: Node. Dependabot liest nur Images, die wörtlich in `FROM` stehen.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Berlin
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    ignore:
+      # Folgt der Node-Linie aus `engines` und .nvmrc.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+      # Die Datenbank kommt mit den Compose-Dateien; das Dockerfile zieht man in deren Pull Request nach.
+      - dependency-name: postgis/postgis
+
+  # Die Compose-Dateien: Türsteher und Datenbank. Der Vorschlag für die Datenbank ist mit Absicht rot, bis auch
+  # Dockerfile und CI-Abläufe dieselbe Fassung nennen (docs/entwicklung.md, „Fremde Images erneuern“).
+  - package-ecosystem: docker-compose
+    directories: ['/', '/deploy/server']
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Berlin
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    groups:
+      database:
+        patterns: ['postgis/postgis']
+    ignore:
+      # Ein neues PostgreSQL ist ein Umzug des Datenbestands und eigene Arbeit.
+      - dependency-name: postgis/postgis
+        update-types: [version-update:semver-major]

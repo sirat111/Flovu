@@ -352,14 +352,16 @@ describe('baseImageFromDockerfile for target backup', () => {
   it('keeps the Node image as base of app and ops', () => {
     for (const target of ['app', 'ops']) {
       expect(baseImageFromDockerfile(dockerfile, target)).toMatch(
-        /^node:24-bookworm-slim@sha256:[0-9a-f]{64}$/,
+        /^node:24\.[\d.]+-bookworm-slim@sha256:[0-9a-f]{64}$/,
       );
     }
   });
 
   it('refuses a database image without digest', () => {
-    const text = 'ARG NODE_IMAGE=node:24@sha256:abc\nARG POSTGIS_IMAGE=postgis/postgis:17-3.5\n';
-    expect(() => baseImageFromDockerfile(text, 'backup')).toThrow();
-    expect(() => baseImageFromDockerfile('ARG NODE_IMAGE=node:24@sha256:abc\n', 'backup')).toThrow();
+    const node = `FROM node:99.9.9@sha256:${'a'.repeat(64)} AS app\n`;
+    expect(() =>
+      baseImageFromDockerfile(`${node}FROM postgis/postgis:99-9.9 AS backup\n`, 'backup'),
+    ).toThrow();
+    expect(() => baseImageFromDockerfile(node, 'backup')).toThrow();
   });
 });

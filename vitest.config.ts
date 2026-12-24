@@ -98,6 +98,8 @@ export default defineConfig({
             'tools/backup-demo/**/*.test.mjs',
             // Einstellungen des Türstehers und Bewertung seiner Antworten, ohne Docker.
             'tools/proxy-check/**/*.test.mjs',
+            // Fassungen der fremden Images: eine Stelle je Image, und Dependabot liest sie.
+            'tools/pin-check/**/*.test.mjs',
             // Vorab-Entscheidung und Torprüfung der Abläufe, dazu der Text der Abläufe und der Schutz-Regel.
             'tools/merge-gate/**/*.test.mjs',
             // Aufstellung des Servers (Compose-Ausgabe, pg_hba, Host-Dateien), ohne Docker.

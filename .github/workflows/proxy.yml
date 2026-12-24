@@ -12,7 +12,9 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'deploy/proxy/**'
+      - deploy/server/compose.yml
       - 'tools/proxy-check/**'
+      - 'tools/pin-check/**'
       - 'tools/image-check/docker.mjs'
       - Dockerfile
       - .github/workflows/proxy.yml

@@ -6,6 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { isIPv4, isIPv6 } from 'node:net';
 import { join } from 'node:path';
 import { findLegacyEnvNames, newNameOf } from '../legacy-env/legacy-env.mjs';
+import { dockerfileImage } from '../pin-check/pin-check.mjs';
 import { staticConfigFindings } from '../proxy-check/proxy-check.mjs';
 import { inSubnet } from './stack-plan.mjs';
 
@@ -133,12 +134,13 @@ const SECRET_FILE_SERVICE = {
 };
 
 const DIGEST_PINNED = /^[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}$/;
-const PINNED_POSTGIS = /^postgis\/postgis:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$/;
+// Volle Fassung und Digest. Welche Fassung gilt, sagt compose.yml selbst (tools/pin-check).
+const PINNED_TRAEFIK = /^traefik:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/;
 
-/** Das PostGIS-Image aus dem `ARG POSTGIS_IMAGE` des Dockerfiles — nur mit Tag und Digest. */
+/** Das PostGIS-Image, auf dem die Stufe `backup` des Dockerfiles aufbaut — nur mit Tag und Digest. */
 export function postgisImageFromDockerfile(text) {
-  const image = /^ARG POSTGIS_IMAGE=(\S+)\s*$/m.exec(text)?.[1];
-  return image !== undefined && PINNED_POSTGIS.test(image) ? image : undefined;
+  const image = dockerfileImage(text, 'backup');
+  return image?.startsWith('postgis/postgis:') ? image : undefined;
 }
 
 const isIpv6 = (subnet) => typeof subnet === 'string' && subnet.includes(':');
@@ -168,7 +170,9 @@ const tmpfsPaths = (service) =>
 
 function imageFindings(name, image, pins) {
   if (name === 'proxy') {
-    return image === pins.traefik ? [] : ['proxy: image nicht das festgeschriebene Traefik-Image'];
+    return PINNED_TRAEFIK.test(image ?? '')
+      ? []
+      : ['proxy: image nicht Traefik mit voller Fassung und Digest'];
   }
   if (name === 'db' || name === 'backup-probe') {
     return image === pins.postgis && pins.postgis !== undefined
@@ -627,7 +631,7 @@ function probeFindings(probe) {
 
 /**
  * Die Ausgabe von `docker compose --profile ops config --format json` gegen den Netzplan, die Härtung je
- * Dienst und die Image-Pins (`pins.postgis`, `pins.traefik`).
+ * Dienst und das Datenbank-Image des Dockerfiles (`pins.postgis`).
  */
 export function composeFindings(config, pins) {
   const findings = [];

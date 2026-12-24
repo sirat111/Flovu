@@ -25,7 +25,7 @@ import {
   dockerEnvironment,
   tlsMountSource,
 } from '../image-check/serve-env.mjs';
-import { TRAEFIK_IMAGE } from './proxy-check.mjs';
+import { SERVER_COMPOSE, readPins } from '../pin-check/pin-check.mjs';
 import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
@@ -59,6 +59,11 @@ try {
   image = assertReference(args[0] ?? 'fluvo-app:local', 'image');
 } catch (error) {
   fail(error.message);
+}
+
+const traefikImage = readPins(ROOT).traefik;
+if (traefikImage === undefined) {
+  fail(`${SERVER_COMPOSE}: Image des Türstehers nicht mit Tag und Digest festgeschrieben.`);
 }
 
 const env = process.env;
@@ -235,7 +240,7 @@ async function startProxy(certMounts) {
     '--mount',
     `type=bind,source=${dynamicDir},target=/etc/traefik/dynamic,readonly`,
     ...certMounts,
-    TRAEFIK_IMAGE,
+    traefikImage,
   ]);
 }
 

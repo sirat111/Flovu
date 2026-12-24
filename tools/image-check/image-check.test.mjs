@@ -768,18 +768,19 @@ describe('diffOutsideApp', () => {
 
 describe('baseImageFromDockerfile', () => {
   it('reads the pinned base image', () => {
-    const text = 'ARG NODE_IMAGE=node:24-bookworm-slim@sha256:abc\nFROM ${NODE_IMAGE} AS app\n';
-    expect(baseImageFromDockerfile(text)).toBe('node:24-bookworm-slim@sha256:abc');
+    const image = `node:99.9.9-beispiel@sha256:${'a'.repeat(64)}`;
+    const text = `FROM ${image} AS node-base\nFROM node-base AS app\n`;
+    expect(baseImageFromDockerfile(text)).toBe(image);
   });
 
   it('refuses a base image without digest', () => {
-    expect(() => baseImageFromDockerfile('ARG NODE_IMAGE=node:24\n')).toThrow();
-    expect(() => baseImageFromDockerfile('FROM node:24\n')).toThrow();
+    expect(() => baseImageFromDockerfile('FROM node:99 AS app\n')).toThrow();
+    expect(() => baseImageFromDockerfile('FROM node:99\n')).toThrow();
   });
 
   it('reads the Dockerfile of this repository', () => {
     const text = readFileSync(join(root, 'Dockerfile'), 'utf8');
-    expect(baseImageFromDockerfile(text)).toMatch(/^node:24-bookworm-slim@sha256:[0-9a-f]{64}$/);
+    expect(baseImageFromDockerfile(text)).toMatch(/^node:24\.[\d.]+-bookworm-slim@sha256:[0-9a-f]{64}$/);
   });
 });
 

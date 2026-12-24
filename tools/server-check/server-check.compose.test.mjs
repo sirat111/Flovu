@@ -2,7 +2,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { TRAEFIK_IMAGE } from '../proxy-check/proxy-check.mjs';
 import {
   PROXY_EDGE_ADDRESS,
   SERVER_NETWORKS,
@@ -33,9 +32,10 @@ const NAME = {
   migrate: '\\bmigrate\\b',
 };
 
-const POSTGIS =
-  'postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6';
-const PINS = { postgis: POSTGIS, traefik: TRAEFIK_IMAGE };
+// Erkennbar unechte Fassungen und Digests: Die Prüfung hängt an der Form, nicht an der heutigen Fassung.
+const POSTGIS = `postgis/postgis:99-9.9@sha256:${'d'.repeat(64)}`;
+const TRAEFIK = `traefik:v99.9.9@sha256:${'e'.repeat(64)}`;
+const PINS = { postgis: POSTGIS };
 // Rechnername aus der Server-Umgebung (erfunden); Compose setzt ihn bei `config` ein.
 const PUBLIC_HOST = 'test.flovu.test';
 // Eigener Rechnername des Betreiber-Bereichs (ADR 0071 Punkt 1), ebenso erfunden.
@@ -100,7 +100,7 @@ function goodCompose() {
     },
     services: {
       proxy: hardened('65532:65532', {
-        image: TRAEFIK_IMAGE,
+        image: TRAEFIK,
         environment: {
           FLOVU_HSTS_SECONDS: '86400',
           FLOVU_PUBLIC_HTTPS_PORT: '443',
@@ -336,19 +336,23 @@ describe('Image-Pins', () => {
 
   it('nimmt kein PostGIS-Image ohne Digest an', () => {
     expect(
-      postgisImageFromDockerfile('ARG POSTGIS_IMAGE=postgis/postgis:17-3.5\n'),
+      postgisImageFromDockerfile('FROM postgis/postgis:99-9.9 AS backup\n'),
     ).toBeUndefined();
     expect(postgisImageFromDockerfile('FROM scratch\n')).toBeUndefined();
+    const other = `FROM node:99.9.9@sha256:${'d'.repeat(64)} AS backup\n`;
+    expect(postgisImageFromDockerfile(other)).toBeUndefined();
   });
 
-  it('meldet einen Türsteher, der nicht das festgeschriebene Traefik-Image nutzt', () => {
+  // Die Fassung steht nur in compose.yml; dagegen prüfen hieße sie an zweiter Stelle führen.
+  it.each([
+    ['ohne Digest', 'traefik:v99.9.9'],
+    ['mit gleitendem Tag', `traefik:v99@sha256:${'e'.repeat(64)}`],
+    ['ohne Tag', `traefik@sha256:${'e'.repeat(64)}`],
+    ['aus fremder Quelle', `beispiel.test/traefik:v99.9.9@sha256:${'e'.repeat(64)}`],
+    ['eines anderen Programms', `nginx:v99.9.9@sha256:${'e'.repeat(64)}`],
+  ])('meldet einen Türsteher %s', (_, image) => {
     expectOnly(
-      changed((c) => (c.services.proxy.image = 'traefik:v3.7.19')),
-      NAME.proxy,
-      'image',
-    );
-    expectOnly(
-      changed((c) => (c.services.proxy.image = `traefik:v3.7.19@sha256:${'b'.repeat(64)}`)),
+      changed((c) => (c.services.proxy.image = image)),
       NAME.proxy,
       'image',
     );
@@ -357,13 +361,13 @@ describe('Image-Pins', () => {
   it.each(['db', 'backup-probe'])('meldet %s mit anderem Image als dem PostGIS-Pin', (service) => {
     expectOnly(
       changed(
-        (c) => (c.services[service].image = `postgis/postgis:17-3.5@sha256:${'c'.repeat(64)}`),
+        (c) => (c.services[service].image = `postgis/postgis:99-9.9@sha256:${'c'.repeat(64)}`),
       ),
       NAME[service],
       'image',
     );
     expectOnly(
-      changed((c) => (c.services[service].image = 'postgis/postgis:17-3.5')),
+      changed((c) => (c.services[service].image = 'postgis/postgis:99-9.9')),
       NAME[service],
       'image',
     );
