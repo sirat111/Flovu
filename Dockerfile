@@ -21,7 +21,7 @@
 # Fremde Images nur hier, mit Tag und Digest: So bekommt jeder Bau dieselbe Basis. Wörtlich in `FROM` statt hinter
 # einem `ARG`, weil Dependabot nur diese Form liest und sonst keine neue Fassung vorschlägt. Node mit voller
 # Fassung, damit der Vorschlag sie nennt.
-FROM node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS node-base
+FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS node-base
 # Dasselbe Datenbank-Image wie in docker-compose.yml: pg_dump und pg_restore des Sicherungs-Containers
 # passen so genau zur Version des Servers (tools/pin-check gleicht ab).
 FROM postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6 AS postgis-base
