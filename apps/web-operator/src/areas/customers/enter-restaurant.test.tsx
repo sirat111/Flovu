@@ -261,9 +261,12 @@ describe('a ticket from the server', () => {
 
     expect(await main().findByText('Die Restaurant-App wird geöffnet.')).toBeTruthy();
     // Der Fokus steht auf der Meldung, mit dem Ausweg, falls die Restaurant-App nicht kommt; der Knopf bleibt da.
+    // Er folgt in einem Effekt, also nach dem Text.
     expect(codeForm()).toBeNull();
-    expect(document.activeElement?.textContent).toBe(
-      'Die Restaurant-App wird geöffnet.Kommt sie nicht, lade diese Seite neu.',
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe(
+        'Die Restaurant-App wird geöffnet.Kommt sie nicht, lade diese Seite neu.',
+      ),
     );
     expect(enterButton()).toBeTruthy();
     expect(submitted).toHaveLength(1);
@@ -428,7 +431,11 @@ describe('an answer without a ticket', () => {
 
     expect(await main().findByText('Der Betrieb lässt sich gerade nicht öffnen.')).toBeTruthy();
     expect(codeForm()).toBeNull();
-    expect(document.activeElement?.textContent).toContain('Lade diese Seite neu.');
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe(
+        'Der Betrieb lässt sich gerade nicht öffnen.Lade diese Seite neu.',
+      ),
+    );
     expect(submitted).toEqual([]);
   });
 
