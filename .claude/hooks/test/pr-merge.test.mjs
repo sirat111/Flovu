@@ -4,9 +4,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  GUARD_FILES,
   createGitHub,
   decide,
-  isProtectedPath,
   pullRequestFromHook,
   watchPullRequest,
 } from '../lib/pr-merge.mjs';
@@ -113,17 +113,6 @@ describe('decide', () => {
   });
 });
 
-describe('isProtectedPath', () => {
-  it.each(['.github/workflows/ci.yml', '.github/rulesets/main.json', 'tools/merge-gate/cli.mjs'])(
-    'schützt %s',
-    (path) => expect(isProtectedPath(path)).toBe(true),
-  );
-  it.each(['docs/.github/x.md', 'tools/merge-gate-alt/x.mjs', 'apps/api/src/server.ts'])(
-    'schützt %s nicht',
-    (path) => expect(isProtectedPath(path)).toBe(false),
-  );
-});
-
 describe('pullRequestFromHook', () => {
   const hook = (command, stdout = '', stderr = '') => ({
     tool_name: 'Bash',
@@ -167,7 +156,11 @@ describe('pullRequestFromHook', () => {
 });
 
 // GitHub am Ersatz: `views` sind die aufeinanderfolgenden Antworten, die letzte bleibt stehen.
-function fakeGitHub(views, { files = ['apps/api/src/server.ts'], mergeErrors = [] } = {}) {
+const changed = (path) => ({ path, previous: null, status: 'modified', changes: 1, patch: null });
+function fakeGitHub(
+  views,
+  { files = ['apps/api/src/server.ts'], mergeErrors = [], mainRules = {}, manifests = {}, outdated = [] } = {},
+) {
   const calls = [];
   let index = 0;
   return {
@@ -180,7 +173,17 @@ function fakeGitHub(views, { files = ['apps/api/src/server.ts'], mergeErrors = [
     },
     async files() {
       calls.push('files');
-      return files;
+      return files.map(changed);
+    },
+    async rulesOnMain() {
+      if (mainRules instanceof Error) throw mainRules;
+      return mainRules;
+    },
+    async manifest(ref, path) {
+      return manifests[`${ref.slice(0, 4)}:${path}`] ?? '{}';
+    },
+    async outdatedGuardFiles() {
+      return outdated;
     },
     async merge(number, sha) {
       calls.push(`merge ${number} ${sha.slice(0, 4)}`);
@@ -225,14 +228,47 @@ describe('watchPullRequest', () => {
     expect(github.calls).toEqual([]);
   });
 
-  it.each(['.github/workflows/ci.yml', 'tools/merge-gate/cli.mjs'])(
-    'überlässt den Merge Sirat, wenn %s geändert ist',
-    async (path) => {
-      const github = fakeGitHub([pull()], { files: ['docs/a.md', path] });
-      expect(await watch(github)).toMatchObject({ outcome: 'protected', files: [path] });
-      expect(github.calls).toEqual(['files']);
-    },
-  );
+  it.each([
+    ['.github/workflows/ci.yml', 'Prüfregeln'],
+    ['.claude/hooks/lib/high-risk-paths.json', 'Prüfregeln'],
+    ['packages/db/migrations/0099_new.sql', 'Datenbank und Mandantentrennung'],
+  ])('überlässt den Merge Sirat, wenn %s geändert ist', async (path, reason) => {
+    const github = fakeGitHub([pull()], { files: ['docs/a.md', path] });
+    expect(await watch(github)).toMatchObject({ outcome: 'protected', reasons: [{ path, reason }] });
+    expect(github.calls).toEqual(['files']);
+  });
+
+  it('mergt reine Doku weiter von selbst', async () => {
+    const github = fakeGitHub([pull(), MERGED], { files: ['docs/a.md', 'README.md'] });
+    expect((await watch(github)).outcome).toBe('merged');
+  });
+
+  it('beachtet auch die Liste auf main, damit ein Zweig sie nicht für sich selbst lockert', async () => {
+    const github = fakeGitHub([pull()], { files: ['apps/x.ts'], mainRules: { Geld: ['apps/x.ts'] } });
+    expect(await watch(github)).toMatchObject({ outcome: 'protected', reasons: [{ reason: 'Geld' }] });
+  });
+
+  it('mergt nicht, solange die Liste auf main nicht lesbar ist', async () => {
+    const github = fakeGitHub([pull()], { mainRules: new Error('Netz weg') });
+    expect(await watch(github)).toMatchObject({ outcome: 'github-error', detail: 'Netz weg' });
+    expect(github.calls.filter((call) => call.startsWith('merge'))).toEqual([]);
+  });
+
+  it.each(['package.json', 'packages/db/package.json'])('vergleicht %s mit main', async (path) => {
+    const files = [path, 'pnpm-lock.yaml'];
+    const on = (main, branch) => ({ [`main:${path}`]: main, [`aaaa:${path}`]: branch });
+    const same = fakeGitHub([pull(), MERGED], { files, manifests: on('{"a":"1"}', '{"a":"1"}') });
+    expect((await watch(same)).outcome).toBe('merged');
+    const other = fakeGitHub([pull()], { files, manifests: on('{"a":"1"}', '{"a":"2"}') });
+    expect(await watch(other)).toMatchObject({ outcome: 'protected', reasons: [{ path }] });
+  });
+
+  it('mergt nicht, wenn er selbst in einer anderen Fassung läuft als auf main', async () => {
+    const path = '.claude/hooks/lib/high-risk.mjs';
+    const github = fakeGitHub([pull()], { files: ['docs/a.md'], outdated: [path] });
+    expect(await watch(github)).toMatchObject({ outcome: 'protected', reasons: [{ path }] });
+    expect(github.calls).toEqual(['files']);
+  });
 
   it('holt main herein und wartet dann auf den neuen Lauf', async () => {
     const fresh = { headRefOid: 'b'.repeat(40) };
@@ -323,10 +359,61 @@ describe('createGitHub', () => {
     ]);
   });
 
-  it('liest alle Seiten der Dateiliste, bei Umbenennungen auch den alten Ort', async () => {
-    const { calls, github } = recorded('["a.ts"]\n["b.yml",".github/b.yml"]\n');
-    expect(await github.files(12)).toEqual(['a.ts', 'b.yml', '.github/b.yml']);
-    expect(calls[0]).toContain('--paginate');
+  it('liest alle Seiten der Dateiliste mit altem Ort, Art der Änderung und Inhalt des Codes', async () => {
+    const line = { path: 'b.yml', previous: '.github/b.yml', status: 'renamed', changes: 0, patch: null };
+    const { calls, github } = recorded(`${JSON.stringify(line)}\n${JSON.stringify(line)}\n`);
+    expect(await github.files(12)).toEqual([line, line]);
+    for (const part of ['--paginate', '.previous_filename', '.status', '.changes', '.patch', '[jt]sx?$']) {
+      expect(calls[0]).toContain(part);
+    }
+  });
+
+  const encoded = (value) => Buffer.from(JSON.stringify(value)).toString('base64');
+
+  it('liest die Liste auf main; fehlt sie dort noch, gilt nur die eigene', async () => {
+    const { calls, github } = recorded(encoded({ Geld: ['a.ts'] }));
+    expect(await github.rulesOnMain()).toEqual({ Geld: ['a.ts'] });
+    expect(calls[0]).toContain('contents/.claude/hooks/lib/high-risk-paths.json?ref=main');
+    const failing = (message) => createGitHub(async () => { throw new Error(message); });
+    expect(await failing('gh: Not Found (HTTP 404)').rulesOnMain()).toEqual({});
+    await expect(failing('gh: Bad Gateway (HTTP 502)').rulesOnMain()).rejects.toThrow('502');
+  });
+
+  it('liest Skripte und fremde Pakete eines Stands, unabhängig von ihren Fassungen', async () => {
+    const manifest = { scripts: { check: 'x' }, dependencies: { zod: '4', '@fluvo/core': 'workspace:*' }, devDependencies: { vite: '1' } };
+    const { calls, github } = recorded(encoded(manifest));
+    expect(JSON.parse(await github.manifest(sha, 'packages/db/package.json'))).toEqual({ scripts: { check: 'x' }, packages: ['vite', 'zod'] });
+    expect(calls[0]).toContain(`contents/packages/db/package.json?ref=${sha}`);
+    const missing = createGitHub(async () => {
+      throw new Error('gh: Not Found (HTTP 404)');
+    });
+    expect(JSON.parse(await missing.manifest(sha, 'packages/new/package.json'))).toEqual({ scripts: {}, packages: [] });
+  });
+
+  it('kennt jede Datei, aus der er besteht', () => {
+    const root = join(HOOKS, '..', '..');
+    const imported = new Set(['.claude/hooks/pr-merge-guard.mjs']);
+    for (const path of imported) {
+      const source = readFileSync(join(root, path), 'utf8');
+      for (const [, target] of source.matchAll(/from '(\.[^']+)'/g)) imported.add(join(dirname(path), target).replaceAll('\\', '/'));
+    }
+    expect(GUARD_FILES.toSorted()).toEqual([...imported].toSorted());
+  });
+
+  it('vergleicht die eigenen Dateien mit main, unabhängig vom Zeilenende', async () => {
+    const own = (path) => readFileSync(join(HOOKS, '..', '..', path), 'utf8').replaceAll('\r\n', '\n');
+    const served = (change) =>
+      createGitHub(async (_api, url) => {
+        const path = url.replace(/^.*\/contents\/|\?ref=main$/g, '');
+        return Buffer.from(change(path, own(path))).toString('base64');
+      });
+    expect(await served((_path, text) => text.replaceAll('\n', '\r\n')).outdatedGuardFiles()).toEqual([]);
+    const other = served((path, text) => (path.endsWith('high-risk.mjs') ? `${text}// neu` : text));
+    expect(await other.outdatedGuardFiles()).toEqual(['.claude/hooks/lib/high-risk.mjs']);
+    const missing = createGitHub(async () => {
+      throw new Error('gh: Not Found (HTTP 404)');
+    });
+    expect(await missing.outdatedGuardFiles()).toContain('.claude/hooks/pr-merge-guard.mjs');
   });
 
   it('fragt alles ab, was die Entscheidung braucht', async () => {
