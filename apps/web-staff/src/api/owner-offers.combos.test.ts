@@ -98,7 +98,6 @@ describe('getCombos', () => {
     [403, { error: 'forbidden' }, 'failed'],
     [500, { error: 'x' }, 'failed'],
     [200, { combos: 'kaputt', unreadable: [] }, 'failed'],
-    [200, { ...READ, extra: true }, 'failed'],
   ])('maps %i %j to %s', async (status, body, expected) => {
     expect(await apiWith(reply(status, body)).getCombos()).toEqual({ status: expected });
   });
@@ -225,5 +224,33 @@ describe('route patterns of the combos', () => {
     expect(clientRouteOf('/api/offers/combos')).toBe('/api/offers/combos');
     expect(clientRouteOf(`/api/offers/combos/${COMBO}`)).toBe('/api/offers/combos/:id');
     expect(clientRouteOf('/api/offers/combos/toppings')).toBe('/api/offers/combos/toppings');
+  });
+});
+
+// Ein neuerer Server darf in einer Ablehnung Felder schicken, die diese Fassung nicht kennt (ADR 0025, Nachtrag).
+describe('rejections with a field this version does not know', () => {
+  it('reads the combos without the field and does not pass it on', async () => {
+    const body = { ...READ, extra: true, combos: READ.combos.map((c) => ({ ...c, extra: 1 })) };
+    expect(await apiWith(reply(200, body)).getCombos()).toEqual({ status: 'ok', combos: READ });
+  });
+
+  it.each([
+    [
+      { ok: false, error: 'no_components', added: 1 },
+      { status: 'conflict', error: 'no_components', componentIndex: null, itemIds: [] },
+    ],
+    [
+      { ok: false, error: 'toppings_missing', component_index: 1, added: 1 },
+      { status: 'conflict', error: 'toppings_missing', componentIndex: 1, itemIds: [] },
+    ],
+    [
+      { ok: false, error: 'size_not_priced', component_index: 0, item_ids: [DISH], added: 1 },
+      { status: 'conflict', error: 'size_not_priced', componentIndex: 0, itemIds: [DISH] },
+    ],
+    // Ein Code des Tagespreises bleibt hier unbekannt, auch mit fremden Feldern.
+    [{ ok: false, error: 'no_items', added: 1 }, { status: 'unclear' }],
+    [{ ok: false, error: 'toppings_missing', added: 1 }, { status: 'unclear' }],
+  ])('createCombo maps 409 %j', async (body, expected) => {
+    expect(await apiWith(reply(409, body)).createCombo(CREATE_BODY)).toEqual(expected);
   });
 });

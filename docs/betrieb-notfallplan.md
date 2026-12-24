@@ -17,6 +17,7 @@ $dc = 'docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /sr
 | `sicherung-…` „down“ | Healthchecks.io | Sicherung gescheitert oder ausgeblieben → **Fall B** |
 | `fehler-…` „down“ | Healthchecks.io | Die App meldet einen Fehler → **Fall C** |
 | `platte-…` „down“ | Healthchecks.io | Festplatte fast voll → **Fall D** |
+| Anruf: „Ich komme nicht mehr hinein“ | Inhaber | Code vergessen oder Handy verloren; die App verweist ihn an dich → **Fall H** |
 | Anruf: „Es kommt kein Bon“ | Restaurant | Keine Nachricht von außen: Ein Druckerausfall fällt heute nur am fehlenden Bon auf → **Fall F** |
 
 Healthchecks.io meldet nur den Wechsel auf „down“. Nach dem Lesen die Prüfung wieder scharf stellen: Ping-Adresse **ohne** `/fail` einmal im Browser öffnen. Sonst bleibt der nächste Fehler still.
@@ -89,6 +90,21 @@ Kein Notfall, solange das alte gilt: Der Türsteher erneuert ein Zertifikat von 
 3. Meldung des Türstehers lesen: `ssh flovu-prod "$dc logs --tail 50 proxy"` (er schreibt nur Fehler, keine Personendaten; die Zeilen darfst du Jarvis zeigen).
 4. Türsteher neu starten, er versucht es dann sofort: `ssh flovu-prod "$dc restart proxy"`, kurze Unterbrechung. Am nächsten Tag Schritt 1 wiederholen.
 5. **Nicht** die Datei `/srv/flovu/acme/acme.json` löschen: Jede Neuausstellung zählt bei Let's Encrypt gegen eine Wochen-Grenze. Hilft Schritt 4 nicht, mit Jarvis klären.
+
+## Fall H · Inhaber kommt nicht mehr hinein
+
+Kein Ausfall: Annahme, Küche und Drucker laufen weiter. Der Inhaber hat seinen Code vergessen, sein Handy verloren oder den ersten Link nie bekommen. Mitarbeiter-Codes setzt er selbst neu; für seinen eigenen bist du zuständig.
+1. **Sicherstellen, dass wirklich der Inhaber fragt** (Vorschlag): auflegen und ihn unter der Nummer zurückrufen, die du aus dem Vertrag kennst, nicht unter der des Anrufs. Den Link nur an ihn selbst geben, auf dem Weg, den ihr schon benutzt habt. Wer den Link hat, bekommt den Inhaber-Bereich.
+2. **Neuen Link ausstellen.** Kunden-Ordner und Tenant-ID wie beim Einrichten; der Befehl zeigt zuerst Tenant-ID und Nutzer-ID des Inhabers, dann den Link:
+
+   ```powershell
+   pnpm --silent onboard:pack --dir "<Kunden-Ordner>" | ssh flovu-prod "$dc run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/onboard.ts --stdin --tenant <Tenant-ID> --owner-reset"
+   ```
+
+3. **Link weitergeben:** `https://app.flovu.de` davor setzen. Er gilt einmal und 7 Tage und steht nur in dieser Ausgabe; nicht in Chats mit Jarvis kopieren.
+4. **Was der Inhaber wissen muss:** Bis er den Link öffnet, gilt sein alter Code. Beim Öffnen wählt er einen neuen Code, das Gerät in seiner Hand wird eingerichtet, und er wird überall abgemeldet. Mitarbeiter arbeiten weiter.
+5. **Handy verloren oder gestohlen:** Das alte Gerät bleibt eingerichtet. Der Inhaber sperrt es nach dem Anmelden unter „Mitarbeiter und Geräte“; daran erinnern. Bei Verdacht auf Missbrauch zusätzlich Fall E.
+6. Meldet der Befehl „keinen Inhaber“, „passt nicht“ oder „Ausgang unklar“: Er hat nichts geändert und nennt den nächsten Schritt. Einzelheiten in [entwicklung.md](entwicklung.md), Abschnitt „Neuer Link für den Inhaber“.
 
 ## Was für diesen Plan noch fehlt
 

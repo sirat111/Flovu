@@ -38,6 +38,8 @@ export interface NowBarProps {
   readonly onTime?: ((target: OrderTarget, trigger: HTMLElement) => void) | undefined;
   // Es klingelt gerade hörbar (Live-Meldung, ADR 0076): „Quittieren“ leuchtet. Ohne Angabe gilt der Stand der Hülle.
   readonly ringing?: boolean;
+  // Das letzte Neuladen ist gescheitert: Die Leiste behauptet dann nicht, nichts warte aufs Quittieren.
+  readonly listOutdated?: boolean;
 }
 
 export function NowBar({
@@ -51,6 +53,7 @@ export function NowBar({
   onAdvance,
   onTime,
   ringing: ringingGiven,
+  listOutdated = false,
 }: NowBarProps) {
   const ringingNow = useRingingNow();
   const ringing = ringingGiven ?? ringingNow;
@@ -69,7 +72,9 @@ export function NowBar({
       return (
         <section ref={ref} className="now now--calm" aria-label="Jetzt">
           <p className="now__calm">
-            Alles im Fluss. Nichts ist überfällig, nichts wartet aufs Quittieren.
+            {listOutdated
+              ? 'Liste nicht aktuell. Hier kann eine neue Bestellung fehlen.'
+              : 'Alles im Fluss. Nichts ist überfällig, nichts wartet aufs Quittieren.'}
           </p>
         </section>
       );

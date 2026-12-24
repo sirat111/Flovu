@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClientErrorReportBatchSchema } from '@fluvo/schemas';
+import { z } from '@fluvo/schemas/zod';
 import { readParsed, timedRequest } from '../api/http';
 import { createTransportSignal, type TransportEvent } from '../connectivity/transport-signal';
 import {
@@ -17,11 +18,8 @@ import {
 const CONTROL = 'Kontrollwert-Erika-Mustermann-030-23125-999';
 const ORDER_ID = '6f1c2a54-0d3b-4c8e-9a71-3b5e2f8d4c10';
 
-const failingParser = {
-  parse(): never {
-    throw new Error(CONTROL);
-  },
-};
+const failingParser = z.never();
+const anyBody = z.unknown();
 
 function responseAt(url: string, body: string, status = 200): Response {
   const res = new Response(body, { status, headers: { 'content-type': 'application/json' } });
@@ -58,7 +56,7 @@ describe('readParsed meldet einen Schema-Bruch', () => {
   it('meldet einen 200-Körper mit kaputtem JSON', async () => {
     const res = responseAt('http://localhost:5173/api/menu', `{"x": ${CONTROL}`);
 
-    expect(await readParsed(res, { parse: (input: unknown) => input })).toBeUndefined();
+    expect(await readParsed(res, anyBody)).toBeUndefined();
 
     expect(report).toHaveBeenCalledTimes(1);
     expect(report).toHaveBeenCalledWith(
@@ -70,9 +68,29 @@ describe('readParsed meldet einen Schema-Bruch', () => {
   it('meldet nichts, wenn der Körper passt', async () => {
     const res = responseAt('http://localhost:5173/api/menu', '{"x":1}');
 
-    expect(await readParsed(res, { parse: (input: unknown) => input })).toEqual({ x: 1 });
+    expect(await readParsed(res, anyBody)).toEqual({ x: 1 });
 
     expect(report).not.toHaveBeenCalled();
+  });
+
+  it('meldet nichts, wenn nur ein unbekanntes Feld überlesen wird, und reicht es nicht weiter', async () => {
+    const res = responseAt('http://localhost:5173/api/menu', `{"x":1,"added":"${CONTROL}"}`);
+
+    expect(await readParsed(res, z.object({ x: z.number() }).strict())).toEqual({ x: 1 });
+
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('meldet weiter einen Körper, dem neben einem unbekannten Feld ein Pflichtfeld fehlt', async () => {
+    const res = responseAt('http://localhost:5173/api/menu', '{"added":1}');
+
+    expect(await readParsed(res, z.object({ x: z.number() }).strict())).toBeUndefined();
+
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(
+      'client.schema_mismatch',
+      expect.objectContaining({ route: '/api/menu' }),
+    );
   });
 
   it('meldet nichts bei einer Antwort, die nicht 200 ist', async () => {

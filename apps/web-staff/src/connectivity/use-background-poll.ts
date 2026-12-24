@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { ClientErrorRoute } from '@fluvo/schemas';
 import { reportClientError } from '../error-report/client-error-report';
 import { useTimedRequests } from '../operator/write-lock';
@@ -19,7 +19,22 @@ export const BACKGROUND_UNKNOWN_AFTER_MS = 60_000;
 
 export type PollAnswer<T> =
   | { readonly status: 'ok'; readonly value: T }
-  | { readonly status: 'session_expired' | 'network' | 'timeout' | 'error' };
+  | {
+      readonly status: 'session_expired' | 'network' | 'timeout' | 'error';
+      // Wartezeit, die der Server bei einer Bremse (429) genannt hat.
+      readonly retryAfterSeconds?: number | undefined;
+    };
+
+// Ausgang einer sofortigen Abfrage. `resting`: Es wurde nicht gefragt (keine Verbindung, niemand sieht hin). `stopped`:
+// Die Abfrage ist beendet (Anmeldung abgelaufen, ausgehängt).
+export type PollOutcome =
+  | { readonly status: 'ok' | 'resting' | 'stopped' }
+  | { readonly status: 'failed'; readonly retryAfterSeconds?: number | undefined };
+
+const OK: PollOutcome = { status: 'ok' };
+const RESTING: PollOutcome = { status: 'resting' };
+const STOPPED: PollOutcome = { status: 'stopped' };
+const FAILED: PollOutcome = { status: 'failed' };
 
 export interface PollOptions<T> {
   readonly onValue: (value: T) => void;
@@ -46,6 +61,8 @@ export interface BackgroundPoll {
   readonly unknownSince: string | null;
   // Sofort fragen, nach einer noch laufenden Abfrage noch einmal (etwa nach einem eigenen Befehl).
   readonly refresh: () => void;
+  // Wie `refresh`, nennt aber den Ausgang; läuft gerade eine Abfrage, den der nächsten.
+  readonly refreshAndWait: () => Promise<PollOutcome>;
 }
 
 interface PollControl {
@@ -54,7 +71,36 @@ interface PollControl {
   // Die Verbindung ist weg: Das sagt die App anderswo, hier zählt die Störung danach neu.
   readonly disconnect: () => void;
   readonly refresh: () => void;
+  readonly refreshAndWait: () => Promise<PollOutcome>;
   readonly tick: () => void;
+}
+
+function failedWith(retryAfterSeconds: number | undefined): PollOutcome {
+  return retryAfterSeconds === undefined ? FAILED : { status: 'failed', retryAfterSeconds };
+}
+
+// Wer auf den Ausgang der nächsten Abfrage wartet.
+function createFollowers() {
+  let waiting: ((outcome: PollOutcome) => void)[] = [];
+  return {
+    wait: () => new Promise<PollOutcome>((resolve) => waiting.push(resolve)),
+    // Alle Wartenden erfahren den Ausgang von `next`.
+    handOver(next: Promise<PollOutcome>) {
+      const told = waiting;
+      waiting = [];
+      for (const tell of told) void next.then(tell);
+    },
+  };
+}
+
+// Sofort fragen, von außerhalb des Effekts; ohne laufende Abfrage geschieht nichts, und es ist Schluss.
+function useRefreshes(controlRef: RefObject<PollControl | null>) {
+  const refresh = useCallback(() => controlRef.current?.refresh(), [controlRef]);
+  const refreshAndWait = useCallback(
+    () => controlRef.current?.refreshAndWait() ?? Promise.resolve(STOPPED),
+    [controlRef],
+  );
+  return { refresh, refreshAndWait };
 }
 
 // `ask` trägt die Abfrage; ein neues startet sie neu, ohne sie ruht alles.
@@ -87,6 +133,7 @@ export function useBackgroundPoll<T>(
     // Kam die Verbindung zurück oder ein eigener Befehl dazu, während eine Abfrage lief, sagt deren Ausgang wenig:
     // danach gleich noch einmal.
     let askAgain = false;
+    const followers = createFollowers();
     let lastOkAt = nowRef.current();
     // Beginn der Frist bis „unbekannt“: die letzte gelungene Abfrage oder die Rückkehr aus einer Pause.
     let deadlineFrom = lastOkAt;
@@ -109,24 +156,24 @@ export function useBackgroundPoll<T>(
       if (resting() || !overdue()) return;
       setUnknownSince(new Date(lastOkAt).toISOString());
     };
-
     const noteFailure = (askedAt: number) => {
       if (!offlineRef.current) failingSince ??= askedAt;
       failedFirstAt ??= nowRef.current();
       failedAgain ||= nowRef.current() - failedFirstAt >= BACKGROUND_POLL_MS;
     };
 
-    const poll = async () => {
-      if (!active || resting()) return;
+    const poll = async (): Promise<PollOutcome> => {
+      if (!active) return STOPPED;
+      if (resting()) return RESTING;
       if (inFlight || offlineRef.current) {
         checkStale();
-        return;
+        return RESTING;
       }
       inFlight = true;
       const askedAt = nowRef.current();
       try {
         const answer = await ask();
-        if (!active) return;
+        if (!active) return STOPPED;
         if (answer.status === 'ok') {
           lastOkAt = nowRef.current();
           deadlineFrom = lastOkAt;
@@ -135,24 +182,27 @@ export function useBackgroundPoll<T>(
           failingSince = null;
           onValueRef.current(answer.value);
           setUnknownSince(null);
-        } else if (answer.status === 'session_expired') {
+          return OK;
+        }
+        if (answer.status === 'session_expired') {
           stop();
           onExpiredRef.current?.();
-        } else {
-          noteFailure(askedAt);
-          checkStale();
+          return STOPPED;
         }
+        noteFailure(askedAt);
+        checkStale();
+        return failedWith(answer.retryAfterSeconds);
       } catch (error) {
         // Die API wirft vertragsgemäß nicht; tut sie es doch, ist das ein Fehler auf unserer Seite (ADR 0060).
         reportClientError('client.unexpected', { error, route });
         noteFailure(askedAt);
         if (active) checkStale();
+        return FAILED;
       } finally {
         inFlight = false;
-        if (askAgain && active) {
-          askAgain = false;
-          pollSafely();
-        }
+        const again = askAgain && active;
+        if (again) askAgain = false;
+        followers.handOver(again ? poll() : Promise.resolve(active ? RESTING : STOPPED));
       }
     };
     function pollSafely() {
@@ -172,6 +222,11 @@ export function useBackgroundPoll<T>(
       if (inFlight) askAgain = true;
       pollSafely();
     };
+    const refreshAndWait = (): Promise<PollOutcome> => {
+      if (!inFlight || resting()) return poll();
+      askAgain = true;
+      return followers.wait();
+    };
     const onVisibility = () => {
       if (document.visibilityState !== 'visible' || pausedRef.current) return;
       // Wurde weiter gefragt, lief auch die Frist weiter.
@@ -184,6 +239,7 @@ export function useBackgroundPoll<T>(
       resume,
       disconnect,
       refresh,
+      refreshAndWait,
       tick: pollSafely,
     };
     function stop() {
@@ -212,6 +268,5 @@ export function useBackgroundPoll<T>(
     else if (wasOffline && !offline) controlRef.current?.refresh();
   }, [paused, offline]);
 
-  const refresh = useCallback(() => controlRef.current?.refresh(), []);
-  return { unknownSince, refresh };
+  return { unknownSince, ...useRefreshes(controlRef) };
 }

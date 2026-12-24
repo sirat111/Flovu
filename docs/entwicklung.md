@@ -118,7 +118,7 @@ GitHub lässt einen Merge nach `main` nur über einen Pull Request zu (ohne verl
 - Reine Doku: jede geänderte Datei endet auf `.md` und liegt unter `docs/`, `.claude/` oder `retell-ai/` oder heißt `README.md` bzw. `CLAUDE.md` (Liste `DOCS_ONLY_PATHS` in `tools/merge-gate/merge-gate.mjs`). Dann läuft die Prüfkette nicht; `merge-gate` prüft trotzdem Doku-Größe (`check:docs`) und Ist-Architektur (`check:architektur`), nach Sekunden mergebar. Markdown anderswo formatiert die Kette mit Prettier, dafür läuft sie.
 - Pull Requests gegen andere Zweige als `main` laufen immer voll. Wird ein Pull Request nachträglich auf `main` umgehängt, startet kein neuer Lauf: danach einen neuen Commit pushen oder den Pull Request schließen und wieder öffnen.
 - Wird der Lauf eines Pull Requests abgebrochen (etwa durch einen neuen Push), ist das Tor rot, bis ein neuer Lauf grün ist; notfalls unter Actions „Re-run all jobs“.
-- Grenze: Die Regel schützt vor Versehen. Wer Verwaltungsrechte am Repo hat, kann sie ändern oder abschalten, und ein Pull Request kann die Abläufe oder `tools/merge-gate` selbst ändern. Deshalb Änderungen an `.github/**` und `tools/merge-gate/**` vor dem Merge ansehen; der Merge-Wächter (`.claude/rules/git.md`) lässt sie liegen.
+- Grenze: Die Regel schützt vor Versehen. Wer Verwaltungsrechte am Repo hat, kann sie ändern oder abschalten, und ein Pull Request kann die Abläufe oder `tools/merge-gate` selbst ändern. Deshalb Änderungen an Prüfregeln und Hooks vor dem Merge ansehen; der Merge-Wächter (`.claude/rules/git.md`) lässt sie und alles andere der Stufe „hoch“ liegen.
 
 Die Befehle gelten aus dem Wurzelordner des Repos:
 
@@ -166,7 +166,7 @@ Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach 
 
 ## 5. Die Vorführung: `pnpm demo`
 
-`pnpm demo` (`apps/api/demo/demo.ts`) zeigt den Gesamtablauf auf der Konsole, prüft jeden Schritt selbst (Abweichung: Exit 1) und **setzt die lokale Datenbank zu Beginn zurück**. Alle Daten sind erfunden.
+`pnpm demo` (Einstieg `apps/api/demo/demo.ts`, Ablauf `demo-run.ts`) zeigt den Gesamtablauf auf der Konsole, prüft jeden Schritt selbst (Abweichung: Exit 1) und **setzt die lokale Datenbank zu Beginn zurück**. Alle Daten sind erfunden.
 
 - **Teile ohne `.env`:** `pnpm demo:<teil>:throwaway` mit `meldeweg`, `angebote`, `onboarding`, `voice`, `voice-retell`, `voice-agent`, `voice-agent-sync`, `voice-after-call`, `voice-order`, `voice-intake`. Ohne `:throwaway` laufen sie gegen die Datenbank aus der Umgebung des Aufrufs und setzen sie zurück.
 - **`pnpm demo:backup`** baut das Sicherungs-Image und zeigt Sicherung, Verschlüsselung und abgelehntes Hochladen mit Wegwerf-Containern.
@@ -246,7 +246,7 @@ Lieferzonen, Öffnungszeiten, Adresse und Telefon setzt der Ordner **nur zusamme
    pnpm --silent onboard --dir "<Kunden-Ordner>" --apply
    ```
 
-3. **Inhaber einladen**, gleich mit `--apply --invite` oder später ohne `--apply`. Unter dem Link steht die Nutzer-ID des Inhabers: nur mit ihr gibt es später einen neuen Link.
+3. **Inhaber einladen**, gleich mit `--apply --invite` oder später ohne `--apply`. Unter dem Link steht die Nutzer-ID des Inhabers.
 
    ```bash
    pnpm --silent onboard --dir "<Kunden-Ordner>" --tenant <Tenant-ID> --invite
@@ -258,7 +258,24 @@ Lieferzonen, Öffnungszeiten, Adresse und Telefon setzt der Ordner **nur zusamme
 - „Ausgang unklar“: denselben Schritt mit `--tenant` wiederholen. Nur bei „gibt es kein Restaurant“ wurde nichts angelegt.
 - `menu_not_empty`: Die Karte ist schon importiert. Fehlt nur die Einladung: `--tenant … --invite`, **nicht** `--apply`.
 - `delivery_setup_not_empty`: Es gibt schon Zonen oder Öffnungsfenster. Die zwei Dateien aus dem Ordner nehmen oder im Inhaber-Bereich pflegen.
-- `owner_exists`: Es gibt schon einen Inhaber, auch einen nur eingeladenen. Ein neuer Link geht nur über `POST /invitations` mit Betreiber-Schlüssel und Nutzer-ID des Inhabers; fehlt die, bei Jarvis melden.
+- `owner_exists`: Es gibt schon einen Inhaber, auch einen nur eingeladenen. Einen neuen Link für ihn stellt `--owner-reset` aus (nächster Abschnitt).
+
+#### Neuer Link für den Inhaber: `--owner-reset`
+
+Für: Code vergessen, Handy verloren, erster Link nie angekommen ([ADR 0026](decisions/0026-inhaber-zugang-einladung.md)). Vorher sicherstellen, dass wirklich der Inhaber fragt ([Notfallplan](betrieb-notfallplan.md), Fall H).
+
+```bash
+pnpm --silent onboard --dir "<Kunden-Ordner>" --tenant <Tenant-ID> --owner-reset
+```
+
+- Nur mit `--tenant`, nie mit `--apply` oder `--invite`. `restaurant.csv` muss zum Restaurant passen (Name, Zeitzone); die übrigen Dateien liest der Lauf nicht.
+- Vor dem Link zeigt der Befehl Tenant-ID, Zeitzone, Testmarke und Nutzer-ID des Inhabers, nie einen Namen. Hat das Restaurant keinen oder mehr als einen aktiven Inhaber, bricht er ab und ändert nichts; ohne Inhaber ist `--invite` der Weg.
+- Der Link gilt einmal und 7 Tage. Er steht nur in dieser Ausgabe, gespeichert wird sein Hash.
+- **Bis zum Einlösen** gilt der bisherige Code weiter, laufende Anmeldungen bleiben. **Beim Einlösen** setzt der Inhaber einen neuen Code, das Gerät in seiner Hand wird eingerichtet, alle seine laufenden Anmeldungen enden; die der Mitarbeiter laufen weiter.
+- Bisherige Geräte bleiben eingerichtet. Ein verlorenes sperrt der Inhaber danach selbst unter „Mitarbeiter und Geräte“.
+- Jeder neue Link macht ältere, noch offene Links für ihn ungültig; bei „Ausgang unklar“ den Befehl einfach wiederholen.
+- Eine Sperre nach zu vielen falschen Codes hebt der Link nicht auf; sie endet nach wenigen Minuten von selbst.
+- Im Protokoll des Restaurants stehen Ausstellen und Einlösen, nur mit Kennungen.
 
 #### Auf dem Server einspielen
 
@@ -271,6 +288,8 @@ pnpm --silent onboard:pack --dir "<Kunden-Ordner>" | ssh <kurzname> "<dc> run --
 1. **Probelauf:** wie oben.
 2. **Einrichten:** hinten `--stdin --apply`, Tenant-ID notieren.
 3. **Inhaber einladen:** hinten `--stdin --tenant <Tenant-ID> --invite`.
+
+Neuer Link für den Inhaber: derselbe Aufruf, hinten `--stdin --tenant <Tenant-ID> --owner-reset`.
 
 - Ohne `--silent` und ohne `-T` kommt die Zeile nicht unverändert an („keine unveränderte Zeile“). Dieselbe Meldung kommt, wenn der Server einen älteren Stand hat: erst ausliefern.
 - Verbindung abgerissen: Schritt wiederholen. Lehnt Schritt 2 ab und nennt die Tenant-ID, weiter mit `--stdin --tenant <Tenant-ID> --apply`; bei `menu_not_empty` weiter mit Schritt 3.

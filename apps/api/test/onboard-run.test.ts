@@ -188,6 +188,8 @@ async function run(
       counts: countMenuImport(plan),
       delivery: { zones: 0, zones_without_time: 0, open_days: 0, windows: 0 },
     }),
+    // Nur `--owner-reset` liest den Inhaber; diese Läufe nie.
+    readOwnerAccess: async () => ({ owner_ids: [], is_test: false, sign_in_locked: false }),
     menuIsEmpty: async () => false,
     findSameTenants: async () => [],
     ...overrides,
@@ -245,6 +247,7 @@ async function run(
       imports.push({ tenantId, plan, options, contact });
       return fake.importMenu(tenantId, plan, deps, options, contact, deliverySetup, transferPhone);
     },
+    readOwnerAccess: (tenantId, deps) => fake.readOwnerAccess(tenantId, deps),
     menuIsEmpty: (tenantId) => {
       log.push(`menuIsEmpty:${tenantId}`);
       return fake.menuIsEmpty(tenantId);
@@ -1234,14 +1237,14 @@ describe('runOnboard — a lost invitation link', () => {
     expect(lineWith(without.out, 'Hinweis', 'Adresse')).toBeUndefined();
   });
 
-  // Die Nutzer-ID kennt nur, wer den Link bekommen hat; die Meldung darf nicht so tun, als läge sie immer vor.
-  it('does not claim the user id is at hand when a second invitation is refused', async () => {
+  // Die Nutzer-ID kennt nur, wer den Link bekommen hat; der Weg zum neuen Link braucht sie deshalb nicht.
+  it('names a way to a new link that needs no user id when a second invitation is refused', async () => {
     const r = await run(['--dir', DIR, '--tenant', EXISTING_ID, '--invite'], {
       createInvitation: async () => ({ ok: false, error: 'owner_exists' }),
     });
     expect(r.code).toBe(1);
-    expect(r.err).toMatch(/wenn der Befehl ihn ausgegeben hat/);
-    expect(r.err).toMatch(/noch keinen Befehl/);
+    expect(r.err).toContain(`--tenant ${EXISTING_ID} --owner-reset`);
+    expect(r.err).not.toMatch(/Nutzer-ID/);
     expect(r.err).not.toContain(USER_ID);
   });
 
