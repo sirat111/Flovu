@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
 import { InvitationPurposeSchema } from './invitation.js';
+import { SendInvitationOutcomeSchema } from './mail-provider.js';
 
 // Einmalige, ablaufende Inhaber-Einladung (ADR 0026). Ohne `userId` legt `owner_setup` den Inhaber an,
 // sofern der Tenant noch keinen aktiven hat. Der Token kommt genau einmal im Klartext zurueck und
@@ -45,3 +46,10 @@ export const CreateInvitationResultSchema = z.union([
   CreateInvitationErrSchema,
 ]);
 export type CreateInvitationResult = z.infer<typeof CreateInvitationResultSchema>;
+
+// 201-Antwort von POST /invitations: die Einladung und was aus dem Versand wurde. `failed`: Der Mail-Dienst war nicht
+// erreichbar; die Einladung besteht, der Link wird von Hand weitergegeben.
+export const CreateInvitationResponseSchema = CreateInvitationOkSchema.extend({
+  delivery: z.enum([...SendInvitationOutcomeSchema.options, 'failed']),
+}).strict();
+export type CreateInvitationResponse = z.infer<typeof CreateInvitationResponseSchema>;

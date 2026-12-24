@@ -1,9 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { reviewIncompleteOrders } from '@fluvo/core';
-import { withTenant } from '@fluvo/db';
-import { ReviewIncompleteOrdersBodySchema } from '@fluvo/schemas';
+import {
+  ReviewIncompleteOrdersBodySchema,
+  ReviewIncompleteOrdersResultSchema,
+} from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import { actorOf, authOf, deviceThrottleKey, operatorMay, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
@@ -38,8 +41,11 @@ export const incompleteOrderRoutes: FastifyPluginAsync<IncompleteOrderRoutesOpti
     const auth = authOf(request);
     const body = await parseBody(ReviewIncompleteOrdersBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
-      reviewIncompleteOrders(tx, { ...body, role: auth.role, actor: actorOf(auth) }, opts.deps),
+    const result = await commandInTenant(
+      auth.tenantId,
+      [ReviewIncompleteOrdersResultSchema],
+      (tx) =>
+        reviewIncompleteOrders(tx, { ...body, role: auth.role, actor: actorOf(auth) }, opts.deps),
     );
     await sendOutcome(reply, result);
     return reply;

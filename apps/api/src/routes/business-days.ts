@@ -6,9 +6,11 @@ import {
   BusinessDayClosingResponseSchema,
   CloseBusinessDayBodySchema,
   DaySummaryResponseSchema,
+  CloseBusinessDayResultSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import { unreadableSourceLogger } from '../incomplete-source-log.js';
 import { logInvalidResponse } from '../maintenance-notes.js';
 import { actorOf, authOf, requireOwner, requireStaff, staffAuthOf } from '../plugins/auth.js';
@@ -37,7 +39,7 @@ export const businessDayRoutes: FastifyPluginAsync<BusinessDayRoutesOptions> = a
     const body = await parseBody(CloseBusinessDayBodySchema, request.body, reply);
     if (body === undefined) return reply;
     if (auth.role !== 'owner') return reply.code(403).send({ error: 'forbidden' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [CloseBusinessDayResultSchema], (tx) =>
       closeBusinessDay(
         tx,
         { ...body, role: auth.role, actor: actorOf(auth), closed_by: auth.userId },

@@ -6,7 +6,9 @@ import {
   type OperatorPermission,
   OperatorSessionInfoSchema,
   type SessionInfo,
+  SessionInfoSchema,
 } from '@fluvo/schemas';
+import { checkReply } from '../http-result.js';
 import type { ApiDeps } from '../deps.js';
 import { logInvalidResponse } from '../maintenance-notes.js';
 import { authOf } from '../plugins/auth.js';
@@ -78,6 +80,6 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (ap
       server_time: now.toISOString(),
     };
     clearStaffAccessMark(request, reply);
-    return reply.code(200).send(body);
+    return reply.code(200).send(checkReply(SessionInfoSchema, body));
   });
 };

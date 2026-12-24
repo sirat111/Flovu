@@ -4,8 +4,11 @@ import {
   type OperatorContractAppendedResponse,
   type OperatorContractError,
   type OperatorContractResponse,
+  OperatorContractResponseSchema,
+  OperatorContractAppendedResponseSchema,
 } from '@fluvo/schemas';
 import { z } from 'zod';
+import { checkReply } from '../../http-result.js';
 import { sendNotFound } from '../host-split.js';
 import { operatorSessionOf } from '../session-guard.js';
 import { contractStartOf, withContractStates } from './contract-rules.js';
@@ -52,7 +55,7 @@ export const contractArea: OperatorAreaPlugin = async (area, { contract, now }) 
       latest_version_no: latest,
       versions: withContractStates(reading.versions, today),
     };
-    return reply.code(200).send(body);
+    return reply.code(200).send(checkReply(OperatorContractResponseSchema, body));
   });
 
   area.post(
@@ -83,7 +86,7 @@ export const contractArea: OperatorAreaPlugin = async (area, { contract, now }) 
         tenant_id: tenantId,
         version_no: result.version_no,
       };
-      return reply.code(201).send(appended);
+      return reply.code(201).send(checkReply(OperatorContractAppendedResponseSchema, appended));
     },
   );
 };

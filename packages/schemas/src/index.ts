@@ -86,6 +86,8 @@ export {
   type TenantProfile,
   TenantIdentitySchema,
   type TenantIdentity,
+  SetTenantContactResponseSchema,
+  type SetTenantContactResponse,
   TenantContactChangedPayloadSchema,
   type TenantContactChangedPayload,
 } from './tenant-contact.js';
@@ -529,6 +531,8 @@ export {
   type SetMenuItemSizePriceResponse,
   type MenuSizeCommandResponse,
   SizeLeavesItemWithoutPriceSchema,
+  DroppedPricesUnconfirmedSchema,
+  type DroppedPricesUnconfirmed,
   type SizeLeavesItemWithoutPrice,
   CategorySizeRefPayloadSchema,
   type CategorySizeRefPayload,
@@ -1369,6 +1373,8 @@ export {
   type CreateInvitationError,
   CreateInvitationResultSchema,
   type CreateInvitationResult,
+  CreateInvitationResponseSchema,
+  type CreateInvitationResponse,
 } from './create-invitation.js';
 export {
   RedeemInvitationInputSchema,

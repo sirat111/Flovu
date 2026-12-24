@@ -1,9 +1,15 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { readTenantTransferPhone, setTenantTransferPhone } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import { SetTenantTransferPhoneBodySchema, type TenantTransferPhone } from '@fluvo/schemas';
+import {
+  SetTenantTransferPhoneBodySchema,
+  type TenantTransferPhone,
+  SetTenantTransferPhoneResultSchema,
+  TenantTransferPhoneSchema,
+} from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
-import { parseBody, sendOutcome } from '../http-result.js';
+import { checkReply, parseBody, sendOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
@@ -39,15 +45,17 @@ export const ownerTransferPhoneRoutes: FastifyPluginAsync<OwnerTransferPhoneRout
     const auth = authOf(request);
     const transferPhone = await withTenant(auth.tenantId, (tx) => readTenantTransferPhone(tx));
     const body: TenantTransferPhone = { transfer_phone: transferPhone };
-    return reply.code(200).send(body);
+    return reply.code(200).send(checkReply(TenantTransferPhoneSchema, body));
   });
 
   app.put('/owner/transfer-phone', async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(SetTenantTransferPhoneBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
-      setTenantTransferPhone(tx, { ...body, role: auth.role, actor: actorOf(auth) }),
+    const result = await commandInTenant(
+      auth.tenantId,
+      [SetTenantTransferPhoneResultSchema],
+      (tx) => setTenantTransferPhone(tx, { ...body, role: auth.role, actor: actorOf(auth) }),
     );
     await sendOutcome(reply, result);
     return reply;

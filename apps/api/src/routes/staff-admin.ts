@@ -15,11 +15,17 @@ import {
   RegisterDeviceBodySchema,
   RevokeDeviceBodySchema,
   SetStaffPinBodySchema,
+  RegisterDeviceResultSchema,
   StaffDevicesResponseSchema,
   StaffPeopleResponseSchema,
+  CreateStaffUserResultSchema,
+  DeactivateUserResultSchema,
+  RevokeDeviceResultSchema,
+  SetStaffPinResultSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
-import { parseBody, sendOutcome } from '../http-result.js';
+import { checkOutcome, parseBody, sendOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import { logInvalidResponse } from '../maintenance-notes.js';
 import {
   actorOf,
@@ -100,7 +106,7 @@ export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = asy
     const auth = authOf(request);
     const body = await parseBody(CreateStaffUserBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [CreateStaffUserResultSchema], (tx) =>
       createStaffUser(tx, { ...body, role_of_caller: auth.role, actor: actorOf(auth) }, opts.deps),
     );
     await sendOutcome(reply, result, 201);
@@ -111,7 +117,7 @@ export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = asy
     const auth = authOf(request);
     const body = await parseBody(SetStaffPinBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [SetStaffPinResultSchema], (tx) =>
       setStaffPin(
         tx,
         { ...body, userId: request.params.id, role_of_caller: auth.role, actor: actorOf(auth) },
@@ -126,7 +132,7 @@ export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = asy
     const auth = authOf(request);
     const body = await parseBody(DeactivateUserBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [DeactivateUserResultSchema], (tx) =>
       deactivateUser(
         tx,
         { ...body, userId: request.params.id, role_of_caller: auth.role, actor: actorOf(auth) },
@@ -141,7 +147,7 @@ export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = asy
     const auth = staffAuthOf(request);
     const body = await parseBody(RevokeDeviceBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [RevokeDeviceResultSchema], (tx) =>
       revokeDevice(
         tx,
         {
@@ -172,7 +178,7 @@ export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = asy
       },
       opts.deps,
     );
-    await sendOutcome(reply, result, 201);
+    await sendOutcome(reply, checkOutcome(result, RegisterDeviceResultSchema), 201);
     return reply;
   });
 };

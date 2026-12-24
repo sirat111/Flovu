@@ -19,9 +19,10 @@ import {
   type RequestChangedBonRefusal,
   type RequestChangedBonRequested,
   type RequestChangedBonResult,
+  RequestChangedBonResponseSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
-import { parseBody, sendOutcome } from '../http-result.js';
+import { checkOutcome, parseBody, sendOutcome, type CheckedOutcome } from '../http-result.js';
 import {
   actorOf,
   authOf,
@@ -116,6 +117,14 @@ async function changedBonInTenant(
   );
 }
 
+// Bei Erfolg nur „angefordert“, mit den Exemplaren; eine Wiederholung antwortet gleich.
+function requestedOrRefused(
+  outcome: ChangedBonOutcome,
+): RequestChangedBonRequested | Exclude<ChangedBonOutcome, { ok: true }> {
+  if (!outcome.ok) return outcome;
+  return outcome.only_copy === undefined ? REQUESTED : REQUESTED_DRIVER;
+}
+
 export const orderChangedBonRoutes: FastifyPluginAsync<OrderChangedBonRoutesOptions> = async (
   app,
   opts,
@@ -138,10 +147,13 @@ export const orderChangedBonRoutes: FastifyPluginAsync<OrderChangedBonRoutesOpti
       if (body === undefined) return reply;
       const orderId = OrderIdSchema.safeParse(request.params.id);
       if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
-      let result: ChangedBonOutcome;
+      let result: CheckedOutcome;
       try {
-        result = await withTenant(auth.tenantId, (tx) =>
-          changedBonInTenant(tx, auth, orderId.data, body, opts.deps),
+        result = await withTenant(auth.tenantId, async (tx) =>
+          checkOutcome(
+            requestedOrRefused(await changedBonInTenant(tx, auth, orderId.data, body, opts.deps)),
+            RequestChangedBonResponseSchema,
+          ),
         );
       } catch (error) {
         if (error instanceof ConcurrentKeyUseError) {
@@ -153,10 +165,6 @@ export const orderChangedBonRoutes: FastifyPluginAsync<OrderChangedBonRoutesOpti
           'request changed bon: command failed',
         );
         throw error;
-      }
-      // Nur „angefordert“, mit den Exemplaren; eine Wiederholung antwortet gleich.
-      if (result.ok) {
-        return reply.code(200).send(result.only_copy === undefined ? REQUESTED : REQUESTED_DRIVER);
       }
       await sendOutcome(reply, result);
       return reply;

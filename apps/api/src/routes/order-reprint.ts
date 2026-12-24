@@ -9,9 +9,10 @@ import {
   type RequestReprintRefusal,
   type RequestReprintRequested,
   type RequestReprintResult,
+  RequestReprintResponseSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
-import { parseBody, sendOutcome } from '../http-result.js';
+import { checkOutcome, parseBody, sendOutcome, type CheckedOutcome } from '../http-result.js';
 import {
   actorOf,
   authOf,
@@ -98,11 +99,13 @@ export const orderReprintRoutes: FastifyPluginAsync<OrderReprintRoutesOptions> =
       if (body === undefined) return reply;
       const orderId = OrderIdSchema.safeParse(request.params.id);
       if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
-      let result: ReprintOutcome;
+      let result: CheckedOutcome;
       try {
-        result = await withTenant(auth.tenantId, (tx) =>
-          reprintInTenant(tx, auth, orderId.data, body, opts.deps),
-        );
+        result = await withTenant(auth.tenantId, async (tx) => {
+          const outcome = await reprintInTenant(tx, auth, orderId.data, body, opts.deps);
+          // Nur „angefordert“: Den Druckzustand kennt die Route nicht, und eine Wiederholung antwortet gleich.
+          return checkOutcome(outcome.ok ? REQUESTED : outcome, RequestReprintResponseSchema);
+        });
       } catch (error) {
         if (error instanceof ConcurrentKeyUseError) {
           return reply.code(409).header('Retry-After', RETRY_AFTER_SECONDS).send(IN_PROGRESS);
@@ -114,8 +117,6 @@ export const orderReprintRoutes: FastifyPluginAsync<OrderReprintRoutesOptions> =
         );
         throw error;
       }
-      // Nur „angefordert“: Den Druckzustand kennt die Route nicht, und eine Wiederholung antwortet gleich.
-      if (result.ok) return reply.code(200).send(REQUESTED);
       await sendOutcome(reply, result);
       return reply;
     },

@@ -138,6 +138,17 @@ export const SizeLeavesItemWithoutPriceSchema = z
   .strict();
 export type SizeLeavesItemWithoutPrice = z.infer<typeof SizeLeavesItemWithoutPriceSchema>;
 
+// Ablehnung beim Umhaengen eines Gerichts in eine andere Kategorie: Die Bestaetigung passt nicht zum heutigen Stand.
+// Genannt werden die Preise, die nach heutigem Stand wegfielen (auch keine); nur IDs.
+export const DroppedPricesUnconfirmedSchema = z
+  .object({
+    ok: z.literal(false),
+    error: z.literal('confirmation_stale'),
+    dropped_variant_ids: z.array(StoredIdSchema),
+  })
+  .strict();
+export type DroppedPricesUnconfirmed = z.infer<typeof DroppedPricesUnconfirmedSchema>;
+
 // Lese-Formen der Payloads: nur IDs, Plaetze und Cent (ADR 0052).
 export const CategorySizeRefPayloadSchema = z.object({
   category_id: z.uuid(),

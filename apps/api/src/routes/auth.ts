@@ -1,9 +1,14 @@
 import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from 'fastify';
 import { listPeopleForDevice, signIn, signOut, SESSION_LIFETIME_MS } from '@fluvo/core';
 import { hashAuthToken } from '@fluvo/db';
-import { AuthPeopleBodySchema, SignInBodySchema, type SignInResponse } from '@fluvo/schemas';
+import {
+  AuthPeopleBodySchema,
+  AuthPeopleResponseSchema,
+  SignInBodySchema,
+  SignInResponseSchema,
+} from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
-import { parseBody, sendOutcome } from '../http-result.js';
+import { checkRejection, checkReply, parseBody, sendOutcome } from '../http-result.js';
 import { clearStaffAccessCookie, COOKIE_NAME, SESSION_COOKIE_OPTIONS } from '../plugins/auth.js';
 import { clearStaffAccessMark } from '../staff-access/access-mark.js';
 import { throttlePreHandler, type Throttle } from '../throttle.js';
@@ -57,9 +62,13 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
       opts.deps,
     );
     if (!result.ok) {
-      await sendOutcome(reply, result);
+      await sendOutcome(reply, checkRejection(result));
       return reply;
     }
+    // Vor dem Cookie geprueft: Verletzt die Antwort ihr Schema, bekommt der Browser keine Sitzung.
+    const checked = {
+      data: checkReply(SignInResponseSchema, { user_id: result.user_id, role: result.role }),
+    };
     // Dauerhaftes Cookie (ADR 0037 D3): `maxAge` = Lebensdauer der frischen Sitzung. Die Sitzung wird
     // JETZT angelegt und laeuft `created_at + SESSION_LIFETIME_MS` ab (ADR 0025 Punkt 5); die
     // verbleibende Frist ist damit die volle Lebensdauer. `maxAge` steht in Sekunden,
@@ -73,9 +82,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
     });
     clearStaffAccessCookie(request, reply);
     clearStaffAccessMark(request, reply);
-    return reply
-      .code(200)
-      .send({ user_id: result.user_id, role: result.role } satisfies SignInResponse);
+    return reply.code(200).send(checked.data);
   });
 
   // Personen des Geraete-Restaurants VOR der Anmeldung. Unbekannt/widerrufen/Drucker → 401 generisch.
@@ -85,10 +92,10 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
 
     const result = await listPeopleForDevice(body.device_token);
     if (!result.ok) {
-      await sendOutcome(reply, result);
+      await sendOutcome(reply, checkRejection(result));
       return reply;
     }
-    return reply.code(200).send({ people: result.people });
+    return reply.code(200).send(checkReply(AuthPeopleResponseSchema, { people: result.people }));
   });
 
   app.post('/auth/logout', async (request, reply) => {

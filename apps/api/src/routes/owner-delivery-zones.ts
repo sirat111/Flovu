@@ -16,9 +16,13 @@ import {
   SetPickupTimeBodySchema,
   UpdateDeliveryZoneBodySchema,
   type FieldIssue,
+  CreateDeliveryZoneResponseSchema,
+  DeliveryZoneCommandResponseSchema,
+  DeliveryZoneNameTakenResponseSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import { createTenantNotes } from '../maintenance-notes.js';
 import { actorOf, authOf, deviceThrottleKey, operatorMay, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
@@ -102,8 +106,10 @@ export const ownerDeliveryZoneRoutes: FastifyPluginAsync<OwnerDeliveryZoneRoutes
     const auth = authOf(request);
     const body = await parseBody(CreateDeliveryZoneBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
-      createDeliveryZone(tx, { ...body, role: auth.role, actor: actorOf(auth) }, opts.deps),
+    const result = await commandInTenant(
+      auth.tenantId,
+      [CreateDeliveryZoneResponseSchema, DeliveryZoneNameTakenResponseSchema],
+      (tx) => createDeliveryZone(tx, { ...body, role: auth.role, actor: actorOf(auth) }, opts.deps),
     );
     await sendOutcome(reply, result, 201);
     return reply;
@@ -115,12 +121,15 @@ export const ownerDeliveryZoneRoutes: FastifyPluginAsync<OwnerDeliveryZoneRoutes
     if (body === undefined) return reply;
     const zoneId = ZoneIdSchema.safeParse(request.params.id);
     if (!zoneId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
-      updateDeliveryZone(
-        tx,
-        { ...body, zone_id: zoneId.data, role: auth.role, actor: actorOf(auth) },
-        opts.deps,
-      ),
+    const result = await commandInTenant(
+      auth.tenantId,
+      [DeliveryZoneCommandResponseSchema, DeliveryZoneNameTakenResponseSchema],
+      (tx) =>
+        updateDeliveryZone(
+          tx,
+          { ...body, zone_id: zoneId.data, role: auth.role, actor: actorOf(auth) },
+          opts.deps,
+        ),
     );
     await sendOutcome(reply, result);
     return reply;
@@ -132,7 +141,7 @@ export const ownerDeliveryZoneRoutes: FastifyPluginAsync<OwnerDeliveryZoneRoutes
     if (body === undefined) return reply;
     const zoneId = ZoneIdSchema.safeParse(request.params.id);
     if (!zoneId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [DeliveryZoneCommandResponseSchema], (tx) =>
       archiveDeliveryZone(
         tx,
         { zone_id: zoneId.data, role: auth.role, actor: actorOf(auth) },
@@ -147,7 +156,7 @@ export const ownerDeliveryZoneRoutes: FastifyPluginAsync<OwnerDeliveryZoneRoutes
     const auth = authOf(request);
     const body = await parseBody(SetPickupTimeBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [DeliveryZoneCommandResponseSchema], (tx) =>
       setPickupTime(tx, { ...body, role: auth.role, actor: actorOf(auth) }),
     );
     await sendOutcome(reply, result);
