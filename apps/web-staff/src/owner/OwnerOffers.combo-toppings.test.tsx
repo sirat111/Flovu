@@ -120,6 +120,19 @@ describe('OwnerOffers: Beläge zur Auswahl', () => {
     expect(api.comboToppings).toHaveBeenCalledTimes(2);
   });
 
+  it('nennt bei gestörtem Server den Server und nicht die Verbindung', async () => {
+    const api = comboApi(comboRead([FAMILIENKOMBI_COMBO]));
+    renderOffers(api, { connection: 'degraded' });
+    const sheet = await openComboEdit('Familienkombi (erfunden)');
+    fireEvent.click(partHead(sheet, 1));
+    fireEvent.click(await within(sheet).findByRole('radio', { name: '28 cm' }));
+    expect(text(sheet)).toContain(
+      'Die Beläge dieser Gerichte laden gerade nicht: Der Server ist gestört. Sie kommen, sobald er wieder antwortet.',
+    );
+    expect(text(sheet)).not.toContain('ohne Verbindung');
+    expect(api.comboToppings).not.toHaveBeenCalled();
+  });
+
   it('wartet ohne Verbindung und fragt, sobald sie zurück ist', async () => {
     const api = comboApi(comboRead([FAMILIENKOMBI_COMBO]));
     const { setConnection } = renderOffers(api, { connection: 'offline' });

@@ -120,6 +120,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const TEXT = {
   hint: 'Nur das getippte Exemplar kommt aus dem Drucker.',
   offline: 'Keine Verbindung. Drucken geht wieder, sobald die Verbindung zurück ist.',
+  degraded: 'Server gestört. Drucken geht wieder, sobald der Server antwortet.',
   cancelled: 'Storniert, deshalb kein Bon. Die Küche könnte ihn für eine offene Bestellung halten.',
   notAcknowledged:
     'Noch nicht quittiert. Erst in der Übersicht quittieren. Kommt dann kein Bon, hier noch einmal drucken.',
@@ -546,7 +547,7 @@ describe('TodaySheet „Ausdrucken“: Erfolg', () => {
 describe('TodaySheet „Ausdrucken“: gesperrt mit Grund', () => {
   it.each([
     ['offline', TEXT.offline],
-    ['degraded', TEXT.offline],
+    ['degraded', TEXT.degraded],
   ] as const)(
     'ohne Verbindung (%s): Knöpfe antippbar, Grund sichtbar, nichts gesendet',
     async (connection, reason) => {

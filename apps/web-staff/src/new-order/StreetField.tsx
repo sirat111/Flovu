@@ -14,6 +14,7 @@ import {
   type StreetSuggestion,
 } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
+import { unavailableText, useOutageCause } from '../connectivity/outage-cause';
 import { ExternalIcon } from '../icons';
 import { describedBy } from './described-by';
 import { nearestScrollTop } from './reveal-line';
@@ -29,8 +30,11 @@ export const STREET_SUGGESTIONS_LABEL = 'Straßenvorschläge';
 
 const OPENS_IN_BROWSER = 'öffnet im Browser';
 
-const STREETS_OFFLINE_TEXT =
-  'Straßenvorschläge ohne Verbindung nicht verfügbar — frei weitertippen.';
+// Im Ausfall steht statt des Stands der Suche der Satz zur Ursache.
+function useNoteInOutage(offline: boolean, note: string | null): string | null {
+  const cause = useOutageCause();
+  return offline ? `${unavailableText('Straßenvorschläge', cause)} — frei weitertippen.` : note;
+}
 
 // Gleiche Referenz für „keine Vorschläge“, damit der gemerkte Stand nicht bei jedem Rendern wechselt.
 const NO_SUGGESTIONS: readonly StreetSuggestion[] = [];
@@ -289,7 +293,7 @@ export function StreetField({
   const liveNote = search.kind === 'loading' ? undefined : streetSearchNote(search);
   const [keptNote, setKeptNote] = useState<string | null>(null);
   if (liveNote !== undefined && liveNote !== keptNote) setKeptNote(liveNote);
-  const note = offline ? STREETS_OFFLINE_TEXT : liveNote === undefined ? keptNote : liveNote;
+  const note = useNoteInOutage(offline, liveNote === undefined ? keptNote : liveNote);
 
   const close = () => {
     setQuery('');

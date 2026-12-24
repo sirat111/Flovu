@@ -526,6 +526,20 @@ describe('OwnerAiIntake: Umschalten', () => {
     expect(api.sets).toEqual([]);
   });
 
+  it('sagt ohne Stand je Ursache, wann er kommt', async () => {
+    const { setConnection } = renderPage(fakeAiIntakeApi([{ status: 'failed' }]), 'offline');
+    await screen.findByText('Der Stand der KI lädt gerade nicht.');
+    expect(screen.getByText('Er kommt, sobald wieder Verbindung da ist.')).toBeDefined();
+
+    setConnection('degraded');
+    expect(
+      await screen.findByText(
+        'Der Server ist gestört. Der Stand kommt, sobald er wieder antwortet.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText(/sobald wieder Verbindung da ist/)).toBeNull();
+  });
+
   it('sendet ohne Verbindung nichts, sagt warum und zeigt den alten Stand als nicht frisch', async () => {
     const api = fakeAiIntakeApi([ok(ACTIVE)]);
     const { setConnection } = renderPage(api);

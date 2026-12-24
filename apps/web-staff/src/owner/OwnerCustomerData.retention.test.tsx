@@ -76,11 +76,12 @@ async function openSheet(row: 'Frist Kundeneintrag' | 'Frist Kundendaten in Best
 }
 
 describe('OwnerCustomerData: Löschfristen', () => {
-  it('shows both periods from the server with the provisional note', async () => {
+  it('shows both periods from the server, without a note about the lawyer', async () => {
     renderPage(fakeRetention().api);
     expect(await within(panel()).findByText('24 Monate nach der letzten Bestellung')).toBeDefined();
     expect(within(panel()).getByText('18 Monate nach der Bestellung')).toBeDefined();
-    expect(within(panel()).getByText('Vorläufig, Angabe des Anwalts')).toBeDefined();
+    expect(within(panel()).getByText('Gelöscht wird einmal am Tag von selbst.')).toBeDefined();
+    expect(panel().textContent).not.toMatch(/Anwalt|Vorläufig/);
     expect(
       within(panel()).getByText('Belege sind davon nicht betroffen, sie bleiben 10 Jahre.'),
     ).toBeDefined();
@@ -127,7 +128,8 @@ describe('OwnerCustomerData: Löschfristen', () => {
     renderPage(fakeRetention().api);
     const dialog = await openSheet('Frist Kundendaten in Bestellungen');
     expect(dialog.textContent).toMatch(/außer bei noch offenen Bestellungen/);
-    expect(dialog.textContent).toMatch(/vorläufige Höchstdauer laut Anwalt/);
+    expect(dialog.textContent).toContain('1 bis 24. Länger geht nicht.');
+    expect(dialog.textContent).not.toMatch(/Anwalt|orläufig/);
     fireEvent.change(within(dialog).getByLabelText('Monate'), { target: { value: '6' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
     const confirm = await screen.findByRole('dialog', { name: 'Frist verkürzen?' });

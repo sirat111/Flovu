@@ -1,3 +1,4 @@
+import type { OutageCause } from '../connectivity/outage-cause';
 import type { CallbackDraft, CallbackReason, CallbackTicketView } from '@fluvo/schemas';
 import { shortDay, todayIn } from '../new-order/time-text';
 import { formatClock } from '../orders/format';
@@ -106,9 +107,12 @@ export function openCountText(count: number): string {
 export function offlineText(
   ticket: Pick<CallbackTicketView, 'draft' | 'callback_phone'>,
   canResolve = true,
+  cause: OutageCause = 'offline',
 ): string {
   const both = canResolve ? 'Übernehmen und Erledigen gehen' : 'Übernehmen geht';
   const what = ticket.draft === null ? 'Erledigen geht' : both;
   const call = ticket.callback_phone === null ? '' : ' Zurückrufen geht.';
-  return `Keine Verbindung: ${what} erst wieder mit Internet.${call}`;
+  return cause === 'degraded'
+    ? `Server gestört: ${what} erst wieder, wenn der Server antwortet.${call}`
+    : `Keine Verbindung: ${what} erst wieder mit Internet.${call}`;
 }

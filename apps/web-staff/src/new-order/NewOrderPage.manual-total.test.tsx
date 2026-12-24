@@ -1831,6 +1831,18 @@ describe('Gesamtpreis von Hand: offline', () => {
     );
   });
 
+  it('nennt bei gestörtem Server den Server, nicht die Verbindung', async () => {
+    const view = await readyPage(fakeApi());
+    await openSheet();
+
+    await view.setConnection('degraded');
+
+    expect(descriptionOf(amountField())).toContain(
+      'Server gestört — Betrag kann nicht geprüft werden.',
+    );
+    expect(sheet().textContent ?? '').not.toContain('Keine Verbindung');
+  });
+
   it('Enter im Feld offline: nichts gesetzt, der Hinweis steht in der Status-Region', async () => {
     const fake = fakeApi();
     const view = await readyPage(fake);

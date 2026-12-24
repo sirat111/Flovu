@@ -142,3 +142,25 @@ describe('OwnerOffers: Kombis in der Liste', () => {
     );
   });
 });
+
+describe('OwnerOffers, Kombis: Laden bei Ausfall nennt die Ursache', () => {
+  it('sagt ohne Verbindung, dass es mit der Verbindung kommt', async () => {
+    renderOffers(comboApi({ status: 'failed' }), { connection: 'offline' });
+    expect(
+      await screen.findByText(
+        'Die Kombis laden ohne Verbindung nicht. Sie kommen, sobald wieder Verbindung da ist.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('nennt bei gestörtem Server den Server und nicht die Verbindung', async () => {
+    renderOffers(comboApi({ status: 'failed' }), { connection: 'degraded' });
+    expect(
+      await screen.findByText(
+        'Die Kombis laden gerade nicht: Der Server ist gestört. Sie kommen, sobald er wieder antwortet.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/ohne Verbindung/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+  });
+});

@@ -169,7 +169,11 @@ export function PageNotes({
           <OfflineIcon />
           <div>
             <b>{connection === 'offline' ? 'Keine Verbindung' : 'Server gestört'}</b>
-            <span>Suchen und Löschen gehen erst wieder mit Verbindung.</span>
+            <span>
+              {connection === 'offline'
+                ? 'Suchen und Löschen gehen erst wieder mit Verbindung.'
+                : 'Suchen und Löschen gehen erst wieder, wenn der Server antwortet.'}
+            </span>
           </div>
         </div>
       ) : null}
@@ -355,6 +359,11 @@ export function ErasedPanel({
           <li>{countText(result.callbackTickets, 'Rückruf ist', 'Rückrufe sind')} gelöscht.</li>
         ) : null}
         {result.orders > 0 ? <li>Die Belege bleiben und zeigen „Kundendaten gelöscht“.</li> : null}
+        {result.byPhone ? (
+          <li>
+            Bestellungen ohne Rufnummer sind nicht dabei. Dafür über die Bestellnummer suchen.
+          </li>
+        ) : null}
         <li>
           In älteren Sicherungen bleiben Kopien, bis diese ablaufen. Wird eine zurückgespielt, wird
           erneut gelöscht.

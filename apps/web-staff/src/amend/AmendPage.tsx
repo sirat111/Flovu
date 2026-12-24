@@ -37,6 +37,7 @@ import type { NewOrderApi } from '../api/new-order';
 import type { OrderChangedBonApi } from '../api/order-changed-bon';
 import type { AmendOrderOutcome, GetOrderDetailResult } from '../api/orders';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
+import { OutageCauseProvider } from '../connectivity/outage-cause';
 import { BackIcon, BrandButton, NoteIcon, OfflineIcon, PenIcon, TickIcon } from '../icons';
 import { BlockedSaidRegion } from '../orders/BlockedSaidRegion';
 import { KEY_REUSED_TEXT, type BlockedSaid } from '../orders/end-actions';
@@ -344,69 +345,71 @@ export function AmendPage(props: AmendPageProps) {
   );
 
   return (
-    // Dieselbe Klasse wie die Hülle auf „Neue Bestellung“: Im Querformat gelten so genau dieselben Regeln für feste Höhe
-    // (styles.css), die Positionen scrollen in sich, Summe und „Änderung speichern“ bleiben im Bild.
-    <section className="amend app-shell--fixed-height" aria-labelledby={titleId}>
-      {props.banner === undefined ? null : <div inert={covered}>{props.banner}</div>}
-      <header className="top" inert={covered}>
-        <button
-          type="button"
-          className="btn top__back"
-          onClick={() => backRef.current()}
-          data-amend-back=""
-        >
-          <BackIcon />
-          <span className="top__label">Übersicht</span>
-        </button>
-        <BrandButton
-          area="Annahme"
-          onClick={() => logoRef.current()}
-          {...(inAccess ? { target: 'Zum Inhaber-Bereich' } : {})}
-        />
-        <h2 id={titleId} ref={headingRef} tabIndex={-1} className="top__title">
-          <PenIcon />
-          Bestellung {order.order_number} ändern
-        </h2>
-      </header>
-      <SheetLiveNote headingRef={headingRef} />
-      <div className="new-order">
-        {initial === null ? (
-          <div className="new-order__page">
-            {offline ? <ConnectionNote connection={connection} /> : null}
-            <div className="order">
-              <div className="entry">
-                <MenuPanel
-                  state={menu.state}
-                  offline={offline}
-                  chosenCategoryId={null}
-                  blockedItemId={null}
-                  onChooseCategory={() => undefined}
-                  onAdd={() => undefined}
-                  onRetry={menu.retry}
-                />
-              </div>
-              <aside className="ticket" aria-label="Bestellzettel">
-                <p className="ticket__empty">Zettel wird vorbereitet …</p>
-                <button type="button" className="btn btn--big" onClick={onLeave}>
-                  Abbrechen
-                </button>
-              </aside>
-            </div>
-          </div>
-        ) : (
-          <AmendEditor
-            {...props}
-            initial={initial}
-            menuState={menu}
-            places={places}
-            backRef={backRef}
-            logoRef={logoRef}
-            onCoverChange={setCovered}
+    <OutageCauseProvider connection={connection}>
+      {/* Dieselbe Klasse wie die Hülle auf „Neue Bestellung“: Im Querformat gelten so genau dieselben Regeln für feste
+        Höhe (styles.css), die Positionen scrollen in sich, Summe und „Änderung speichern“ bleiben im Bild. */}
+      <section className="amend app-shell--fixed-height" aria-labelledby={titleId}>
+        {props.banner === undefined ? null : <div inert={covered}>{props.banner}</div>}
+        <header className="top" inert={covered}>
+          <button
+            type="button"
+            className="btn top__back"
+            onClick={() => backRef.current()}
+            data-amend-back=""
+          >
+            <BackIcon />
+            <span className="top__label">Übersicht</span>
+          </button>
+          <BrandButton
+            area="Annahme"
+            onClick={() => logoRef.current()}
+            {...(inAccess ? { target: 'Zum Inhaber-Bereich' } : {})}
           />
-        )}
-      </div>
-      <BlockedSaidRegion said={blockedSaid} />
-    </section>
+          <h2 id={titleId} ref={headingRef} tabIndex={-1} className="top__title">
+            <PenIcon />
+            Bestellung {order.order_number} ändern
+          </h2>
+        </header>
+        <SheetLiveNote headingRef={headingRef} />
+        <div className="new-order">
+          {initial === null ? (
+            <div className="new-order__page">
+              {offline ? <ConnectionNote connection={connection} /> : null}
+              <div className="order">
+                <div className="entry">
+                  <MenuPanel
+                    state={menu.state}
+                    offline={offline}
+                    chosenCategoryId={null}
+                    blockedItemId={null}
+                    onChooseCategory={() => undefined}
+                    onAdd={() => undefined}
+                    onRetry={menu.retry}
+                  />
+                </div>
+                <aside className="ticket" aria-label="Bestellzettel">
+                  <p className="ticket__empty">Zettel wird vorbereitet …</p>
+                  <button type="button" className="btn btn--big" onClick={onLeave}>
+                    Abbrechen
+                  </button>
+                </aside>
+              </div>
+            </div>
+          ) : (
+            <AmendEditor
+              {...props}
+              initial={initial}
+              menuState={menu}
+              places={places}
+              backRef={backRef}
+              logoRef={logoRef}
+              onCoverChange={setCovered}
+            />
+          )}
+        </div>
+        <BlockedSaidRegion said={blockedSaid} />
+      </section>
+    </OutageCauseProvider>
   );
 }
 
@@ -419,7 +422,9 @@ function ConnectionNote({ connection }: { readonly connection: ConnectionStatus 
         <div>
           <b>{connection === 'degraded' ? 'Server gestört.' : 'Keine Verbindung.'}</b>
           <span>
-            Änderung erst mit Verbindung speichern
+            {connection === 'degraded'
+              ? 'Änderung erst speichern, wenn der Server wieder antwortet'
+              : 'Änderung erst mit Verbindung speichern'}
             {inAccess ? '.' : `; bis dahin ${kitchenStep(false)}`}
           </span>
         </div>

@@ -1,7 +1,10 @@
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
-import { NoteIcon, OfflineIcon } from '../icons';
+import { OfflineIcon } from '../icons';
 import { formatClock } from '../orders/format';
 import type { MenuState } from './menu-page';
+import { LoadOutageNote } from './LoadOutageNote';
+
+const LOAD_SUBJECT = { name: 'Die Karte', plural: false, pronoun: 'Sie' } as const;
 
 interface MenuStateNotesProps {
   readonly menuState: MenuState;
@@ -38,14 +41,7 @@ export function MenuStateNotes({ menuState, connection, timezone, onRetry }: Men
       ) : null}
       {menuState.kind === 'failed' ? (
         isOffline(connection) ? (
-          <div className="note note--error" role="status">
-            <NoteIcon />
-            <div>
-              <span>
-                Die Karte lädt ohne Verbindung nicht. Sie kommt, sobald wieder Verbindung da ist.
-              </span>
-            </div>
-          </div>
+          <LoadOutageNote subject={LOAD_SUBJECT} connection={connection} />
         ) : (
           <section className="panel">
             <p role="status">Die Karte lädt gerade nicht.</p>

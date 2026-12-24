@@ -594,6 +594,68 @@ describe('NewOrderPage bei gestörtem Server', () => {
     expect(retry.getAttribute('aria-disabled')).toBe('true');
     expect(describedText(retry)).toContain(DEGRADED_REASON);
   });
+
+  it('Karte: nennt den gestörten Server, nicht die Verbindung, ohne Knopf zum Neuladen', async () => {
+    const fake = fakeApi();
+    fake.failing.menu = true;
+    await renderPage(fake, emptyDraft('pickup', 'items'), 'degraded');
+
+    expect(
+      screen.getAllByText('Server gestört: Karte nicht verfügbar — auf Papier aufnehmen.').length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(UNAVAILABLE)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+  });
+
+  it('Artikelsuche: nennt den gestörten Server und fragt nicht', async () => {
+    const fake = fakeApi();
+    await renderPage(fake, emptyDraft('pickup', 'items'), 'degraded');
+
+    const box = screen.getByRole('searchbox', { name: /^Artikel · Nummer oder Name/ });
+    box.focus();
+    fireEvent.change(box, { target: { value: 'Funghi' } });
+    await advance(SEARCH_DELAY_MS * 2);
+
+    expect(fake.searches).toEqual([]);
+    expect(
+      screen.getAllByText(
+        'Server gestört: Artikelsuche nicht verfügbar. Suche leeren und über die Kategorien wählen.',
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(UNAVAILABLE)).toBeNull();
+  });
+
+  it('Straßenvorschläge und Summe: nennen den gestörten Server', async () => {
+    const fake = fakeApi();
+    const view = await renderPage(fake, deliveryDraft(), 'online');
+    await view.setConnection('degraded');
+
+    const streetBox = screen.getByRole('combobox', { name: 'Straße' });
+    fireEvent.change(streetBox, { target: { value: 'Lindenweg (erfunden)' } });
+    await advance(STREET_DELAY_MS * 2);
+
+    expect(fake.streetCalls).toEqual([]);
+    expect(
+      screen.getAllByText('Server gestört: Straßenvorschläge nicht verfügbar — frei weitertippen.')
+        .length,
+    ).toBeGreaterThan(0);
+    expect(ticket().textContent ?? '').toContain(
+      'Server gestört: Summe nicht verfügbar. Keinen Betrag nennen.',
+    );
+    expect(screen.queryByText(UNAVAILABLE)).toBeNull();
+  });
+
+  it('Zonenliste: sagt und zeigt den gestörten Server statt „ohne Verbindung“', async () => {
+    const fake = fakeApi();
+    fake.failing.places = true;
+    await renderPage(fake, deliveryDraft(), 'degraded');
+
+    const text = 'Server gestört: Zonenliste nicht verfügbar — auf Papier aufnehmen.';
+    expect(screen.getAllByText(text).length).toBeGreaterThan(0);
+    expect(liveTexts().some((said) => said.includes(text))).toBe(true);
+    expect(screen.queryByText(UNAVAILABLE)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zonen neu laden' })).toBeNull();
+  });
 });
 
 // --- Anlegen ---------------------------------------------------------------------------------------

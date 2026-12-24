@@ -1,5 +1,6 @@
 import type { OwnerCombo, OwnerCombosResponse } from '@fluvo/schemas';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
+import { loadOutageText, outageCauseOf } from '../connectivity/outage-cause';
 import { AlertIcon, ChevronIcon, InfoIcon, MinusIcon, PlusIcon, TickIcon } from '../icons';
 import { formatCents } from '../orders/format';
 import { useWriteLock } from '../operator/write-lock';
@@ -24,6 +25,8 @@ import type { ComboListState } from './use-combo-page';
 // Abschnitt „Kombis“ unter den Tagespreisen (Prototyp inhaber-angebote/kombi.js): Zahl im Kopf mit eigenem „Kombi
 // anlegen“, je Kombi eine Karte. Was an einer Kombi nicht stimmt, steht an ihrer Karte, so wie der Server es meldet;
 // die Hinweise eines Bestandteils stehen in einer Zeile zum Aufklappen, damit die Karte auf dem Handy kurz bleibt.
+
+const COMBOS_SUBJECT = { name: 'Die Kombis', plural: true, pronoun: 'Sie' } as const;
 
 export const COMBOS_LOADING_WHY = 'Die Kombis werden gerade geladen.';
 export const COMBOS_FAILED_WHY =
@@ -61,7 +64,7 @@ function Body(props: ComboListProps) {
     if (isOffline(props.connection)) {
       return (
         <p className="panel__hint" role="status">
-          Die Kombis laden ohne Verbindung nicht. Sie kommen, sobald wieder Verbindung da ist.
+          {loadOutageText(COMBOS_SUBJECT, outageCauseOf(props.connection))}
         </p>
       );
     }

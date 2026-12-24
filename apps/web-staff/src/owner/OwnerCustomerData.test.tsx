@@ -389,6 +389,11 @@ describe('OwnerCustomerData', () => {
         'In älteren Sicherungen bleiben Kopien, bis diese ablaufen. Wird eine zurückgespielt, wird erneut gelöscht.',
       ),
     ).toBeDefined();
+    expect(
+      screen.getByText(
+        'Bestellungen ohne Rufnummer sind nicht dabei. Dafür über die Bestellnummer suchen.',
+      ),
+    ).toBeDefined();
     // Die Seite „Protokoll“ zeigt keine Löschungen.
     expect(
       screen.getByText('flovu hält fest, dass gelöscht wurde, ohne Personendaten.'),
@@ -437,6 +442,7 @@ describe('OwnerCustomerData', () => {
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Kundendaten der Bestellung gelöscht' }),
     ).toBeDefined();
+    expect(screen.queryByText(/Bestellungen ohne Rufnummer sind nicht dabei/)).toBeNull();
     expect(calls.erase).toEqual([{ scope: 'order', order_id: ORDER_A }]);
   });
 
@@ -498,5 +504,22 @@ describe('OwnerCustomerData', () => {
     expect(
       screen.getByRole('heading', { level: 2, name: `Gespeichert zu ${PHONE}` }),
     ).toBeDefined();
+  });
+});
+
+describe('OwnerCustomerData: Hinweis bei Ausfall nennt die Ursache', () => {
+  it('sagt ohne Verbindung, dass es mit Verbindung weitergeht', async () => {
+    renderPage(fakeApi().api, { connection: 'offline' });
+    expect(
+      await screen.findByText('Suchen und Löschen gehen erst wieder mit Verbindung.'),
+    ).toBeDefined();
+  });
+
+  it('nennt bei gestörtem Server den Server und nicht die Verbindung', async () => {
+    renderPage(fakeApi().api, { connection: 'degraded' });
+    expect(
+      await screen.findByText('Suchen und Löschen gehen erst wieder, wenn der Server antwortet.'),
+    ).toBeDefined();
+    expect(screen.queryByText(/erst wieder mit Verbindung/)).toBeNull();
   });
 });

@@ -924,6 +924,24 @@ describe('OwnerClosing: Laden und Verbindung', () => {
     expect(closes).toEqual([]);
   });
 
+  it('nennt bei gestörtem Server den Server als Grund, nicht die Verbindung', async () => {
+    const { api } = closingApi([{ status: 'ok', closing: READY_DAY }]);
+    const { rerender } = renderClosing(api);
+    await screen.findByRole('heading', { level: 2, name: 'Alles beendet' });
+
+    rerender('degraded');
+
+    const note = await screen.findByText('Server gestört');
+    expect(note.parentElement?.textContent).toContain(
+      'Abschließen geht erst wieder, wenn der Server antwortet.',
+    );
+    const button = closeButton();
+    expect(
+      document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent,
+    ).toBe('Abschließen geht erst wieder, wenn der Server antwortet.');
+    expect(screen.queryByText(/erst wieder mit Verbindung/)).toBeNull();
+  });
+
   it('öffnet ohne Verbindung kein Beenden, sondern sagt den Grund', async () => {
     const said = recordLiveTexts();
     const { orders } = renderClosing(closingApi([{ status: 'ok', closing: OPEN_DAY }]).api, {
@@ -1065,5 +1083,27 @@ describe('OwnerClosing: Sperrgrund genau einmal angesagt', () => {
     const shown = document.querySelector('.toast')?.textContent ?? '';
     expect(shown).not.toBe('');
     await waitFor(() => expect(said().filter((text) => text.includes(shown))).toHaveLength(1));
+  });
+});
+
+describe('OwnerClosing: Laden bei Ausfall nennt die Ursache', () => {
+  it('sagt ohne Verbindung, dass es mit der Verbindung kommt', async () => {
+    renderClosing(closingApi([{ status: 'failed' }]).api, { connection: 'offline' });
+    expect(
+      await screen.findByText(
+        'Der Tagesabschluss lädt ohne Verbindung nicht. Er kommt, sobald wieder Verbindung da ist.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('nennt bei gestörtem Server den Server und nicht die Verbindung', async () => {
+    renderClosing(closingApi([{ status: 'failed' }]).api, { connection: 'degraded' });
+    expect(
+      await screen.findByText(
+        'Der Tagesabschluss lädt gerade nicht: Der Server ist gestört. Er kommt, sobald er wieder antwortet.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText(/ohne Verbindung/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
   });
 });

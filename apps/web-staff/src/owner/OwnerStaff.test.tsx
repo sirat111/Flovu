@@ -200,7 +200,7 @@ describe('OwnerStaff', () => {
     expect(within(owner).queryByRole('button')).toBeNull();
 
     const jana = personRow('Jana (erfunden)');
-    expect(within(jana).getByText('kein PIN')).toBeTruthy();
+    expect(within(jana).getByText('keine PIN')).toBeTruthy();
     expect(within(jana).getByRole('button', { name: 'PIN neu: Jana (erfunden)' })).toBeTruthy();
     expect(
       within(jana).getByRole('button', { name: 'Deaktivieren: Jana (erfunden)' }),
@@ -244,7 +244,7 @@ describe('OwnerStaff', () => {
     fireEvent.click(within(create).getByRole('button', { name: 'Weiter zum PIN' }));
 
     const pinSheet = await screen.findByRole('dialog', {
-      name: 'Neuer PIN für Mehmet (erfunden)',
+      name: 'Neue PIN für Mehmet (erfunden)',
     });
     expect(page.calls.create.map((c) => c.name)).toEqual(['Mehmet (erfunden)']);
 
@@ -270,7 +270,7 @@ describe('OwnerStaff', () => {
       name: 'PIN neu: Jana (erfunden)',
     });
     fireEvent.click(trigger);
-    const pinSheet = screen.getByRole('dialog', { name: 'Neuer PIN für Jana (erfunden)' });
+    const pinSheet = screen.getByRole('dialog', { name: 'Neue PIN für Jana (erfunden)' });
     for (const key of ['2', '5', '8', '0']) fireEvent.keyDown(document, { key });
     fireEvent.keyDown(document, { key: 'Backspace' });
     fireEvent.keyDown(document, { key: '1' });
@@ -428,7 +428,7 @@ describe('OwnerStaff', () => {
 
     answer = undefined;
     fireEvent.click(within(sheet).getByRole('button', { name: 'Weiter zum PIN' }));
-    await screen.findByRole('dialog', { name: 'Neuer PIN für Mehmet (erfunden)' });
+    await screen.findByRole('dialog', { name: 'Neue PIN für Mehmet (erfunden)' });
     const keys = page.calls.create.map((c) => c.key);
     expect(keys).toHaveLength(3);
     expect(keys[1]).toBe(keys[0]);
@@ -548,5 +548,27 @@ describe('Fokus mit ausstehenden Effekten', () => {
     await tapBeforeEffects(() => within(sheet).getByRole('button', { name: 'Zurück' }).click());
 
     expect(document.activeElement).toBe(screen.getByRole('button', { name }));
+  });
+});
+
+describe('OwnerStaff: Laden bei Ausfall nennt die Ursache', () => {
+  it('sagt ohne Verbindung, dass es mit der Verbindung kommt', async () => {
+    renderPage(fakeApi({ people: () => ({ status: 'failed' }) }), 'offline');
+    expect(
+      await screen.findByText(
+        'Personen und Geräte laden ohne Verbindung nicht. Sie kommen, sobald wieder Verbindung da ist.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('nennt bei gestörtem Server den Server und nicht die Verbindung', async () => {
+    renderPage(fakeApi({ people: () => ({ status: 'failed' }) }), 'degraded');
+    expect(
+      await screen.findByText(
+        'Personen und Geräte laden gerade nicht: Der Server ist gestört. Sie kommen, sobald er wieder antwortet.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/ohne Verbindung/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
   });
 });

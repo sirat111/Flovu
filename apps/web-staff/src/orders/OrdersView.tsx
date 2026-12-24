@@ -4,6 +4,7 @@ import type { OrdersApi } from '../api/orders';
 import type { OrderPrintCopiesApi } from '../api/printing';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { ORDER_GONE_TEXT, reprintDoneText } from '../amend/ReprintNoticeDialog';
+import { outageCauseOf } from '../connectivity/outage-cause';
 import { firstLoadFailureView, pageSpeaks, type ReloadStamp } from '../connectivity/page-reload';
 import { useOverviewCallbacks, type OverviewCallbacks } from '../callbacks/use-overview-callbacks';
 import { PrintStatusNotes, printNoteButtonsIn } from '../printing/PrintStatusNotes';
@@ -360,6 +361,7 @@ export function OrdersView({
     callbacks,
     timezone,
     offline: isOffline(connection),
+    outageCause: outageCauseOf(connection),
     contentRef,
     headingRef,
     onSessionExpired: reportExpired,

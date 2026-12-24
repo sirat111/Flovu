@@ -182,8 +182,9 @@ describe('Speisekarte: Hinweise zum Stand der Karte', () => {
       'degraded',
     );
     const text = await screen.findByText(
-      'Die Karte lädt ohne Verbindung nicht. Sie kommt, sobald wieder Verbindung da ist.',
+      'Die Karte lädt gerade nicht: Der Server ist gestört. Sie kommt, sobald er wieder antwortet.',
     );
+    expect(screen.queryByText(/ohne Verbindung/)).toBeNull();
     const note = belowTitle();
     expect(note.contains(text)).toBe(true);
     expect(note.className).toBe('note note--error');

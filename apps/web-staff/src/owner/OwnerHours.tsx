@@ -29,7 +29,6 @@ import {
   ChevronIcon,
   ClockIcon,
   CloseIcon,
-  NoteIcon,
   OfflineIcon,
   PlusIcon,
   TickIcon,
@@ -54,6 +53,9 @@ import './owner.css';
 import './owner-zones.css';
 import './owner-hours.css';
 import { SheetHeadRow } from '../SheetHead';
+import { LoadOutageNote } from './LoadOutageNote';
+
+const LOAD_SUBJECT = { name: 'Die Öffnungszeiten', plural: true, pronoun: 'Sie' } as const;
 
 // Öffnungszeiten und Urlaub des Inhabers (Prototyp inhaber-oeffnungszeiten, FA-18): die Woche Montag bis Sonntag,
 // je Tag die Fenster als Text und als Balken von Tagesgrenze zu Tagesgrenze, „heute“ als Wort markiert; je Tag ein
@@ -892,15 +894,7 @@ function OwnerHoursPage({
         ) : null}
         {load.kind === 'failed' ? (
           isOffline(connection) ? (
-            <div className="note note--error" role="status">
-              <NoteIcon />
-              <div>
-                <span>
-                  Die Öffnungszeiten laden ohne Verbindung nicht. Sie kommen, sobald wieder
-                  Verbindung da ist.
-                </span>
-              </div>
-            </div>
+            <LoadOutageNote subject={LOAD_SUBJECT} connection={connection} />
           ) : (
             <section className="panel">
               <p role="status">Die Öffnungszeiten laden gerade nicht.</p>

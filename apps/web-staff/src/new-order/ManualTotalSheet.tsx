@@ -6,6 +6,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
 } from 'react';
+import { useOutageCause, type OutageCause } from '../connectivity/outage-cause';
 import { MAX_ORDER_TOTAL_CENTS, type Cents } from '@fluvo/schemas';
 import { keepFocusInside } from '../focus-trap';
 import { formatCents } from '../orders/format';
@@ -34,7 +35,10 @@ import { useSheetTapGuard } from './use-sheet-tap-guard';
 // Blatt offen, „Übernehmen“ ist gesperrt und nennt den Grund (ADR 0013). Tipp-Schutz der Blätter
 // (`useSheetTapGuard`) für Knöpfe und Schleier.
 
-export const MANUAL_TOTAL_OFFLINE_TEXT = 'Keine Verbindung — Betrag kann nicht geprüft werden.';
+const MANUAL_TOTAL_OUTAGE_TEXT: Readonly<Record<OutageCause, string>> = {
+  offline: 'Keine Verbindung — Betrag kann nicht geprüft werden.',
+  degraded: 'Server gestört — Betrag kann nicht geprüft werden.',
+};
 
 const INVALID_TEXT = `Betrag in Euro eingeben, z. B. 12,50 — höchstens zwei Nachkommastellen und höchstens ${formatCents(MAX_ORDER_TOTAL_CENTS)}.`;
 
@@ -77,6 +81,7 @@ export function ManualTotalSheet({
   const [invalid, setInvalid] = useState(false);
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const offline = sumState === 'offline';
+  const cause = useOutageCause();
   const onDismissRef = useRef(onDismiss);
   useEffect(() => {
     onDismissRef.current = onDismiss;
@@ -146,7 +151,7 @@ export function ManualTotalSheet({
             : `berechnet: ${formatCents(facts.computedCents)} (inkl. Liefergebühr ${formatCents(facts.deliveryFeeCents)})`;
   // Abgeleitet aus dem aktuellen Stand, nicht gemerkt.
   const statusText = offline
-    ? MANUAL_TOTAL_OFFLINE_TEXT
+    ? MANUAL_TOTAL_OUTAGE_TEXT[cause]
     : attempt?.kind === 'pending' && sumState === 'pending'
       ? MANUAL_TOTAL_PENDING_TEXT
       : attempt?.kind === 'equal' && facts !== null && facts.computedCents === attempt.cents
