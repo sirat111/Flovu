@@ -39,3 +39,7 @@ fluvo arbeitet nach **Kanban als Grundgerüst plus drei Bausteinen aus Scrum** (
 - AP-015 wird zum Epic und in Scheiben-APs zerlegt.
 - AP-016 (Durchlaufzeit im Cockpit) angelegt, `vorgeschlagen`.
 - Ein Warnsignal aus den Notizen — „fehlendes technisches Wissen beim Product Owner" — wird durch die Vorführung (Punkt 3) und die Code-Übersicht (`docs/code-uebersicht.md`, Agent `code-erklaerer`) abgefedert.
+
+## Nachtrag 2026-12-24: Backlog ohne Tabelle im Repo (Punkt 5)
+
+**Status:** vorgeschlagen. Die Übersicht entsteht aus den Kopfzeilen der AP-Dateien (`pnpm backlog`, Cockpit), weiter nach Rang sortiert. Die Tabelle in `docs/arbeitspakete/README.md` entfällt: Zwei Zweige mit je einem neuen Paket änderten immer dieselbe Datei. Begründung und verworfene Wege: [AP-272](../arbeitspakete/AP-272-nummern-und-uebersicht.md).

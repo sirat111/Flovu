@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -263,28 +263,42 @@ describe('ci.yml gate', () => {
   const steps = jobSteps(job(ci, 'merge-gate'));
   const at = (pattern) => steps.findIndex((step) => pattern.test(step));
 
-  // Beide Werkzeuge prüfen Markdown: die Wortgrenzen und die Ist-Architektur gegen das Repo.
-  const DOC_TOOLS = [
-    { name: 'doc-budget', files: ['cli.mjs', 'doc-budget.mjs'] },
-    { name: 'architecture-doc', files: ['cli.mjs', 'architecture-doc.mjs'] },
-  ];
+  // Beide Werkzeuge prüfen Markdown: die Wortgrenzen samt Nummern und Paket-Köpfen und die Ist-Architektur
+  // gegen das Repo.
+  const DOC_TOOLS = ['doc-budget', 'architecture-doc'];
 
-  it.each(DOC_TOOLS)('runs $name before judging, without condition', ({ name }) => {
-    const step = at(new RegExp(`node tools/${name}/cli\\.mjs`));
+  /** Alles, was ein Werkzeug lädt, auch über die Dateien, die es einbindet: `{ file, source }` je Import. */
+  function loadedBy(entry) {
+    const seen = new Set();
+    const open = [entry];
+    const imports = [];
+    while (open.length > 0) {
+      const file = open.pop();
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const text = readFileSync(file, 'utf8');
+      for (const [, source] of text.matchAll(/^(?:import|export)\s(?:[^;]*?\sfrom\s+)?'([^']+)'/gm)) {
+        imports.push({ file, source });
+        if (source.startsWith('.')) open.push(join(dirname(file), source));
+      }
+    }
+    return imports;
+  }
+
+  it.each(DOC_TOOLS)('runs %s before judging, without condition', (name) => {
+    // Ohne Zusatz am Ende: Beide Werkzeuge prüfen auf Wunsch einen anderen Ordner als das Repo.
+    const step = at(new RegExp(`node tools/${name}/cli\\.mjs\\s*$`, 'm'));
     expect(step).toBeGreaterThan(-1);
     expect(step).toBeLessThan(at(/node tools\/merge-gate\/cli\.mjs gate\b/));
     expect(steps[step]).not.toMatch(/^\s+if:/m);
     expect(steps[step]).not.toMatch(/continue-on-error/);
   });
 
-  it.each(DOC_TOOLS)('can run $name without installing anything', ({ name, files }) => {
-    const tool = fileURLToPath(new URL(`../${name}/`, import.meta.url));
-    for (const file of files) {
-      const imports = [
-        ...readFileSync(join(tool, file), 'utf8').matchAll(/^import\s[\s\S]*?from\s+'([^']+)'/gm),
-      ].map((m) => m[1]);
-      for (const source of imports) expect(source, file).toMatch(/^(?:node:|\.\/)/);
-    }
+  it.each(DOC_TOOLS)('can run %s without installing anything', (name) => {
+    const imports = loadedBy(fileURLToPath(new URL(`../${name}/cli.mjs`, import.meta.url)));
+    // Ohne diese Zeile wäre der Test auch dann grün, wenn das Muster keinen Import mehr erkennt.
+    expect(imports.some(({ source }) => source.startsWith('.'))).toBe(true);
+    for (const { file, source } of imports) expect(source, file).toMatch(/^(?:node:|\.\.?\/)/);
   });
 });
 

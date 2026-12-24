@@ -193,6 +193,9 @@ const NO_GUARD_NEEDED = new Set([
   'tools/migration-safety/cli.mjs',
   // Liest nur Ordner und package.json-Dateien des Repos: keine Einstellung, keine Datenbank, keine Umgebungsdatei.
   'tools/architecture-doc/cli.mjs',
+  // Lesen nur Dateinamen, Kopfzeilen der Arbeitspakete und Git: keine Einstellung, keine Datenbank.
+  'tools/numbers/cli.mjs',
+  'tools/work-packages/cli.mjs',
   'tools/env-rename/cli.mjs',
   // Packt nur den Kunden-Ordner in eine Zeile: keine Einstellung, keine Datenbank, keine Umgebungsdatei.
   'apps/api/ops/onboard-pack.ts',

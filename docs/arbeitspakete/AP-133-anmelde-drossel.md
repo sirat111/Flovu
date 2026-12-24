@@ -47,7 +47,7 @@
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan aus dem Audit (WS-05, Befunde E4-01 und E4-06); Sirat hat die Wellen am 2026-11-12 ohne Einzelfreigabe angesagt
-- [x] 2 · Testen zuerst — Entwurf durch `architect` ([AP-133-entwurf.md](AP-133-entwurf.md)); 24 neue Tests, 22 rot (6000 von 10 000 Flut-Versuchen erreichten die Datenbank); 8 weitere zur IPv6-Zählung, alle rot
+- [x] 2 · Testen zuerst — Entwurf durch `architect` ([entwurf-AP-133-anmelde-drossel.md](entwurf-AP-133-anmelde-drossel.md)); 24 neue Tests, 22 rot (6000 von 10 000 Flut-Versuchen erreichten die Datenbank); 8 weitere zur IPv6-Zählung, alle rot
 - [x] 3 · Bauen — alle neuen Tests grün, kein bestehender Test geändert
 - [x] 4 · Prüfen — `code-reviewer` und `security-reviewer` ohne Vorwissen, Blocker: keine; Hinweis IPv6 → zurück nach 2 und 3
 - [x] 5 · Verifizieren — `pnpm check` grün nach der Nacharbeit; vier Ende-zu-Ende-Specs rund um die Anmeldung (124 Fälle) grün, kein Treffer an der neuen Grenze

@@ -18,6 +18,8 @@
     "check:traces": "node tools/process-traces/cli.mjs",
     "check:migrations": "node tools/migration-safety/cli.mjs",
     "check:docs": "node tools/doc-budget/cli.mjs",
+    "number": "node tools/numbers/cli.mjs",
+    "backlog": "node tools/work-packages/cli.mjs",
     "check:architektur": "node tools/architecture-doc/cli.mjs",
     "gen:architektur": "node tools/architecture-doc/cli.mjs --write",
     "check:image": "node tools/image-check/cli.mjs",

@@ -29,3 +29,13 @@ export function checkBudgets(readText) {
   }
   return violations;
 }
+
+// Ab hier wird gewarnt: Zwei Zweige, die beide knapp unter einer Grenze liegen, reißen sie erst zusammen in main.
+const WARN_FROM = 0.9;
+
+export function nearLimit(readText) {
+  return Object.entries(BUDGETS).flatMap(([file, limit]) => {
+    const words = countWords(readText(file) ?? '');
+    return words >= limit * WARN_FROM && words <= limit ? [{ file, words, limit }] : [];
+  });
+}

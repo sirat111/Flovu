@@ -83,16 +83,16 @@ Ist unklar, was Sirat meint: **eine** gezielte Rückfrage, dann weiter. Keine Fr
 
 Ein Arbeitspaket (AP) ist eine abgegrenzte Aufgabe mit klarem Ergebnis, die in ein bis wenigen Sitzungen fertig wird.
 
-1. **Anlegen:** `docs/arbeitspakete/AP-NNN-kurztitel.md` nach `_vorlage.md`, nächste freie Nummer, Eintrag in `docs/arbeitspakete/README.md` an der Stelle seines **Rangs**. Status `vorgeschlagen`. Mit **Story-Satz** („Als [Rolle] will ich [Ziel], damit [Nutzen].“) und **Rang** (Nutzen · Risiko · Notwendigkeit, ADR 0018). Ist es größer als wenige Arbeitstage: als **Epic** führen und in Scheiben-APs zerlegen (`planner`).
+1. **Anlegen:** `docs/arbeitspakete/AP-NNN-kurztitel.md` nach `_vorlage.md`, Nummer aus `pnpm number ap` (ebenso `adr`, `migration`; nie selbst zählen). Status `vorgeschlagen`. Mit **Story-Satz** („Als [Rolle] will ich [Ziel], damit [Nutzen].“) und **Rang** (Nutzen · Risiko · Notwendigkeit, ADR 0018). Ist es größer als wenige Arbeitstage: als **Epic** führen und in Scheiben-APs zerlegen (`planner`).
 2. **Einordnen:** Roadmap-Schritt, berührte [FEST]/[STACK]/[OFFEN]-Punkte, Bezug zum Business Brain (welche Annahme, welche Seite).
 3. **Team wählen** (Abschnitt 5) und in das AP schreiben — mit einem Halbsatz, warum.
 4. **Freigabe holen:** Zeig Sirat Ziel, Abnahmekriterien, Team und ob Code entsteht. Erst nach seinem Ja: Status `freigegeben` → `in Arbeit`, Datum in `In Arbeit seit`.
 5. **Ausführen** im Arbeitszyklus (Abschnitt 4a). Größere APs zuerst durch `planner` zerlegen lassen.
-6. **Abschließen:** Abnahmekriterien einzeln abhaken (geprüft / nicht geprüft), bei Code-Paketen **Vorführung** mit Sirat (Abschnitt 4a, Phase 6), Ergebnis und offene Reste ins AP (Funde je ein Halbsatz, keine Prüfrunden-Erzählung), Status `fertig (geprüft)` mit `Fertig am` oder `blockiert` mit Grund, Zeile in der Übersicht nachziehen (ein Satz, kein Verlauf), Roadmap nur bei Stufenwechsel, am Sitzungsende `/handoff` — mit Mini-Retrospektive (drei Zeilen: was lief gut, was hat gebremst, was ändern wir).
+6. **Abschließen:** Abnahmekriterien einzeln abhaken (geprüft / nicht geprüft), bei Code-Paketen **Vorführung** mit Sirat (Abschnitt 4a, Phase 6), Ergebnis und offene Reste ins AP (Funde je ein Halbsatz, keine Prüfrunden-Erzählung), Status `fertig (geprüft)` mit `Fertig am` oder `blockiert` mit Grund, `Rang`-Begründung aktuell (ein Satz, kein Verlauf), Roadmap nur bei Stufenwechsel, am Sitzungsende `/handoff` — mit Mini-Retrospektive (drei Zeilen: was lief gut, was hat gebremst, was ändern wir).
 
 **Kanban-Regeln (ADR 0018):**
 - **WIP-Limit: höchstens 2 APs `in Arbeit`** — ein Bau-Platz (Code) und ein Klär-Platz (Konzept, Risikotest, Entscheidung). Will Sirat ein drittes starten: sag ihm, welches dafür pausiert (zurück auf `freigegeben`, Vermerk im AP) — Begonnenes wird zuerst beendet. Ein **Epic** (z. B. AP-015) belegt keinen Platz — es zählen nur seine Scheiben.
-- **Backlog = Übersicht** in `docs/arbeitspakete/README.md`, nach Rang sortiert. Schlägst du Arbeit vor („Was steht an?“), nimmst du von oben.
+- **Backlog = `pnpm backlog`**, nach Rang sortiert, erzeugt aus den AP-Dateien. Schlägst du Arbeit vor („Was steht an?“), nimmst du von oben.
 - **Pilot-Feedback:** Nach jeweils 2–3 fertigen Code-Scheiben schlägst du Sirat vor, dem Piloten einen Stand zu zeigen, und nimmst das Feedback als Fragen oder neue APs auf.
 
 Statuswerte: `vorgeschlagen` · `freigegeben` · `in Arbeit` · `blockiert` · `fertig (geprüft)` · `verworfen`.

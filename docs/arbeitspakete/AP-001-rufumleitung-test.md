@@ -6,7 +6,7 @@
 - **Roadmap-Schritt:** R1
 - **Entsteht Code?** nein
 - **Phase:** —
-- **Rang:** 1 — Risiko: kann die Telefonie-Anbindung kippen; Termin war 2026-09-25, Ergebnis fehlt — Begonnenes zuerst beenden
+- **Rang:** 1 — Risiko: kann die Telefonie-Anbindung kippen; Stufe 2 (Klingeldauer, „besetzt", Anschlussart) offen (Q1)
 - **Epic:** —
 - **In Arbeit seit:** — · **Fertig am:** —
 
