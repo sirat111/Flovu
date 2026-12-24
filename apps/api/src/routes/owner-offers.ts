@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync, FastifyReply } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import {
   archiveOffer,
   createOffer,
@@ -15,15 +15,18 @@ import {
   OwnerOffersResponseSchema,
   SetOfferActiveBodySchema,
   UpdateOfferBodySchema,
-  type CreateOfferResponse,
   type FieldIssue,
-  type OfferCommandResponse,
-  type OfferRejectionResponse,
+  ComboRejectionResponseSchema,
+  CreateOfferResponseSchema,
+  OfferHolidayRejectionResponseSchema,
+  OfferCommandResponseSchema,
+  OfferRejectionResponseSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { registerOfferComboRoutes, type OfferComboOutcome } from './owner-offer-combos.js';
-import { registerOfferHolidayRoutes, type OfferHolidayOutcome } from './owner-offer-holidays.js';
+import { commandInTenant } from '../command-in-tenant.js';
+import { registerOfferComboRoutes } from './owner-offer-combos.js';
+import { registerOfferHolidayRoutes } from './owner-offer-holidays.js';
 import { keyedSender } from './owner-offer-keyed-send.js';
 import {
   createKeyConflictWatch,
@@ -60,23 +63,6 @@ interface IdParams {
 
 const OfferIdSchema = ArchiveOfferInputSchema.shape.offer_id;
 
-// Was ein Befehl der Tagespreise ergeben darf, abgeleitet aus den Antwort-Schemas: Erfolg, eine Ablehnung mit eigenem
-// Status ohne Details (403, 400, 404, siehe `statusForRejection`) oder eine 409 genau in der Form von
-// `OfferRejectionResponseSchema`. Die Ergebnisse des Kerns werden dagegen geprueft: Bekommt der Kern einen Code, den das
-// Schema nicht kennt, kompiliert die Route nicht, statt still eine Antwort ausserhalb des Schemas zu senden. Feiertage
-// und Kombis haben je ihr eigenes Ergebnis (`OfferHolidayOutcome`, `OfferComboOutcome`).
-type StatusRejection = {
-  readonly ok: false;
-  readonly error: 'forbidden' | 'invalid_input' | 'not_found';
-};
-type OfferOutcome =
-  CreateOfferResponse | OfferCommandResponse | StatusRejection | OfferRejectionResponse;
-
-// Befehl ohne Schluessel (an/aus, entfernen); der Typ bindet das Ergebnis an die Antwort-Schemas wie oben.
-async function sendResult(reply: FastifyReply, result: OfferOutcome): Promise<void> {
-  await sendOutcome(reply, result);
-}
-
 export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = async (app, opts) => {
   app.addHook('preHandler', app.requireSession);
   app.addHook('preHandler', requireOwner);
@@ -88,13 +74,24 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
 
   // Ein Waechter fuer Schluessel-Konflikte, je Art ein Sender, fest an ihr Antwort-Schema gebunden.
   const keyConflicts = createKeyConflictWatch(opts.keyConflictWatch ?? DEFAULT_KEY_CONFLICT_WATCH);
-  const sendDaily = keyedSender<OfferOutcome>(keyConflicts, app.errorReport, opts.deps.now);
-  const sendHoliday = keyedSender<OfferHolidayOutcome>(
+  const sendDaily = keyedSender(
     keyConflicts,
     app.errorReport,
     opts.deps.now,
+    OfferRejectionResponseSchema,
   );
-  const sendCombo = keyedSender<OfferComboOutcome>(keyConflicts, app.errorReport, opts.deps.now);
+  const sendHoliday = keyedSender(
+    keyConflicts,
+    app.errorReport,
+    opts.deps.now,
+    OfferHolidayRejectionResponseSchema,
+  );
+  const sendCombo = keyedSender(
+    keyConflicts,
+    app.errorReport,
+    opts.deps.now,
+    ComboRejectionResponseSchema,
+  );
 
   // Was nicht mehr stimmt, steht einmal je Tenant im Log — mit ID, Art und Feldpfaden, nie mit Werten.
   app.get('/offers', async (request, reply) => {
@@ -145,8 +142,10 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
       reply,
       auth.tenantId,
       () =>
-        withTenant(auth.tenantId, (tx) =>
-          createOffer(tx, { ...body, role: auth.role, actor: actorOf(auth) }, opts.deps),
+        commandInTenant(
+          auth.tenantId,
+          [CreateOfferResponseSchema, OfferRejectionResponseSchema],
+          (tx) => createOffer(tx, { ...body, role: auth.role, actor: actorOf(auth) }, opts.deps),
         ),
       201,
     );
@@ -160,12 +159,15 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
     const offerId = OfferIdSchema.safeParse(request.params.id);
     if (!offerId.success) return reply.code(404).send({ error: 'not_found' });
     await sendDaily(request, reply, auth.tenantId, () =>
-      withTenant(auth.tenantId, (tx) =>
-        updateOffer(
-          tx,
-          { ...body, offer_id: offerId.data, role: auth.role, actor: actorOf(auth) },
-          opts.deps,
-        ),
+      commandInTenant(
+        auth.tenantId,
+        [OfferCommandResponseSchema, OfferRejectionResponseSchema],
+        (tx) =>
+          updateOffer(
+            tx,
+            { ...body, offer_id: offerId.data, role: auth.role, actor: actorOf(auth) },
+            opts.deps,
+          ),
       ),
     );
     return reply;
@@ -177,14 +179,17 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
     if (body === undefined) return reply;
     const offerId = OfferIdSchema.safeParse(request.params.id);
     if (!offerId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
-      setOfferActive(
-        tx,
-        { ...body, offer_id: offerId.data, role: auth.role, actor: actorOf(auth) },
-        opts.deps,
-      ),
+    const result = await commandInTenant(
+      auth.tenantId,
+      [OfferCommandResponseSchema, OfferRejectionResponseSchema],
+      (tx) =>
+        setOfferActive(
+          tx,
+          { ...body, offer_id: offerId.data, role: auth.role, actor: actorOf(auth) },
+          opts.deps,
+        ),
     );
-    await sendResult(reply, result);
+    await sendOutcome(reply, result);
     return reply;
   });
 
@@ -194,14 +199,17 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
     if (body === undefined) return reply;
     const offerId = OfferIdSchema.safeParse(request.params.id);
     if (!offerId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
-      archiveOffer(
-        tx,
-        { offer_id: offerId.data, role: auth.role, actor: actorOf(auth) },
-        opts.deps,
-      ),
+    const result = await commandInTenant(
+      auth.tenantId,
+      [OfferCommandResponseSchema, OfferRejectionResponseSchema],
+      (tx) =>
+        archiveOffer(
+          tx,
+          { offer_id: offerId.data, role: auth.role, actor: actorOf(auth) },
+          opts.deps,
+        ),
     );
-    await sendResult(reply, result);
+    await sendOutcome(reply, result);
     return reply;
   });
 

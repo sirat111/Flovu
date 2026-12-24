@@ -8,7 +8,7 @@ import {
 } from '@fluvo/schemas';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ApiDeps } from '../deps.js';
-import { parseBody } from '../http-result.js';
+import { checkReply, parseBody } from '../http-result.js';
 import { logInvalidResponse } from '../maintenance-notes.js';
 import { actorOf, authOf, deviceThrottleKey } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
@@ -60,14 +60,22 @@ export const callbackTicketRoutes: FastifyPluginAsync<CallbackTicketRoutesOption
     if (body === undefined) return reply;
     const ticketId = ResolveCallbackTicketInputSchema.shape.ticket_id.safeParse(request.params.id);
     if (!ticketId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
-      resolveCallbackTicket(tx, { ticket_id: ticketId.data, actor: actorOf(auth) }, opts.deps),
-    );
-    if (!result.ok) {
-      if (result.error === 'not_found') return reply.code(404).send({ error: 'not_found' });
+    // In der Transaktion geprueft: Verletzt die Antwort ihr Schema, bleibt der Zettel offen.
+    const checked = await withTenant(auth.tenantId, async (tx) => {
+      const result = await resolveCallbackTicket(
+        tx,
+        { ticket_id: ticketId.data, actor: actorOf(auth) },
+        opts.deps,
+      );
+      return result.ok
+        ? { ok: true as const, data: checkReply(ResolveCallbackTicketResponseSchema, result) }
+        : result;
+    });
+    if (!checked.ok) {
+      if (checked.error === 'not_found') return reply.code(404).send({ error: 'not_found' });
       // Kennung und Akteur kommen geprueft herein; eine Ablehnung ist ein Programmierfehler.
       throw new Error('POST /callback-tickets/:id/resolve: Kern lehnt eine gepruefte Eingabe ab');
     }
-    return reply.code(200).send(ResolveCallbackTicketResponseSchema.parse(result));
+    return reply.code(200).send(checked.data);
   });
 };

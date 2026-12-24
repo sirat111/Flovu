@@ -8,7 +8,7 @@ import {
   requestChangedBon,
   type RecordedReprintDecision,
 } from '@fluvo/core';
-import { withTenant, type Tx } from '@fluvo/db';
+import { type Tx } from '@fluvo/db';
 import {
   hasActivePrinter,
   readChangedBonReadiness,
@@ -26,9 +26,11 @@ import {
   type ReprintDecisionResult,
   type ReprintCopies,
   type ReprintReason,
+  ReprintDecisionResponseSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
-import { parseBody, sendOutcome } from '../http-result.js';
+import { checkOutcome, parseBody, sendOutcome, type CheckedOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import {
   actorOf,
   authOf,
@@ -66,6 +68,11 @@ type DecisionOutcome =
   | { readonly ok: false; readonly error: ReprintDecisionRefusal | 'not_found' | 'invalid_input' };
 
 const RECORDED: ReprintDecisionRecorded = { ok: true };
+// Derselbe Schlüssel lief im selben Augenblick in einer zweiten Anfrage; wiederholbar wie beim Nachdruck.
+const IN_PROGRESS: {
+  readonly ok: false;
+  readonly error: Extract<ReprintDecisionRefusal, 'request_in_progress'>;
+} = { ok: false, error: 'request_in_progress' };
 const RETRY_AFTER_SECONDS = '1';
 
 // Der geänderte Bon braucht einen eigenen Schlüssel (einer gehört genau einem Ereignis). Er hängt an der ID der
@@ -234,19 +241,16 @@ export const orderReprintDecisionRoutes: FastifyPluginAsync<
       if (body === undefined) return reply;
       const orderId = OrderIdSchema.safeParse(request.params.id);
       if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
-      let result: DecisionOutcome;
+      let result: CheckedOutcome;
       try {
-        result = await withTenant(auth.tenantId, (tx) =>
+        result = await commandInTenant(auth.tenantId, [ReprintDecisionResponseSchema], (tx) =>
           decideInTenant(tx, auth, orderId.data, body, opts.deps),
         );
       } catch (error) {
         if (error instanceof DecisionRolledBack) {
-          result = error.outcome;
+          result = checkOutcome(error.outcome, ReprintDecisionResponseSchema);
         } else if (error instanceof ConcurrentKeyUseError) {
-          return reply
-            .code(409)
-            .header('Retry-After', RETRY_AFTER_SECONDS)
-            .send({ ok: false, error: 'request_in_progress' });
+          return reply.code(409).header('Retry-After', RETRY_AFTER_SECONDS).send(IN_PROGRESS);
         } else {
           // Damit ein Serverfehler auffindbar bleibt: nur IDs. Der Fehler selbst geht an den Fehler-Handler.
           request.log.error(
@@ -256,7 +260,6 @@ export const orderReprintDecisionRoutes: FastifyPluginAsync<
           throw error;
         }
       }
-      if (result.ok) return reply.code(200).send(result);
       await sendOutcome(reply, result);
       return reply;
     },

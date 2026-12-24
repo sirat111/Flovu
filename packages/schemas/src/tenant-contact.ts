@@ -53,6 +53,12 @@ export const SetTenantContactInputSchema = z
   .strict();
 export type SetTenantContactInput = z.input<typeof SetTenantContactInputSchema>;
 
+// Antwort auf das Speichern der Kontaktdaten. `changed: false`: Der Zielzustand bestand schon.
+export const SetTenantContactResponseSchema = z
+  .object({ ok: z.literal(true), changed: z.boolean() })
+  .strict();
+export type SetTenantContactResponse = z.infer<typeof SetTenantContactResponseSchema>;
+
 // Lese-Form des eigenen Restaurants: Name, Zeitzone und die vier Kontaktfelder, nicht gesetzt als `null`.
 export const TenantProfileSchema = z
   .object({

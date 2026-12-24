@@ -1,9 +1,14 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { readRetentionSettings, setRetentionSettings } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import { SetRetentionSettingsBodySchema } from '@fluvo/schemas';
+import {
+  SetRetentionSettingsBodySchema,
+  SetRetentionSettingsResponseSchema,
+  RetentionSettingsSchema,
+} from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
-import { parseBody, sendOutcome } from '../http-result.js';
+import { checkReply, parseBody, sendOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
@@ -34,15 +39,17 @@ export const ownerRetentionRoutes: FastifyPluginAsync<OwnerRetentionRoutesOption
   app.get('/owner/retention', async (request, reply) => {
     const auth = authOf(request);
     const settings = await withTenant(auth.tenantId, (tx) => readRetentionSettings(tx));
-    return reply.code(200).send(settings);
+    return reply.code(200).send(checkReply(RetentionSettingsSchema, settings));
   });
 
   app.put('/owner/retention', async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(SetRetentionSettingsBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
-      setRetentionSettings(tx, { ...body, role: auth.role, actor: actorOf(auth) }),
+    const result = await commandInTenant(
+      auth.tenantId,
+      [SetRetentionSettingsResponseSchema],
+      (tx) => setRetentionSettings(tx, { ...body, role: auth.role, actor: actorOf(auth) }),
     );
     await sendOutcome(reply, result);
     return reply;

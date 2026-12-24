@@ -18,17 +18,30 @@ import {
   ChangeMenuItemLegalBodySchema,
   ChangeMenuItemPricesBodySchema,
   CreateMenuItemBodySchema,
+  DroppedPricesUnconfirmedSchema,
   MenuItemActionBodySchema,
   MenuItemActionInputSchema,
   SetMenuItemAvailabilityBodySchema,
   SetMenuItemSinglePriceBodySchema,
+  CreateMenuItemResponseSchema,
+  MenuItemCommandResponseSchema,
+  SetMenuItemSizePriceResponseSchema,
+  MenuMaintenanceSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
-import { parseBody, sendOutcome } from '../http-result.js';
+import { checkReply, parseBody, sendOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import { actorOf, authOf, deviceThrottleKey, operatorMay, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 const OPERATOR_MAY = operatorMay('menu');
+
+// Antwort-Schemas je Befehl: zuerst das des Erfolgs, dann die der Ablehnungen mit Einzelheiten.
+const MENU_ITEM_COMMAND_OR_REFUSED = [
+  MenuItemCommandResponseSchema,
+  DroppedPricesUnconfirmedSchema,
+] as const;
+const SET_MENU_ITEM_SIZE_PRICE = [SetMenuItemSizePriceResponseSchema] as const;
 
 // Kartenpflege je Gericht (FA-12): anlegen, Preis je Groesse, Name/Nummer/Kategorie, Allergene und Steuersatz (nur mit
 // bestaetigter Warnung, die der Kern gegen den gespeicherten Stand prueft), „momentan aus", von der Karte nehmen,
@@ -79,14 +92,14 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
           ),
       }),
     );
-    return reply.code(200).send(read);
+    return reply.code(200).send(checkReply(MenuMaintenanceSchema, read));
   });
 
   app.post('/menu/items', ownerWrite, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CreateMenuItemBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [CreateMenuItemResponseSchema], (tx) =>
       createMenuItem(tx, { ...body, role: auth.role, actor: actorOf(auth) }, opts.deps),
     );
     await sendOutcome(reply, result, 201);
@@ -99,7 +112,7 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuItemCommandResponseSchema], (tx) =>
       updateMenuItem(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
@@ -116,7 +129,7 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, MENU_ITEM_COMMAND_OR_REFUSED, (tx) =>
       changeMenuItemDetails(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
@@ -133,7 +146,7 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuItemCommandResponseSchema], (tx) =>
       changeMenuItemLegal(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
@@ -150,7 +163,7 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuItemCommandResponseSchema], (tx) =>
       setMenuItemAvailability(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
@@ -167,7 +180,7 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuItemCommandResponseSchema], (tx) =>
       archiveMenuItem(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
@@ -184,7 +197,7 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuItemCommandResponseSchema], (tx) =>
       restoreMenuItem(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
@@ -203,7 +216,7 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, SET_MENU_ITEM_SIZE_PRICE, (tx) =>
       setMenuItemSinglePrice(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
@@ -221,7 +234,7 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuItemCommandResponseSchema], (tx) =>
       assignMenuItemPriceSize(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },

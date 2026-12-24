@@ -27,6 +27,7 @@ import {
 import { createServer as createHttpsServer } from 'node:https';
 import { defaultDeps, type ApiDeps } from './deps.js';
 import { createDispatchLoop, type Ticker } from './dispatch-loop.js';
+import { InvalidReplyError } from './http-result.js';
 import { createQuoteCleanupLoop } from './quote-cleanup-loop.js';
 import { createRetentionLoop } from './retention-loop.js';
 import { createPrintWatchLoop } from './print-watch-loop.js';
@@ -1327,6 +1328,14 @@ function registerErrorHandler(app: FastifyInstance, errorReport: ErrorReportPoin
     const client = clientError(error);
     if (client !== undefined) {
       return reply.code(client.status).send({ error: 'bad_request', code: client.code });
+    }
+    // Eine Antwort, die ihr Schema verletzt: aufklaerbar ueber Routen-Muster, Feldpfad und Zod-Code, nie ueber einen
+    // Wert.
+    if (error instanceof InvalidReplyError) {
+      request.log.error(
+        { event: 'invalid_reply', route: request.routeOptions.url, issues: error.issues },
+        'reply does not match its schema',
+      );
     }
     // Ohne diese Zeile bliebe ein Serverfehler im Betrieb unsichtbar; der Serializer kuerzt auf Typ/Code.
     request.log.error({ event: 'request_failed', err: error }, 'request failed');

@@ -11,8 +11,10 @@ import {
   type OperatorSessionState,
   OperatorSignInBodySchema,
   type ServerErrorKind,
+  OperatorSessionStateSchema,
 } from '@fluvo/schemas';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import { checkReply } from '../http-result.js';
 import type { ErrorReportPoint } from '../error-report/point.js';
 import { billingDetailsArea } from './areas/billing-details.js';
 import { contractArea } from './areas/contract.js';
@@ -317,7 +319,7 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
 
     guarded.get('/session', async (_request, reply) => {
       const state: OperatorSessionState = { signed_in: true };
-      return reply.code(200).send(state);
+      return reply.code(200).send(checkReply(OperatorSessionStateSchema, state));
     });
 
     for (const area of areas) await guarded.register(area, areaOptions);

@@ -56,9 +56,18 @@ import {
   isTerminalStatus,
   type OrderStatus,
   type ReprintNotice,
+  AcknowledgeOrderResultSchema,
+  AdvanceOrderResultSchema,
+  AmendOrderResponseSchema,
+  CancelOrderResponseSchema,
+  CreateOrderResultSchema,
+  RescheduleOrderResultSchema,
+  CompleteDeliveryAddressResponseSchema,
+  ChangeOrderNoteResultSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
-import { parseBody, sendOutcome } from '../http-result.js';
+import { parseBody, sendOutcome, type CheckedOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import { logInvalidResponse } from '../maintenance-notes.js';
 import { createSeenOnce } from '../seen-once.js';
 import { actorOf, authOf, deviceThrottleKey, operatorMay } from '../plugins/auth.js';
@@ -458,7 +467,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     const auth = authOf(request);
     const body = await parseBody(CreateOrderBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [CreateOrderResultSchema], (tx) =>
       createOrder(
         tx,
         // Wer eine Bestellung von Hand eintippt, hat sie gesehen: sie entsteht direkt quittiert.
@@ -474,7 +483,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     const auth = authOf(request);
     const body = await parseBody(AdvanceOrderBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [AdvanceOrderResultSchema], (tx) =>
       advanceOrder(
         tx,
         { ...body, order_id: request.params.id, role: auth.role, actor: actorOf(auth) },
@@ -493,7 +502,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     if (body === undefined) return reply;
     const orderId = OrderIdSchema.safeParse(request.params.id);
     if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [AcknowledgeOrderResultSchema], (tx) =>
       acknowledgeOrder(
         tx,
         { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) },
@@ -512,9 +521,9 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     if (body === undefined) return reply;
     const orderId = OrderIdSchema.safeParse(request.params.id);
     if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
-    let result: CompleteDeliveryAddressResponse;
+    let result: CheckedOutcome;
     try {
-      result = await withTenant(auth.tenantId, (tx) =>
+      result = await commandInTenant(auth.tenantId, [CompleteDeliveryAddressResponseSchema], (tx) =>
         completeAddressWithNotice(
           tx,
           auth.tenantId,
@@ -565,9 +574,9 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
       if (body === undefined) return reply;
       const orderId = OrderIdSchema.safeParse(request.params.id);
       if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
-      let result: ChangeOrderNoteResult;
+      let result: CheckedOutcome;
       try {
-        result = await withTenant(auth.tenantId, (tx) =>
+        result = await commandInTenant(auth.tenantId, [ChangeOrderNoteResultSchema], (tx) =>
           changeOrderNote(
             tx,
             { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) },
@@ -615,7 +624,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     if (body === undefined) return reply;
     const orderId = OrderIdSchema.safeParse(request.params.id);
     if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [RescheduleOrderResultSchema], (tx) =>
       rescheduleOrder(
         tx,
         { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) },
@@ -633,7 +642,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     const body = await parseBody(CancelOrderBodySchema, request.body, reply);
     if (body === undefined) return reply;
     const input = { ...body, order_id: request.params.id, role: auth.role, actor: actorOf(auth) };
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [CancelOrderResponseSchema], (tx) =>
       cancelWithPrintOutcome(tx, auth.tenantId, input, opts.deps),
     );
     await sendOutcome(reply, result);
@@ -652,7 +661,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
       const orderId = OrderIdSchema.safeParse(request.params.id);
       if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
       const input = { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) };
-      const result = await withTenant(auth.tenantId, (tx) =>
+      const result = await commandInTenant(auth.tenantId, [AmendOrderResponseSchema], (tx) =>
         amendWithPrintCopies(tx, auth.tenantId, input, opts.deps),
       );
       await sendOutcome(reply, result);

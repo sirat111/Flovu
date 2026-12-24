@@ -14,14 +14,15 @@ import {
   fieldIssuesOf,
   OwnerCombosResponseSchema,
   UpdateComboOfferBodySchema,
-  type ComboRejectionResponse,
-  type CreateOfferResponse,
+  ComboRejectionResponseSchema,
+  CreateOfferResponseSchema,
+  OfferCommandResponseSchema,
   type FieldIssue,
-  type OfferCommandResponse,
   type OwnerComboWarning,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
-import { parseBody, sendOutcome } from '../http-result.js';
+import { checkRejection, parseBody, sendOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import type { createTenantNotes } from '../maintenance-notes.js';
 import { actorOf, authOf, operatorMay } from '../plugins/auth.js';
 import type { KeyedSend } from './owner-offer-keyed-send.js';
@@ -35,14 +36,6 @@ const OPERATOR_MAY = operatorMay('offers');
 // kommen nur aus der Sitzung; die strict Bodies kennen sie nicht. Fremdes, ein Tagespreis und eine ungueltige ID sind
 // 404. Fachliche Ablehnungen sind 409 in der Form von `ComboRejectionResponseSchema`. Geloggt werden nur IDs, Codes
 // und Feldpfade, nie der Name einer Kombi oder eines Belags.
-
-// Was die Befehle ergeben duerfen, abgeleitet aus den Antwort-Schemas wie bei den Tagespreisen: Bekommt der Kern einen
-// Code, den das Schema nicht kennt, kompiliert die Route nicht.
-export type OfferComboOutcome =
-  | CreateOfferResponse
-  | OfferCommandResponse
-  | ComboRejectionResponse
-  | { readonly ok: false; readonly error: 'forbidden' | 'invalid_input' | 'not_found' };
 
 // Eine Warnung der Liste oder eine Kombi, die sich nicht lesen laesst — nur ID, Art und Stelle.
 type MaintenanceNote = {
@@ -60,7 +53,7 @@ const OfferIdSchema = ArchiveOfferInputSchema.shape.offer_id;
 export function registerOfferComboRoutes(
   app: FastifyInstance,
   deps: ApiDeps,
-  sendKeyed: KeyedSend<OfferComboOutcome>,
+  sendKeyed: KeyedSend,
   noteFor: ReturnType<typeof createTenantNotes>,
   notesPerTenant: number,
 ): void {
@@ -130,7 +123,7 @@ export function registerOfferComboRoutes(
       readSelectionToppings(tx, { ...body, role: auth.role }),
     );
     if (!result.ok) {
-      await sendOutcome(reply, result);
+      await sendOutcome(reply, checkRejection(result));
       return reply;
     }
     const checked = ComboToppingsResponseSchema.safeParse({
@@ -155,8 +148,10 @@ export function registerOfferComboRoutes(
       reply,
       auth.tenantId,
       () =>
-        withTenant(auth.tenantId, (tx) =>
-          createComboOffer(tx, { ...body, role: auth.role, actor: actorOf(auth) }, deps),
+        commandInTenant(
+          auth.tenantId,
+          [CreateOfferResponseSchema, ComboRejectionResponseSchema],
+          (tx) => createComboOffer(tx, { ...body, role: auth.role, actor: actorOf(auth) }, deps),
         ),
       201,
     );
@@ -170,12 +165,15 @@ export function registerOfferComboRoutes(
     const offerId = OfferIdSchema.safeParse(request.params.id);
     if (!offerId.success) return reply.code(404).send({ error: 'not_found' });
     await sendKeyed(request, reply, auth.tenantId, () =>
-      withTenant(auth.tenantId, (tx) =>
-        updateComboOffer(
-          tx,
-          { ...body, offer_id: offerId.data, role: auth.role, actor: actorOf(auth) },
-          deps,
-        ),
+      commandInTenant(
+        auth.tenantId,
+        [OfferCommandResponseSchema, ComboRejectionResponseSchema],
+        (tx) =>
+          updateComboOffer(
+            tx,
+            { ...body, offer_id: offerId.data, role: auth.role, actor: actorOf(auth) },
+            deps,
+          ),
       ),
     );
     return reply;

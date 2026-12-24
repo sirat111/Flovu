@@ -5,9 +5,13 @@ import {
   type OperatorCustomerAccessResponse,
   type OperatorCustomerResponse,
   type OperatorCustomersResponse,
+  OperatorCustomerAccessResponseSchema,
+  OperatorCustomersResponseSchema,
+  OperatorCustomerResponseSchema,
 } from '@fluvo/schemas';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { checkReply } from '../../http-result.js';
 import { sendNotFound } from '../host-split.js';
 import { operatorSessionOf } from '../session-guard.js';
 import type { CustomerAccessEntry, OperatorAreaPlugin } from './types.js';
@@ -91,7 +95,7 @@ function registerAccessRoute(area: FastifyInstance, access: CustomerAccessEntry)
         ticket: entered.ticket,
         redeem_url: entered.redeemUrl,
       };
-      return reply.code(200).send(answer);
+      return reply.code(200).send(checkReply(OperatorCustomerAccessResponseSchema, answer));
     }
     switch (entered.reason) {
       case 'wrong_code':
@@ -107,7 +111,7 @@ function registerAccessRoute(area: FastifyInstance, access: CustomerAccessEntry)
 export const customersArea: OperatorAreaPlugin = async (area, { customerAccess, contract }) => {
   area.get('/customers', async (_request, reply) => {
     const body: OperatorCustomersResponse = { customers: await readCustomers() };
-    return reply.code(200).send(body);
+    return reply.code(200).send(checkReply(OperatorCustomersResponseSchema, body));
   });
 
   // Eine Kennung, die keine ist, und eine, die niemand trägt, bekommen dieselbe Antwort wie ein unbekannter Weg: ohne
@@ -121,7 +125,7 @@ export const customersArea: OperatorAreaPlugin = async (area, { customerAccess, 
       ...(customerAccess !== undefined && canEnter(customer) ? { can_enter: true } : {}),
       ...(contract ? { has_contract: true } : {}),
     };
-    return reply.code(200).send(body);
+    return reply.code(200).send(checkReply(OperatorCustomerResponseSchema, body));
   });
 
   if (customerAccess !== undefined) registerAccessRoute(area, customerAccess);
