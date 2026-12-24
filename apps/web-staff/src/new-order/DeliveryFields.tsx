@@ -1,6 +1,12 @@
 import { useId, useState, type RefObject } from 'react';
 import { isAwaitingPlace, type DeliveryPlace, type StreetSuggestion } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
+import {
+  returnsText,
+  unavailableText,
+  useOutageCause,
+  type OutageCause,
+} from '../connectivity/outage-cause';
 import { ChevronIcon, InfoIcon, NoteIcon, TickIcon } from '../icons';
 import { useInOperatorAccess } from '../operator/write-lock';
 import type { LoadFailureKind } from '../orders/OverviewNotes';
@@ -67,13 +73,12 @@ export const OUTSIDE_AREA_HINT = `Nicht im Liefergebiet? ${TO_PICKUP_TEXT}`;
 
 export const PLACES_FAILED_TEXT = 'Zonen nicht geladen.';
 
-const PLACES_OFFLINE_TEXT = 'Zonenliste ohne Verbindung nicht verfügbar — auf Papier aufnehmen.';
 // Im Betreiber-Zugriff (ADR 0075) ohne den Weg auf Papier.
-const PLACES_OFFLINE_TEXT_NO_PAPER =
-  'Zonenliste ohne Verbindung nicht verfügbar. Sie lädt, sobald die Verbindung wieder da ist.';
-
-export function placesOfflineText(withPaper: boolean): string {
-  return withPaper ? PLACES_OFFLINE_TEXT : PLACES_OFFLINE_TEXT_NO_PAPER;
+export function placesOfflineText(withPaper: boolean, cause: OutageCause): string {
+  const lead = unavailableText('Zonenliste', cause);
+  return withPaper
+    ? `${lead} — auf Papier aufnehmen.`
+    : `${lead}. Sie lädt, ${returnsText(cause)}.`;
 }
 
 // Eintrag der Auswahl: der Name der Zone, die PLZ dahinter (Prototyp). Die Adresse einer Bestellung ohne Ortsteil
@@ -513,6 +518,7 @@ function PlacesNote({
   readonly onRetry: () => void;
 }) {
   const withPaper = !useInOperatorAccess();
+  const cause = useOutageCause();
   if (state.kind === 'ready') {
     const text = placesNoteText(state);
     return text === null ? null : (
@@ -536,7 +542,7 @@ function PlacesNote({
         <b>{PLACES_FAILED_TEXT}</b>
         <span>
           {offline
-            ? placesOfflineText(withPaper)
+            ? placesOfflineText(withPaper, cause)
             : state.kind === 'failed'
               ? `Ohne Zone keine Endsumme. Erneut laden${withPaper ? ' oder auf Papier aufnehmen' : ''}.`
               : 'Nach der Anmeldung werden die Zonen neu geladen.'}
@@ -573,6 +579,7 @@ function ZoneBox({
   readonly outsideHintId: string | null;
   readonly onMoreItems: () => void;
 }) {
+  const cause = useOutageCause();
   if (!hasPlace) {
     return (
       <p className="zone">
@@ -603,7 +610,7 @@ function ZoneBox({
     case 'expired':
       return plain('Liefergebiet nach der Anmeldung erneut prüfen.');
     case 'offline':
-      return plain('Liefergebiet ohne Verbindung nicht verfügbar.');
+      return plain(`${unavailableText('Liefergebiet', cause)}.`);
     case 'ready':
       break;
   }

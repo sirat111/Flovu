@@ -792,3 +792,25 @@ describe('OwnerOverview: nicht abgeschlossene Vortage (FA-16-T33)', () => {
     expect(screen.queryByText(/noch nicht abgeschlossen/)).toBeNull();
   });
 });
+
+describe('OwnerOverview: Laden bei Ausfall nennt die Ursache', () => {
+  it('sagt ohne Verbindung, dass es mit der Verbindung kommt', async () => {
+    renderOverview(dayApi({ status: 'failed' }), { connection: 'offline' });
+    expect(
+      await screen.findByText(
+        'Die Tageszahlen laden ohne Verbindung nicht. Sie kommen, sobald wieder Verbindung da ist.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('nennt bei gestörtem Server den Server und nicht die Verbindung', async () => {
+    renderOverview(dayApi({ status: 'failed' }), { connection: 'degraded' });
+    expect(
+      await screen.findByText(
+        'Die Tageszahlen laden gerade nicht: Der Server ist gestört. Sie kommen, sobald er wieder antwortet.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText(/ohne Verbindung/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+  });
+});

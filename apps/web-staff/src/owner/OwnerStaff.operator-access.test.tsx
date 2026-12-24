@@ -76,7 +76,7 @@ describe('Mitarbeiter und Geräte im Betreiber-Zugriff', () => {
 
     const people = await screen.findByRole('region', { name: 'Personen' });
     expect(within(people).getByText('Jana (erfunden)')).toBeDefined();
-    expect(within(people).getByText('kein PIN')).toBeDefined();
+    expect(within(people).getByText('keine PIN')).toBeDefined();
     expect(within(people).getByText(/PIN gesetzt/)).toBeDefined();
     const devices = screen.getByRole('region', { name: 'Geräte' });
     expect(within(devices).getByText('Tablet Tresen (erfunden)')).toBeDefined();

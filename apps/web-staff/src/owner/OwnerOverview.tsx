@@ -36,6 +36,9 @@ import { UnclosedEarlierNote } from './UnclosedEarlierNote';
 import { BlockedNoticeArea } from './BlockedNoticeArea';
 import { useWriteLock } from '../operator/write-lock';
 import { focusAfterReview, useIncompleteReview } from './use-incomplete-review';
+import { LoadOutageNote } from './LoadOutageNote';
+
+const LOAD_SUBJECT = { name: 'Die Tageszahlen', plural: true, pronoun: 'Sie' } as const;
 
 // Übersicht des Inhaberbereichs (Prototyp inhaber-uebersicht), Handy zuerst: Läuft der Betrieb, wie läuft der Tag,
 // wo stelle ich etwas ein. Die eine große Sache ist der Stand des Betriebs, heute nur aus den Öffnungszeiten (der
@@ -415,15 +418,7 @@ function OwnerOverviewPage({
             ) : null}
             {day.kind === 'failed' ? (
               offline ? (
-                <div className="note note--error" role="status">
-                  <NoteIcon />
-                  <div>
-                    <span>
-                      Die Tageszahlen laden ohne Verbindung nicht. Sie kommen, sobald wieder
-                      Verbindung da ist.
-                    </span>
-                  </div>
-                </div>
+                <LoadOutageNote subject={LOAD_SUBJECT} connection={connection} />
               ) : (
                 <>
                   <p role="status">Die Tageszahlen laden gerade nicht.</p>

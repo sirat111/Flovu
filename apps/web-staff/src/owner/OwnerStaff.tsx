@@ -22,7 +22,6 @@ import {
   BackIcon,
   CloseIcon,
   MobileIcon,
-  NoteIcon,
   OfflineIcon,
   PlusIcon,
   TabletIcon,
@@ -47,6 +46,9 @@ import { DEVICE_KIND_LABEL } from './device-text';
 import { STAFF_ROLE_LABEL } from './owner-log-text';
 import './owner.css';
 import './owner-staff.css';
+import { LoadOutageNote } from './LoadOutageNote';
+
+const LOAD_SUBJECT = { name: 'Personen und Geräte', plural: true, pronoun: 'Sie' } as const;
 
 // Mitarbeiter und Geräte (Prototyp inhaber-mitarbeiter, ADR 0025, ADR 0026). Personen anlegen, PIN neu setzen,
 // deaktivieren (nie löschen); Geräte einrichten und sperren. Der Inhaber selbst bekommt hier weder einen neuen Code
@@ -396,7 +398,7 @@ export function OwnerStaff({
             ) : p.has_pin ? (
               'PIN gesetzt'
             ) : (
-              <span className="is-warn">kein PIN</span>
+              <span className="is-warn">keine PIN</span>
             )}
           </span>
         </div>
@@ -518,15 +520,7 @@ export function OwnerStaff({
         ) : null}
         {lists.kind === 'failed' ? (
           offline ? (
-            <div className="note note--error" role="status">
-              <NoteIcon />
-              <div>
-                <span>
-                  Personen und Geräte laden ohne Verbindung nicht. Sie kommen, sobald wieder
-                  Verbindung da ist.
-                </span>
-              </div>
-            </div>
+            <LoadOutageNote subject={LOAD_SUBJECT} connection={connection} />
           ) : (
             <section className="panel">
               <p role="status">Personen und Geräte laden gerade nicht.</p>

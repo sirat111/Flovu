@@ -4,6 +4,7 @@ import {
   hitsAnnouncement,
   searchFailedText,
 } from './ItemSearch';
+import { unavailableText, type OutageCause } from '../connectivity/outage-cause';
 import { menuAnnouncement, type MenuState } from './MenuPanel';
 import { PLACES_FAILED_TEXT, placesOfflineText } from './DeliveryFields';
 import type { MenuSearchState } from './use-menu-search';
@@ -11,8 +12,11 @@ import type { MenuSearchState } from './use-menu-search';
 // Ansagen der Seite „Neue Bestellung“ für Vorleser: was in welcher Lage gesagt wird, als reine
 // Funktionen. Zustand und Effekte dazu stehen in `use-draft-announcements.ts`.
 
-export const SEARCH_OFFLINE_TEXT =
-  'Artikelsuche ohne Verbindung nicht verfügbar. Suche leeren und über die Kategorien wählen.';
+export function searchOutageText(cause: OutageCause): string {
+  return `${unavailableText('Artikelsuche', cause)}. Suche leeren und über die Kategorien wählen.`;
+}
+
+export const SEARCH_OFFLINE_TEXT = searchOutageText('offline');
 
 // Eine Ansage in der Region für Handgriffe. Jede Ansage ist ein neuer Textknoten (`key`), damit auch
 // eine Wiederholung angesagt wird.
@@ -76,9 +80,10 @@ export function nextSearchSaid(
   state: MenuSearchState,
   offline: boolean,
   switched: boolean,
+  cause: OutageCause,
 ): { readonly said: SearchSaid | null; readonly text: string | null } {
   if (term === '') return { said: null, text: null };
-  if (offline) return nextOfflineSearchSaid(last, term, switched);
+  if (offline) return nextOfflineSearchSaid(last, term, switched, cause);
   if (switched) return { said: { term, kind: 'resumed' }, text: null };
   if (state.kind === 'idle' || state.kind === 'pending' || state.kind === 'expired') {
     return { said: last, text: null };
@@ -98,12 +103,13 @@ function nextOfflineSearchSaid(
   last: SearchSaid | null,
   term: string,
   switched: boolean,
+  cause: OutageCause,
 ): { readonly said: SearchSaid | null; readonly text: string | null } {
   if (switched) return { said: { term, kind: 'offline_unsaid' }, text: null };
   if (last?.kind === 'offline') return { said: last, text: null };
   if (last?.kind === 'offline_unsaid' && last.term === term) return { said: last, text: null };
   // Offline einmal sagen, warum es keine Treffer gibt — nie still „kein Treffer“.
-  return { said: { term, kind: 'offline' }, text: SEARCH_OFFLINE_TEXT };
+  return { said: { term, kind: 'offline' }, text: searchOutageText(cause) };
 }
 
 function searchStateText(
@@ -125,8 +131,8 @@ function searchStateText(
 }
 
 // Offline hilft „Erneut laden“ nicht; nach der Rückkehr lädt die Seite selbst neu.
-export function placesFailedText(offline: boolean, withPaper = true): string {
-  if (offline) return placesOfflineText(withPaper);
+export function placesFailedText(offline: boolean, withPaper: boolean, cause: OutageCause): string {
+  if (offline) return placesOfflineText(withPaper, cause);
   return `${PLACES_FAILED_TEXT} Erneut laden${withPaper ? ' oder auf Papier aufnehmen' : ''}.`;
 }
 
@@ -135,9 +141,10 @@ export function menuSaidText(
   state: MenuState,
   quietLoading: boolean,
   offline: boolean,
-  withPaper = true,
+  withPaper: boolean,
+  cause: OutageCause,
 ): string {
   return state.kind === 'loading' && quietLoading
     ? ''
-    : menuAnnouncement(state, offline, withPaper);
+    : menuAnnouncement(state, offline, withPaper, cause);
 }

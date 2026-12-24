@@ -7,6 +7,7 @@ import type {
   PreviewManualTotal,
   QuoteLine,
 } from '@fluvo/schemas';
+import { unavailableText, useOutageCause } from '../connectivity/outage-cause';
 import { MinusIcon, NoteIcon, PenIcon, PlusIcon, TrashIcon } from '../icons';
 import { BlockedLine, describedByOf } from '../operator/write-lock';
 import { ORDER_TYPE_LABEL, formatCents } from '../orders/format';
@@ -474,9 +475,6 @@ export const NOTHING_SAID: SumSaid = { text: '', problem: false };
 
 const RATE_LIMITED_TEXT = 'Summe kurz gebremst — gleich erneut';
 
-// Ohne Verbindung rechnet niemand: kein Betrag, auch nicht der zuletzt berechnete.
-const PREVIEW_OFFLINE_TEXT = 'Summe ohne Verbindung nicht verfügbar. Keinen Betrag nennen.';
-
 // Nächste Ansage zum Stand der Summe, nie mit Betrag. Dasselbe Objekt heißt: nichts Neues ansagen.
 // Während neu gerechnet wird (`pending`) bleibt die letzte Ansage stehen, damit derselbe Fehler nach
 // einem Neuversuch nicht noch einmal angesagt wird. Steht die Summe nach einem Problem wieder da, kommt
@@ -592,6 +590,16 @@ function TotalRow({
   );
 }
 
+// Im Ausfall rechnet niemand: kein Betrag, auch nicht der zuletzt berechnete.
+function SumInOutage() {
+  const cause = useOutageCause();
+  return (
+    <div className="sum">
+      <span className="sum__hint">{`${unavailableText('Summe', cause)}. Keinen Betrag nennen.`}</span>
+    </div>
+  );
+}
+
 function TicketSum({
   comboAtGroups,
   preview,
@@ -630,11 +638,7 @@ function TicketSum({
         </div>
       );
     case 'offline':
-      return (
-        <div className="sum">
-          <span className="sum__hint">{PREVIEW_OFFLINE_TEXT}</span>
-        </div>
-      );
+      return <SumInOutage />;
     case 'rate_limited':
       return (
         <SumNote

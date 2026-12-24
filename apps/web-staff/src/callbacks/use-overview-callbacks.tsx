@@ -1,3 +1,4 @@
+import type { OutageCause } from '../connectivity/outage-cause';
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { CallbackTicketView, DeliveryPlace } from '@fluvo/schemas';
@@ -32,6 +33,7 @@ export interface OverviewCallbacksOptions {
   readonly callbacks: OverviewCallbacks | undefined;
   readonly timezone: string;
   readonly offline: boolean;
+  readonly outageCause: OutageCause;
   readonly contentRef: RefObject<HTMLElement | null>;
   readonly headingRef: RefObject<HTMLElement | null> | undefined;
   readonly onSessionExpired: () => void;
@@ -155,6 +157,7 @@ export function useOverviewCallbacks({
   callbacks,
   timezone,
   offline,
+  outageCause,
   contentRef,
   headingRef,
   onSessionExpired,
@@ -232,6 +235,7 @@ export function useOverviewCallbacks({
             nowMs={view.nowMs}
             timezone={timezone}
             offline={offline}
+            outageCause={outageCause}
             ordering={callbacks.ordering}
             onClose={closeSheet}
             onSessionExpired={onSessionExpired}

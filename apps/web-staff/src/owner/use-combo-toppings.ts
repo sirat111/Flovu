@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OfferSelection, OwnerCombo } from '@fluvo/schemas';
 import type { ComboTopping, OwnerOffersApi } from '../api/owner-offers';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
+import { outageCauseOf, type OutageCause } from '../connectivity/outage-cause';
 import { useOutageChanges } from '../connectivity/page-reload';
 import { categoryChoice, selectionOf, type OfferForm } from './offer-form';
 import type { PickMenu } from './offer-menu';
@@ -15,13 +16,17 @@ import type { PickMenu } from './offer-menu';
 export type ToppingsState =
   | { readonly kind: 'none' }
   | { readonly kind: 'loading' }
-  | { readonly kind: 'offline' }
+  // Die Frage wartet auf das Ende des Ausfalls; `cause`: keine Verbindung oder Server gestört.
+  | { readonly kind: 'offline'; readonly cause: OutageCause }
   // `retrying`: „Beläge erneut laden“ läuft; der Hinweis bleibt mit seinem Knopf stehen.
   | { readonly kind: 'failed'; readonly retrying: boolean }
   | { readonly kind: 'ready'; readonly toppings: readonly ComboTopping[] };
 
 const NONE: ToppingsState = { kind: 'none' };
-const OFFLINE: ToppingsState = { kind: 'offline' };
+const WAITING: Readonly<Record<OutageCause, ToppingsState>> = {
+  offline: { kind: 'offline', cause: 'offline' },
+  degraded: { kind: 'offline', cause: 'degraded' },
+};
 const LOADING: ToppingsState = { kind: 'loading' };
 export const TOPPINGS_PAUSE_MS = 400;
 
@@ -70,6 +75,7 @@ export function useComboToppings({
   const onSessionExpiredRef = useRef(onSessionExpired);
   const { backCount } = useOutageChanges(connection);
   const offline = isOffline(connection);
+  const cause = outageCauseOf(connection);
   useEffect(() => {
     knownRef.current = known;
     onSessionExpiredRef.current = onSessionExpired;
@@ -151,9 +157,9 @@ export function useComboToppings({
         const entry = saved === null ? undefined : known.get(keyOf(saved));
         return entry?.menu === null ? entry.state : NONE;
       }
-      return valid(known.get(keyOf(selection))) ?? (offline ? OFFLINE : LOADING);
+      return valid(known.get(keyOf(selection))) ?? (offline ? WAITING[cause] : LOADING);
     },
-    [known, menu, offline, valid],
+    [known, menu, offline, cause, valid],
   );
 
   // Für die offene Auswahl, nach einer kurzen Pause; eine neuere Auswahl ersetzt die wartende.

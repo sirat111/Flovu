@@ -81,10 +81,7 @@ export function RetentionPanel({
       <div className="note note--info">
         <InfoIcon />
         <div>
-          <b>Vorläufig, Angabe des Anwalts</b>
-          <span>
-            Gilt, bis seine endgültige Antwort da ist. Gelöscht wird einmal am Tag von selbst.
-          </span>
+          <span>Gelöscht wird einmal am Tag von selbst.</span>
         </div>
       </div>
       {/* Ab dem ersten Zeichnen da, damit ein späterer Ladefehler sicher angesagt wird. */}
@@ -243,7 +240,6 @@ function EditStep({
           ? 'Frist für den Kundeneintrag'
           : 'Frist für Kundendaten in Bestellungen'
       }
-      sub="Vorläufig, Angabe des Anwalts."
       initialFocus={MONTHS_KEY}
       common={common}
       guard={guard}
@@ -280,7 +276,7 @@ function EditStep({
           onKeyDown={onKey}
         />
         <p className="field__hint" id={`${id}-hint`}>
-          1 bis 24. Länger geht nicht: Das ist die vorläufige Höchstdauer laut Anwalt.
+          1 bis 24. Länger geht nicht.
         </p>
         {fieldError === null ? null : (
           <p className="field__error" id={`${id}-err`} role="alert">

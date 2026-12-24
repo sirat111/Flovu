@@ -1525,7 +1525,9 @@ describe('NewOrderPage: Positionspreis im Blatt', () => {
       await advance();
 
       expect(priceText()).toBe(
-        '1 StückPreis ohne Verbindung nicht verfügbar. Keinen Betrag nennen.',
+        connection === 'offline'
+          ? '1 StückPreis ohne Verbindung nicht verfügbar. Keinen Betrag nennen.'
+          : '1 StückServer gestört: Preis nicht verfügbar. Keinen Betrag nennen.',
       );
     });
   }

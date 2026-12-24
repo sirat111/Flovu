@@ -159,9 +159,11 @@ export function OwnerAiIntake({
             <div>
               <b>Der Stand der KI lädt gerade nicht.</b>
               <span>
-                {isOffline(connection)
+                {connection === 'offline'
                   ? 'Er kommt, sobald wieder Verbindung da ist.'
-                  : `Bitte noch einmal laden.${lock === null ? ' Ausschalten geht trotzdem.' : ''}`}
+                  : connection === 'degraded'
+                    ? 'Der Server ist gestört. Der Stand kommt, sobald er wieder antwortet.'
+                    : `Bitte noch einmal laden.${lock === null ? ' Ausschalten geht trotzdem.' : ''}`}
               </span>
             </div>
             {isOffline(connection) ? null : (

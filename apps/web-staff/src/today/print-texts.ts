@@ -54,6 +54,7 @@ export function requestedHint(printer: PrinterState | null): string {
 
 export const PRINT_OFFLINE_TEXT =
   'Keine Verbindung. Drucken geht wieder, sobald die Verbindung zurück ist.';
+const PRINT_DEGRADED_TEXT = 'Server gestört. Drucken geht wieder, sobald der Server antwortet.';
 const CANCELLED_TEXT =
   'Storniert, deshalb kein Bon. Die Küche könnte ihn für eine offene Bestellung halten.';
 const NOT_ACKNOWLEDGED_TEXT =
@@ -87,6 +88,7 @@ export function printBlockedReason(
   order: OrderDetail,
   connection: ConnectionStatus,
 ): string | null {
+  if (connection === 'degraded') return PRINT_DEGRADED_TEXT;
   if (isOffline(connection)) return PRINT_OFFLINE_TEXT;
   if (order.status === 'cancelled') return CANCELLED_TEXT;
   if (needsAcknowledgement(order)) {
