@@ -56,7 +56,7 @@ Verbindlich ist nur der Server, nicht die Unterlagen:
 ssh flovu-prod "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state /srv/flovu/app/deploy/server/status.sh; $dc exec -T app printenv FLOVU_APP_VERSION"
 ```
 
-Die Zeile `Stand: …` nennt die laufende Fassung, ob sie per Auslieferung oder Rückweg kam, und seit wann (UTC, im Winter eine Stunde weniger als deine Uhr); sie muss zur letzten Zeile in deiner Notiz passen. Steht „Danach gescheitert“ darüber, ging die letzte Auslieferung schief. Die letzte Zeile ist der Anfang der Commit-Nummer. Eine `WARNUNG`: Jarvis Bescheid sagen. Ohne Server: In der App steht „Fassung …“ in der Leiste.
+Die Zeile `Stand: …` nennt die laufende Fassung, ob sie per Auslieferung oder Rückweg kam, und seit wann (UTC, im Winter eine Stunde weniger als deine Uhr); sie muss zur letzten Zeile in deiner Notiz passen. Steht „Danach gescheitert“ darüber, ging die letzte Auslieferung schief. Die letzte Zeile ist der Anfang der Commit-Nummer. Eine `WARNUNG`: Jarvis Bescheid sagen. Steht dort „No such file“, läuft noch eine Fassung ohne diesen Befehl; dann `ssh flovu-prod "tail -n 3 /srv/flovu/state/deploy.log"`, die jüngste Zeile steht unten, mit `ok` oder `fehler`. Ohne Server: In der App steht „Fassung …“ in der Leiste.
 
 ## Fall A · flovu ist nicht erreichbar
 
