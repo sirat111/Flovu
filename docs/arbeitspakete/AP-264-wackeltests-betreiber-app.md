@@ -16,6 +16,8 @@
 
 React führt Effekte erst nach dem Zeichnen aus. Zwei Tests warteten auf den sichtbaren Text und prüften dann sofort etwas, das erst der Effekt oder die Antwort des Servers bringt: den Fokus auf der Meldung und die Ansage neuer Preise.
 
+Dazu ein Browser-Test der Restaurant-App („Neustart ohne Netz und ohne Stand“): Er löschte den gespeicherten Stand, während die App noch lief. Kam ihre nächste Kopie erst danach an, war der Stand wieder da. Jetzt wird beim Neustart gelöscht, vor dem ersten Skript der App.
+
 **Vorführung** (nur bei Code): nichts zu sehen, die App ändert sich nicht.
 
 ## Einordnung
@@ -30,6 +32,7 @@ React führt Effekte erst nach dem Zeichnen aus. Zwei Tests warteten auf den sic
 - [x] Dieselbe Probe über alle Tests der Restaurant-App: kein weiterer Fall.
 - [x] Keine Erwartung ist schwächer geworden. Eine war zu lasch (sie bestand auch ohne Fokuswechsel) und ist jetzt genau.
 - [x] `pnpm check` grün.
+- [x] Browser-Test mit erzwungen später Antwort: vorher rot, jetzt grün.
 
 ## Team
 
