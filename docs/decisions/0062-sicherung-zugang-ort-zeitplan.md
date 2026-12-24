@@ -120,6 +120,13 @@ Der Lader `apps/api/demo/enable-ts.mjs` gehört zu `apps/api`; `apps/backup` sol
 - **Doppelläufe:** Sperre per Advisory Lock (eine Sperre in Postgres, die an der Verbindung hängt und ohne Tabelle und ohne Schreibrecht auskommt; reißt die Verbindung ab, ist sie frei). `serve` überspringt einen Lauf, wenn die Sperre belegt ist; `once` wartet mit Zeitgrenze und macht danach seinen eigenen.
 - **Lebenszeichen:** jeder erfolgreiche Lauf meldet sich beim Wächter über die Melde-Adresse „Sicherung“ ([ADR 0060](0060-fehler-meldeweg-ohne-sentry.md) Abschnitt 1), nur Status und Zeit; ein Fehlschlag meldet „gescheitert“. Die Adresse kennt nur der Sicherungs-Container.
 
+*Nachtrag 2026-12-24 (AP-261, kein Fehlalarm nach einem Neustart):* Nach einem Neustart des Servers achtet Docker nicht auf die Reihenfolge, in der die Container starten.
+
+- **Warten:** `serve` wartet beim Start bis zu 5 Minuten auf Datenbank und Speicher, jeder Lauf ebenso lange auf die Prüf-Datenbank. Erst danach meldet er „gescheitert“. Falsche Rechte, eine falsche Rolle oder ein ungeschützter Speicher alarmieren weiter sofort; lehnt die Datenbank schon die Anmeldung ab, kommt der Alarm nach den 5 Minuten. `once` wartet nur auf die Prüf-Datenbank, nicht auf Datenbank und Speicher. Wird ein Lauf beim Warten auf die Prüf-Datenbank beendet, ist das kein Alarm (`run_aborted`); `once` endet trotzdem mit Exit-Code 1.
+- **„Gut“ beim Start:** Ist die letzte Sicherung noch nicht wieder fällig, meldet `serve` beim Start „gut“. Sonst bliebe ein Alarm bis zum nächsten Lauf stehen.
+- **Ein echter Fehlschlag bleibt rot:** Ein gescheiterter Lauf, auch ein `once` mit gescheiterter Startprüfung, hinterlässt die Datei `last-run.failed` im Sicherungsordner. Solange sie da ist, meldet der Start kein „gut“; erst ein erfolgreicher Lauf entfernt sie. Lässt sich die Datei nicht lesen, meldet der Start ebenfalls kein „gut“.
+- **Grenzen:** „Gut“ beim Start stützt sich auf den Dateinamen der letzten Sicherung und auf `last-run.failed`. Lässt sich die Datei nicht schreiben (`failure_mark_write_failed`), vergisst ein Neustart den Fehlschlag. Das „Gut“ stellt außerdem die Uhr des Wächters neu: Bleibt der nächste Lauf danach ganz stumm, kommt der Alarm bis zu einen Tag später. Ein Lauf, der scheitert, alarmiert weiter sofort. Das Hochladen hat keine Zeitgrenze; hängt es, fällt das erst dem Wächter auf.
+
 ## D6 · Basis-Image des Sicherungs-Containers
 
 `pg_dump` und `pg_restore` müssen zur Hauptversion des Servers passen (heute PostgreSQL 17, Image in `docker-compose.yml` nach Digest gepinnt). Das Node-Image (`node:24-bookworm-slim`) bringt kein `pg_dump` 17 mit.

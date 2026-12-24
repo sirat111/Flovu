@@ -16,6 +16,8 @@ export type ErrorReportConfig =
       readonly url: string;
       // Erfolgs-Ping nach jeder angenommenen Meldung: stellt den Waechter wieder scharf.
       readonly resetUrl?: string;
+      // Eigener Eintrag beim Waechter fuer das taegliche Lebenszeichen des Meldewegs.
+      readonly heartbeatUrl?: string;
       readonly content: WatcherContent;
       readonly version: string;
       readonly previousVersion?: string;
@@ -47,7 +49,8 @@ function parsedUrl(value: string): URL | undefined {
 
 // Nur https, ohne Zugangsdaten, ohne eigenen Port und nur auf einem erlaubten Rechner. Die URL liest den
 // Rechnernamen klein geschrieben; ein Name mit Punkt am Ende oder weiteren Teilen ist ein anderer Rechner.
-// Ist die Liste ungueltig (`null`), ist kein Rechner erlaubt: Die Pruefung bleibt geschlossen.
+// Ist die Liste ungueltig (`null`), ist kein Rechner erlaubt: Die Pruefung bleibt geschlossen. Kodierte Zeichen
+// braucht eine Ping-Adresse nicht; sie verdeckten nur, welcher Eintrag und welches Signal gemeint ist.
 function isWatcherUrl(value: string, hosts: readonly string[] | null): boolean {
   if (hosts === null) return false;
   const url = parsedUrl(value);
@@ -57,6 +60,7 @@ function isWatcherUrl(value: string, hosts: readonly string[] | null): boolean {
     url.username === '' &&
     url.password === '' &&
     url.port === '' &&
+    !url.pathname.includes('%') &&
     hosts.includes(url.hostname)
   );
 }
@@ -67,12 +71,47 @@ function isFailUrl(value: string, reportUrl: string | undefined): boolean {
   return value === reportUrl || (url !== undefined && /\/fail\/?$/.test(url.pathname));
 }
 
+// Ein angehaengtes Signal oder ein Exit-Code: Ein Lebenszeichen dorthin alarmierte jeden Tag oder zaehlte nie.
+const SIGNAL_SUFFIX = /^(fail|start|log|\d{1,3})$/;
+
+function pathParts(url: URL): string[] {
+  return url.pathname
+    .toLowerCase()
+    .split('/')
+    .filter((part) => part !== '');
+}
+
+// Derselbe Eintrag, auch mit angehaengtem Signal: Der eine Pfad beginnt mit dem anderen. Der Rechnername zaehlt
+// nicht mit, weil zwei Namen denselben Waechter meinen koennen.
+function isSameCheck(a: URL, b: URL): boolean {
+  const first = pathParts(a);
+  const second = pathParts(b);
+  const shared = Math.min(first.length, second.length);
+  return first.slice(0, shared).join('/') === second.slice(0, shared).join('/');
+}
+
+// Ein Lebenszeichen an den Eintrag der Fehlermeldungen stellte einen offenen Alarm wieder auf „in Ordnung“.
+function isHeartbeatUrl(
+  value: string,
+  hosts: readonly string[] | null,
+  reportUrls: readonly (string | undefined)[],
+): boolean {
+  const url = parsedUrl(value);
+  if (url === undefined || !isWatcherUrl(value, hosts)) return false;
+  if (SIGNAL_SUFFIX.test(pathParts(url).at(-1) ?? '')) return false;
+  return !reportUrls.some((other) => {
+    const otherUrl = other === undefined ? undefined : parsedUrl(other);
+    return otherUrl !== undefined && isSameCheck(url, otherUrl);
+  });
+}
+
 const optionalText = z.preprocess(blankAsMissing, z.string().optional());
 
 const ErrorReportEnvSchema = z.object({
   FLOVU_ERROR_REPORT_MODE: z.preprocess(blankAsMissing, z.enum(['log', 'watcher']).optional()),
   FLOVU_ERROR_REPORT_URL: optionalText,
   FLOVU_ERROR_REPORT_RESET_URL: optionalText,
+  FLOVU_ERROR_REPORT_HEARTBEAT_URL: optionalText,
   FLOVU_ERROR_REPORT_HOSTS: z.preprocess(blankAsMissing, WatcherHostsSchema.optional()),
   FLOVU_ERROR_REPORT_CONTENT: z.preprocess(blankAsMissing, WatcherContentSchema.optional()),
   FLOVU_APP_VERSION: z.preprocess(blankAsMissing, AppVersionSchema.optional()),
@@ -92,6 +131,7 @@ function addressIssues(env: NodeJS.ProcessEnv): string[] {
   const hosts = parsedHosts.success ? parsedHosts.data : null;
   const reportUrl = setting(env, 'FLOVU_ERROR_REPORT_URL');
   const resetUrl = setting(env, 'FLOVU_ERROR_REPORT_RESET_URL');
+  const heartbeatUrl = setting(env, 'FLOVU_ERROR_REPORT_HEARTBEAT_URL');
   const watcher = setting(env, 'FLOVU_ERROR_REPORT_MODE') === 'watcher';
   const issues: string[] = [];
   if (reportUrl === undefined ? watcher : !isWatcherUrl(reportUrl, hosts)) {
@@ -107,6 +147,18 @@ function addressIssues(env: NodeJS.ProcessEnv): string[] {
       isFailUrl(resetUrl, reportUrl))
   ) {
     issues.push('FLOVU_ERROR_REPORT_RESET_URL');
+  }
+  if (heartbeatUrl !== undefined) {
+    if (
+      !watcher ||
+      reportUrl === undefined ||
+      !isHeartbeatUrl(heartbeatUrl, hosts, [reportUrl, resetUrl])
+    ) {
+      issues.push('FLOVU_ERROR_REPORT_HEARTBEAT_URL');
+    } else if (resetUrl === undefined) {
+      // Ohne Reset-Adresse kommt schon die zweite Fehlermeldung still an; ein Lebenszeichen lobte diesen Meldeweg.
+      issues.push('FLOVU_ERROR_REPORT_HEARTBEAT_URL', 'FLOVU_ERROR_REPORT_RESET_URL');
+    }
   }
   return issues;
 }
@@ -151,6 +203,9 @@ export function parseErrorReportEnv(env: NodeJS.ProcessEnv): ErrorReportConfig {
     ...(e.FLOVU_ERROR_REPORT_RESET_URL === undefined
       ? {}
       : { resetUrl: e.FLOVU_ERROR_REPORT_RESET_URL }),
+    ...(e.FLOVU_ERROR_REPORT_HEARTBEAT_URL === undefined
+      ? {}
+      : { heartbeatUrl: e.FLOVU_ERROR_REPORT_HEARTBEAT_URL }),
     content: e.FLOVU_ERROR_REPORT_CONTENT ?? 'technical',
     ...versions,
   };

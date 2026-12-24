@@ -249,7 +249,7 @@ describe('watcher reporter: watcher left unarmed', () => {
     expect(events(captured)).toStrictEqual([RESET_FAILED]);
   });
 
-  it('never retries on its own: a flush sends nothing to the reset address', async () => {
+  it('does not retry at once: a flush right after the failure sends nothing to the reset address', async () => {
     const rec = recorder([true], false);
     const { reporter, report } = setup(rec);
 

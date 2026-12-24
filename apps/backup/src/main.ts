@@ -13,6 +13,7 @@ import {
   type BackupConfig,
 } from './config.ts';
 import { runDecrypt } from './decrypt.ts';
+import { fileFailureMark } from './failure-mark.ts';
 import { runFetch } from './fetch.ts';
 import { httpHeartbeat, offHeartbeat, type Heartbeat } from './heartbeat.ts';
 import type { HeartbeatSettings } from './config.ts';
@@ -122,6 +123,7 @@ function deps(config: BackupConfig, log: Log, stop: AbortSignal): ServiceDeps {
       }),
     storage: storageFor(config),
     heartbeat: heartbeatFor(config.heartbeat, log),
+    failureMark: fileFailureMark(config.dir),
     fs: {
       list: (dir) => readdir(dir),
       link: (from, to) => link(from, to),

@@ -7,8 +7,10 @@ import { createReportLog, type ReportLogLimits } from './report-log.js';
 
 export interface FlushableReporter extends ErrorReporter {
   flush(): void;
-  // Wartet, bis alle angestossenen Sendungen fertig sind (Tests, Herunterfahren).
+  // Wartet, bis alle angestossenen Sendungen fertig sind.
   idle(): Promise<void>;
+  // Herunterfahren: Faelliges noch hinausschicken und darauf warten, hoechstens wenige Sekunden.
+  close(): Promise<void>;
 }
 
 export function createLogReporter(options: {
@@ -24,6 +26,13 @@ export function createLogReporter(options: {
       // Das Protokoll versagt; der eigentliche Vorgang laeuft weiter.
     }
   }
+  function flush(): void {
+    try {
+      reportLog.flush();
+    } catch {
+      failed();
+    }
+  }
   return {
     report(report) {
       try {
@@ -32,13 +41,11 @@ export function createLogReporter(options: {
         failed();
       }
     },
-    flush() {
-      try {
-        reportLog.flush();
-      } catch {
-        failed();
-      }
-    },
+    flush,
     idle: () => Promise.resolve(),
+    close() {
+      flush();
+      return Promise.resolve();
+    },
   };
 }

@@ -2,10 +2,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  createS3Client,
   createS3ReadClient,
   createS3RegisterClient,
   s3Reader,
   s3RegisterStorage,
+  s3Storage,
 } from '../src/storage/s3.ts';
 
 // Der Lese-Client gibt eine hängende Leitung nach kurzer Stille auf, statt bis zum Gesamtlimit des
@@ -81,6 +83,31 @@ describe('createS3ReadClient', () => {
         for await (const chunk of opened.body) void chunk;
       })(),
     ).rejects.toThrow();
+  });
+});
+
+// Die Prüfung vor dem ersten Lauf: Schweigt der Speicher, muss der Dienst weiterkommen und Alarm geben können.
+describe('createS3Client', () => {
+  it('gives up the check on a storage that accepts the request and never answers', async () => {
+    const endpoint = await serve(() => {
+      // Nimmt die Anfrage an und antwortet nie.
+    });
+    const settings = {
+      ...location(endpoint),
+      kind: 's3' as const,
+      accessKeyId: 'FAKEKEYID4714',
+      secretAccessKey: 'S3-Geheim-4713',
+      lockMode: 'COMPLIANCE' as const,
+    };
+    const storage = s3Storage(
+      settings,
+      createS3Client(settings),
+      () => {
+        throw new Error('the check opens no file');
+      },
+      200,
+    );
+    await expect(storage.check()).resolves.toEqual({ ok: false, reason: 'unreachable' });
   });
 });
 
