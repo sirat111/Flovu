@@ -1,12 +1,20 @@
 // Regeln des Merge-Wächters (pr-merge-guard.mjs), ohne Netz und ohne eigene Uhr. GitHub sperrt `main` selbst,
 // solange `merge-gate` und `e2e-gate` nicht grün sind (.github/rulesets/main.json). Der Wächter ist strenger:
-// Auch jede Prüfung, die GitHub nicht verlangt (Image, Türsteher, Server), muss fertig und grün sein.
+// Auch jede Prüfung, die GitHub nicht verlangt (Image, Türsteher, Server), muss fertig und grün sein, und
+// Änderungen der Stufe „hoch“ (high-risk.mjs) mergt er nie.
+import { readFileSync } from 'node:fs';
+import { LOCAL_RULES, RULES_PATH, combineRules, highRiskReasons } from './high-risk.mjs';
 
 export const REPO = 'sirat111/Flovu';
+// Woraus der Wächter selbst besteht. Gestartet wird er auch aus Arbeitsordnern; entscheiden darf nur die Fassung
+// auf main, sonst könnte ein Zweig sich mit einem gelockerten Wächter selbst freigeben.
+export const GUARD_FILES = [
+  '.claude/hooks/pr-merge-guard.mjs',
+  '.claude/hooks/lib.mjs',
+  '.claude/hooks/lib/pr-merge.mjs',
+  '.claude/hooks/lib/high-risk.mjs',
+];
 const REQUIRED_GATES = ['merge-gate', 'e2e-gate'];
-// Damit kann ein Pull Request seine eigene Prüfung ändern; Grün beweist dann nichts (docs/entwicklung.md
-// „Schutz von main“).
-const PROTECTED_PATHS = ['.github/', 'tools/merge-gate/'];
 
 const MINUTE = 60_000;
 export const LIMITS = Object.freeze({
@@ -19,8 +27,6 @@ export const LIMITS = Object.freeze({
   // So lange darf GitHub nach dem letzten grünen Lauf brauchen, bis es den Merge freigibt.
   stuckPolls: 20,
 });
-
-export const isProtectedPath = (path) => PROTECTED_PATHS.some((prefix) => path.startsWith(prefix));
 
 const PASSED = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
 const UNFINISHED = new Set(['', 'PENDING', 'EXPECTED']);
@@ -94,18 +100,53 @@ export function pullRequestFromHook(input) {
 const VIEW_FIELDS =
   'number,state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeStateStatus,createdAt,statusCheckRollup';
 
-/** Die vier Zugriffe auf GitHub; `gh` ruft die Kommandozeile auf und liefert ihre Ausgabe. */
+/** Alle Zugriffe auf GitHub; `gh` ruft die Kommandozeile auf und liefert ihre Ausgabe. */
 export function createGitHub(gh) {
   const api = `repos/${REPO}/pulls`;
+  // null, wenn es die Datei in diesem Stand nicht gibt; jeder andere Fehler hält den Merge auf.
+  const readText = async (path, ref) => {
+    try {
+      const content = await gh('api', `repos/${REPO}/contents/${path}?ref=${ref}`, '--jq', '.content');
+      return Buffer.from(content, 'base64').toString('utf8');
+    } catch (error) {
+      if (/HTTP 404/.test(error.message)) return null;
+      throw error;
+    }
+  };
+  const readJson = async (path, ref) => JSON.parse((await readText(path, ref)) ?? 'null');
   return {
     view: async (number) =>
       JSON.parse(await gh('pr', 'view', String(number), '--repo', REPO, '--json', VIEW_FIELDS)),
     // Über die Schnittstelle statt `gh pr view --json files`: das endet nach 100 Dateien. Bei Umbenennungen
-    // zählt auch der alte Ort.
+    // zählt auch der alte Ort. Der Inhalt kommt nur bei Code mit.
     files: async (number) => {
-      const jq = '.[] | [.filename, .previous_filename // empty] | @json';
+      const jq =
+        '.[] | {path: .filename, previous: .previous_filename, status: .status, changes: .changes, ' +
+        'patch: (if (.filename | test("[.][cm]?[jt]sx?$")) then .patch else null end)} | @json';
       const lines = await gh('api', '--paginate', `${api}/${number}/files?per_page=100`, '--jq', jq);
-      return lines.split('\n').filter(Boolean).flatMap((line) => JSON.parse(line));
+      return lines
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
+    },
+    // Die Liste auf main zählt mit, sonst könnte ein Zweig sie für sich selbst lockern. Fehlt sie dort noch,
+    // gilt nur die eigene.
+    rulesOnMain: async () => (await readJson(RULES_PATH, 'main')) ?? {},
+    // Skripte und Namen fremder Pakete; eine neue Fassung allein braucht keinen Menschen.
+    manifest: async (ref, path) => {
+      const { scripts = {}, ...rest } = (await readJson(path, ref)) ?? {};
+      const specs = Object.entries({ ...rest.dependencies, ...rest.devDependencies, ...rest.optionalDependencies });
+      const packages = specs.filter(([, spec]) => !spec.startsWith('workspace:')).map(([name]) => name);
+      return JSON.stringify({ scripts, packages: packages.toSorted() });
+    },
+    outdatedGuardFiles: async () => {
+      const lines = (text) => text?.replaceAll('\r\n', '\n');
+      const outdated = [];
+      for (const path of GUARD_FILES) {
+        const own = readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
+        if (lines(own) !== lines(await readText(path, 'main'))) outdated.push(path);
+      }
+      return outdated;
     },
     merge: (number, sha) =>
       gh('pr', 'merge', String(number), '--repo', REPO, '--merge', '--match-head-commit', sha),
@@ -114,9 +155,27 @@ export function createGitHub(gh) {
   };
 }
 
+const isManifest = (path) => path !== null && /(?:^|\/)package\.json$/.test(path);
+
+/** Warum ein Mensch diesen Pull Request ansehen muss; leer, wenn der Wächter ihn mergen darf. */
+async function reasonsToHold(github, number, sha) {
+  const files = await github.files(number);
+  const rules = combineRules(LOCAL_RULES, await github.rulesOnMain());
+  const manifests = files.flatMap(({ path, previous }) => [path, previous]).filter(isManifest);
+  const changedManifests = [];
+  for (const path of new Set(manifests)) {
+    if ((await github.manifest('main', path)) !== (await github.manifest(sha, path))) changedManifests.push(path);
+  }
+  const outdated = await github.outdatedGuardFiles();
+  return [
+    ...highRiskReasons({ files, rules, changedManifests }),
+    ...outdated.map((path) => ({ reason: 'Wächter läuft nicht in der Fassung von main', path })),
+  ];
+}
+
 /**
  * Beobachtet einen Pull Request, bis er gemergt ist oder ein Mensch gebraucht wird. `github` liefert view,
- * files, merge und update; gemergt wird nur genau der Commit, dessen Prüfungen grün waren.
+ * files, rulesOnMain, manifest, outdatedGuardFiles, merge und update; gemergt wird nur genau der Commit, dessen Prüfungen grün waren.
  */
 export async function watchPullRequest({ number, github, now, sleep, justCreated = false }) {
   const start = now();
@@ -141,8 +200,8 @@ export async function watchPullRequest({ number, github, now, sleep, justCreated
         return end(outcome, outcome === 'merged' ? { byGuard: mergeAttempts > 0 } : details);
       }
       if (next.action === 'merge') {
-        const locked = (await github.files(number)).filter(isProtectedPath);
-        if (locked.length > 0) return end('protected', { files: locked });
+        const reasons = await reasonsToHold(github, number, pr.headRefOid);
+        if (reasons.length > 0) return end('protected', { reasons });
         if (mergeAttempts >= LIMITS.mergeAttempts) return end('merge-refused', { detail: refusal });
         mergeAttempts += 1;
         try {
