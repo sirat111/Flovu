@@ -46,6 +46,16 @@ describe('TransferPhoneSchema', () => {
     expect(TransferPhoneSchema.safeParse(phone).success).toBe(false);
   });
 
+  // Die Dauer der Pruefung waechst nur mit der Laenge der Eingabe. Die Grenze ist weit gewaehlt, damit ein langsamer
+  // Rechner sie nicht reisst.
+  it('rejects an oversized number without delay', () => {
+    const phone = `0${'1'.repeat(100_000)}x`;
+    const start = performance.now();
+    const parsed = TransferPhoneSchema.safeParse(phone);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(parsed.success).toBe(false);
+  });
+
   it.each([null, undefined, 493023125301, {}])('rejects a value that is not text: %s', (value) => {
     expect(TransferPhoneSchema.safeParse(value).success).toBe(false);
   });
