@@ -24,6 +24,7 @@ import { runOnboard } from '../ops/run-onboard.js';
 import { buildApp } from '../src/app.js';
 import { COOKIE_NAME } from '../src/plugins/auth.js';
 import { clockAt, seedAnnahmeCookie, type DemoUi, type Migrator } from './demo-fixtures.js';
+import { demoOwnerReset } from './demo-onboarding-owner-reset.js';
 import { demoTransferPhone } from './demo-onboarding-transfer-phone.js';
 
 // Die Onboarding-Strecke an einem erfundenen Restaurant: leere Vorlage → ausgefüllte Vorlage → Umwandeln in den
@@ -265,6 +266,18 @@ export async function demoOnboarding(migrator: Migrator, ui: DemoUi): Promise<vo
     );
 
     await demoTransferPhone(migrator, ui, { tenantId, dir });
+
+    await demoOwnerReset(migrator, ui, {
+      app: live,
+      now: TUESDAY_NOON,
+      tenantId,
+      dir,
+      ownerId: redemption.user_id,
+      oldPin: PIN_OWNER,
+      oldDeviceToken: redemption.device_token,
+      ownerCookie: owner,
+      staffCookie: cookie,
+    });
   } finally {
     // Aufräumfehler sind sichtbar, überdecken aber nie das Prüfergebnis; nur der Fehlertyp, keine datentragende Meldung.
     const note = (what: string) => (error: unknown) => {

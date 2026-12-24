@@ -5,6 +5,7 @@ import {
   planTenantImport,
   type DeliverySetupImportPlan,
   type ImportMenuOptions,
+  type OwnerAccess,
 } from '@fluvo/core';
 import { safeFailureSummary, type MaintenanceClient } from '@fluvo/db/maintenance';
 import {
@@ -62,6 +63,9 @@ import type { CreateTenantPorts } from './run-create-tenant.js';
 // `--tenant` mit `--invite` ohne `--apply` stellt nur die Einladung aus, nach demselben Abgleich und nur, wenn die
 // Karte schon gefüllt ist.
 //
+// `--tenant` mit `--owner-reset` stellt dem schon vorhandenen Inhaber einen neuen Link aus (ADR 0026, Zweck
+// `owner_reset`), nach demselben Abgleich mit `restaurant.csv`. Sonst ändert der Lauf nichts.
+//
 // `lieferzonen.csv` und `oeffnungszeiten.csv` sind freiwillig. Sie werden mit Zeitzone und Tagesgrenze aus
 // `restaurant.csv` geprüft wie die Karte und gehen mit `--apply` in dieselbe Transaktion wie Karte und Kontakt: Lehnt
 // der Kern sie ab, bleibt auch die Karte leer. Die Einladung allein setzt sie nie.
@@ -94,6 +98,9 @@ export interface OnboardPorts extends Omit<CreateTenantPorts, 'readTransferPhone
     // Die zweite Nummer aus restaurant.csv, als E.164; gesetzt nur, wo das Restaurant noch keine hat.
     transferPhone: string,
   ): Promise<OnboardWriteResult>;
+  // Liest als Laufzeitrolle, wer der aktive Inhaber dieses Restaurants ist, ob es ein Test-Restaurant ist und ob
+  // seine Anmeldung gerade gesperrt ist. Nur IDs und Ja/Nein.
+  readOwnerAccess(tenantId: string, deps: OpsDeps): Promise<OwnerAccess>;
   // Hat das Restaurant unter dieser ID noch keine Kategorie und kein Gericht?
   menuIsEmpty(tenantId: string): Promise<boolean>;
   // Die Tenant-IDs aller Restaurants mit gleichem Namen (ohne Groß/klein und überzählige Leerzeichen) und gleicher
@@ -339,6 +346,11 @@ function inviteCommand(source: SourceArg, tenantId: string): string {
   return commandWith(source, `--tenant ${tenantId} --invite`);
 }
 
+// Der Aufruf, der dem schon vorhandenen Inhaber einen neuen Link ausstellt.
+function ownerResetCommand(source: SourceArg, tenantId: string): string {
+  return commandWith(source, `--tenant ${tenantId} --owner-reset`);
+}
+
 // Ein Import ist eine einzige Transaktion: Ein zweiter Lauf importiert entweder, oder er meldet eine gefüllte Karte.
 // Bei einem eben angelegten Restaurant hat noch niemand sonst Zugang; dann ging der erste Import durch.
 function secondRun(source: SourceArg, tenantId: string): string {
@@ -499,11 +511,13 @@ function reportImported(
 const sameText = (a: string, b: string): boolean => a.normalize('NFC') === b.normalize('NFC');
 
 // Vergleicht `restaurant.csv` mit dem Restaurant unter der ID aus `--tenant`. true: Es ist dasselbe.
+// `retry`: was nach einem Lesefehler zu tun ist; für Läufe, die nie ein Restaurant anlegen, ein eigener Satz.
 async function matchesExistingTenant(
   ports: OnboardPorts,
   tenantId: string,
   expected: CreateTenantInput,
   io: OpsIo,
+  retry = 'denselben Befehl mit --tenant wiederholen, nicht ohne --tenant neu starten',
 ): Promise<boolean> {
   let actual: TenantIdentity | undefined;
   try {
@@ -511,7 +525,7 @@ async function matchesExistingTenant(
   } catch (error) {
     // Ein Lesefehler sagt nichts darüber, ob es das Restaurant gibt: nie als „gibt es nicht" melden.
     io.err(
-      `Ausgang unklar (${safeFailureSummary(error)}): Das Restaurant zu --tenant ließ sich nicht lesen. Nichts geändert; denselben Befehl mit --tenant wiederholen, nicht ohne --tenant neu starten.`,
+      `Ausgang unklar (${safeFailureSummary(error)}): Das Restaurant zu --tenant ließ sich nicht lesen. Nichts geändert; ${retry}.`,
     );
     return false;
   }
@@ -659,7 +673,7 @@ async function invite(
       `${afterImport ? 'Karte importiert. ' : ''}Einladung: Ausgang unklar (${safeFailureSummary(error)}).${afterImport ? ' Den Befehl mit --apply nicht wiederholen.' : ''} Erneut versuchen mit: ${inviteCommand(source, tenantId)}`,
     );
     io.err(
-      'Meldet der erneute Lauf owner_exists, gibt es einen Inhaber. Stammt seine Einladung aus dem Lauf eben, ist ihr Link verloren; sonst gilt der Link, der schon vorliegt.',
+      `Meldet der erneute Lauf owner_exists, gibt es einen Inhaber. Stammt seine Einladung aus dem Lauf eben, ist ihr Link verloren; sonst gilt der Link, der schon vorliegt. Einen neuen Link für den Inhaber stellt aus: ${ownerResetCommand(source, tenantId)}`,
     );
     return 1;
   }
@@ -668,14 +682,16 @@ async function invite(
     io.out(
       '  einmalig, gilt 7 Tage; an die Adresse des Servers anhaengen und von Hand weitergeben',
     );
-    // Kein Personendatum; nur mit ihr lässt sich später ein neuer Link für denselben Inhaber ausstellen.
+    // Kein Personendatum.
     io.out(`Nutzer-ID        ${invitation.user_id}`);
-    io.out('  die des Inhabers; aufbewahren, nur mit ihr gibt es später einen neuen Link');
+    io.out(
+      '  die des Inhabers; einen neuen Link für ihn gibt es später mit --tenant und --owner-reset',
+    );
     return 0;
   }
   if (invitation.error === 'owner_exists') {
     io.err(
-      `${afterImport ? 'Karte importiert, aber keine' : 'Keine'} zweite Einladung ausgestellt (owner_exists): Für dieses Restaurant gibt es schon einen Inhaber, auch wenn seine offene Einladung noch nicht eingelöst ist. Ein neuer Link für ihn braucht POST /invitations mit Betreiber-Schlüssel und seiner Nutzer-ID. Sie steht unter dem Link, wenn der Befehl ihn ausgegeben hat; kam der Link nie an, gibt es dafür noch keinen Befehl.`,
+      `${afterImport ? 'Karte importiert, aber keine' : 'Keine'} zweite Einladung ausgestellt (owner_exists): Für dieses Restaurant gibt es schon einen Inhaber, auch wenn seine offene Einladung noch nicht eingelöst ist. Einen neuen Link für ihn, auch wenn der erste nie ankam, stellt aus: ${ownerResetCommand(source, tenantId)}`,
     );
     return 1;
   }
@@ -742,6 +758,109 @@ async function inviteAlone(
   return invite(source, tenantId, false, ports, deps, io);
 }
 
+// Was der neue Link bewirkt und was nicht, so wie Kern und ADR 0026 es festlegen; der Betreiber gibt es dem Inhaber
+// weiter.
+const OWNER_RESET_EFFECT: readonly string[] = [
+  '  einmalig, gilt 7 Tage; an die Adresse des Servers anhaengen und von Hand weitergeben',
+  '  Bis der Inhaber ihn einlöst, gilt sein bisheriger Code weiter. Beim Einlösen setzt er einen neuen Code und',
+  '  richtet das Gerät in seiner Hand ein; alle seine laufenden Anmeldungen enden. Die der Mitarbeiter laufen weiter.',
+  '  Bisher eingerichtete Geräte bleiben eingerichtet: Ein verlorenes Gerät sperrt der Inhaber danach selbst im',
+  '  Inhaber-Bereich unter „Mitarbeiter und Geräte“.',
+  '  Ältere, noch nicht eingelöste Links für ihn gelten ab jetzt nicht mehr.',
+];
+
+// Nur ein neuer Link für den schon vorhandenen Inhaber: `restaurant.csv` muss zum Restaurant passen, und es muss
+// genau einen aktiven Inhaber haben. Vor dem Ausstellen steht auf stdout, welches Restaurant und welcher Inhaber
+// gemeint sind, nur als IDs. Angelegt, importiert und an den Stammdaten geändert wird nichts; den Code ändert erst
+// das Einlösen.
+async function resetOwnerAlone(
+  source: SourceArg,
+  tenantId: string,
+  files: Files,
+  env: Env,
+  ports: OnboardPorts,
+  deps: OpsDeps,
+  io: OpsIo,
+): Promise<number> {
+  const checked = checkTenantSheet(files, io);
+  if (checked === undefined) {
+    io.out(`Nichts geändert. ${TENANT_SHEET} berichtigen und erneut versuchen.`);
+    return 1;
+  }
+  if (!(await runtimeReady(env, ports, io))) return 1;
+  if (
+    !(await matchesExistingTenant(
+      ports,
+      tenantId,
+      checked.tenant,
+      io,
+      'denselben Befehl erneut ausführen',
+    ))
+  ) {
+    return 1;
+  }
+
+  let access: OwnerAccess;
+  try {
+    access = await ports.readOwnerAccess(tenantId, deps);
+  } catch (error) {
+    io.err(
+      `Ausgang unklar (${safeFailureSummary(error)}): Der Inhaber dieses Restaurants ließ sich nicht lesen. Nichts geändert, kein Link ausgestellt; denselben Befehl erneut ausführen.`,
+    );
+    return 1;
+  }
+  const [ownerId, ...more] = access.owner_ids;
+  if (ownerId === undefined) {
+    io.err(
+      `Abbruch: Dieses Restaurant hat noch keinen Inhaber. Nichts geändert, kein Link ausgestellt. Die erste Einladung stellt aus: ${inviteCommand(source, tenantId)}`,
+    );
+    return 1;
+  }
+  if (more.length > 0) {
+    io.err(
+      'Abbruch: Dieses Restaurant hat mehr als einen aktiven Inhaber; das darf es nicht geben. Nichts geändert, kein Link ausgestellt. Das ist ein Fehler im System, kein Bedienfehler.',
+    );
+    return 1;
+  }
+
+  io.out(
+    `Restaurant       Tenant-ID ${tenantId}, Zeitzone ${checked.tenant.timezone}; ${TENANT_SHEET} passt dazu (Name, Zeitzone)`,
+  );
+  io.out(`Test-Restaurant  ${access.is_test ? 'ja' : 'nein'}`);
+  io.out(`Inhaber          Nutzer-ID ${ownerId}`);
+  if (access.sign_in_locked) {
+    io.out(
+      'Hinweis: Die Anmeldung des Inhabers ist gerade gesperrt (zu viele falsche Codes). Die Sperre endet von selbst nach wenigen Minuten; der neue Link hebt sie nicht auf.',
+    );
+  }
+
+  let invitation: CreateInvitationResult;
+  try {
+    invitation = await ports.createInvitation(
+      { tenantId, purpose: 'owner_reset', userId: ownerId },
+      deps,
+    );
+  } catch (error) {
+    // Ein Wurf sagt nicht, ob der Link entstanden ist. Ein zweiter Lauf ist gefahrlos: Der jüngste Link entwertet
+    // jeden älteren.
+    io.err(
+      `Neuer Inhaber-Link: Ausgang unklar (${safeFailureSummary(error)}). Am Code und an den Anmeldungen des Inhabers ist nichts geändert. Denselben Befehl erneut ausführen; ein dabei doch entstandener Link gilt dann nicht mehr.`,
+    );
+    return 1;
+  }
+  if (!invitation.ok) {
+    io.err(
+      invitation.error === 'not_found'
+        ? 'Kein Link ausgestellt (not_found): Der Inhaber dieses Restaurants hat sich seit der Anzeige eben geändert. Nichts geändert; denselben Befehl erneut ausführen.'
+        : `Kein Link ausgestellt (${invitation.error}). Nichts geändert.`,
+    );
+    return 1;
+  }
+  io.out(`Neuer Inhaber-Link  ${invitationLink(invitation.token)}`);
+  for (const line of OWNER_RESET_EFFECT) io.out(line);
+  return 0;
+}
+
 // Nie ein Inhalt des Stroms: Er trägt Kundendaten.
 const STREAM_MESSAGES: Readonly<Record<CustomerStreamProblem, string>> = {
   empty:
@@ -772,6 +891,16 @@ async function readStream(ports: OnboardPorts, io: OpsIo): Promise<Files | undef
   return undefined;
 }
 
+// Läufe, die für ein schon angelegtes Restaurant genau eine Sache tun, ohne Import: der neue Link für den Inhaber
+// oder die Einladung allein. `undefined`: Der Lauf prüft oder importiert.
+function standaloneStep(
+  args: Extract<ParsedOnboardArgs, { ok: true }>,
+): { readonly run: typeof inviteAlone; readonly tenantId: string } | undefined {
+  if (args.tenantId === undefined) return undefined;
+  if (args.ownerReset === true) return { run: resetOwnerAlone, tenantId: args.tenantId };
+  return args.invite && !args.apply ? { run: inviteAlone, tenantId: args.tenantId } : undefined;
+}
+
 export async function runOnboard(
   argv: readonly string[],
   env: Env,
@@ -798,8 +927,9 @@ export async function runOnboard(
     'stdin' in args ? await readStream(ports, io) : await readFolder(args.dir, ports, io);
   if (files === undefined) return 1;
 
-  if (args.tenantId !== undefined && args.invite && !args.apply) {
-    return inviteAlone(source, args.tenantId, files, env, ports, deps, io);
+  const alone = standaloneStep(args);
+  if (alone !== undefined) {
+    return alone.run(source, alone.tenantId, files, env, ports, deps, io);
   }
 
   const checked = await checkFiles(files, io);

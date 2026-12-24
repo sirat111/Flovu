@@ -18,6 +18,8 @@ export type ParsedOnboardArgs =
       readonly invite: boolean;
       // Gesetzt: kein neues Restaurant, die Karte geht in dieses schon angelegte.
       readonly tenantId?: string;
+      // Gesetzt: nur ein neuer Link für den schon vorhandenen Inhaber dieses Restaurants (ADR 0026).
+      readonly ownerReset?: true;
     })
   | { readonly ok: false; readonly error: 'usage' | 'remote_host' | 'invalid_ops_context' }
   // Welcher Schalter ungueltig ist, nie sein Wert.
@@ -29,6 +31,7 @@ export const ONBOARD_COMMAND = 'pnpm --silent onboard';
 
 export const ONBOARD_USAGE = [
   `Aufruf: ${ONBOARD_COMMAND} (--dir <Kunden-Ordner> | --stdin) [--apply] [--invite] [--tenant <Tenant-ID>]`,
+  `   oder: ${ONBOARD_COMMAND} (--dir <Kunden-Ordner> | --stdin) --tenant <Tenant-ID> --owner-reset`,
   '  (ohne --apply und ohne --invite: Probelauf, prüft nur die Dateien, schreibt nichts)',
   '  --stdin        liest den Ordner statt von der Platte als eine Zeile von stdin, erzeugt mit',
   '                 pnpm --silent onboard:pack --dir <Kunden-Ordner> und per Pipe übergeben',
@@ -39,6 +42,9 @@ export const ONBOARD_USAGE = [
   '                 (seine Karte muss gefüllt sein)',
   '  --tenant <id>  legt kein Restaurant an, sondern arbeitet mit diesem schon angelegten;',
   '                 restaurant.csv muss zu ihm passen (Name, Zeitzone)',
+  '  --owner-reset  stellt dem schon vorhandenen Inhaber einen neuen Link aus (Code vergessen,',
+  '                 Gerät verloren, erster Link nie angekommen); nur mit --tenant, nie mit',
+  '                 --apply oder --invite; ändert sonst nichts am Restaurant',
   `  Im Betreiber-Container gibt es kein pnpm: statt ${ONBOARD_COMMAND} dort`,
   '  node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/onboard.ts mit denselben Schaltern',
   '  (vollständiger Aufruf mit ssh und docker compose siehe docs/entwicklung.md)',
@@ -56,6 +62,7 @@ function readSwitches(argv: readonly string[]) {
         tenant: { type: 'string' },
         apply: { type: 'boolean' },
         invite: { type: 'boolean' },
+        'owner-reset': { type: 'boolean' },
       },
       strict: true,
       allowPositionals: false,
@@ -81,6 +88,7 @@ export function parseOnboardArgs(
   if (new Set(seen).size !== seen.length) return { ok: false, error: 'usage' };
 
   const { dir, stdin, tenant, apply, invite } = read.values;
+  const ownerReset = read.values['owner-reset'] === true ? true : undefined;
   // Genau eine Quelle: Mit beiden bliebe offen, welcher Ordner gemeint ist.
   if (stdin === true ? dir !== undefined : dir === undefined || dir === '') {
     return { ok: false, error: 'usage' };
@@ -88,6 +96,11 @@ export function parseOnboardArgs(
   const source: OnboardSource = dir === undefined ? { stdin: true } : { dir };
   // Eine Einladung gibt es im selben Lauf wie der Import, oder nachträglich für ein schon angelegtes Restaurant.
   if (invite === true && apply !== true && tenant === undefined) {
+    return { ok: false, error: 'usage' };
+  }
+
+  // Ein neuer Link für den Inhaber steht für sich: genau ein genanntes Restaurant, kein Anlegen, kein Import.
+  if (ownerReset === true && (tenant === undefined || apply === true || invite === true)) {
     return { ok: false, error: 'usage' };
   }
 
@@ -104,6 +117,7 @@ export function parseOnboardArgs(
     ...source,
     apply: apply === true,
     invite: invite === true,
+    ...(ownerReset === undefined ? {} : { ownerReset }),
     tenantId: tenantId.data,
   };
 }

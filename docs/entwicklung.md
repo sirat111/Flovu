@@ -11,7 +11,7 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 | **Alles prüfen vor „fertig“** | `pnpm check` | DB |
 | Dasselbe im Worktree ohne `.env` | `pnpm check:throwaway` | Docker |
 | Format schreiben (vor `check`) | `pnpm format` | — |
-| Einzelne Glieder der Kette | `pnpm typecheck` · `lint` · `check:traces` · `check:docs` · `check:architektur` · `depcruise` · `format:check` · `test` | — |
+| Einzelne Glieder der Kette | `pnpm typecheck` · `lint` · `check:traces` · `check:migrations` · `check:docs` · `check:architektur` · `depcruise` · `format:check` · `test` | — |
 | DB-Tests | `pnpm test:db` | DB |
 | DB-Tests, einzelne Datei, ohne `.env` | `pnpm check:throwaway test:db <datei.db.test.ts>` | Docker |
 | Ende-zu-Ende-Tests | `pnpm test:e2e` | DB |
@@ -95,6 +95,7 @@ Was sich nicht aus dem Namen ergibt:
 
 - **`pnpm lint`** enthält die Größenbremse: höchstens 20 Verzweigungen und 150 Zeilen je Funktion im Quellcode. Ältere Überschreitungen sind in `tools/lint-limits/frozen-limits.mjs` eingefroren und dürfen nur sinken; nach einer Zerlegung schreibt `node tools/lint-limits/measure.mjs` die Liste neu.
 - **`pnpm check:traces`** verbietet in Code und Tests Spuren der Arbeitsweise (AP-Nummern, Fragenummern wie `F12`, Prüfrunden, Phasen, Namen). Erlaubt bleiben ADR, Qn, FA-/TU-Nummern und Migrationen. Umfang: `tools/process-traces/process-traces.mjs`.
+- **`pnpm check:migrations`** hält Umbauten der Datenbank hinzufügend (siehe „Migrationen“).
 - **`pnpm check:docs`** schlägt an, wenn eine Datei aus `tools/doc-budget/doc-budget.mjs` über ihre Wortgrenze wächst. Dann kürzen, nicht die Grenze anheben.
 - **`pnpm check:architektur`** schlägt an, wenn `docs/architektur/ist.md` nicht mehr zum Repo passt (neuer Baustein, neue Paket-Abhängigkeit, verschobene Datei, umbenannte Funktion). `pnpm gen:architektur` schreibt den erzeugten Abschnitt neu, auch nach einem Merge-Konflikt darin; den Rest zieht der Agent `architektur-chronist` nach.
 - **`pnpm depcruise`** prüft Regel 2 aus `CLAUDE.md` (Modulgrenze).
@@ -156,7 +157,8 @@ Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach 
 
 - **Ein Runner, ein Ledger:** Nur drizzles `migrate` mit `drizzle.__drizzle_migrations`. Auch das Test-Setup (`packages/db/test/global-setup.db.ts`) nutzt ihn.
 - **Zeilen-Sicherheit von Hand, in derselben Datei:** drizzle-kit erzeugt nur Tabellen, Indizes und Fremdschlüssel. `ENABLE`/`FORCE ROW LEVEL SECURITY`, Policies über `current_setting('app.tenant_id')` und die `GRANT`s für `fluvo_app` unten an dieselbe Migration anhängen (Muster: `0000_narrow_wolfsbane.sql`). Keine pauschalen `DEFAULT PRIVILEGES`; `order_events` nur `SELECT`/`INSERT`.
-- **Eingecheckte Migrationen nie ändern** (`.claude/rules/git.md`), auch nicht den RLS-Teil. Migrationen bauen nur hinzu (ADR 0064).
+- **Eingecheckte Migrationen nie ändern** (`.claude/rules/git.md`), auch nicht den RLS-Teil.
+- **Umbauten nur hinzufügend (ADR 0064 §2):** Ein Rückroll tauscht nur das Programm, nie die Datenbank; die vorige Fassung muss mit der umgebauten Datenbank laufen. `pnpm check:migrations` (`tools/migration-safety/`) liest jede Migration als Text und meldet Entfernen, Umbenennen, geänderte Typen, neue Pflichtspalten ohne Vorgabewert, `SET NOT NULL`, `DROP DEFAULT`, neue oder ersetzte Regeln (CHECK, UNIQUE, Fremdschlüssel, Auslöser) auf bestehenden Tabellen, entzogene Rechte, geänderte Zeilen-Regeln, ersetzte Funktionen und alles, was es nicht einordnen kann. Sicher sind zwei Auslieferungen: erst hinzufügen und beides bedienen, später entfernen. Eine Ausnahme steht als Kommentar direkt über der Anweisung, `-- rueckroll-ausnahme <regel>: <Begründung>`, und braucht Sirats Ja; alte Fälle bis 0073 stehen in `legacy-exceptions.mjs`. Nicht geprüft: geänderte Daten (`UPDATE`, `DELETE`), was eine Funktion oder Sicht fachlich tut (Umbau-Anweisungen in ihrem Rumpf liest die Prüfung mit), und ob die vorige Fassung wirklich läuft.
 - Scheitert `pnpm db:migrate` auf einer alten Entwicklungs-Datenbank ohne Meldung, liegen meist doppelte Zonennamen aus alten Testdaten vor (Migration 0028): `pnpm db:reset`, danach `pnpm seed`.
 - **Migration 0057 (Betreiber-Anmeldung, ADR 0071)** bricht mit eigener Meldung ab, wenn `operator_accounts` oder `operator_audit_log` schon Zeilen enthalten. Lokal dann `pnpm db:reset`.
 
@@ -244,7 +246,7 @@ Lieferzonen, Öffnungszeiten, Adresse und Telefon setzt der Ordner **nur zusamme
    pnpm --silent onboard --dir "<Kunden-Ordner>" --apply
    ```
 
-3. **Inhaber einladen**, gleich mit `--apply --invite` oder später ohne `--apply`. Unter dem Link steht die Nutzer-ID des Inhabers: nur mit ihr gibt es später einen neuen Link.
+3. **Inhaber einladen**, gleich mit `--apply --invite` oder später ohne `--apply`. Unter dem Link steht die Nutzer-ID des Inhabers.
 
    ```bash
    pnpm --silent onboard --dir "<Kunden-Ordner>" --tenant <Tenant-ID> --invite
@@ -256,7 +258,24 @@ Lieferzonen, Öffnungszeiten, Adresse und Telefon setzt der Ordner **nur zusamme
 - „Ausgang unklar“: denselben Schritt mit `--tenant` wiederholen. Nur bei „gibt es kein Restaurant“ wurde nichts angelegt.
 - `menu_not_empty`: Die Karte ist schon importiert. Fehlt nur die Einladung: `--tenant … --invite`, **nicht** `--apply`.
 - `delivery_setup_not_empty`: Es gibt schon Zonen oder Öffnungsfenster. Die zwei Dateien aus dem Ordner nehmen oder im Inhaber-Bereich pflegen.
-- `owner_exists`: Es gibt schon einen Inhaber, auch einen nur eingeladenen. Ein neuer Link geht nur über `POST /invitations` mit Betreiber-Schlüssel und Nutzer-ID des Inhabers; fehlt die, bei Jarvis melden.
+- `owner_exists`: Es gibt schon einen Inhaber, auch einen nur eingeladenen. Einen neuen Link für ihn stellt `--owner-reset` aus (nächster Abschnitt).
+
+#### Neuer Link für den Inhaber: `--owner-reset`
+
+Für: Code vergessen, Handy verloren, erster Link nie angekommen ([ADR 0026](decisions/0026-inhaber-zugang-einladung.md)). Vorher sicherstellen, dass wirklich der Inhaber fragt ([Notfallplan](betrieb-notfallplan.md), Fall H).
+
+```bash
+pnpm --silent onboard --dir "<Kunden-Ordner>" --tenant <Tenant-ID> --owner-reset
+```
+
+- Nur mit `--tenant`, nie mit `--apply` oder `--invite`. `restaurant.csv` muss zum Restaurant passen (Name, Zeitzone); die übrigen Dateien liest der Lauf nicht.
+- Vor dem Link zeigt der Befehl Tenant-ID, Zeitzone, Testmarke und Nutzer-ID des Inhabers, nie einen Namen. Hat das Restaurant keinen oder mehr als einen aktiven Inhaber, bricht er ab und ändert nichts; ohne Inhaber ist `--invite` der Weg.
+- Der Link gilt einmal und 7 Tage. Er steht nur in dieser Ausgabe, gespeichert wird sein Hash.
+- **Bis zum Einlösen** gilt der bisherige Code weiter, laufende Anmeldungen bleiben. **Beim Einlösen** setzt der Inhaber einen neuen Code, das Gerät in seiner Hand wird eingerichtet, alle seine laufenden Anmeldungen enden; die der Mitarbeiter laufen weiter.
+- Bisherige Geräte bleiben eingerichtet. Ein verlorenes sperrt der Inhaber danach selbst unter „Mitarbeiter und Geräte“.
+- Jeder neue Link macht ältere, noch offene Links für ihn ungültig; bei „Ausgang unklar“ den Befehl einfach wiederholen.
+- Eine Sperre nach zu vielen falschen Codes hebt der Link nicht auf; sie endet nach wenigen Minuten von selbst.
+- Im Protokoll des Restaurants stehen Ausstellen und Einlösen, nur mit Kennungen.
 
 #### Auf dem Server einspielen
 
@@ -269,6 +288,8 @@ pnpm --silent onboard:pack --dir "<Kunden-Ordner>" | ssh <kurzname> "<dc> run --
 1. **Probelauf:** wie oben.
 2. **Einrichten:** hinten `--stdin --apply`, Tenant-ID notieren.
 3. **Inhaber einladen:** hinten `--stdin --tenant <Tenant-ID> --invite`.
+
+Neuer Link für den Inhaber: derselbe Aufruf, hinten `--stdin --tenant <Tenant-ID> --owner-reset`.
 
 - Ohne `--silent` und ohne `-T` kommt die Zeile nicht unverändert an („keine unveränderte Zeile“). Dieselbe Meldung kommt, wenn der Server einen älteren Stand hat: erst ausliefern.
 - Verbindung abgerissen: Schritt wiederholen. Lehnt Schritt 2 ab und nennt die Tenant-ID, weiter mit `--stdin --tenant <Tenant-ID> --apply`; bei `menu_not_empty` weiter mit Schritt 3.

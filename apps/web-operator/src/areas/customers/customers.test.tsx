@@ -194,13 +194,22 @@ describe('customer list', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
+  // Ein neuerer Server darf Felder schicken, die diese Fassung nicht kennt (ADR 0025, Nachtrag).
+  it('shows the list of a server that sends a field too many, and never the field', async () => {
+    serverWith({ [LIST_PATH]: list([{ ...CUSTOMER_ALPHA, street: 'Erfundene Straße 1' }]) });
+    render(<App />);
+
+    expect(await screen.findByRole('table')).toBeTruthy();
+    expect(screen.queryByText('Die Kundenliste ist gerade nicht verfügbar.')).toBeNull();
+    expect(document.body.textContent).not.toContain('Erfundene Straße');
+  });
+
   it.each<[string, Reply]>([
     ['a server error', 500],
     ['a server that does not know the list', 404],
     ['no network', 'network-error'],
     ['an answer that is no JSON', rawReply(200, '<html>')],
     ['an answer in another shape', rawReply(200, JSON.stringify({ customers: [{ name: 'x' }] }))],
-    ['an entry with a field too many', list([{ ...CUSTOMER_ALPHA, street: 'Erfundene Straße 1' }])],
   ])('shows and announces a failure for %s, and loads again on request', async (_label, reply) => {
     const server = serverWith({ [LIST_PATH]: reply });
     const live = recordLiveEntries();

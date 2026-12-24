@@ -120,7 +120,7 @@ describe('orders API: getOrderHistory', () => {
     expect(await api.getOrderHistory(ORDER_ID)).toEqual({ status: 'ok', history: empty });
   });
 
-  it('macht aus einem Eintrag mit Akteur-ID error (strikte Form, nur die Art)', async () => {
+  it('reicht eine Akteur-ID in einem Eintrag nicht weiter (nur die Art)', async () => {
     const withActor = {
       ...HISTORY,
       entries: [
@@ -130,7 +130,7 @@ describe('orders API: getOrderHistory', () => {
     };
     const api = createOrdersApi(stubFetch(() => jsonResponse(200, withActor)).fetchImpl);
 
-    expect(await api.getOrderHistory(ORDER_ID)).toEqual({ status: 'error' });
+    expect(await api.getOrderHistory(ORDER_ID)).toEqual({ status: 'ok', history: HISTORY });
   });
 
   it('macht aus einer Antwort ohne omitted error', async () => {

@@ -8,6 +8,7 @@
 // Koerper bis zum Zeitlimit, traegt die Verbindung nicht: nach `answered` bzw. `server_error` folgt dann
 // zusaetzlich `unreachable`.
 
+import { readReply, type ReplySchema } from '@fluvo/schemas/read-reply';
 import type { TransportSignal } from '../connectivity/transport-signal';
 import { clientRouteOf, reportClientError } from '../error-report/client-error-report';
 
@@ -30,10 +31,8 @@ export function retryAfterSecondsOf(res: Response): number {
   return Math.min(MAX_RETRY_AFTER_SECONDS, Math.max(MIN_RETRY_AFTER_SECONDS, Number(raw.trim())));
 }
 
-// Leichtgewichtige Sicht auf `schema.parse` — so braucht diese Schicht keinen eigenen zod-Import.
-export interface Parser<T> {
-  parse(input: unknown): T;
-}
+// Was `readParsed` von einem Schema braucht (jedes aus `@fluvo/schemas` erfüllt es).
+export type Parser<T> = ReplySchema<T>;
 
 // `handle` liest die Antwort (auch den Koerper) innerhalb des Zeitlimits und macht daraus ein Ergebnis.
 // `cancel`: ein Abbruch durch den Aufrufer bricht die Anfrage wie das Zeitlimit ab; was er bedeutet,
@@ -94,21 +93,17 @@ export async function timedRequest<T>(
 
 // 200-Koerper lesen und gegen das Schema pruefen; ungueltiges JSON oder eine unerwartete Form ergibt
 // `undefined` (→ `error` beim Aufrufer), nie einen Wurf. Bei Status 200 ist das ein Schema-Bruch und wird
-// gemeldet (ADR 0060, Q76); andere Antworten lesen Aufrufer auch probeweise mit mehreren Schemas.
+// gemeldet (ADR 0060, Q76); andere Antworten lesen Aufrufer auch probeweise mit mehreren Schemas. Ein Feld,
+// das diese Fassung nicht kennt, ist kein Bruch: `readReply` ueberliest es (ADR 0025, Nachtrag).
 export async function readParsed<T>(res: Response, schema: Parser<T>): Promise<T | undefined> {
-  let raw: unknown;
   try {
-    raw = await res.json();
+    const read = readReply(schema, await res.json());
+    if (read.success) return read.data;
+    reportMismatch(res, read.error);
   } catch (error) {
     reportMismatch(res, error);
-    return undefined;
   }
-  try {
-    return schema.parse(raw);
-  } catch (error) {
-    reportMismatch(res, error);
-    return undefined;
-  }
+  return undefined;
 }
 
 function reportMismatch(res: Response, error: unknown): void {
