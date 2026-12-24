@@ -233,6 +233,8 @@ if start_release "$next"; then
     mv -f -- "$previous.tmp" "$previous"
   fi
   mv -f -- "$next" "$current"
+  # Ohne diese Zeile fehlte Stand und Aufräumen ihre Quelle: Lässt sie sich nicht schreiben, endet der Lauf hier, und der
+  # Wechsel bleibt offen.
   log_line deploy ok "$NEW_APP" "$NEW_OPS" "$NEW_BACKUP" "$migrations"
   end_switch
   operator_probe "$current"

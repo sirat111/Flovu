@@ -66,6 +66,7 @@ fi
 
 write_release "$current" "$PREV_APP" "$PREV_OPS" "$PREV_BACKUP"
 write_release "$previous" "$CUR_APP" "$CUR_OPS" "$CUR_BACKUP"
+# Wie in deploy.sh: Lässt sich die Zeile nicht schreiben, endet der Lauf hier, und der Wechsel bleibt offen.
 log_line rollback ok "$PREV_APP" "$PREV_OPS" "$PREV_BACKUP" 0
 end_switch
 say_operator_allow_state

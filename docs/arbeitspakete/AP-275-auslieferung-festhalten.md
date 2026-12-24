@@ -65,7 +65,7 @@ Bisher stand der Stand nur verstreut in `deploy.log`, und `deploy.sh` löschte n
 - [x] 1 · Planen — Freigabe des Programms am 2026-12-23
 - [x] 2 · Testen zuerst — rot belegt (39 Fälle in zwei neuen Testdateien, alle aus fehlender Stand-Zeile, fehlendem `status.sh` oder fehlendem Aufräumen)
 - [x] 3 · Bauen
-- [ ] 4 · Prüfen
+- [x] 4 · Prüfen — drei Prüfer ohne Vorwissen; ein Blocker (nach einem abgebrochenen Wechsel nannte `status.sh` die alte Fassung) behoben und nachgeprüft
 - [ ] 5 · Verifizieren
 - [ ] 6 · Vorführen und Sichern
 
@@ -76,7 +76,7 @@ Bisher stand der Stand nur verstreut in `deploy.log`, und `deploy.sh` löschte n
 
 ## Ergebnis
 
-Gebaut am 2026-12-24, noch nicht geprüft und nicht gemergt.
+Gebaut am 2026-12-24, noch nicht gemergt.
 
 - **Dateien:** `deploy/server/lib.sh` (`state_line`, `clean_old_images`), `deploy.sh`, `rollback.sh`, neu `status.sh`; Tests `tools/deploy-check/deploy-state-line.test.mjs` und `deploy-cleanup.test.mjs`, `deploy-switch.test.mjs`, Nachbau um Images und Container erweitert; `check:deploy` mit fünf Fassungen.
 - **Doku:** `entwicklung.md`, Notfallplan („Welche Fassung läuft?“, Fall A Schritt 4, Fall D), Ernstfall Schritt 7, `code-uebersicht.md`, Nachtrag in ADR 0064.
