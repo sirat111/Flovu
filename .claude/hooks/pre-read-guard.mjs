@@ -4,7 +4,16 @@
 // pre-bash-guard.mjs. Geprüft werden nur Pfade, nicht Suchmuster: Grep nach `fluvo_pilot` im Repo
 // bleibt erlaubt. Exit 2 = blockieren.
 import { resolve } from 'node:path';
-import { readInput, projectDir, reject, isPilotDataPath, sessionInPilotCopy, PILOT_ONLY_SIRAT } from './lib.mjs';
+import {
+  readInput,
+  projectDir,
+  reject,
+  isPilotDataPath,
+  isEnvFile,
+  sessionInPilotCopy,
+  ENV_ONLY_SIRAT,
+  PILOT_ONLY_SIRAT,
+} from './lib.mjs';
 
 const input = readInput();
 const t = input.tool_input || {};
@@ -19,3 +28,4 @@ const paths = [t.file_path, t.notebook_path, t.path, t.glob, input.tool_name ===
 if (sessionInPilotCopy(input) || paths.some((p) => isPilotDataPath(p) || isPilotDataPath(resolve(base, p)))) {
   reject('Zugriff auf echte Pilot-Daten blockiert', [PILOT_ONLY_SIRAT]);
 }
+if (paths.some(isEnvFile)) reject('Zugriff auf eine Umgebungsdatei blockiert', [ENV_ONLY_SIRAT]);

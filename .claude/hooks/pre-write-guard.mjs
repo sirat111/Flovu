@@ -3,7 +3,8 @@
 import { resolve } from 'node:path';
 import {
   readInput,
-  relPath,
+  checkoutFile,
+  isEnvFile,
   newText,
   isFullWrite,
   reject,
@@ -15,7 +16,7 @@ import {
 } from './lib.mjs';
 
 const input = readInput();
-const file = relPath(input, (input.tool_input || {}).file_path);
+const { file } = checkoutFile(input, (input.tool_input || {}).file_path);
 const text = newText(input);
 const findings = [];
 
@@ -40,7 +41,7 @@ const isHookOrSkill = file.startsWith('.claude/');
 for (const name of findSecrets(text)) {
   findings.push(`${name} im Inhalt erkannt. Geheimnisse gehören in Umgebungsvariablen, nie ins Repo (rules/security.md).`);
 }
-if (/(^|\/)\.env(\.(?!example$)[\w.-]+)?$/.test(file)) {
+if (isEnvFile(file)) {
   findings.push(`${file}: .env-Dateien legt Sirat selbst an. Erlaubt ist nur .env.example mit Namen ohne Werte.`);
 }
 
