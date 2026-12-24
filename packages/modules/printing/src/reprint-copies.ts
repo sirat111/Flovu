@@ -20,6 +20,12 @@ const DRIVER: PrintCopyLabel = 'fahrer_kunde';
 // Name und Rufnummer ändert kein Befehl einer offenen Bestellung, Kanal und Eingang ändern sich nie.
 const KITCHEN_TEXT_EVENTS: readonly OrderEventType[] = ['order.time_changed', 'order.note_changed'];
 
+// Alles, was irgendetwas auf dem Bon ändert, ohne eine neue Fassung zu schreiben: dazu die nachgetragene Lieferadresse.
+export const BON_TEXT_EVENTS: readonly OrderEventType[] = [
+  ...KITCHEN_TEXT_EVENTS,
+  'order.delivery_address_completed',
+];
+
 // Welche Exemplare ein geänderter Bon braucht, wenn sich für den Fahrer `reason` geändert hat (FA-11, ADR 0022
 // Punkt 9). Gleich für „Drucken“ im Pflicht-Hinweis und für das Angebot nach dem Ändern. Mit geändertem Betrag immer
 // beide (`reprintCopiesOf`). Sonst — nur Adresse oder Bestellart — allein der Fahrer, aber nur, wenn auf dem Bon der

@@ -74,6 +74,9 @@ describe('erasure events reach the modules of the server without effect', () => 
       remember_customer: 'yes',
     };
     const orderId = await placeOrder(restaurant, input, T0);
+    // Der Druck ist fuer dieses Restaurant aktiv: Das Anlegen bekommt seine Auftraege.
+    expect(await pass(restaurant.tenantId)).toMatchObject({ errored: 0 });
+    expect(await printJobsOf(reader, restaurant.tenantId)).toHaveLength(2);
     const delivered = await withTenant(restaurant.tenantId, (tx) =>
       advanceOrder(
         tx,
@@ -82,11 +85,8 @@ describe('erasure events reach the modules of the server without effect', () => 
       ),
     );
     expect(delivered.ok).toBe(true);
-
-    // Der Druck ist fuer dieses Restaurant aktiv: Das Anlegen bekommt seine Auftraege.
     expect(await pass(restaurant.tenantId)).toMatchObject({ errored: 0 });
     const jobs = await printJobsOf(reader, restaurant.tenantId);
-    expect(jobs).toHaveLength(2);
 
     const erased = await withTenant(restaurant.tenantId, (tx) =>
       eraseCustomerData(

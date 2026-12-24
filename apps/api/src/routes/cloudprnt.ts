@@ -2,16 +2,19 @@ import { resolvePrinterByCredentials, withTenant, type ResolvedPrinter, type Tx 
 import {
   confirmPrintJob,
   fetchNextPrintJob,
-  hasOpenPrintJob,
+  nextOpenPrintJob,
   PRINTING_MODULE_KEY,
   recordPrinterPoll,
   type PollStatus,
   type PrintProvider,
+  type WithdrawnJob,
 } from '@fluvo/module-printing';
 import {
   CloudPrntConfirmQuerySchema,
   CloudPrntDeviceIdSchema,
   CloudPrntFetchQuerySchema,
+  CloudPrntJobTokenQuerySchema,
+  CloudPrntJobTokenSchema,
   UNMATCHED_ROUTE,
   type PrinterCondition,
 } from '@fluvo/schemas';
@@ -196,6 +199,7 @@ interface Context {
   readonly mediaTypeWarning: WindowGate;
   readonly pollStatusWarning: WindowGate;
   readonly pollRecordWarning: WindowGate;
+  readonly jobTokenWarning: WindowGate;
   printerOf(request: FastifyRequest): ResolvedPrinter;
 }
 
@@ -254,8 +258,9 @@ async function recordPollSafely(
 // unbekannt“ und schickt den Drucker nie in eine 400-Schleife. Er faellt aber auf: eine Warnzeile je Fenster, nur mit
 // Kennungen — haengt der Zustand nur an ihm, sieht die Annahme sonst nie eine Stoerung. Lebenszeichen und Zustand werden
 // in derselben Tenant-Transaktion gemerkt, in der nach wartenden Auftraegen gefragt wird. Der Body wird nie geloggt,
-// auch nicht der Statuscode oder der gelesene Zustand: nur die Zustandsart landet in der Datenbank. Kein `jobToken`:
-// Der Drucker setzte ihn in die URL des Abholens.
+// auch nicht der Statuscode oder der gelesene Zustand: nur die Zustandsart landet in der Datenbank. `jobToken` ist die ID
+// des angebotenen Auftrags: Der Drucker gibt sie beim Abholen und Bestaetigen zurueck (`jobTokenOf`). Sie steht dann in
+// der URL und ist deshalb kein Geheimnis, sondern nur eine Kennung; ausweisen muss er sich weiter bei jeder Anfrage.
 async function poll(ctx: Context, request: FastifyRequest, reply: FastifyReply) {
   const printer = ctx.printerOf(request);
   const status = pollStatusOf(ctx.provider, request.body);
@@ -267,11 +272,55 @@ async function poll(ctx: Context, request: FastifyRequest, reply: FastifyReply) 
       'cloudprnt: printer status could not be read',
     );
   }
-  const jobReady = await withTenant(printer.tenant_id, async (tx) => {
+  const jobId = await withTenant(printer.tenant_id, async (tx) => {
     await recordPollSafely(ctx, request, tx, printer, condition, now);
-    return hasOpenPrintJob(tx, printer);
+    return nextOpenPrintJob(tx, printer);
   });
-  return reply.code(200).send({ jobReady, mediaTypes: [ctx.provider.mediaType] });
+  const mediaTypes = [ctx.provider.mediaType];
+  return reply
+    .code(200)
+    .send(
+      jobId === null
+        ? { jobReady: false, mediaTypes }
+        : { jobReady: true, mediaTypes, jobToken: jobId },
+    );
+}
+
+// Die Kennung des Auftrags, um den es dem Drucker geht; `undefined`: Er nennt keine. Dann gilt, was ohne Kennung galt.
+// Ein Wert, der keine ist, zaehlt ebenso, damit ein eigenwilliges Geraet weiter druckt — er faellt aber auf: eine
+// Warnzeile je Fenster, ohne den Wert.
+function jobTokenOf(
+  ctx: Context,
+  request: FastifyRequest,
+  printer: ResolvedPrinter,
+  now: Date,
+): string | undefined {
+  const query = CloudPrntJobTokenQuerySchema.safeParse(request.query);
+  const value = query.success ? query.data.token : undefined;
+  if (value === undefined) return undefined;
+  const token = CloudPrntJobTokenSchema.safeParse(value);
+  if (token.success) return token.data;
+  if (ctx.jobTokenWarning.firstInWindow(now)) {
+    request.log.warn(
+      { event: 'cloudprnt.job_token_unreadable', ...printerIds(printer) },
+      'cloudprnt: printer returned an unreadable job token',
+    );
+  }
+  return undefined;
+}
+
+// Zurückgezogen: storniert, beendet oder nach einem Artwechsel nicht mehr passend. Nichts ist kaputt, deshalb keine
+// Meldung.
+function logWithdrawn(request: FastifyRequest, printer: ResolvedPrinter, job: WithdrawnJob): void {
+  request.log.info(
+    {
+      event: 'cloudprnt.job_withdrawn',
+      job_id: job.jobId,
+      order_id: job.orderId,
+      ...printerIds(printer),
+    },
+    'cloudprnt: print job no longer wanted, withdrawn',
+  );
 }
 
 // Abholen: Der Bon entsteht jetzt aus dem heutigen Stand; gedruckt zaehlt erst die Bestaetigung.
@@ -290,21 +339,11 @@ async function fetchJob(ctx: Context, request: FastifyRequest, reply: FastifyRep
     return reply.code(415).send({ error: 'unsupported_media_type' });
   }
   const now = ctx.deps.now();
+  const token = jobTokenOf(ctx, request, printer, now);
   const result = await withTenant(printer.tenant_id, (tx) =>
-    fetchNextPrintJob(tx, printer, ctx.provider, now),
+    fetchNextPrintJob(tx, printer, ctx.provider, now, token),
   );
-  // Zurückgezogen: storniert oder nach einem Artwechsel nicht mehr passend. Nichts ist kaputt, deshalb keine Meldung.
-  for (const withdrawn of result.withdrawn) {
-    request.log.info(
-      {
-        event: 'cloudprnt.job_withdrawn',
-        job_id: withdrawn.jobId,
-        order_id: withdrawn.orderId,
-        ...printerIds(printer),
-      },
-      'cloudprnt: print job no longer wanted, withdrawn',
-    );
-  }
+  for (const withdrawn of result.withdrawn) logWithdrawn(request, printer, withdrawn);
   if (result.kind === 'job') {
     if (result.refetched) {
       request.log.warn(
@@ -348,16 +387,23 @@ async function confirm(ctx: Context, request: FastifyRequest, reply: FastifyRepl
   const confirmation = ctx.provider.readConfirmation(query.success ? query.data.code : undefined);
   const printer = ctx.printerOf(request);
   const now = ctx.deps.now();
+  const token = jobTokenOf(ctx, request, printer, now);
   const result = await withTenant(printer.tenant_id, (tx) =>
-    confirmPrintJob(tx, printer, confirmation, now),
+    confirmPrintJob(tx, printer, confirmation, now, token),
   );
   const ids = printerIds(printer);
   if (result.kind === 'none') {
-    // Moeglicher Doppeldruck oder eine Bestaetigung ohne Abholen.
+    // Moeglicher Doppeldruck, eine Bestaetigung ohne Abholen oder eine verspaetete fuer einen schon erledigten Auftrag.
     request.log.warn(
-      { event: 'cloudprnt.confirm_without_job', ...ids },
+      {
+        event: 'cloudprnt.confirm_without_job',
+        ...(token === undefined ? {} : { job_id: token }),
+        ...ids,
+      },
       'cloudprnt: confirmation without fetched job',
     );
+  } else if (result.kind === 'withdrawn') {
+    logWithdrawn(request, printer, result);
   } else if (result.confirmation === 'failed') {
     request.log.error(
       { event: 'cloudprnt.job_failed', job_id: result.jobId, ...ids },
@@ -399,6 +445,7 @@ export const cloudPrntRoutes: FastifyPluginAsync<CloudPrntRoutesOptions> = async
     mediaTypeWarning: createWindowGate(opts.deviceThrottle.windowMs),
     pollStatusWarning: createWindowGate(opts.deviceThrottle.windowMs),
     pollRecordWarning: createWindowGate(opts.deviceThrottle.windowMs),
+    jobTokenWarning: createWindowGate(opts.deviceThrottle.windowMs),
     printerOf(request) {
       const printer = printers.get(request);
       // Der Ausweis laeuft als preHandler vor jedem Handler; fehlt der Drucker, ist das ein Programmierfehler.

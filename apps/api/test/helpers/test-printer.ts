@@ -7,6 +7,8 @@ import type { PrinterCredentials } from './printing-fixture.js';
 // - Abholen: GET mit `uid`, `type` (Medientyp) und `mac` in der Query,
 // - Bestaetigen: DELETE mit `code` (URL-kodiert) in der Query,
 // und weist sich bei JEDER Anfrage per HTTP Basic aus (Geraete-ID und Schluessel, ADR 0058).
+// Eine Auftragskennung (`jobToken` der Abfrage) gibt er nur mit `returnsJobToken` zurueck, als `token` in der Query von
+// GET und DELETE; ohne ist er ein Geraet, das keine Kennung kennt.
 // MAC und Status sind erfunden.
 
 export const CLOUDPRNT_URL = '/api/cloudprnt';
@@ -28,16 +30,19 @@ export interface TestPrinterOptions {
   readonly remoteAddress?: string;
   // Weitere Query-Felder fuer GET und DELETE, schon kodiert (z. B. ein Geraet, das Zugangsdaten in die URL setzt).
   readonly extraQuery?: Readonly<Record<string, string>>;
+  // Der Drucker merkt sich die Auftragskennung seiner letzten Abfrage und gibt sie zurueck.
+  readonly returnsJobToken?: boolean;
 }
 
 export interface TestPrinter {
   readonly credentials: PrinterCredentials;
   // Abfrage; ohne Angabe meldet der Drucker `200 OK`. `null` laesst `statusCode` weg (optional beim Geraet).
   poll(statusCode?: string | null): Promise<LightMyRequestResponse>;
-  // Abholen; ohne Angabe der StarPRNT-Typ, `null` laesst `type` weg.
-  fetchJob(type?: string | null): Promise<LightMyRequestResponse>;
+  // Abholen; ohne Angabe der StarPRNT-Typ, `null` laesst `type` weg. `jobToken` ersetzt die gemerkte Kennung, `null`
+  // laesst sie weg.
+  fetchJob(type?: string | null, jobToken?: string | null): Promise<LightMyRequestResponse>;
   // Bestaetigen; `code` wird so geschickt, wie er uebergeben wird (schon URL-kodiert). `null` laesst ihn weg.
-  confirm(code: string | null): Promise<LightMyRequestResponse>;
+  confirm(code: string | null, jobToken?: string | null): Promise<LightMyRequestResponse>;
   // Ein Takt wie am Geraet: Abfrage, bei `jobReady` Abholen und Bestaetigen mit `200 OK`. Gibt die Druckdaten
   // zurueck oder `null`, wenn nichts bereitlag. Jede andere Antwort ist ein Fehler des Servers.
   printNext(): Promise<Uint8Array | null>;
@@ -54,6 +59,20 @@ export function testPrinter(
   const remote =
     options.remoteAddress === undefined ? {} : { remoteAddress: options.remoteAddress };
 
+  let offeredToken: string | null = null;
+
+  function rememberToken(polled: LightMyRequestResponse): void {
+    if (options.returnsJobToken !== true || polled.statusCode !== 200) return;
+    const answer: unknown = polled.json();
+    const token: unknown =
+      typeof answer === 'object' && answer !== null ? Reflect.get(answer, 'jobToken') : undefined;
+    offeredToken = typeof token === 'string' ? token : null;
+  }
+
+  function tokenField(jobToken: string | null): Record<string, string> {
+    return jobToken === null ? {} : { token: encodeURIComponent(jobToken) };
+  }
+
   function query(fields: Record<string, string | null>): string {
     const parts = Object.entries({ ...fields, ...options.extraQuery })
       .filter((entry): entry is [string, string] => entry[1] !== null)
@@ -63,34 +82,38 @@ export function testPrinter(
 
   const printer: TestPrinter = {
     credentials,
-    poll(statusCode = OK_CODE) {
+    async poll(statusCode = OK_CODE) {
       const body: Record<string, unknown> = {
         status: PRINTER_STATUS,
         printerMAC: mac,
         printingInProgress: false,
       };
       if (statusCode !== null) body.statusCode = statusCode;
-      return app.inject({
+      const polled = await app.inject({
         method: 'POST',
         url: CLOUDPRNT_URL,
         headers: { authorization, 'content-type': 'application/json' },
         payload: JSON.stringify(body),
         ...remote,
       });
+      rememberToken(polled);
+      return polled;
     },
-    fetchJob(type = STAR_MEDIA_TYPE) {
+    fetchJob(type = STAR_MEDIA_TYPE, jobToken = offeredToken) {
       const encodedType = type === null ? null : encodeURIComponent(type);
+      const fields = { uid, type: encodedType, mac: encodeURIComponent(mac) };
       return app.inject({
         method: 'GET',
-        url: `${CLOUDPRNT_URL}${query({ uid, type: encodedType, mac: encodeURIComponent(mac) })}`,
+        url: `${CLOUDPRNT_URL}${query({ ...fields, ...tokenField(jobToken) })}`,
         headers: { authorization },
         ...remote,
       });
     },
-    confirm(code) {
+    confirm(code, jobToken = offeredToken) {
+      const fields = { code, uid, mac: encodeURIComponent(mac) };
       return app.inject({
         method: 'DELETE',
-        url: `${CLOUDPRNT_URL}${query({ code, uid, mac: encodeURIComponent(mac) })}`,
+        url: `${CLOUDPRNT_URL}${query({ ...fields, ...tokenField(jobToken) })}`,
         headers: { authorization },
         ...remote,
       });

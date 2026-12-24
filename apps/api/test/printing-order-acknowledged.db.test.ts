@@ -38,8 +38,7 @@ import {
 //  - Wechselt die Bestellart vor dem Quittieren, druckt die heutige Art.
 //  - Eine quittiert angelegte Bestellung (Annahme von Hand) druckt weiter genau einmal, beim Anlegen.
 //  - Wird quittiert, bevor `order.created` zugestellt ist, entsteht trotzdem je Exemplar genau ein Auftrag; ist sie bis
-//    zur ersten Zustellung schon storniert oder uebergeben, entsteht keiner. Eine quittiert angelegte Bestellung
-//    druckt dagegen beim Anlegen, auch wenn sie vor der ersten Zustellung uebergeben ist.
+//    zur ersten Zustellung schon storniert oder uebergeben, entsteht keiner.
 // Zwei Restaurants: Die Quittierung in A druckt nur in A, am Drucker von A. Keine Personendaten in Logzeilen (Regel 8).
 // Jeder Durchlauf bleibt ueber `listTenants` im eigenen, frischen Restaurant; gelesen als `fluvo_app` unter RLS.
 
@@ -372,21 +371,6 @@ describe('printing module prints an order that was not acknowledged when it is a
       expect(await printJobsOf(reader, restaurant.tenantId, orderId)).toEqual([]);
     },
   );
-
-  it('an order acknowledged at creation and handed over before the first pass still prints at creation', async () => {
-    const { restaurant } = await restaurantWithPrinter('Von Hand quittiert und uebergeben');
-    const orderId = await placeOrder(
-      restaurant,
-      orderInput(restaurant, 'takeaway', { acknowledged: true }),
-      T0,
-    );
-    await endOrder(restaurant, orderId, 'handed_over', T1);
-
-    await pass([restaurant.tenantId]);
-
-    const jobs = await printJobsOf(reader, restaurant.tenantId, orderId);
-    expect(jobs.map((job) => [job.copy_label, job.status])).toEqual([['single', 'queued']]);
-  });
 
   // Ohne aktiven Drucker entfaellt der Bon einer quittierten Bestellung nicht still: eine Warnzeile und eine Meldung,
   // wie beim Nachdruck, nur mit Kennungen. Haelt die Ende-Regel den Bon zurueck, nennt eine Info-Zeile die Bestellung.

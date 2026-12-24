@@ -6,7 +6,12 @@ import {
   requestChangedBon,
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import { encodeStarPrnt, renderReceipt, type ReceiptCopy } from '@fluvo/module-printing';
+import {
+  encodeStarPrnt,
+  renderReceipt,
+  type HandedOut,
+  type ReceiptCopy,
+} from '@fluvo/module-printing';
 import { randomUUID } from 'node:crypto';
 import { POSTAL, STAFF, type PrintingRestaurant } from './printing-fixture.js';
 
@@ -107,13 +112,14 @@ export async function amendAddress(
 }
 
 // Der geänderte Bon, wie er aus dem HEUTIGEN Stand entsteht, markiert gegen die Fassung `previousRevision`
-// (`null`: ohne Markierungen), mit der Zeit der heutigen Fassung.
+// (`null`: ohne Markierungen), mit der Zeit der heutigen Fassung; mit `handedOut` schon einmal abgeholt.
 export async function changedReceiptBytes(
   tenantId: string,
   orderId: string,
   copy: ReceiptCopy,
   previousRevision: number | null,
   changedAt: Date,
+  handedOut?: HandedOut,
 ): Promise<Uint8Array> {
   return withTenant(tenantId, async (tx) => {
     const detail = await readOrderDetail(tx, orderId);
@@ -132,6 +138,7 @@ export async function changedReceiptBytes(
         copy,
         bon_type: 'changed',
         changed: { changed_at: changedAt.toISOString(), previous },
+        ...(handedOut === undefined ? {} : { handed_out: handedOut }),
       }),
     );
   });

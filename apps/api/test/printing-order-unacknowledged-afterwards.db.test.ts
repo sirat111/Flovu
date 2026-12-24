@@ -1,7 +1,7 @@
 import { appendOrderEvent, withTenant } from '@fluvo/db';
 import {
   confirmPrintJob,
-  hasOpenPrintJob,
+  nextOpenPrintJob,
   readPrintedUnacknowledged,
 } from '@fluvo/module-printing';
 import { closeQuietly, connectApp, connectMigrator, type DbClient } from '@fluvo/db/testing';
@@ -227,9 +227,9 @@ describe('after an order printed without anyone acknowledging it', () => {
 
     expect(
       await withTenant(restaurant.tenantId, (tx) =>
-        hasOpenPrintJob(tx, { tenant_id: restaurant.tenantId, device_id: printer }),
+        nextOpenPrintJob(tx, { tenant_id: restaurant.tenantId, device_id: printer }),
       ),
-    ).toBe(false);
+    ).toBeNull();
     expect(await nextFetchKind(restaurant.tenantId, printer, at(1))).toBe('none');
     expect(await liveJobsOf(restaurant, orderId)).toEqual([]);
   });

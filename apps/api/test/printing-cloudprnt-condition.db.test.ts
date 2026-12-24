@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { buildApp } from '../src/app.js';
 import { movableClock, type MovableClock } from './helpers/clock.js';
 import {
+  offerOfOnlyJob,
   placePrintedOrder,
   printerHealthOf,
   seedPrinterWithKey,
@@ -197,7 +198,9 @@ describe('CloudPRNT poll records the condition of the printer', () => {
     const res = await rawPoll(s, null);
 
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ jobReady: true, mediaTypes: [STAR_MEDIA_TYPE] });
+    expect(res.json()).toEqual(
+      await offerOfOnlyJob(reader, s.restaurant.tenantId, STAR_MEDIA_TYPE),
+    );
     expect(await printerHealthOf(reader, s.restaurant.tenantId, s.credentials.deviceId)).toEqual({
       last_seen_at: T0.toISOString(),
       printer_condition: null,
@@ -212,7 +215,9 @@ describe('CloudPRNT poll records the condition of the printer', () => {
     const res = await s.printer.poll(null);
 
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ jobReady: true, mediaTypes: [STAR_MEDIA_TYPE] });
+    expect(res.json()).toEqual(
+      await offerOfOnlyJob(reader, s.restaurant.tenantId, STAR_MEDIA_TYPE),
+    );
     expect(await printerHealthOf(reader, s.restaurant.tenantId, s.credentials.deviceId)).toEqual({
       last_seen_at: T0.toISOString(),
       printer_condition: null,
@@ -266,7 +271,9 @@ describe('CloudPRNT poll records the condition of the printer', () => {
     const res = await rawPoll(s, { contentType: 'application/json', payload: BROKEN_JSON });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ jobReady: true, mediaTypes: [STAR_MEDIA_TYPE] });
+    expect(res.json()).toEqual(
+      await offerOfOnlyJob(reader, s.restaurant.tenantId, STAR_MEDIA_TYPE),
+    );
     expect(await printerHealthOf(reader, s.restaurant.tenantId, s.credentials.deviceId)).toEqual({
       last_seen_at: T0.toISOString(),
       printer_condition: null,
@@ -323,7 +330,9 @@ describe('CloudPRNT poll records the condition of the printer', () => {
       const res = await s.printer.poll('410%20Out%20of%20paper');
 
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toEqual({ jobReady: true, mediaTypes: [STAR_MEDIA_TYPE] });
+      expect(res.json()).toEqual(
+        await offerOfOnlyJob(reader, s.restaurant.tenantId, STAR_MEDIA_TYPE),
+      );
     } finally {
       await migrator.query(`drop trigger ${trigger} on devices`);
       await migrator.query(`drop function ${trigger}()`);

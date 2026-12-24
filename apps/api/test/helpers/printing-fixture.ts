@@ -12,6 +12,7 @@ import { withTenant } from '@fluvo/db';
 import {
   encodeStarPrnt,
   renderReceipt,
+  type HandedOut,
   type ReceiptCopy,
   type ReprintTimes,
 } from '@fluvo/module-printing';
@@ -256,18 +257,27 @@ export async function printJobStates(
   });
 }
 
-// Fuehrt eine Bestellung ueber die echten Kern-Befehle in einen Endzustand: Storno, Uebergabe (Abholung/Mitnahme)
-// oder Lieferung. Ohne Zustellung an die Module: Ihre Druckauftraege bleiben, wie sie sind.
+export type OrderEnd = 'cancelled' | 'handed_over' | 'delivered' | 'ended_unpaid';
+
+// Fuehrt eine Bestellung ueber die echten Kern-Befehle in einen Endzustand: Storno, Uebergabe (Abholung/Mitnahme),
+// Lieferung oder „nicht abgeholt“. Ohne Zustellung an die Module: Ihre Druckauftraege bleiben, wie sie sind.
 export async function endOrder(
   restaurant: PrintingRestaurant,
   orderId: string,
-  end: 'cancelled' | 'handed_over' | 'delivered',
+  end: OrderEnd,
   at: Date,
 ): Promise<void> {
   const deps = { now: () => at, newId: () => randomUUID() };
   const ended = await withTenant(restaurant.tenantId, async (tx) => {
     if (end === 'handed_over' || end === 'delivered') {
       return advanceOrder(tx, { order_id: orderId, role: 'annahme', actor: STAFF, to: end }, deps);
+    }
+    if (end === 'ended_unpaid') {
+      return advanceOrder(
+        tx,
+        { order_id: orderId, role: 'annahme', actor: STAFF, to: end, reason: 'nicht_abgeholt' },
+        deps,
+      );
     }
     return cancelOrder(
       tx,
@@ -355,20 +365,39 @@ export async function setRestaurantContact(tenantId: string, phone: string): Pro
   if (!result.ok) throw new Error(`setTenantContact failed: ${result.error}`);
 }
 
+// Die Antwort auf die Abfrage eines Druckers, wenn das Restaurant genau diesen einen Auftrag hat: Medientyp und
+// Auftragskennung, sonst nichts.
+export async function offerOfOnlyJob(
+  reader: DbClient,
+  tenantId: string,
+  mediaType: string,
+): Promise<{ jobReady: true; mediaTypes: string[]; jobToken: string }> {
+  const jobs = await printJobStates(reader, tenantId);
+  const [job] = jobs;
+  if (job === undefined || jobs.length !== 1) throw new Error('not exactly one print job');
+  return { jobReady: true, mediaTypes: [mediaType], jobToken: job.id };
+}
+
 // Der Bon, wie er aus dem HEUTIGEN Stand von Bestellung und Restaurant entsteht, als StarPRNT-Bytes. Vergleichswert
 // fuer das Abholen: gerendert wird beim Abholen, nicht beim Anlegen des Auftrags. Mit `reprint` der Nachdruck mit
-// seinen Zeiten, sonst der Erstdruck.
+// seinen Zeiten, sonst der Erstdruck; mit `handedOut` der Bon, dessen Auftrag schon einmal abgeholt wurde.
 export async function currentReceiptBytes(
   tenantId: string,
   orderId: string,
   copy: ReceiptCopy,
   reprint?: ReprintTimes,
+  handedOut?: HandedOut,
 ): Promise<Uint8Array> {
   return withTenant(tenantId, async (tx) => {
     const detail = await readOrderDetail(tx, orderId);
     if (!detail.ok) throw new Error('order not readable');
     const restaurant = await readTenantProfile(tx);
-    const common = { order: detail.detail, restaurant, copy };
+    const common = {
+      order: detail.detail,
+      restaurant,
+      copy,
+      ...(handedOut === undefined ? {} : { handed_out: handedOut }),
+    };
     return encodeStarPrnt(
       renderReceipt(
         reprint === undefined

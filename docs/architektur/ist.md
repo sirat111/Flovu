@@ -103,10 +103,10 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 
 1. `apps/api/src/dispatch-loop.ts:createDispatchLoop` ruft jede Sekunde `packages/core/src/dispatch-pass.ts:runDispatchPass`.
 2. Der Durchlauf liest Tenants mit offenen Zeilen (`packages/db/src/dispatch-scan.ts:listTenantsWithPendingDispatch`) und ruft je Tenant in `withTenant` die Handler aus `apps/api/src/modules.ts:createModuleRegistry`, die `packages/core/src/entitlement.ts:hasEntitlement` freigibt (heute immer).
-3. Bei `order.created` legt `packages/modules/printing/src/handlers.ts:queueInitialPrintJobs` je Exemplar eine Zeile in `print_jobs` an. Quittiert niemand, schreibt der Takt `packages/modules/printing/src/unacknowledged-print-timer.ts:unacknowledgedPrintTimer` über `packages/core/src/record-unacknowledged-print.ts:recordUnacknowledgedPrint` ein eigenes Ereignis, auf das derselbe Weg druckt.
-4. `POST /api/cloudprnt` → `apps/api/src/routes/cloudprnt.ts:poll` erkennt den Drucker (`packages/db/src/auth-resolvers.ts:resolvePrinterByCredentials`) und meldet `jobReady`.
-5. `GET /api/cloudprnt` → `packages/modules/printing/src/print-queue.ts:fetchNextPrintJob`: sperrt den nächsten Auftrag, zieht überholte zurück, rendert (`packages/modules/printing/src/receipt-layout.ts:renderReceipt`) und kodiert über `packages/modules/printing/src/print-provider.ts:starCloudPrnt`.
-6. `DELETE /api/cloudprnt` → `confirmPrintJob`: gedruckt, erneut wartend oder fehlgeschlagen.
+3. Bei `order.created` legt `packages/modules/printing/src/handlers.ts:queueInitialPrintJobs` je Exemplar eine Zeile in `print_jobs` an. Quittiert niemand, schreibt der Takt `packages/modules/printing/src/unacknowledged-print-timer.ts:unacknowledgedPrintTimer` über `packages/core/src/record-unacknowledged-print.ts:recordUnacknowledgedPrint` ein eigenes Ereignis; derselbe Weg druckt.
+4. `POST /api/cloudprnt` → `apps/api/src/routes/cloudprnt.ts:poll` erkennt den Drucker (`packages/db/src/auth-resolvers.ts:resolvePrinterByCredentials`) und meldet `jobReady` samt Auftragskennung.
+5. `GET /api/cloudprnt` → `packages/modules/printing/src/print-queue.ts:fetchNextPrintJob`: sperrt den Auftrag, zieht überholte zurück, rendert (`packages/modules/printing/src/receipt-layout.ts:renderReceipt`) und kodiert über `packages/modules/printing/src/print-provider.ts:starCloudPrnt`.
+6. `DELETE /api/cloudprnt` → `confirmPrintJob`: gedruckt, erneut wartend, zurückgezogen oder fehlgeschlagen.
 7. `apps/api/src/print-watch-pass.ts:runPrintWatchPass` meldet zu lange wartende Bons.
 
 ### Live-Meldung am Tablet

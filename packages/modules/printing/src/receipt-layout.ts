@@ -46,10 +46,19 @@ export interface ChangedBon {
   readonly previous: PreviousRevision | null;
 }
 
+// Derselbe Auftrag ging schon einmal an den Drucker und blieb unbestätigt: wann (ISO, UTC) und was sich seither geändert
+// hat (`null`: nichts).
+export interface HandedOut {
+  readonly at: string;
+  readonly changed: ChangedBon | null;
+}
+
 interface ReceiptBase {
   readonly order: OrderDetail;
   readonly restaurant: TenantProfile;
   readonly copy: ReceiptCopy;
+  // Fehlt beim ersten Abholen.
+  readonly handed_out?: HandedOut;
 }
 
 // Nachdruck und geänderter Bon tragen ihre eigenen Angaben, ohne sie gibt es sie nicht.
@@ -60,10 +69,10 @@ export type ReceiptInput = ReceiptBase &
     | { readonly bon_type: Extract<PrintBonType, 'changed'>; readonly changed: ChangedBon }
   );
 
-// Kopfbalken eines Bons, der kein gewöhnlicher Erstdruck ist, mit der Zeile darunter.
+// Kopfbalken eines Bons, der kein gewöhnlicher Erstdruck ist, mit den Zeilen darunter.
 interface Banner {
   readonly title: string;
-  readonly detail: string;
+  readonly details: readonly string[];
 }
 
 // 80-mm-Bon: 48 Zeichen je Zeile, doppelt breite Schrift halbiert das.
@@ -116,11 +125,11 @@ export function renderReceipt(input: ReceiptInput): ReceiptLine[] {
     throw new Error(`copy ${copy} does not belong to order type ${order.order_type}`);
   }
   const timezone = restaurant.timezone;
-  const banner = bannerOf(input, timezone);
-  const previous = input.bon_type === 'changed' ? input.changed.previous : null;
+  const changed = input.bon_type === 'changed' ? input.changed : input.handed_out?.changed;
+  const previous = changed?.previous ?? null;
   const diff = previous === null ? null : diffPositions(previous, order);
   return [
-    ...header(order, timezone, banner, copy, copies),
+    ...header(order, timezone, bannersOf(input, timezone), copy, copies),
     ...positionLines(order, diff),
     { kind: 'rule', char: '-' },
     ...amountLines(order, previous),
@@ -134,28 +143,47 @@ export function renderReceipt(input: ReceiptInput): ReceiptLine[] {
 // Fassung und Uhrzeit der Änderung (FA-06 4e, Bon-Muster Nr. 7). Ein Erstdruck einer nicht quittierten Bestellung kann nur
 // der Notdruck sein (FA-06 2a, Bon-Muster Nr. 6); wird vor dem Abholen noch quittiert, entfällt der Balken, er wäre dann
 // falsch.
-function bannerOf(input: ReceiptInput, timezone: string): Banner | null {
+function ownBanner(input: ReceiptInput, timezone: string): Banner | null {
   switch (input.bon_type) {
     case 'initial':
       return input.order.acknowledged
         ? null
-        : { title: 'NICHT QUITTIERT', detail: 'Von selbst gedruckt · bitte noch quittieren' };
+        : { title: 'NICHT QUITTIERT', details: ['Von selbst gedruckt · bitte noch quittieren'] };
     case 'reprint':
-      return { title: 'NACHDRUCK', detail: reprintTimes(input.reprint, timezone) };
-    case 'changed': {
-      const at = clockIn(new Date(input.changed.changed_at), timezone);
-      return {
-        title: 'GEÄNDERT',
-        detail: `Fassung ${input.order.current_revision} · geändert ${at}`,
-      };
-    }
+      return { title: 'NACHDRUCK', details: [reprintTimes(input.reprint, timezone)] };
+    case 'changed':
+      return changedBanner(input.order, input.changed, timezone);
   }
+}
+
+function changedBanner(order: OrderDetail, changed: ChangedBon, timezone: string): Banner {
+  const at = clockIn(new Date(changed.changed_at), timezone);
+  return { title: 'GEÄNDERT', details: [`Fassung ${order.current_revision} · geändert ${at}`] };
+}
+
+// Holt der Drucker denselben Auftrag erneut, liegt der Bon womöglich schon in der Küche. Er trägt dann „GEÄNDERT“, wenn
+// sich die Bestellung seither geändert hat, sonst „NACHDRUCK“ — einen Balken, den er schon hat, nicht noch einmal — und
+// darunter die Zeit des früheren Abholens. Ob dort wirklich etwas gedruckt wurde, weiß niemand, deshalb „vielleicht“.
+function bannersOf(input: ReceiptInput, timezone: string): readonly Banner[] {
+  const own = ownBanner(input, timezone);
+  const banners = own === null ? [] : [own];
+  const { handed_out: handedOut } = input;
+  if (handedOut === undefined) return banners;
+  const maybe = `Vielleicht schon um ${clockIn(new Date(handedOut.at), timezone)} gedruckt`;
+  if (handedOut.changed !== null && input.bon_type !== 'changed') {
+    banners.push(changedBanner(input.order, handedOut.changed, timezone));
+  } else if (input.bon_type === 'initial') {
+    return [...banners, { title: 'NACHDRUCK', details: [maybe] }];
+  }
+  return banners.map((banner, index) =>
+    index === banners.length - 1 ? { ...banner, details: [...banner.details, maybe] } : banner,
+  );
 }
 
 function header(
   order: OrderDetail,
   timezone: string,
-  banner: Banner | null,
+  banners: readonly Banner[],
   copy: ReceiptCopy,
   copies: readonly ReceiptCopy[],
 ): ReceiptLine[] {
@@ -168,9 +196,9 @@ function header(
     const label = `Exemplar ${COPY_LABEL[copy]} · ${copies.indexOf(copy) + 1} von ${copies.length}`;
     lines.push(normal(center(label, WIDTH.normal)));
   }
-  if (banner !== null) {
+  for (const banner of banners) {
     lines.push(bar(banner.title));
-    lines.push(normal(center(banner.detail, WIDTH.normal)));
+    for (const detail of banner.details) lines.push(normal(center(detail, WIDTH.normal)));
   }
   if (order.is_preorder) lines.push(bar('VORBESTELLUNG'));
   // Ohne bestaetigte Zeit steht die von der Telefon-KI vorgelesene da, als solche erkennbar (ADR 0070): Die Kueche sieht,
