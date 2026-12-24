@@ -1,13 +1,8 @@
 # Ernstfall: flovu auf einem neuen Server aus der Sicherung
 
-Für Sirat als Betreiber, wenn der Produktions-Server (`flovu-prod`, `app.flovu.de`) verloren ist (Hardware, Hoster, Einbruch), und für die Übung dieses Wegs auf einem Wegwerf-Server. Eine Reihenfolge zum Abarbeiten, am Ende ein [Übungs-Blatt](#übungs-blatt) mit Stoppuhr. Grundlage: [ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), [ADR 0062](decisions/0062-sicherung-zugang-ort-zeitplan.md), [Notfallplan](betrieb-notfallplan.md) Fall A und E; die Server-Einrichtung folgt dem [Laufzettel des Live-Tags](betrieb-live-tag.md) (unten „Laufzettel“). Automatisch geprüft ist nur Schritt 5, das Zurückspielen samt Prüfung der Kopie (`pnpm check:restore`); die Schritte 4, 6 und 7 prüft erst die Übung.
+Für Sirat als Betreiber, wenn der Produktions-Server (`flovu-prod`, `app.flovu.de`) verloren ist (Hardware, Hoster, Einbruch), und für die Übung dieses Wegs auf einem Wegwerf-Server. Eine Reihenfolge zum Abarbeiten, am Ende ein [Übungs-Blatt](#übungs-blatt) mit Stoppuhr. Grundlage: [ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), [ADR 0062](decisions/0062-sicherung-zugang-ort-zeitplan.md), [Notfallplan](betrieb-notfallplan.md) Fall A und E; die Server-Einrichtung folgt dem [Laufzettel des Live-Tags](betrieb-live-tag.md) (unten „Laufzettel“). Automatisch geprüft sind Öffnen, Zurückspielen und Nachholen (Schritte 5, 6.1 und 6.3, `pnpm check:restore`) sowie Wegwerf-Zertifikat, Start und Wechsel zum echten Zertifikat (6.4, 7 und 8, `pnpm check:deploy`, mit einer Attrappe der Zertifikatsstelle). Das Holen bei OVH (4 und 6.2), ein Zertifikat von Let's Encrypt und die Zeiten prüft erst die Übung oder der Ernstfall.
 
 > **Noch nie geprobt.** Weder Übung noch Ernstfall sind bisher gelaufen. Der Laufzettel schätzt zwei bis vier Stunden für den Server; dein Zielwert ist 60 Minuten. Entschieden 2026-12-02: erst üben, dann über den Zielwert entscheiden.
-
-> **Bekannte Lücken** (lösen lassen sie sich nur mit Code: vorgeschlagenes Paket AP-191)
-> 1. **Klartext im Protokoll (Schritte 5 und 6.3).** Docker schreibt die Ausgabe jedes Containers ins Systemprotokoll des Servers (journald, 14 Tage), auch die von `decrypt` und `register-decrypt`: den geöffneten Datenbankabzug und die Löschliste. In der Übung verschwindet das mit dem Server. Im Ernstfall vor Schritt 5 mit Jarvis klären, wie das Protokoll danach bereinigt wird.
-> 2. **Kein Zertifikat vor dem Umstellen der Adresse (Schritte 6.4, 7, 8).** Der Türsteher nimmt nur Verbindungen für `app.flovu.de` mit passendem Zertifikat an, und ein echtes bekommt er erst, wenn die Adresse auf den neuen Server zeigt. Ohne Behelf endet Schritt 7 mit „nicht gesund“, in der Übung immer. Schritt 6.4 legt dafür ein Wegwerf-Zertifikat an — **ungeprobt; die Übung ist sein erster Test.**
-> 3. **Löschregister nach einem Einbruch (Schritt 6).** Das Register wird ohne Zeitgrenze geholt. Wer den Anlegen-Zugang hatte, konnte Einträge ablegen, die auf dem sauberen Stand echte Daten löschen würden. Nach einem Einbruch 6.2 und 6.3 erst nach Klärung mit Jarvis.
 
 **Alles selbst eingeben.** Schlüssel, Zugangsdaten, Daten und Protokollzeilen mit Kennungen gehen nie in eine Agenten-Sitzung. Jarvis hilft nur mit dem Ablauf. **Hält ein Schritt nicht, was „Erwartet“ sagt: anhalten**, nicht weitermachen.
 
@@ -22,7 +17,7 @@ Für Sirat als Betreiber, wenn der Produktions-Server (`flovu-prod`, `app.flovu.
 | Lebenszeichen an Healthchecks.io | aus: keine Ping-Adresse auf den Server | an (`sicherung-prod`, `register-prod`, `fehler-prod`, `platte-prod`) |
 | Adresse (DNS) | bleibt bei der Produktion, Prüfung per `--resolve` | auf den neuen Server umstellen |
 | flovu starten (Schritt 7) | gleich nach Schritt 6 | erst nach der Start-Regel unten |
-| Nach einem Einbruch | — | neuer SSH-Schlüssel, neue Zugänge, Sicherung von **vor** dem Einbruch (Notfallplan Fall E) |
+| Nach einem Einbruch | — | neuer SSH-Schlüssel, neue Zugänge, Sicherung von **vor** dem Einbruch, Löschregister nur bis dahin (6.2; Notfallplan Fall E) |
 
 **Start-Regel nach dem Rückspielen.** **Vor Schritt 7 anhalten.** flovu startet erst, wenn diese drei Punkte in deinem Vorfall-Protokoll stehen:
 
@@ -100,7 +95,7 @@ $dc = "docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /sr
 hostname
 set -o pipefail
 dc="docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/releases/<commit>.env"
-d=/srv/flovu/app/deploy/server/proxy/dynamic
+tc="env FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env"
 ```
 
    Erwartet: `hostname` zeigt den neuen Rechnernamen. **Nach jeder neuen Anmeldung diesen Schritt wiederholen** und ab Schritt 4 auch `n=` neu setzen.
@@ -169,10 +164,10 @@ Erwartet: `fetch_succeeded`, darunter der Name der Sicherung (steht jetzt in `n`
 
 ## 5 · Öffnen und zurückspielen (Sitzung)
 
-Erst die Auslagerung prüfen: `cat /proc/swaps` zeigt nur die Kopfzeile. Sonst anhalten. Einzufügen ist dann die Zeile `AGE-SECRET-KEY-1…` aus dem Anhang des age-Eintrags (Frage 4). Im Ernstfall vorher Lücke 1 klären.
+Erst die Auslagerung prüfen: `cat /proc/swaps` zeigt nur die Kopfzeile. Sonst anhalten. Einzufügen ist dann die Zeile `AGE-SECRET-KEY-1…` aus dem Anhang des age-Eintrags (Frage 4). Geöffnet wird nur im Dienst `backup-open`: Er hat kein Netz, und Docker schreibt seine Ausgabe nicht ins Protokoll des Servers. `wrong_service` heißt, dass im Befehl `backup` statt `backup-open` steht.
 
 ```bash
-read -rs k; printf '%s\n' "$k" | $dc run --rm --no-deps -T backup decrypt $n | $dc exec -T db pg_restore -U postgres -d fluvo --single-transaction --exit-on-error; echo Exit=$?; unset k
+set -o pipefail; read -rs k; printf '%s\n' "$k" | $dc run --rm --no-deps -T backup-open decrypt $n | $dc exec -T -e 'PGOPTIONS=-c log_min_messages=panic' db pg_restore -U postgres -d fluvo --single-transaction --exit-on-error; echo Exit=$?; unset k
 ```
 
 Erwartet: `decrypt_succeeded` und `Exit=0`. Bei jedem anderen Ergebnis ist **nichts** zurückgespielt (alles oder nichts) — anhalten.
@@ -181,7 +176,7 @@ Abzüge ab Migration 0055 brauchen die Rolle `fluvo_operator` im Ziel, sonst bri
 
 ## 6 · Vor dem Start: Löschungen nachholen
 
-Der zurückgespielte Stand enthält Kundendaten, die seit der Sicherung gelöscht wurden. Das Löschregister bei OVH kennt jede dieser Löschungen; die Befehle holen sie nach, bevor flovu startet. Gilt auch in der Übung. Nach einem Einbruch: Lücke 3.
+Der zurückgespielte Stand enthält Kundendaten, die seit der Sicherung gelöscht wurden. Das Löschregister bei OVH kennt jede dieser Löschungen; die Befehle holen sie nach, bevor flovu startet. Gilt auch in der Übung. Nach einem Einbruch mit Zeitgrenze (Punkt 2).
 
 1. **Umbau** (PowerShell), damit der Befehl in 3 zur Datenbank passt:
 
@@ -199,21 +194,29 @@ read -rsp 'Zugangsschlüssel: ' u; echo; read -rsp 'Geheimnis: ' p; echo; printf
 
    Erwartet: `register_fetch_succeeded` und darunter eine Zahl (Objekte im Register; `0` heißt: nie etwas gelöscht).
 
-3. **Öffnen und nachholen** (Sitzung, Schlüssel wie in Schritt 5; Lücke 1 gilt auch hier). Die geöffnete Liste enthält nur Kennungen und fließt direkt in den Befehl:
+   **Nach einem Einbruch mit Zeitgrenze:** Wer den Server übernommen hatte, konnte Einträge ablegen, die auf dem sauberen Stand echte Daten löschen würden. Zeitpunkt wählen, zu dem der Server sicher noch sauber war, im Zweifel den der gewählten Sicherung, und in UTC umrechnen (PowerShell):
 
-```bash
-read -rs k; printf '%s\n' "$k" | $dc run --rm --no-deps -T backup register-decrypt | $dc run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-apply.ts --file -; echo Exit=$?; unset k
+```powershell
+([datetime]'<JJJJ-MM-TT hh:mm>').ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 ```
 
-   Erwartet: `register_decrypt_succeeded`, „Nachgeholt: Kundeneinträge …, Bestellungen …, Rückruf-Zettel …“ und `Exit=0`. Sonst anhalten. Der Befehl darf wiederholt werden; was schon weg ist, überspringt er.
+   Dann in der Zeile oben `register-fetch` durch `register-fetch --before <UTC-Zeitpunkt>` ersetzen. Es zählt allein, wann OVH den Eintrag abgelegt hat; diese Zeit kann der Server nicht setzen. Ein früherer Lauf ohne Grenze schadet nicht, der Ordner enthält danach genau die Auswahl. Erwartet: zusätzlich `excluded` (so viele blieben draußen). **Zeitpunkt und diese Zahl ins Vorfall-Protokoll:** Auch echte Löschungen danach fehlen jetzt. Nach dem Start beim Restaurant nachfragen, wer seitdem gelöscht werden wollte, und das im Inhaber-Bereich noch einmal tun. Ist `excluded_out_of_order` größer als 0, kann auch eine ältere Löschung darunter sein: weiter zurück nachfragen. `stored_at_missing` oder `replaced_meanwhile`: anhalten, nicht ohne Grenze weitermachen.
 
-4. **Wegwerf-Zertifikat (Lücke 2, ungeprobt)** (Sitzung). Legt ein selbst ausgestelltes Zertifikat für `app.flovu.de` neben die Wege des Türstehers. Der Türsteher liest diesen Ordner nur beim Start (`watch: false` in `deploy/server/proxy/traefik.yml`); er startet erst in Schritt 7 und findet es dann vor:
+3. **Öffnen und nachholen** (Sitzung, Schlüssel und Dienst wie in Schritt 5). Die geöffnete Liste enthält nur Kennungen und fließt direkt in den Befehl:
 
 ```bash
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=app.flovu.de -addext subjectAltName=DNS:app.flovu.de -keyout $d/throwaway-key.pem -out $d/throwaway-cert.pem && printf 'tls:\n  certificates:\n    - certFile: /etc/traefik/dynamic/throwaway-cert.pem\n      keyFile: /etc/traefik/dynamic/throwaway-key.pem\n' > $d/throwaway-certificate.yml && chmod 644 $d/throwaway-*
+set -o pipefail; read -rs k; printf '%s\n' "$k" | $dc run --rm --no-deps -T backup-open register-decrypt | $dc run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-apply.ts --file -; echo Exit=$?; unset k
 ```
 
-   Erwartet: keine Fehlermeldung, `ls $d` zeigt die drei `throwaway-`Dateien. Meldet die Sitzung, `openssl` gebe es nicht: anhalten. Solange sie dort liegen, bricht ein späterer Lauf von `prepare-server.sh` vor dem Tausch ab und nennt sie; vorher löschen wie in Schritt 8, oder sie bewusst mit `--drop-proxy-files` als erstem Argument verwerfen. In der Übung versucht der Türsteher trotzdem, bei Let's Encrypt ein echtes Zertifikat zu holen; das scheitert, weil die Adresse auf die Produktion zeigt. Die Übung stört das nicht, aber jeder Fehlversuch zählt gegen eine Stunden-Grenze für `app.flovu.de`: Übungen nicht häufen, den Übungs-Server nach Schritt 8 zügig löschen. Im Ernstfall **müssen** sie nach dem Umstellen der Adresse weg (Schritt 8).
+   Erwartet: `register_decrypt_succeeded` mit `entries` gleich der Zahl aus Punkt 2, „Nachgeholt: Kundeneinträge …, Bestellungen …, Rückruf-Zettel …“ und `Exit=0`. Fehlt eines davon: anhalten, auch wenn „Nachgeholt: … 0“ dasteht; dann kam nichts an, und Gelöschtes wäre wieder da. Der Befehl darf wiederholt werden; was schon weg ist, überspringt er.
+
+4. **Wegwerf-Zertifikat** (Sitzung). Der Türsteher antwortet nur mit passendem Zertifikat, und ein echtes gibt es erst, wenn die Adresse auf diesen Server zeigt. Bis dahin tut es ein selbst ausgestelltes für beide Rechnernamen ([ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md), Nachtrag 2026-12-24):
+
+```bash
+$tc bash /srv/flovu/app/deploy/server/temporary-certificate.sh create
+```
+
+   Erwartet: „Fertig: Wegwerf-Zertifikat für beide Rechnernamen liegt bereit.“ Solange es liegt, fragt der Türsteher kein echtes an, auch nicht in der Übung. Ein späterer Lauf von `prepare-server.sh` bricht damit vor dem Tausch ab und nennt die Dateien. Im Ernstfall **muss** es nach dem Umstellen der Adresse weg (Schritt 8).
 
 5. Sitzung schließen: `unset u p k v; exit`.
 
@@ -225,7 +228,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 
 ssh $s "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env /srv/flovu/app/deploy/server/deploy.sh /srv/flovu/releases/$r"
 ```
 
-Erwartet: „Sicherung fertig.“, „Umbau fertig: 0 Migration(en) angewandt.“ und „Fertig: … läuft und antwortet durch den Türsteher“. Das Skript sichert zuerst die zurückgespielte Datenbank (in der Übung nur auf dem Server) und prüft das Lebenszeichen durch den Türsteher. Meldet es „Erste Fassung nicht gesund; Dienste angehalten“: Schritt 6.4 hat nicht gegriffen (Lücke 2). Anhalten, das Ergebnis aufs Übungs-Blatt; die Übung endet hier mit Schritt 9.
+Erwartet: „Sicherung fertig.“, „Umbau fertig: 0 Migration(en) angewandt.“ und „Fertig: … läuft und antwortet durch den Türsteher“. Das Skript sichert zuerst die zurückgespielte Datenbank (in der Übung nur auf dem Server) und prüft das Lebenszeichen durch den Türsteher. Meldet es „Erste Fassung nicht gesund; Dienste angehalten“: Meldete Schritt 6.4 „Fertig“? Wenn nicht, nachholen und diesen Befehl wiederholen. Sonst anhalten, das Ergebnis aufs Übungs-Blatt; die Übung endet hier mit Schritt 9.
 
 ## 7a · Zugänge nachholen (nur Ernstfall, vor dem Umstellen der Adresse)
 
@@ -244,13 +247,13 @@ curl.exe -k --resolve app.flovu.de:443:<IPv4 des neuen Servers> https://app.flov
 ```
 
   Erwartet: `{"ok":true}`.
-- **Ernstfall:** beim Domain-Anbieter A- und AAAA-Eintrag für `app.flovu.de` auf die neuen Adressen umstellen. Erst danach prüfen, und nur mit `Resolve-DnsName app.flovu.de -Server 9.9.9.9` (nicht bei `root-dns.netcup.net`; eine Abfrage vor dem Eintrag merken sich Router und Anbieter über Stunden). Zeigt es beide Adressen: **Pflicht** — in einer Sitzung (Schritt 2.5 wiederholen) das Wegwerf-Zertifikat entfernen, damit der Türsteher ein echtes holt:
+- **Ernstfall:** beim Domain-Anbieter A- und AAAA-Eintrag für `app.flovu.de` auf die neuen Adressen umstellen, am besten gleich auch die des Betreiber-Namens. Erst danach prüfen, und nur mit `Resolve-DnsName app.flovu.de -Server 9.9.9.9` (nicht bei `root-dns.netcup.net`; eine Abfrage vor dem Eintrag merken sich Router und Anbieter über Stunden). Zeigt es beide Adressen: **Pflicht** — in einer Sitzung (Schritt 2.5 wiederholen) das Wegwerf-Zertifikat entfernen; der Türsteher holt dabei ein echtes:
 
 ```bash
-rm $d/throwaway-*; FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env bash /srv/flovu/app/deploy/server/recreate-proxy.sh
+$tc bash /srv/flovu/app/deploy/server/temporary-certificate.sh remove
 ```
 
-  Dann `curl.exe -4 https://app.flovu.de/api/health` und dasselbe mit `-6`, beide `{"ok":true}` ohne `-k`, und updown.io meldet „wieder erreichbar“. Tablets und Drucker verbinden sich von selbst.
+  Erwartet: „Fertig: Der Türsteher antwortet mit einem Zertifikat der Zertifikatsstelle.“ „Kein echtes Zertifikat“: Einträge und Port 80 prüfen, eine Viertelstunde warten, denselben Befehl wiederholen; Let's Encrypt lässt nur etwa fünf Fehlversuche je Stunde zu. Dann `curl.exe -4 https://app.flovu.de/api/health` und dasselbe mit `-6`, beide `{"ok":true}` ohne `-k`, und updown.io meldet „wieder erreichbar“. Tablets und Drucker verbinden sich von selbst.
 
 **Stoppuhr stoppen.**
 
@@ -318,7 +321,7 @@ Datum: ________ · Commit: ________ · Sicherung (Name aus Schritt 4): ________
 
 Zum Ankreuzen:
 
-- [ ] Schritt 7 lief mit dem Wegwerf-Zertifikat durch (Lücke 2: Behelf trägt)
+- [ ] Schritt 7 lief mit dem Wegwerf-Zertifikat durch
 - [ ] Schritt 8 zeigte `{"ok":true}`
 - [ ] Kein Schritt brauchte einen Befehl, der hier nicht steht
 - [ ] Größter Zeitfresser: ________

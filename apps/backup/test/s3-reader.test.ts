@@ -114,6 +114,42 @@ describe('s3Reader.list', () => {
   });
 });
 
+// Die Zeit setzt der Speicher beim Ablegen selbst; der Zugang des Servers kann sie nicht wählen (ADR 0066 Abschnitt 7).
+describe('s3Reader.listStored', () => {
+  const AT = new Date('2026-11-20T10:00:00.000Z');
+
+  it('names the time the storage kept each object, and leaves it empty when it names none', async () => {
+    const { client } = fakeClient(() => ({
+      Contents: [{ Key: 'test-server/a', LastModified: AT }, { Key: 'test-server/b' }],
+    }));
+    await expect(s3Reader(LOCATION, client).listStored()).resolves.toEqual({
+      ok: true,
+      objects: [
+        { name: 'a', storedAt: AT },
+        { name: 'b', storedAt: undefined },
+      ],
+    });
+  });
+
+  it('refuses a listing whose time is no valid time', async () => {
+    for (const LastModified of ['2026-11-20T10:00:00Z', new Date('x')]) {
+      const { client } = fakeClient(() => ({ Contents: [{ Key: 'test-server/a', LastModified }] }));
+      await expect(s3Reader(LOCATION, client).listStored()).resolves.toEqual({
+        ok: false,
+        reason: 'unknown',
+      });
+    }
+  });
+
+  it('reports a failure like list', async () => {
+    const { client } = failingClient(s3Error('AccessDenied', 403));
+    await expect(s3Reader(LOCATION, client).listStored()).resolves.toEqual({
+      ok: false,
+      reason: 'denied',
+    });
+  });
+});
+
 describe('s3Reader.close', () => {
   it('closes the client once, so no open connection holds the process', () => {
     const { client, destroyed } = fakeClient(() => ({}));

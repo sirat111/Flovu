@@ -2,7 +2,9 @@
 // Wegwerf-„Server“: lokal gebaute Images, frisch erzeugte Wegwerf-Geheimnisse und Zustandsordner im
 // Temp-Ordner, eigener Projektname. Nicht Teil von `pnpm check`: braucht Docker und baut Images.
 //
-// Ablauf: Fassung A (erstes Deployment) → Fassung B → das Lebenszeichen durch den Türsteher zeigt B →
+// Ablauf: Wegwerf-Zertifikat, Fassung A (erstes Deployment) → solange es liegt, fragt der Türsteher keine
+// Zertifikatsstelle → es weicht, die Adresse zeigt noch nicht hierher: kein Zertifikat, klare Meldung → sie zeigt hierher:
+// der Türsteher holt ein echtes, für beide Rechnernamen → Fassung B → das Lebenszeichen durch den Türsteher zeigt B →
 // Fassung C (Programm wird nie gesund) scheitert, B läuft weiter → Rückroll → A läuft, die Warnung zur
 // umgebauten Datenbank erscheint genau dann, wenn seit A umgebaut wurde → ein alter Einstellungsname in der
 // Server-Umgebungsdatei bricht vor jedem Schritt ab → eine Erlaubnisliste in einer Zeilenform, die Compose womöglich
@@ -11,9 +13,10 @@
 // die steckt im ausgelieferten Programm-Bundle, so zeigt die Antwort selbst, welche Fassung läuft.
 //
 // Der Wegwerf-„Server“ bekommt eine Kopie von deploy/ und docker/postgres/init wie ein Server seinen
-// Checkout; Skripte und compose.yml laufen unverändert aus dieser Kopie. Nur neben die Wege des Türstehers
-// kommt ein Wegwerf-Zertifikat für den erfundenen Rechnernamen: Mit strenger SNI antwortet er sonst nicht,
-// und eine Zertifikatsstelle stellt für diesen Namen keines aus.
+// Checkout; Skripte und compose.yml laufen unverändert aus dieser Kopie. Der erste Start geht den Weg des Ernstfalls
+// (docs/betrieb-ernstfall.md): Das Wegwerf-Zertifikat legt temporary-certificate.sh an. Geändert ist in der Kopie nur die
+// Zertifikatsstelle des Türstehers: eine Attrappe neben ihm (acme-stub.mjs) statt Let's Encrypt, das für die erfundenen
+// Rechnernamen keines ausstellt. Dass Let's Encrypt selbst eines ausstellt, zeigt erst ein echter Server.
 //
 // Die Images müssen lokal mit Digest ansprechbar sein, ohne Registry: Das kann der containerd-Bildspeicher
 // von Docker (in der CI per daemon.json eingeschaltet). Deshalb `--no-pull`; und `--allow-swap`, weil
@@ -41,14 +44,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { docker, withoutDockerOverrides } from '../image-check/docker.mjs';
 import { assertNoLegacyEnv, LEGACY_ENV_NAMES } from '../legacy-env/legacy-env.mjs';
-import { postgisImageFromDockerfile } from '../server-check/server-check.mjs';
 import {
   ageRecipientFrom,
   composeEnvironment,
   leakFindings,
   secretFiles,
   throwawayCertificate,
-  throwawayCertificateYaml,
   throwawaySecrets,
   throwawayTotpKey,
 } from '../server-check/stack-plan.mjs';
@@ -61,7 +62,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // Was ein Server vom Repo braucht; relativ zur Kopie wie im Repo.
 const SERVER_FILES = ['deploy', join('docker', 'postgres', 'init')];
 const BASH = findBash();
-const DYNAMIC_TARGET = '/etc/traefik/dynamic';
 
 const suffix = randomBytes(4).toString('hex');
 const project = `fluvo-deploy-check-${suffix}`;
@@ -78,6 +78,18 @@ const TAGS = {
   backup: 'fluvo-backup:deploy-check',
 };
 
+// Attrappe der Zertifikatsstelle im Netz des Türstehers; der Name in caServer ist ihr Name in diesem Netz.
+const CA = {
+  container: `${project}-zertifikatsstelle`,
+  alias: 'zertifikatsstelle',
+  directory: 'https://zertifikatsstelle:14000/directory',
+  script: '/stub/acme-stub.mjs',
+  // Ihr Zertifikat im Ordner FLOVU_ACME_DIR, den der Türsteher als /acme liest.
+  trusted: 'zertifikatsstelle.pem',
+};
+// Aussteller des Wegwerf-Zertifikats (deploy/server/temporary-certificate.sh).
+const THROWAWAY_ISSUER = 'flovu-wegwerf-zertifikat';
+
 const BUILD_TIMEOUT_MS = 1_800_000;
 // Erstes Deployment: Datenbank und Probe richten sich ein, bevor gesichert wird.
 const WAIT_SECONDS = 300;
@@ -88,6 +100,7 @@ const state = {
   serverEnv: undefined,
   releases: {},
   images: {},
+  caStarted: false,
   // Ohne eigene FLOVU_*, COMPOSE_* und DOCKER_* der Shell: Compose zöge sie den Dateien vor.
   composeEnv: composeEnvironment(withoutDockerOverrides(process.env), {}),
 };
@@ -200,30 +213,29 @@ const envText = (pairs) =>
     .map(([name, value]) => `${name}=${value}\n`)
     .join('');
 
-// Die Kopie des Repos für den Wegwerf-„Server“, daneben das Wegwerf-Zertifikat (openssl im Datenbank-Image,
-// einen Tag gültig) im Ordner, den Compose dem Türsteher als seine Wege einbindet — in der Kopie, nicht per
-// Override: deploy.sh soll compose.yml genau so lesen wie auf dem Server. Für andere lesbar: Der Türsteher
-// läuft nicht als Besitzer (der Schlüssel gilt nur für diesen Lauf).
-async function serverCopy(postgis) {
+// Die Kopie des Repos für den Wegwerf-„Server“. Die Zertifikatsstelle steht in der Kopie, nicht in einem Override:
+// deploy.sh soll compose.yml genau so lesen wie auf dem Server.
+function serverCopy() {
   const copy = join(state.tmp, 'repo');
   for (const part of SERVER_FILES) cpSync(join(ROOT, part), join(copy, part), { recursive: true });
   state.serverDir = join(copy, 'deploy', 'server');
   state.composeFile = join(state.serverDir, 'compose.yml');
-  const config = JSON.parse((await compose('A', ['config', '--format', 'json'])).stdout);
-  const dir = (config.services?.proxy?.volumes ?? []).find(
-    (volume) => volume.target === DYNAMIC_TARGET,
-  )?.source;
-  if (dir === undefined || !existsSync(dir))
-    fail(`Dienst proxy: kein Ordner nach ${DYNAMIC_TARGET}`);
-  const { cert, key } = await throwawayCertificate(run, postgis, [PUBLIC_HOST, OPERATOR_HOST]);
-  writeFileSync(join(dir, 'throwaway-cert.pem'), cert);
-  writeFileSync(join(dir, 'throwaway-key.pem'), key);
-  writeFileSync(join(dir, 'throwaway-certificate.yml'), throwawayCertificateYaml());
-  for (const file of readdirSync(dir)) chmodSync(join(dir, file), 0o644);
-  chmodSync(dir, 0o755);
+  const settings = join(state.serverDir, 'proxy', 'traefik.yml');
+  const parts = readFileSync(settings, 'utf8').split(/^ {4}acme:\r?\n/m);
+  if (parts.length !== 2) fail('proxy/traefik.yml: Zertifikatsstelle nicht genau einmal gefunden');
+  const stub = [
+    `      caServer: ${CA.directory}`,
+    `      caCertificates: [/acme/${CA.trusted}]`,
+  ];
+  writeFileSync(settings, parts.join(['    acme:', ...stub, ''].join('\n')));
+  // Der Türsteher läuft nicht als Besitzer der Kopie.
+  chmodSync(settings, 0o644);
+  const dynamic = join(state.serverDir, 'proxy', 'dynamic');
+  for (const file of readdirSync(dynamic)) chmodSync(join(dynamic, file), 0o644);
+  chmodSync(dynamic, 0o755);
 }
 
-async function setUp(postgis) {
+async function setUp() {
   const secretsDir = join(state.tmp, 'secrets');
   const acmeDir = join(state.tmp, 'acme');
   const stateDir = join(state.tmp, 'state');
@@ -284,9 +296,20 @@ async function setUp(postgis) {
     FLOVU_DEPLOY_STATE_DIR: posix(stateDir),
     FLOVU_DEPLOY_ENV_FILE: state.serverEnv,
     FLOVU_DEPLOY_WAIT_SECONDS: String(WAIT_SECONDS),
+    // Git-Bash machte aus dem Namen `/CN=…` für openssl sonst einen Windows-Pfad.
+    ...(process.platform === 'win32' ? { MSYS2_ARG_CONV_EXCL: '/CN=' } : {}),
   };
   state.stateDir = stateDir;
-  await serverCopy(postgis);
+  serverCopy();
+  const { cert, key } = await throwawayCertificate(run, TAGS.backup, CA.alias);
+  state.caFiles = {
+    'acme-stub.mjs': join(ROOT, 'tools', 'deploy-check', 'acme-stub.mjs'),
+    'ca-cert.pem': join(acmeDir, CA.trusted),
+    'ca-key.pem': join(state.tmp, 'ca-key.pem'),
+  };
+  // Lesbar für die Nutzer in den Containern; der Schlüssel gilt nur für diesen Lauf.
+  writeFileSync(state.caFiles['ca-cert.pem'], cert, { mode: 0o644 });
+  writeFileSync(state.caFiles['ca-key.pem'], key, { mode: 0o644 });
   // Werte, die nie in der Ausgabe oder den Zustandsdateien stehen dürfen.
   state.forbidden = {
     ...secrets,
@@ -310,11 +333,11 @@ function freePort() {
 // --- Skripte ---------------------------------------------------------------------------------------
 
 /** Startet deploy.sh oder rollback.sh; liefert { code, output } mit stdout und stderr zusammen. */
-function script(path, args = []) {
+function script(path, args = [], env = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(BASH, [path, ...args], {
       cwd: state.tmp,
-      env: state.scriptEnv,
+      env: { ...state.scriptEnv, ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -338,6 +361,8 @@ const deploy = (release) =>
   ]);
 const rollback = () => script(posix(join(state.serverDir, 'rollback.sh')));
 const recreateProxy = () => script(posix(join(state.serverDir, 'recreate-proxy.sh')));
+const temporaryCertificate = (verb, env) =>
+  script(posix(join(state.serverDir, 'temporary-certificate.sh')), [verb], env);
 
 function stateFile(name) {
   const path = join(state.stateDir, name);
@@ -414,7 +439,120 @@ async function runningFindings(expected, release) {
   return findings;
 }
 
+// --- Zertifikat ------------------------------------------------------------------------------------
+
+async function startCertificateAuthority() {
+  state.caStarted = true;
+  await run([
+    ...['run', '-d', '--name', CA.container, '--network', `${project}_public`],
+    ...['--network-alias', CA.alias, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL'],
+    ...Object.entries(state.caFiles).flatMap(([name, source]) => [
+      '--mount',
+      `type=bind,source=${source},target=/stub/${name},readonly`,
+    ]),
+    ...['--entrypoint', 'node', TAGS.backup, CA.script],
+  ]);
+  await waitFor('Attrappe der Zertifikatsstelle startet nicht', async () =>
+    (await authorityLog()).includes('bereit'),
+  );
+}
+
+// Zeilen der Attrappe: Aufträge, Ausstellungen und Ablehnungen mit den erfundenen Rechnernamen.
+async function authorityLog() {
+  const out = (await run(['logs', CA.container])).stdout;
+  return out.split('\n').filter((line) => line !== '');
+}
+const authorityExec = (args) => run(['exec', CA.container, ...args]);
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function waitFor(problem, done, seconds = 60) {
+  for (let left = seconds; !(await done()); left -= 1) {
+    if (left <= 0) fail(problem);
+    await pause(1000);
+  }
+}
+
+// Welches Zertifikat der Türsteher unter einem Namen zeigt, mit echtem Verbindungsaufbau von nebenan.
+async function shownCertificate(name) {
+  return JSON.parse((await authorityExec(['node', CA.script, 'peer', name])).stdout);
+}
+
+// Hält die Zertifikatsstelle, solange die Adresse „woanders hinzeigt“, von der Ausstellung ab.
+const authorityRefuses = (on) =>
+  authorityExec(on ? ['touch', '/tmp/refuse'] : ['rm', '-f', '/tmp/refuse']);
+
 // --- Ablauf ----------------------------------------------------------------------------------------
+
+async function checkTemporaryCertificate() {
+  return scriptFindings(
+    'temporary-certificate create',
+    await temporaryCertificate('create'),
+    true,
+  );
+}
+
+// Der Türsteher fragt für einen Namen nur an, wenn er kein Zertifikat dafür hat. Erst nach dem ersten Deployment prüfbar:
+// Vorher gibt es das Netz nicht, in dem die Attrappe steht. Für die Zeit davor zählt sein Protokoll: Ein Versuch ohne
+// erreichbare Zertifikatsstelle stünde dort als Fehler.
+async function checkNoRequestYet() {
+  const findings = [];
+  const log = await compose('A', ['logs', '--no-color', 'proxy']);
+  if (/acme/i.test(`${log.stdout}${log.stderr}`)) {
+    findings.push('Türsteher versuchte mit Wegwerf-Zertifikat ein echtes zu holen (sein Protokoll)');
+  }
+  await startCertificateAuthority();
+  findings.push(...scriptFindings('recreate-proxy mit Wegwerf-Zertifikat', await recreateProxy(), true));
+  await pause(5000);
+  for (const name of [PUBLIC_HOST, OPERATOR_HOST]) {
+    if ((await shownCertificate(name)).issuer !== THROWAWAY_ISSUER) {
+      findings.push(`${name}: Türsteher zeigt nicht das Wegwerf-Zertifikat`);
+    }
+  }
+  if ((await authorityLog()).some((line) => line.startsWith('auftrag'))) {
+    findings.push('Türsteher bestellte trotz Wegwerf-Zertifikat ein echtes');
+  }
+  const again = await temporaryCertificate('create');
+  findings.push(...scriptFindings('temporary-certificate create neben laufender Fassung', again, false));
+  return findings;
+}
+
+async function checkAddressElsewhere() {
+  await authorityRefuses(true);
+  const result = await temporaryCertificate('remove', { FLOVU_DEPLOY_WAIT_SECONDS: '15' });
+  const findings = scriptFindings('temporary-certificate remove (Adresse zeigt woanders hin)', result, false);
+  if (!/Kein echtes Zertifikat/.test(result.output)) findings.push('Meldung nennt das fehlende Zertifikat nicht');
+  if (!(await authorityLog()).includes(`abgelehnt ${PUBLIC_HOST}`)) {
+    findings.push('Türsteher fragte die Zertifikatsstelle nicht an');
+  }
+  // Ohne passendes Zertifikat nimmt er keine Verbindung an, auch nicht mit einem eigenen.
+  if ((await shownCertificate(PUBLIC_HOST)).answered) findings.push('Türsteher antwortet ohne echtes Zertifikat');
+  return findings;
+}
+
+async function checkRealCertificate() {
+  await authorityRefuses(false);
+  const findings = scriptFindings('temporary-certificate remove', await temporaryCertificate('remove'), true);
+  if (!(await shownCertificate(PUBLIC_HOST)).trusted) {
+    findings.push('Restaurant-Name: kein Zertifikat der Zertifikatsstelle');
+  }
+  await waitFor('Betreiber-Name: kein Zertifikat der Zertifikatsstelle', async () =>
+    (await shownCertificate(OPERATOR_HOST)).trusted,
+  );
+  findings.push(...(await runningFindings('A', 'A')));
+  return findings;
+}
+
+// Danach erstellten mehrere Schritte den Türsteher neu; das Zertifikat liegt im Ordner FLOVU_ACME_DIR und bleibt.
+async function checkCertificateKept() {
+  const findings = [];
+  const issued = (await authorityLog()).filter((line) => line.startsWith('ausgestellt'));
+  for (const name of [PUBLIC_HOST, OPERATOR_HOST]) {
+    if (!(await shownCertificate(name)).trusted) findings.push(`${name}: echtes Zertifikat verloren`);
+    const count = issued.filter((line) => line === `ausgestellt ${name}`).length;
+    if (count !== 1) findings.push(`${name}: ${count} Zertifikate ausgestellt, erwartet 1`);
+  }
+  return findings;
+}
 
 async function checkFirstDeploy() {
   const result = await deploy('A');
@@ -584,6 +722,11 @@ async function checkAllowReadByCompose() {
 }
 
 async function cleanUp() {
+  // Vor dem Projekt: Die Attrappe hängt in dessen Netz und hielte es fest.
+  if (state.caStarted) {
+    const removed = await run(['rm', '-f', CA.container], { allowFail: true }).catch(() => undefined);
+    if (removed?.code !== 0) console.error(`Hinweis: Container ${CA.container} von Hand entfernen.`);
+  }
   if (state.composeFile !== undefined) {
     // Bleibt etwas stehen, belegt es die festen Subnetze für den nächsten Lauf: melden, aber den eigentlichen
     // Fehler des Laufs nicht verdecken.
@@ -632,18 +775,21 @@ process.once('SIGTERM', onSignal);
 
 try {
   state.tmp = mkdtempSync(join(tmpdir(), 'fluvo-deploy-check-'));
-  const postgis = postgisImageFromDockerfile(readFileSync(join(ROOT, 'Dockerfile'), 'utf8'));
-  if (postgis === undefined) fail('Dockerfile: POSTGIS_IMAGE nicht mit Tag und Digest gepinnt');
   await buildImages();
-  await setUp(postgis);
+  await setUp();
   // Jeder Schritt baut auf dem vorigen auf; nach einem Befund ist der Rest nicht mehr aussagekräftig.
   const steps = [
+    ['Wegwerf-Zertifikat vor dem ersten Start', checkTemporaryCertificate],
     ['deploy A: erstes Deployment, Lebenszeichen zeigt A', checkFirstDeploy],
+    ['mit Wegwerf-Zertifikat: keine Anfrage an die Zertifikatsstelle', checkNoRequestYet],
+    ['Adresse zeigt noch woanders hin: kein Zertifikat, klare Meldung', checkAddressElsewhere],
+    ['Adresse zeigt hierher: echtes Zertifikat für beide Namen', checkRealCertificate],
     ['deploy B: Lebenszeichen zeigt B, A ist die vorige Fassung', checkSecondDeploy],
     ['deploy C: wird nie gesund, scheitert, B läuft weiter', checkBrokenDeploy],
     ['rollback: A läuft, Warnung nur bei Umbau seit A', checkRollback],
     ['alter Name in der Server-Umgebungsdatei bricht vor jedem Schritt ab', checkLegacyName],
     ['Erlaubnisliste in einer Zeilenform, die Compose anders lesen kann: Abbruch oder enger Türsteher', checkAllowReadByCompose],
+    ['echtes Zertifikat bleibt über jedes Neuerstellen', checkCertificateKept],
   ];
   for (const [label, check] of steps) {
     if (!(await step(label, check))) break;

@@ -17,14 +17,15 @@ const OWN_VOLUME = /^fluvo-restore-check-[a-z0-9]{4,16}-spool$/;
 const DATABASE = 'fluvo';
 const SUPERUSER = 'postgres';
 // Ohne diese Zeilen im Original bewiese der Vergleich nichts: zwei Restaurants samt Protokoll, dazu je ein Eintrag im
-// Verzeichnis, in den Rechnungsdaten und im Vertrag des Betreibers (ADR 0069, Nachträge 2026-12-16 und 2026-12-22).
-// Tabelle → Mindestzahl.
+// Verzeichnis, in den Rechnungsdaten und im Vertrag des Betreibers (ADR 0069, Nachträge 2026-12-16 und 2026-12-22) und
+// zwei Kundeneinträge. Tabelle → Mindestzahl.
 const SEEDED = [
   ['public.tenants', 2],
   ['public.order_events', 2],
   ['public.tenant_directory', 1],
   ['public.operator_billing_details', 1],
   ['public.operator_contract_versions', 1],
+  ['public.customers', 2],
 ];
 // Privater age-Schlüssel wie in apps/backup/src/decrypt.ts; zum Schwärzen jede ähnliche Zeichenfolge.
 const SECRET_KEY_LINE = /^AGE-SECRET-KEY-1[02-9AC-HJ-NP-Z]{58}$/;
@@ -69,15 +70,22 @@ export function restoreOverrideYaml(config, spoolVolume) {
   return yaml.includes('\nvolumes:\n') ? `${yaml}${spool}` : `${yaml}volumes:\n${spool}`;
 }
 
+// Der Dienst zum Öffnen: ohne Protokoll und ohne Netz (deploy/server/compose.yml), denn seine Ausgabe ist Klartext.
+const OPEN = ['run', '--rm', '--no-deps', '-T', 'backup-open'];
+// Scheitert eine Zeile beim Einspielen, schriebe Postgres sie mit Inhalt in sein eigenes Protokoll. Der Fehler kommt
+// weiter beim Aufrufer an; nur das Protokoll des Servers bekommt ihn nicht.
+const QUIET_SERVER_LOG = 'PGOPTIONS=-c log_min_messages=panic';
+
 function pipelineArgs(name) {
   return {
-    // Ohne abhängige Dienste: Öffnen braucht weder Datenbank noch Probe.
-    decrypt: ['run', '--rm', '--no-deps', '-T', 'backup', 'decrypt', name],
+    decrypt: [...OPEN, 'decrypt', name],
     // Als Superuser über den Socket im Datenbank-Container (pg_hba: postgres nur peer), in eine
     // Transaktion: Ein Fehler lässt die leere Datenbank leer.
     restore: [
       'exec',
       '-T',
+      '-e',
+      QUIET_SERVER_LOG,
       'db',
       'pg_restore',
       '-U',
@@ -101,7 +109,25 @@ export function restorePipeline(name) {
 /** Die Zeile für die Anleitung, mit `<name>` an der Stelle des Sicherungsnamens. */
 export function restoreShellLine() {
   const { decrypt, restore } = pipelineArgs('<name>');
-  return `docker compose ${decrypt.join(' ')} | docker compose ${restore.join(' ')}`;
+  const shell = (args) => args.map((arg) => (arg === QUIET_SERVER_LOG ? `'${arg}'` : arg)).join(' ');
+  return `docker compose ${shell(decrypt)} | docker compose ${shell(restore)}`;
+}
+
+/** Argumente nach `docker compose` für das Öffnen des Löschregisters; der Schlüssel kommt über stdin. */
+export function registerDecryptArgs() {
+  return [...OPEN, 'register-decrypt'];
+}
+
+/** Ein Container des Dienstes zum Öffnen, wie `docker inspect` ihn zeigt: ohne Protokoll, ohne Netz, Ordner nur lesbar. */
+export function openServiceFindings(container) {
+  const findings = [];
+  if (container?.HostConfig?.LogConfig?.Type !== 'none') {
+    findings.push('backup-open: Docker schreibt ein Protokoll der Ausgabe');
+  }
+  if (container?.HostConfig?.NetworkMode !== 'none') findings.push('backup-open: hat ein Netz');
+  const folder = (container?.Mounts ?? []).find((mount) => mount?.Destination === '/backups');
+  if (folder?.RW !== false) findings.push('backup-open: Sicherungsordner nicht nur lesbar eingebunden');
+  return findings;
 }
 
 /** Nur die Zeile mit dem privaten Schlüssel aus der Ausgabe von age-keygen. */

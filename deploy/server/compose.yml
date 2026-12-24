@@ -10,9 +10,10 @@
 #
 # Kein Dienst läuft als root, jeder ohne Linux-Fähigkeiten, ohne neue Rechte, mit nur lesbarem Dateisystem
 # und Speichergrenze. Protokolle: keine eigene Einstellung — es gilt der Docker-Dienst (journald,
-# deploy/server/host); einzige Ausnahme ist der Betreiber-Container ohne Protokoll, weil seine Ausgabe
-# Einladungs-Links und Drucker-Schlüssel enthalten kann (ADR 0064). Images nur mit Digest: PostGIS und
-# Traefik wie im Repo festgeschrieben, die drei eigenen Images aus der Registry.
+# deploy/server/host). Ohne Protokoll laufen nur zwei Dienste (ADR 0064): der Betreiber-Container, weil seine
+# Ausgabe Einladungs-Links und Drucker-Schlüssel enthalten kann, und backup-open, dessen Ausgabe der Klartext
+# einer Sicherung ist. Images nur mit Digest: PostGIS und Traefik wie im Repo festgeschrieben, die drei eigenen
+# Images aus der Registry.
 #
 # Umgebung beim Aufruf (nichts davon ist geheim):
 #   FLOVU_APP_IMAGE, FLOVU_BACKUP_IMAGE, FLOVU_OPS_IMAGE   eigene Images mit @sha256-Digest
@@ -44,7 +45,7 @@
 #   5. Firewall des Servers: eingehend nur 22, 80 und 443. Für veröffentlichte Ports umgeht Docker die
 #      Firewall-Regeln — deshalb veröffentlicht nur der Türsteher Ports.
 #
-# Betreiber-Container nur einzeln, nie mit `up`: `docker compose run --rm ops <Befehl>`.
+# Betreiber-Container und backup-open nur einzeln, nie mit `up`: `docker compose run --rm ops <Befehl>`.
 
 name: fluvo
 
@@ -252,6 +253,29 @@ services:
       backup: {}
       probe: {}
       backup-egress: {}
+
+  # Öffnen im Ernstfall (docs/betrieb-ernstfall.md, Schritte 5 und 6): `decrypt` und `register-decrypt` schreiben den
+  # Klartext nach stdout, für die Leitung zum nächsten Befehl. Deshalb ein eigener Dienst statt `backup`: Der
+  # Docker-Dienst schriebe diese Ausgabe sonst mit. Kein Netz, keine Umgebungsdatei, der Sicherungsordner nur lesend —
+  # Öffnen braucht sonst nichts; der Schlüssel kommt über stdin. Holen (`fetch`, `register-fetch`) bleibt bei `backup`:
+  # Das braucht den Ausgang und gibt nur Namen und Zahlen aus.
+  backup-open:
+    <<: *hardening
+    image: ${FLOVU_BACKUP_IMAGE:?FLOVU_BACKUP_IMAGE fehlt}
+    user: '999:999'
+    mem_limit: 512m
+    profiles: [ops]
+    network_mode: none
+    logging:
+      driver: none
+    tmpfs: [/tmp, '/var/lib/postgresql/data:size=1m']
+    environment:
+      FLOVU_BACKUP_DIR: /backups
+    volumes:
+      - type: volume
+        source: backup-spool
+        target: /backups
+        read_only: true
 
   # Wegwerf-Probe (ADR 0062 D3): Datenverzeichnis nur im Arbeitsspeicher, ein Neustart leert sie ganz.
   # PGDATA liegt eine Ebene tiefer, weil der tmpfs root gehört: so legt der Nutzer postgres den Ordner selbst

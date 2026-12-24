@@ -28,7 +28,7 @@ secret_files=(db.env app.env ops.env backup.env backup-probe.env)
 # Ohne diese Dateien startet die Aufstellung nicht; geprüft vor dem Tausch.
 required=(
   deploy/server/deploy.sh deploy/server/rollback.sh deploy/server/recreate-proxy.sh deploy/server/lib.sh
-  deploy/server/compose.yml
+  deploy/server/temporary-certificate.sh deploy/server/compose.yml
   deploy/server/legacy-env-names.txt deploy/server/postgres/pg_hba.conf deploy/server/proxy/traefik.yml
   deploy/server/proxy/dynamic/fluvo.yml docker/postgres/init/20-fluvo-roles.sh
   docker/postgres/init/30-fluvo-backup-role.sh docker/postgres/init/40-fluvo-operator-role.sh
@@ -330,7 +330,7 @@ done
 shopt -u nullglob dotglob
 if ((${#extra[@]} > 0)); then
   ((drop_proxy_files)) ||
-    stop "Im laufenden proxy/dynamic liegen Dateien, die nicht in der Aufstellung sind: ${extra[*]}. Der Tausch entfernte sie samt ihrer Wege am Türsteher. Erst klären (etwa Wegwerf-Zertifikat wie in docs/betrieb-ernstfall.md, Schritt 8, löschen); bewusst ohne sie weiter mit --drop-proxy-files als erstem Argument. Nichts getauscht."
+    stop "Im laufenden proxy/dynamic liegen Dateien, die nicht in der Aufstellung sind: ${extra[*]}. Der Tausch entfernte sie samt ihrer Wege am Türsteher. Erst klären (ein Wegwerf-Zertifikat, throwaway-…, löscht temporary-certificate.sh remove: docs/betrieb-ernstfall.md, Schritt 8); bewusst ohne sie weiter mit --drop-proxy-files als erstem Argument. Nichts getauscht."
   echo "WARNUNG: --drop-proxy-files: entfernt aus proxy/dynamic: ${extra[*]}"
 fi
 # Erst den Namen in server.env, dann der Tausch: Die neue Aufstellung verlangt ihn bei jedem Compose-Aufruf. Bricht

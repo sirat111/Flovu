@@ -257,3 +257,15 @@ Entschieden von Sirat (E16 am 2026-12-02, Umsetzung am 2026-12-11), gebaut in AP
 ## Nachtrag 2026-12-12 · Einwilligung am Telefon und Rückruf-Zettel (AP-221)
 
 [ADR 0074](0074-rueckruf-zettel-im-kern.md) ergänzt Abschnitt 1 um die Frage am Telefon (Fassung 2) und die Abschnitte 4, 5 und 7 um den Rückruf-Zettel mit der Zielart `callback_ticket`. Seit 2026-12-14 gilt dazu: Ein „Ja“ am Telefon legt einen Eintrag neu an oder frischt ihn bei gleicher Adresse auf, ersetzt aber nie eine andere gemerkte Adresse (ADR 0074 B7). An der Annahme bleibt es beim Auffrischen.
+
+## Nachtrag 2026-12-24 · Zeitgrenze des Löschregisters nach einem Einbruch (zu Abschnitt 7)
+
+**Status:** vorgeschlagen (`architect`, 2026-12-24); gilt mit Sirats Zustimmung. Schränkt das Restrisiko „gefälschte Register-Objekte“ aus Abschnitt 7 ein.
+
+1. **Woran der Zeitpunkt hängt.** `register-fetch --before <UTC-Zeitpunkt>` nimmt nur Einträge, die der Speicher vorher abgelegt hat. Maßgeblich ist allein dessen eigenes `LastModified` (streng kleiner), nicht `occurred_at`, die Nummer im Namen oder das Sperr-Datum: Die setzt der Server, und mit ihm, wer ihn übernommen hat.
+2. **Nie still.** Fehlt die Zeit bei einem Eintrag oder kam er zwischen Auflisten und Holen neu an, bricht der Lauf ab. Der Zeitpunkt wird als UTC im festen Format verlangt und darf nicht in der Zukunft liegen. Danach enthält der Ordner genau die Auswahl; Ausgeschlossene werden gezählt.
+3. **Noch einmal abgelegte Einträge.** Wer anlegen darf, kann unter einem vorhandenen Namen eine neue Fassung ablegen; die echte Löschung trägt dann eine spätere Zeit und fiele heraus. Der Lauf meldet Ausgeschlossene mit kleinerer Nummer als ein Aufgenommener gesondert (`excluded_out_of_order`; kann auch harmlos sein). Frühere Fassungen werden nicht gelesen, der Lese-Zugang bleibt ohne `ListBucketVersions`.
+4. **Echte Löschungen nach dem Zeitpunkt** sind mit ausgeschlossen und nach Rücksprache mit dem Restaurant von Hand nachzuholen ([betrieb-ernstfall.md](../betrieb-ernstfall.md), Schritt 6). Was nach Frist fällig ist, holt die tägliche Durchsicht selbst nach. Ob das Nachfragen für Art. 17 DSGVO genügt, klärt der Anwalt (Q10).
+5. **Offen:** Die gefälschten Einträge bleiben bis zum Ende ihrer Aufbewahrung im Speicher. Ein zweites Rückspielen in dieser Zeit bräuchte eine Grenze nach unten **und** oben; gebaut ist nur „vorher“.
+
+Kein neues Image, keine neue Abhängigkeit, kein neuer Dienst. Die Grenze gilt nur für das Register; bei der Sicherung selbst wählt der Betreiber den Namen von Hand.

@@ -17,30 +17,31 @@ import { expectOnly, naming } from './findings.test-support.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (...parts) => readFileSync(join(ROOT, ...parts), 'utf8');
 
-// true: Genau ein `logging:` in der Datei, und zwar beim Dienst `ops`.
-function onlyOpsLoggingOff(text) {
+// true: `logging:` steht genau einmal bei jedem der genannten Dienste und sonst nirgends, immer genau `driver: none`.
+function loggingOffOnlyIn(text, services) {
   const lines = text.split(/\r?\n/).filter((line) => !/^\s*#/.test(line));
-  const start = lines.findIndex((line) => /^ {2}ops:\s*$/.test(line));
-  if (start === -1) return false;
-  const after = lines.slice(start + 1).findIndex((line) => /^ {0,2}\S/.test(line));
-  const end = after === -1 ? lines.length : start + 1 + after;
-
   const logging = lines.flatMap((line, index) => (/^\s*logging\s*:/.test(line) ? [index] : []));
-  if (logging.length !== 1) return false;
-  const [at] = logging;
-  if (at <= start || at >= end) return false;
-  // Der Block von `logging:` reicht bis zum nächsten Schlüssel auf derselben oder einer höheren Ebene.
-  const rest = lines.slice(at + 1, end).findIndex((line) => /^ {0,4}\S/.test(line));
-  const block = lines
-    .slice(at, rest === -1 ? end : at + 1 + rest)
-    .map((line) => line.trimEnd())
-    .filter((line) => line !== '');
-  const none = String.raw`driver:\s*(?:none|'none'|"none")`;
-  const inline = new RegExp(String.raw`^ {4}logging:\s*\{\s*${none}\s*\}$`);
-  const nested = new RegExp(String.raw`^ {6}${none}$`);
-  return block.length === 1
-    ? inline.test(block[0])
-    : block.length === 2 && block[0] === '    logging:' && nested.test(block[1]);
+  if (logging.length !== services.length) return false;
+  return services.every((service) => {
+    const start = lines.indexOf(`  ${service}:`);
+    if (start === -1) return false;
+    const after = lines.slice(start + 1).findIndex((line) => /^ {0,2}\S/.test(line));
+    const end = after === -1 ? lines.length : start + 1 + after;
+    const at = logging.find((index) => index > start && index < end);
+    if (at === undefined) return false;
+    // Der Block von `logging:` reicht bis zum nächsten Schlüssel auf derselben oder einer höheren Ebene.
+    const rest = lines.slice(at + 1, end).findIndex((line) => /^ {0,4}\S/.test(line));
+    const block = lines
+      .slice(at, rest === -1 ? end : at + 1 + rest)
+      .map((line) => line.trimEnd())
+      .filter((line) => line !== '');
+    const none = String.raw`driver:\s*(?:none|'none'|"none")`;
+    const inline = new RegExp(String.raw`^ {4}logging:\s*\{\s*${none}\s*\}$`);
+    const nested = new RegExp(String.raw`^ {6}${none}$`);
+    return block.length === 1
+      ? inline.test(block[0])
+      : block.length === 2 && block[0] === '    logging:' && nested.test(block[1]);
+  });
 }
 
 const SUBNETS = {
@@ -524,18 +525,23 @@ describe('Dateien der Server-Aufstellung im Repo', () => {
     expect(secretsExampleFindings(files)).toEqual([]);
   });
 
-  // Nur der Betreiber-Container schaltet sein Protokoll ab: Seine Ausgabe kann Einladungs-Links und
-  // Drucker-Schlüssel tragen (ADR 0057). Alle anderen Dienste behalten die Einstellung des Docker-Dienstes.
-  it('Compose-Datei: Protokoll nur beim Betreiber-Container abgeschaltet, sonst keine eigene Einstellung', () => {
-    expect(onlyOpsLoggingOff(read('deploy', 'server', 'compose.yml'))).toBe(true);
+  // Zwei Dienste schalten ihr Protokoll ab: der Betreiber-Container, weil seine Ausgabe Einladungs-Links und
+  // Drucker-Schlüssel tragen kann (ADR 0057), und der Dienst zum Öffnen einer Sicherung, weil seine Ausgabe ihr
+  // Klartext ist. Alle anderen Dienste behalten die Einstellung des Docker-Dienstes.
+  it('Compose-Datei: Protokoll nur beim Betreiber-Container und beim Öffnen abgeschaltet', () => {
+    const compose = read('deploy', 'server', 'compose.yml');
+    expect(loggingOffOnlyIn(compose, ['backup-open', 'ops'])).toBe(true);
   });
 
   it('Prüfung des Protokoll-Blocks: unter logging von ops steht genau driver: none', () => {
     const compose = (logging) =>
       ['services:', '  app:', '    image: x', '  ops:', '    image: y', ...logging, '    networks:', '      migrate: {}', ''].join('\n');
-    expect(onlyOpsLoggingOff(compose(['    logging:', '      driver: none']))).toBe(true);
-    expect(onlyOpsLoggingOff(compose(['    logging: { driver: none }']))).toBe(true);
-    expect(onlyOpsLoggingOff(compose(["    logging:", "      driver: 'none'"]))).toBe(true);
+    expect(loggingOffOnlyIn(compose(['    logging:', '      driver: none']), ['ops'])).toBe(true);
+    expect(loggingOffOnlyIn(compose(['    logging: { driver: none }']), ['ops'])).toBe(true);
+    expect(loggingOffOnlyIn(compose(['    logging:', "      driver: 'none'"]), ['ops'])).toBe(true);
+    // Beim falschen Dienst oder bei einem zu viel.
+    expect(loggingOffOnlyIn(compose(['    logging: { driver: none }']), ['app'])).toBe(false);
+    expect(loggingOffOnlyIn(compose(['    logging: { driver: none }']), ['app', 'ops'])).toBe(false);
     for (const logging of [
       ['    logging:', '      driver: none', '      options:', '        max-size: 1m'],
       ['    logging:', '      options:', '        max-size: 1m', '      driver: none'],
@@ -544,7 +550,7 @@ describe('Dateien der Server-Aufstellung im Repo', () => {
       ['    logging:'],
       [],
     ]) {
-      expect(onlyOpsLoggingOff(compose(logging)), logging.join(' | ')).toBe(false);
+      expect(loggingOffOnlyIn(compose(logging), ['ops']), logging.join(' | ')).toBe(false);
     }
   });
 

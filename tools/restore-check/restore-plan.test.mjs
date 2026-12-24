@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TENANTS_COLUMN_PRIVILEGES } from '../pilot-db/pilot-db.mjs';
 import {
@@ -7,6 +8,7 @@ import {
   catalogueFindings,
   cleanupSteps,
   digestFindings,
+  openServiceFindings,
   ownershipFindings,
   parseDigests,
   parseRowCounts,
@@ -14,6 +16,7 @@ import {
   schemaObjectFindings,
   projectNames,
   redactor,
+  registerDecryptArgs,
   restoreOverrideYaml,
   restorePipeline,
   restoreShellLine,
@@ -50,6 +53,8 @@ const CONFIG = {
 const IDENTITY = `AGE-SECRET-KEY-1${'Q'.repeat(58)}`;
 const RECIPIENT = `age1${'q'.repeat(58)}`;
 const NAME = ['fluvo-fluvo-20261119T101500Z', 'dump', 'age'].join('.');
+
+const doc = (file) => readFileSync(new URL(`../../docs/${file}`, import.meta.url), 'utf8');
 
 describe('projectNames', () => {
   it('gibt altem und neuem Server je einen eigenen Namen, nie den des Servers', () => {
@@ -104,10 +109,12 @@ describe('restoreOverrideYaml', () => {
 describe('restorePipeline', () => {
   it('öffnet ohne abhängige Dienste und spielt als Superuser im Datenbank-Container zurück', () => {
     expect(restorePipeline(NAME)).toEqual({
-      decrypt: ['run', '--rm', '--no-deps', '-T', 'backup', 'decrypt', NAME],
+      decrypt: ['run', '--rm', '--no-deps', '-T', 'backup-open', 'decrypt', NAME],
       restore: [
         'exec',
         '-T',
+        '-e',
+        'PGOPTIONS=-c log_min_messages=panic',
         'db',
         'pg_restore',
         '-U',
@@ -137,9 +144,60 @@ describe('restorePipeline', () => {
 describe('restoreShellLine', () => {
   it('ist genau die Zeile aus beiden Befehlen, mit Platzhalter statt Namen', () => {
     expect(restoreShellLine()).toBe(
-      'docker compose run --rm --no-deps -T backup decrypt <name> ' +
-        '| docker compose exec -T db pg_restore -U postgres -d fluvo --single-transaction --exit-on-error',
+      'docker compose run --rm --no-deps -T backup-open decrypt <name> ' +
+        "| docker compose exec -T -e 'PGOPTIONS=-c log_min_messages=panic' db " +
+        'pg_restore -U postgres -d fluvo --single-transaction --exit-on-error',
     );
+  });
+
+  // Die Anleitungen tragen dieselbe Zeile wie die Probe; nur die Abkürzung für `docker compose` und der Platzhalter
+  // des Namens sind dort andere.
+  it('steht so in der Ernstfall-Anleitung und in der Betriebs-Doku', () => {
+    const guide = (dc, name) =>
+      restoreShellLine().replaceAll('docker compose', dc).replace('<name>', name);
+    expect(doc('betrieb-ernstfall.md')).toContain(guide('$dc', '$n'));
+    expect(doc('entwicklung.md')).toContain(guide('<dc>', '<name>'));
+  });
+});
+
+describe('registerDecryptArgs', () => {
+  it('öffnet das Löschregister im selben Dienst ohne Protokoll und Netz, wie die Anleitung es nennt', () => {
+    expect(registerDecryptArgs()).toEqual([
+      'run',
+      '--rm',
+      '--no-deps',
+      '-T',
+      'backup-open',
+      'register-decrypt',
+    ]);
+    expect(doc('betrieb-ernstfall.md')).toContain(`$dc ${registerDecryptArgs().join(' ')} |`);
+  });
+
+  it('kein Befehl der Anleitungen öffnet noch im Dienst mit Protokoll', () => {
+    for (const file of ['betrieb-ernstfall.md', 'entwicklung.md']) {
+      expect(doc(file), file).not.toMatch(/\bbackup (?:register-)?decrypt\b/);
+    }
+  });
+});
+
+describe('openServiceFindings', () => {
+  const good = { HostConfig: { LogConfig: { Type: 'none' }, NetworkMode: 'none' }, Mounts: [{ Destination: '/backups', RW: false }] };
+  it('nimmt einen Container ohne Protokoll, ohne Netz und mit nur lesbarem Ordner an', () => {
+    expect(openServiceFindings(good)).toEqual([]);
+  });
+
+  it('meldet Protokoll, Netz und beschreibbaren Ordner einzeln', () => {
+    const withHost = (host) => ({ ...good, HostConfig: { ...good.HostConfig, ...host } });
+    expect(openServiceFindings(withHost({ LogConfig: { Type: 'json-file' } }))).toEqual([
+      expect.stringMatching(/Protokoll/),
+    ]);
+    expect(openServiceFindings(withHost({ NetworkMode: 'bridge' }))).toEqual([
+      expect.stringMatching(/Netz/),
+    ]);
+    expect(
+      openServiceFindings({ ...good, Mounts: [{ Destination: '/backups', RW: true }] }),
+    ).toEqual([expect.stringMatching(/lesbar/)]);
+    expect(openServiceFindings(undefined)).toHaveLength(3);
   });
 });
 
@@ -210,6 +268,7 @@ describe('parseRowCounts', () => {
 describe('rowCountFindings', () => {
   const before = new Map([
     ['drizzle.__drizzle_migrations', 45],
+    ['public.customers', 2],
     ['public.operator_billing_details', 1],
     ['public.operator_contract_versions', 1],
     ['public.order_events', 6],
@@ -224,6 +283,7 @@ describe('rowCountFindings', () => {
   it('meldet fehlende, zusätzliche und abweichende Tabellen beim Namen, ohne Werte', () => {
     const after = new Map([
       ['drizzle.__drizzle_migrations', 45],
+      ['public.customers', 2],
       ['public.operator_contract_versions', 1],
       ['public.order_events', 5],
       ['public.tenant_directory', 1],
@@ -240,7 +300,7 @@ describe('rowCountFindings', () => {
   });
 
   // Ohne eine Zeile im Original bewiese der Vergleich für diese Tabellen nichts: Null gleich null.
-  it('verlangt Testdaten in mindestens zwei Restaurants samt Protokoll, dazu Verzeichnis, Rechnungsdaten und Vertrag', () => {
+  it('verlangt Testdaten in mindestens zwei Restaurants samt Protokoll, dazu Verzeichnis, Rechnungsdaten, Vertrag und Kundeneinträge', () => {
     const thin = new Map([
       ['public.operator_billing_details', 0],
       ['public.order_events', 0],
@@ -252,6 +312,7 @@ describe('rowCountFindings', () => {
       'public.tenant_directory: weniger als 1 Zeilen im Original',
       'public.operator_billing_details: weniger als 1 Zeilen im Original',
       'public.operator_contract_versions: weniger als 1 Zeilen im Original',
+      'public.customers: weniger als 2 Zeilen im Original',
     ]);
   });
 });

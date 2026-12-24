@@ -107,22 +107,23 @@ describe('prepare-server.sh on a new server', SUITE, () => {
     expect(host.read('app/deploy/server/compose.yml')).toBe('# zwei\n');
   });
 
-  // Ohne den Notweg-Befehl (docs/betrieb-ernstfall.md Abschnitt 10) gäbe es auf dem Server keinen geprüften Weg, den
-  // Türsteher neu zu erstellen.
-  it('refuses a bundle without the command that recreates the proxy, and changes nothing', async ({
-    host,
-  }) => {
-    const result = await host.run([
-      HOST,
-      RECIPIENT,
-      host.bundle('eins', { without: 'deploy/server/recreate-proxy.sh' }),
-      OPERATOR_HOST,
-    ]);
-    expect(result.code).not.toBe(0);
-    expect(result.output).toContain('deploy/server/recreate-proxy.sh fehlt');
-    expect(result.output).not.toContain(DONE);
-    expect(host.exists('app/deploy/server/compose.yml')).toBe(false);
-  });
+  // Ohne sie gäbe es auf dem Server keinen geprüften Weg, den Türsteher neu zu erstellen bzw. vor dem Umstellen der
+  // Adresse zu starten (docs/betrieb-ernstfall.md Abschnitt 10 und Schritt 6).
+  it.for(['deploy/server/recreate-proxy.sh', 'deploy/server/temporary-certificate.sh'])(
+    'refuses a bundle without %s, and changes nothing',
+    async (without, { host }) => {
+      const result = await host.run([
+        HOST,
+        RECIPIENT,
+        host.bundle('eins', { without }),
+        OPERATOR_HOST,
+      ]);
+      expect(result.code).not.toBe(0);
+      expect(result.output).toContain(`${without} fehlt`);
+      expect(result.output).not.toContain(DONE);
+      expect(host.exists('app/deploy/server/compose.yml')).toBe(false);
+    },
+  );
 
   it.for([
     { label: 'the restaurant host name', name: HOST },
