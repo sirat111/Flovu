@@ -22,6 +22,7 @@ const NAME = {
   app: '\\bapp\\b',
   db: '\\bdb\\b',
   backup: '\\bbackup\\b(?!-)',
+  'backup-open': '\\bbackup-open\\b',
   'backup-probe': '\\bbackup-probe\\b',
   ops: '\\bops\\b',
   public: '\\bpublic\\b',
@@ -40,7 +41,9 @@ const PUBLIC_HOST = 'test.flovu.test';
 // Eigener Rechnername des Betreiber-Bereichs (ADR 0071 Punkt 1), ebenso erfunden.
 const OPERATOR_HOST = 'betrieb.flovu.test';
 const built = (name) => `registry.fluvo.test/${name}:0.0.0-check@sha256:${'a'.repeat(64)}`;
-const SERVICES = ['proxy', 'app', 'db', 'backup', 'backup-probe', 'ops'];
+const SERVICES = ['proxy', 'app', 'db', 'backup', 'backup-open', 'backup-probe', 'ops'];
+// Nur per `run --rm` und ohne Protokoll des Docker-Dienstes.
+const RUN_ONLY = ['ops', 'backup-open'];
 const NETWORKS = ['public', 'edge', 'database', 'backup', 'probe', 'backup-egress', 'migrate'];
 
 // Eingebundene Konfigurationsdatei aus dem Repo, nur lesend (Pfad erkennbar erfunden).
@@ -214,6 +217,15 @@ function goodCompose() {
         volumes: [named('backup-spool', '/var/lib/fluvo-backup')],
         networks: { backup: null, probe: null, 'backup-egress': null },
       }),
+      'backup-open': hardened('999:999', {
+        image: built('fluvo-backup'),
+        profiles: ['ops'],
+        environment: { FLOVU_BACKUP_DIR: '/backups' },
+        volumes: [{ ...named('backup-spool', '/backups'), read_only: true }],
+        // Seine Ausgabe ist der geöffnete Abzug bzw. die geöffnete Löschliste: kein Protokoll, kein Netz.
+        logging: { driver: 'none' },
+        network_mode: 'none',
+      }),
       'backup-probe': hardened('999:999', {
         image: POSTGIS,
         environment: {
@@ -255,10 +267,10 @@ function goodCompose() {
   };
 }
 
-// Der Betreiber-Container läuft nur per `run --rm` und hat deshalb keine Neustart-Regel.
+// Was nur per `run --rm` läuft, hat keine Neustart-Regel.
 function fixture() {
   const config = goodCompose();
-  delete config.services.ops.restart;
+  for (const service of RUN_ONLY) delete config.services[service].restart;
   return config;
 }
 
@@ -357,7 +369,7 @@ describe('Image-Pins', () => {
     );
   });
 
-  it.each(['app', 'backup', 'ops'])('meldet %s mit Image ohne Digest', (service) => {
+  it.each(['app', 'backup', 'backup-open', 'ops'])('meldet %s mit Image ohne Digest', (service) => {
     expectOnly(
       changed((c) => (c.services[service].image = `registry.fluvo.test/fluvo-${service}:latest`)),
       NAME[service],
@@ -1173,7 +1185,7 @@ describe('composeFindings: Härtung jedes Dienstes', () => {
     );
   });
 
-  it.each(SERVICES.filter((service) => service !== 'ops'))(
+  it.each(SERVICES.filter((service) => !RUN_ONLY.includes(service)))(
     'meldet %s ohne restart: unless-stopped',
     (service) => {
       expectOnly(
@@ -1200,7 +1212,7 @@ describe('composeFindings: Härtung jedes Dienstes', () => {
 
 // Die Ausgabe des Betreiber-Containers kann Einladungs-Links und Drucker-Schlüssel tragen; sie darf nicht ins
 // journald des Docker-Dienstes (ADR 0057, ADR 0064). Nur er schaltet deshalb sein Protokoll ab; alle anderen
-// Dienste behalten die Einstellung des Docker-Dienstes.
+// Dienste behalten die Einstellung des Docker-Dienstes; Ausnahme ist nur der Dienst zum Öffnen (unten).
 describe('composeFindings: Protokoll des Betreiber-Containers', () => {
   it('meldet den Betreiber-Container ohne abgeschaltetes Protokoll', () => {
     expectOnly(
@@ -1217,7 +1229,7 @@ describe('composeFindings: Protokoll des Betreiber-Containers', () => {
     }
   });
 
-  it.each(SERVICES.filter((service) => service !== 'ops'))(
+  it.each(SERVICES.filter((service) => !RUN_ONLY.includes(service)))(
     'meldet %s mit eigenem logging-Eintrag, auch mit abgeschaltetem Protokoll',
     (service) => {
       expectOnly(
@@ -1227,6 +1239,80 @@ describe('composeFindings: Protokoll des Betreiber-Containers', () => {
       );
     },
   );
+});
+
+// Was dieser Dienst nach stdout schreibt, ist der geöffnete Datenbankabzug oder die geöffnete Löschliste. Der
+// Docker-Dienst schriebe es sonst als Klartext ins journald des Servers.
+describe('composeFindings: Dienst zum Öffnen einer Sicherung', () => {
+  const open = (mutate) => changed((c) => mutate(c.services['backup-open']));
+
+  it('meldet ihn ohne abgeschaltetes Protokoll', () => {
+    expectOnly(open((s) => delete s.logging), NAME['backup-open'], 'logging');
+    for (const driver of ['json-file', 'journald', 'local', 'syslog']) {
+      expectOnly(open((s) => (s.logging = { driver })), NAME['backup-open'], 'logging');
+    }
+    expectOnly(
+      open((s) => (s.logging = { driver: 'none', options: { tag: 'x' } })),
+      NAME['backup-open'],
+      'logging',
+    );
+  });
+
+  it('meldet ihn mit Netz: ohne network_mode, mit einem anderen und in einem Netz der Aufstellung', () => {
+    expectOnly(open((s) => delete s.network_mode), NAME['backup-open'], 'network_mode');
+    for (const mode of ['bridge', 'host', 'service:backup']) {
+      expectOnly(open((s) => (s.network_mode = mode)), NAME['backup-open'], 'network_mode');
+    }
+    expectOnly(open((s) => (s.networks = { backup: null })), NAME['backup-open'], NAME.backup);
+  });
+
+  it('meldet ihn ohne Profil (liefe sonst bei jedem `up` mit) und mit Neustart-Regel', () => {
+    expectOnly(open((s) => delete s.profiles), NAME['backup-open'], 'profil');
+    expectOnly(open((s) => (s.restart = 'unless-stopped')), NAME['backup-open'], 'restart');
+  });
+
+  it('meldet jede Einstellung außer dem Ordner: Öffnen braucht keinen Zugang', () => {
+    for (const name of [
+      'FLOVU_BACKUP_DB_PASSWORD',
+      'FLOVU_BACKUP_S3_SECRET_ACCESS_KEY',
+      'FLOVU_BACKUP_AGE_RECIPIENT',
+      'PGPASSWORD',
+      'FLOVU_OPERATOR_TOTP_KEY',
+    ]) {
+      expectOnly(open((s) => (s.environment[name] = '')), NAME['backup-open'], name);
+    }
+  });
+
+  it('meldet einen beschreibbaren, einen fremden und einen fehlenden Sicherungsordner', () => {
+    expectOnly(open((s) => delete s.volumes[0].read_only), NAME['backup-open'], 'lesend');
+    expectOnly(
+      open((s) => (s.volumes = [{ ...named('pgdata', '/backups'), read_only: true }])),
+      NAME['backup-open'],
+      'backup-spool',
+    );
+    expectOnly(open((s) => delete s.volumes), NAME['backup-open'], 'backup-spool');
+  });
+
+  it('meldet ein Einbinden an anderer Stelle: Der Befehl läse einen leeren Ordner', () => {
+    expectOnly(open((s) => (s.volumes[0].target = '/anderswo')), NAME['backup-open'], 'FLOVU_BACKUP_DIR');
+    expectOnly(open((s) => delete s.environment.FLOVU_BACKUP_DIR), NAME['backup-open'], 'FLOVU_BACKUP_DIR');
+  });
+
+  // Daran erkennt das Programm den Dienst des Zeitplans und lehnt dort das Öffnen ab.
+  it('meldet den Dienst des Zeitplans ohne Datenbank-Adresse', () => {
+    for (const host of [undefined, '']) {
+      const config = changed((c) => (c.services.backup.environment.FLOVU_BACKUP_DB_HOST = host));
+      expectOnly(config, NAME.backup, 'FLOVU_BACKUP_DB_HOST');
+    }
+  });
+
+  it('meldet ihn mit abhängigen Diensten: Öffnen startet nichts mit', () => {
+    expectOnly(
+      open((s) => (s.depends_on = { db: { condition: 'service_healthy', required: true } })),
+      NAME['backup-open'],
+      'depends_on',
+    );
+  });
 });
 
 // Wer welchen Namen in seine Umgebung bekommt, prüft `check:server` an der Ausgabe von `docker compose config`; das
@@ -1263,6 +1349,7 @@ const ALL_SERVICES = {
   app: { envFile: 'app.env', environment: ['FLOVU_OPERATOR_USER: fluvo_operator'] },
   db: { envFile: 'db.env' },
   backup: { envFile: 'backup.env' },
+  'backup-open': { environment: ['FLOVU_BACKUP_DIR: /backups'] },
   'backup-probe': { envFile: 'backup-probe.env', environment: ["FLOVU_OPERATOR_LOGIN: 'off'"] },
   ops: { envFile: 'ops.env', environment: ['FLOVU_OPS_CONTEXT: server-container'] },
 };
@@ -1295,6 +1382,18 @@ describe('composeSourceEnvFindings: Umgebung je Dienst ohne Docker', () => {
     expect(findings).toEqual(expect.arrayContaining([naming(NAME.ops, 'FLOVU_OPERATOR_TOTP_KEY')]));
     expect(findings).toEqual(expect.arrayContaining([naming(NAME.ops, 'FLOVU_OPERATOR_PASSWORD')]));
     expect(findings.every((finding) => new RegExp(NAME.ops).test(finding))).toBe(true);
+  });
+
+  it('meldet die Umgebungsdatei der Sicherung im Dienst zum Öffnen', () => {
+    const services = {
+      ...ALL_SERVICES,
+      'backup-open': { ...ALL_SERVICES['backup-open'], envFile: 'backup.env' },
+    };
+    expectOnly(
+      composeSourceEnvFindings(sourceCompose(services), SECRET_EXAMPLES),
+      NAME['backup-open'],
+      'FLOVU_BACKUP_',
+    );
   });
 
   it('meldet eine Umgebungsdatei, die es unter secrets.example nicht gibt, und einen fehlenden Dienst', () => {

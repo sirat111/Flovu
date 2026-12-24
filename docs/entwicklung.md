@@ -359,12 +359,12 @@ Die CI prüft Image, Türsteher und Aufstellung bei Pull Requests, die sie berü
 
 ### Server-Aufstellung
 
-Auf dem Server läuft flovu als Aufstellung aus sechs Containern (Türsteher, Programm, Datenbank, Sicherung, Wegwerf-Probe, kurzlebiger Betreiber-Container) aus `deploy/server/compose.yml` ([ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md)). Laufzettel für Sirat: [betrieb-live-tag.md](betrieb-live-tag.md), [betrieb-ernstfall.md](betrieb-ernstfall.md), [betrieb-notfallplan.md](betrieb-notfallplan.md).
+Auf dem Server läuft flovu als Aufstellung aus sieben Diensten (Türsteher, Programm, Datenbank, Sicherung, Wegwerf-Probe; nur einzeln gestartet und ohne Protokoll: Betreiber-Container und `backup-open`) aus `deploy/server/compose.yml` ([ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md)). Laufzettel für Sirat: [betrieb-live-tag.md](betrieb-live-tag.md), [betrieb-ernstfall.md](betrieb-ernstfall.md), [betrieb-notfallplan.md](betrieb-notfallplan.md).
 
 - `pnpm check:server` prüft die Dateien statisch.
 - `pnpm check:server-stack` stellt alles mit Wegwerf-Geheimnissen auf und prüft Gesundheit, Rollen und Netzgrenzen.
 - `pnpm server:serve` lässt die Aufstellung laufen, Strg+C räumt ab.
-- `pnpm check:deploy` prüft `deploy.sh` und `rollback.sh` gegen zwei Fassungen, `pnpm check:restore` den Rückspiel-Weg auf zwei Wegwerf-Servern.
+- `pnpm check:deploy` prüft `deploy.sh` und `rollback.sh` gegen zwei Fassungen, dazu den ersten Start mit `temporary-certificate.sh` und den Wechsel zum echten Zertifikat (Attrappe der Zertifikatsstelle). `pnpm check:restore` prüft den Rückspiel-Weg samt Löschregister auf zwei Wegwerf-Servern.
 
 `check:server-stack`, `check:deploy` und `check:restore` belegen dieselben festen Netze: **nie gleichzeitig**.
 
@@ -497,13 +497,13 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
 **Sicherung holen und öffnen (Ernstfall, ADR 0062):** Reihenfolge und fertige Befehle in [betrieb-ernstfall.md](betrieb-ernstfall.md). Die Bausteine:
 
 - `<dc> run --rm --no-deps -T backup fetch --latest` (oder `fetch <name>`) holt eine Sicherung vom zweiten Ort (OVH), prüft Länge und Prüfsumme und schreibt nur ihren Namen nach stdout. Der Lese-Zugang kommt über stdin, zwei Zeilen: Zugangsschlüssel, dann Geheimnis.
-- `<dc> run --rm --no-deps -T backup decrypt <name> | <dc> exec -T db pg_restore -U postgres -d fluvo --single-transaction --exit-on-error` öffnet und spielt zurück. Der private age-Schlüssel kommt nur über stdin. Mit `set -o pipefail` den Exit-Code prüfen, bevor flovu startet.
+- `<dc> run --rm --no-deps -T backup-open decrypt <name> | <dc> exec -T -e 'PGOPTIONS=-c log_min_messages=panic' db pg_restore -U postgres -d fluvo --single-transaction --exit-on-error` öffnet und spielt zurück. Nur im Dienst `backup-open`: Er hat weder Protokoll noch Netz (ADR 0064); im Dienst `backup` lehnt der Befehl ab (`wrong_service`). Der private age-Schlüssel kommt nur über stdin. Mit `set -o pipefail` den Exit-Code prüfen, bevor flovu startet.
 - Meldungen sind je eine JSON-Zeile auf stderr (`fetch_succeeded`/`fetch_failed`, `decrypt_succeeded`/`decrypt_failed` mit Grund; Gründe in `apps/backup/src/fetch.ts` und `decrypt.ts`). `credentials_rejected`: Reihenfolge der zwei Zeilen prüfen.
 - Direkt nach `fetch` öffnen: Der Dienst `backup` räumt alte Sicherungen bei seinem nächsten Lauf weg.
 - Abzüge ab Migration 0055 brauchen `fluvo_operator` im Ziel („Vor dem Einspielen …“, Schritt 3).
 - **Lese-Zugang bei OVH (einmal):** eigener Nutzer nur für das Rückspielen mit der Richtlinie `deploy/server/backup/ovh-backup-restore-user-policy.json`; Zugangsdaten nur in KeePassXC, nie auf einem Server. Lehnt OVH beim Import eine Aktion ab, Katalog in `tools/server-check/storage-policy-check.mjs` und beide Richtlinien anpassen und neu importieren.
 
-**Löschregister (ADR 0066 Abschnitt 7):** Bei `s3` schiebt der Dienst `backup` jede Minute neue Einträge aus `deletion_log` verschlossen nach `<präfix>deletion-register/`. Beim Wächter eine eigene Prüfung je Umgebung (Zeitraum 5, Nachfrist 10 Minuten); Alarm, wenn ein Eintrag länger als `FLOVU_BACKUP_REGISTER_ALARM_MINUTES` (Vorgabe 15) hängt. Die Ablaufregel bei OVH muss das ganze Präfix erfassen. Im Ernstfall: `backup register-fetch`, `backup register-decrypt`, dann `apps/api/ops/register-apply.ts --file -` (lokal `pnpm register:apply`); Reihenfolge in [betrieb-ernstfall.md](betrieb-ernstfall.md), Schritt 6.
+**Löschregister (ADR 0066 Abschnitt 7):** Bei `s3` schiebt der Dienst `backup` jede Minute neue Einträge aus `deletion_log` verschlossen nach `<präfix>deletion-register/`. Beim Wächter eine eigene Prüfung je Umgebung (Zeitraum 5, Nachfrist 10 Minuten); Alarm, wenn ein Eintrag länger als `FLOVU_BACKUP_REGISTER_ALARM_MINUTES` (Vorgabe 15) hängt. Die Ablaufregel bei OVH muss das ganze Präfix erfassen. Im Ernstfall: `backup register-fetch` (nach einem Einbruch mit `--before <UTC-Zeitpunkt>`), `backup-open register-decrypt`, dann `apps/api/ops/register-apply.ts --file -` (lokal `pnpm register:apply`); Reihenfolge in [betrieb-ernstfall.md](betrieb-ernstfall.md), Schritt 6.
 
 ---
 

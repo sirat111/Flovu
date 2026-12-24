@@ -8,9 +8,13 @@
 //      Festgehalten werden Zeilen je Tabelle, Migrationsstand, Besitz und Rechte; danach verschwindet er.
 //   2. Neuer Server: frische Wegwerf-Passwörter, leere Datenbank aus denselben Einrichtungs-Skripten. Die
 //      Sicherung liegt im geteilten Volume, wie nach dem Holen vom zweiten Ort. Geöffnet wird mit genau der
-//      Zeile der Anleitung (restoreShellLine); der Schlüssel geht nur über stdin.
+//      Zeile der Anleitung (restoreShellLine), im Dienst backup-open ohne Protokoll und ohne Netz; der Schlüssel geht nur
+//      über stdin. Der Dienst des Zeitplans lehnt das Öffnen ab.
 //   3. Prüfungen auf der Kopie mit denselben SQL-Texten wie die Probe des Sicherungs-Containers, dazu
 //      Zeilenzahl und Prüfsumme des Inhalts je Tabelle sowie Sequenzen (mit Stand), Funktionen und Trigger.
+//   4. Löschregister: ein erfundener, verschlüsselter Eintrag im Sicherungsordner, geöffnet und nachgeholt mit den Zeilen
+//      der Anleitung; genau der genannte Kundeneintrag ist danach weg.
+//   5. Ein Rückspielen, das an einer Zeile scheitert, hinterlässt deren Inhalt nicht im Protokoll der Datenbank.
 //
 // Das Schlüsselpaar entsteht in einem Wegwerf-Container ohne Netz und lebt nur im Speicher dieses Prozesses;
 // auf die Platte kommt nur der öffentliche Teil (backup.env im Temp-Ordner). Keine Schlüssel, Passwörter oder
@@ -22,6 +26,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { REGISTER_LOCAL_FOLDER } from '../../apps/backup/src/register/fetch.ts';
+import { entryLine, registerObjectName } from '../../apps/backup/src/register/entry.ts';
 import { withoutDockerOverrides } from '../image-check/docker.mjs';
 import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
 import {
@@ -47,6 +53,7 @@ import {
   catalogueFindings,
   cleanupSteps,
   digestFindings,
+  openServiceFindings,
   ownershipFindings,
   parseDigests,
   parseRowCounts,
@@ -54,6 +61,7 @@ import {
   schemaObjectFindings,
   projectNames,
   redactor,
+  registerDecryptArgs,
   restoreOverrideYaml,
   restorePipeline,
   restoreShellLine,
@@ -83,6 +91,9 @@ const SEED_MARKERS = {
   billingContact: 'Erika Beispiel',
   billingEmail: 'rueckspiel@example.invalid',
   billingPhone: '+49 30 23125 001',
+  customer: 'Rueckspiel-Kund',
+  customerPhone: '+49 30 23125 00',
+  customerPhoneKey: '0302312500',
   contractSetupFee: '9876501',
   contractMinimum: '7654301',
   contractBasePrice: '8765401',
@@ -92,6 +103,18 @@ const IMAGES = { backup: 'fluvo-backup:restore-check', ops: 'fluvo-ops:restore-c
 // Das Programm startet in diesem Lauf nie; Compose verlangt trotzdem einen Wert.
 const APP_IMAGE_NEVER_STARTED = 'fluvo-app:restore-check-not-started';
 const MIGRATE = ['node', '--import', './apps/api/demo/enable-ts.mjs', 'apps/api/ops/migrate.ts'];
+const REGISTER_APPLY = [
+  ...['run', '--rm', '-T', 'ops', 'node', '--import', './apps/api/demo/enable-ts.mjs'],
+  ...['apps/api/ops/register-apply.ts', '--file', '-'],
+];
+// Löschung der ersten Kundin aus sql/seed.sql, wie der Sicherungs-Container sie ablegt.
+const ERASED = {
+  seq: '1',
+  tenant_id: '7e570000-0000-4000-8000-00000000a001',
+  target_kind: 'customer',
+  target_id: '7e570000-0000-4000-8000-00000000c001',
+  occurred_at: '2026-01-06T09:00:00.000Z',
+};
 const PUBLIC_HOST = 'app.restore-check.test';
 // Compose verlangt ihn; das Programm startet in diesem Lauf nie.
 const OPERATOR_HOST = 'betrieb.restore-check.test';
@@ -340,20 +363,23 @@ async function checkEmptyServer() {
   return counts.size === 0 ? [] : [`die neue Datenbank ist nicht leer (${counts.size} Tabellen)`];
 }
 
-// Ohne --no-deps startet `compose run backup` erst Datenbank und Probe (depends_on, gesund). Hier nur
-// beobachtet und berichtet: ohne Namen endet decrypt sofort (name_invalid, Exit-Code 2).
-async function observeDependencies() {
+// Im Dienst des Zeitplans schriebe Docker den Klartext ins Protokoll des Servers: Er lehnt ab, bevor er etwas öffnet,
+// auch mit richtigem Namen und Schlüssel.
+async function checkSchedulerRefusesOpening() {
   const server = state.servers.new;
-  const result = await compose(server, ['run', '--rm', '-T', 'backup', 'decrypt'], {
-    timeoutMs: RUN_TIMEOUT_MS,
-  });
-  state.toolOutput.push(result.stdout, result.stderr);
-  const probe = (await compose(server, ['ps', '-q', 'backup-probe'])).stdout.trim();
-  say(
-    `info   ohne --no-deps: decrypt endete mit ${result.code}, Probe ${probe === '' ? 'nicht gestartet' : 'mitgestartet'}`,
-  );
-  if (probe !== '') await compose(server, ['rm', '-s', '-f', 'backup-probe']);
-  return result.code === 2 ? [] : [`decrypt ohne Namen endete mit ${result.code} statt 2`];
+  const findings = [];
+  for (const command of [['decrypt', state.backupName], ['register-decrypt']]) {
+    const result = await compose(server, ['run', '--rm', '--no-deps', '-T', 'backup', ...command], {
+      input: `${state.identity}\n`,
+      timeoutMs: RUN_TIMEOUT_MS,
+    });
+    state.toolOutput.push(result.stderr);
+    if (result.code !== 2 || !result.stderr.includes('"event":"wrong_service"')) {
+      findings.push(`backup ${command[0]} endete mit ${result.code} ohne wrong_service`);
+    }
+    if (result.stdout !== '') findings.push(`backup ${command[0]} schrieb nach stdout`);
+  }
+  return findings;
 }
 
 // Zwei Docker-Prozesse, deren Leitung Node verbindet — wie `|` in der Shell. Der Schlüssel geht nur in
@@ -412,16 +438,34 @@ async function checkRestore() {
   return findings;
 }
 
-// Was im Abzug an Erweiterungen steht: nur die Namen aus dem Inhaltsverzeichnis, keine Daten.
-async function reportDumpExtensions() {
+// Öffnet einmal wirklich und behält dafür den Container (`--name` statt `--rm`): Was Docker von seiner Ausgabe behielt,
+// zeigt nur er selbst. Aus dem Abzug kommen nur die Namen der Erweiterungen im Inhaltsverzeichnis heraus, keine Daten.
+async function checkOpeningLeavesNoLog() {
   const server = state.servers.new;
   const { decrypt } = restorePipeline(state.backupName);
-  const result = await pipe(server, `${state.identity}\n`, decrypt, ['exec', '-T', 'db', 'pg_restore', '--list']);
+  const container = `${server.project}-open`;
+  const named = decrypt.flatMap((arg) => (arg === '--rm' ? ['--name', container] : [arg]));
+  const before = await runningServices(server);
+  const result = await pipe(server, `${state.identity}\n`, named, ['exec', '-T', 'db', 'pg_restore', '--list']);
+  state.toolOutput.push(result.first.stderr);
+  const findings = [];
+  if (result.first.code !== 0) findings.push(`decrypt endete mit ${result.first.code}`);
+  if (result.second.code !== 0) findings.push(`pg_restore --list endete mit ${result.second.code}`);
+  const inspected = await docker(['inspect', container]);
+  findings.push(...openServiceFindings(inspected.code === 0 ? JSON.parse(inspected.stdout)[0] : undefined));
+  const kept = await docker(['logs', container]);
+  if (kept.code === 0 || kept.stdout !== '') findings.push('Docker hält eine Ausgabe von decrypt vor');
+  await docker(['rm', '-f', container]);
+  if ((await runningServices(server)) !== before) findings.push('Öffnen startete einen anderen Dienst mit');
   const entries = lines(result.second.stdout)
     .map((line) => / EXTENSION - (\S+)/.exec(line)?.[1])
     .filter((name) => name !== undefined);
   say(`info   Erweiterungen im Abzug (CREATE EXTENSION IF NOT EXISTS): ${entries.join(', ') || 'keine'}`);
-  return result.second.code === 0 ? [] : [`pg_restore --list endete mit ${result.second.code}`];
+  return findings;
+}
+
+async function runningServices(server) {
+  return lines((await compose(server, ['ps', '--services'])).stdout).sort().join(',');
 }
 
 async function checkRestoredDatabase() {
@@ -443,6 +487,69 @@ async function checkRestoredDatabase() {
     say(`info   ${restored.counts.size} Tabellen mit gleichen Zeilenzahlen und gleichem Inhalt, ${restored.ownership.length} Einträge zu Besitz und Rechten gleich`);
     say(`info   gleich: ${kinds('sequence')} Sequenzen mit Stand, ${kinds('function')} Funktionen, ${kinds('trigger')} Trigger`);
   }
+  return findings;
+}
+
+// Legt den Eintrag verschlüsselt in den Sicherungsordner, wie `register-fetch` ihn vom zweiten Ort holte, und geht dann
+// die Zeilen der Anleitung: Umbau, öffnen, nachholen.
+async function checkRegister() {
+  const server = state.servers.new;
+  const folder = `/backups/${REGISTER_LOCAL_FOLDER}`;
+  await must(
+    [
+      ...['run', '--rm', '-i', '--network', 'none', '-v', `${names.volume}:/backups`, '--entrypoint', 'sh'],
+      ...[IMAGES.backup, '-c', 'umask 077 && mkdir -p "$1" && age -r "$3" -o "$1/$2"', 'sh'],
+      ...[folder, registerObjectName(ERASED), state.recipient],
+    ],
+    'Ablegen des Register-Eintrags',
+    { input: `${entryLine(ERASED)}\n` },
+  );
+  const migrate = await compose(server, ['run', '--rm', '-T', 'ops', ...MIGRATE], { timeoutMs: RUN_TIMEOUT_MS });
+  state.toolOutput.push(migrate.stdout, migrate.stderr);
+  if (migrate.code !== 0) return [`Umbau nach dem Rückspielen endete mit ${migrate.code}`];
+
+  const result = await pipe(server, `${state.identity}\n`, registerDecryptArgs(), REGISTER_APPLY);
+  state.toolOutput.push(result.first.stderr, result.second.stdout, result.second.stderr);
+  const findings = [];
+  if (result.first.code !== 0) findings.push(`register-decrypt endete mit ${result.first.code}`);
+  if (!result.first.stderr.includes('"event":"register_decrypt_succeeded"')) {
+    findings.push('register-decrypt meldete kein register_decrypt_succeeded');
+  }
+  if (result.second.code !== 0) findings.push(`Nachholen endete mit ${result.second.code}`);
+  if (!result.second.stdout.includes('Nachgeholt: Kundeneinträge 1, Bestellungen 0, Rückruf-Zettel 0')) {
+    findings.push('Nachholen meldete nicht genau einen Kundeneintrag');
+  }
+  const left = lines(await query(server, 'select id from customers order by id;', 'Kundeneinträge'));
+  if (left.length !== 1 || left[0] === ERASED.target_id) {
+    findings.push(`${left.length} Kundeneinträge nach dem Nachholen, erwartet nur der nicht genannte`);
+  }
+  return findings;
+}
+
+const databaseLog = async (server) => {
+  const result = await composeMust(server, ['logs', '--no-color', 'db'], 'Protokoll der Datenbank');
+  return `${result.stdout}${result.stderr}`;
+};
+
+// Nur Daten in die schon gefüllte Datenbank: Die erste doppelte Zeile bricht ab. Postgres schriebe sie samt Inhalt in sein
+// Protokoll und Docker ins Protokoll des Servers. Gegenprobe zuletzt, ohne die Einstellung der Anleitung: Dann muss der
+// Inhalt dort stehen, sonst sähe diese Prüfung nichts.
+async function checkFailedRestoreLeavesNoRows() {
+  const server = state.servers.new;
+  const { decrypt, restore } = restorePipeline(state.backupName);
+  const failing = async (args) => {
+    const result = await pipe(server, `${state.identity}\n`, decrypt, [...args, '--data-only']);
+    return result.second.code;
+  };
+  const rows = (text) => /\bCOPY \S+, line \d+|Key \(/.test(text);
+  const findings = [];
+  if ((await failing(restore)) === 0) findings.push('Rückspielen in die gefüllte Datenbank scheiterte nicht');
+  const log = await databaseLog(server);
+  state.toolOutput.push(log);
+  if (rows(log)) findings.push('Protokoll der Datenbank enthält den Inhalt einer Zeile');
+  const setting = restore.findIndex((arg) => arg.startsWith('PGOPTIONS='));
+  await failing(restore.toSpliced(setting - 1, 2));
+  if (!rows(await databaseLog(server))) findings.push('Gegenprobe ohne Einstellung zeigt nichts: Prüfung ist blind');
   return findings;
 }
 
@@ -512,6 +619,7 @@ try {
   await buildImages();
   const { identity, recipient } = await keyPair();
   state.identity = identity;
+  state.recipient = recipient;
   await createSpoolVolume();
   await setUpServer('old', recipient);
   await setUpServer('new', recipient);
@@ -519,10 +627,12 @@ try {
   const steps = [
     ['alter Server: Umbau, Testdaten in zwei Restaurants, backup once (local-only)', checkOldServer],
     ['neuer Server: leere Datenbank aus den Einrichtungs-Skripten', checkEmptyServer],
-    ['compose run backup ohne --no-deps', observeDependencies],
-    ['Abzug enthält die Erweiterungen', reportDumpExtensions],
+    ['Dienst des Zeitplans lehnt das Öffnen ab', checkSchedulerRefusesOpening],
+    ['Öffnen ohne Protokoll, ohne Netz, ohne anderen Dienst', checkOpeningLeavesNoLog],
     ['decrypt | pg_restore in die leere Datenbank', checkRestore],
     ['Kopie: Zeilen, Inhalt, Sequenzen, Funktionen, Trigger, Zeilen-Sicherheit, Rechte, Restaurant-Kontext, Migrationen, Besitz', checkRestoredDatabase],
+    ['Löschregister: öffnen und nachholen', checkRegister],
+    ['gescheitertes Rückspielen hinterlässt keine Zeile im Protokoll der Datenbank', checkFailedRestoreLeavesNoRows],
   ];
   for (const [label, check] of steps) {
     if (!(await step(label, check))) break;

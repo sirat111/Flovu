@@ -66,6 +66,7 @@ export const BUNDLE_FILES = [
   'deploy/server/deploy.sh',
   'deploy/server/rollback.sh',
   'deploy/server/recreate-proxy.sh',
+  'deploy/server/temporary-certificate.sh',
   'deploy/server/lib.sh',
   'deploy/server/compose.yml',
   'deploy/server/legacy-env-names.txt',

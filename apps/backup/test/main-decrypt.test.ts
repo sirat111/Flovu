@@ -8,9 +8,9 @@ import { describe, expect, it } from 'vitest';
 
 const MAIN = fileURLToPath(new URL('../src/main.ts', import.meta.url));
 
-// Nur, was Node zum Starten braucht: keine Einstellung der Sicherung.
-function bareEnv(): Record<string, string> {
-  const env: Record<string, string> = {};
+// Nur, was Node zum Starten braucht: ohne `settings` keine Einstellung der Sicherung.
+function bareEnv(settings: Readonly<Record<string, string>>): Record<string, string> {
+  const env: Record<string, string> = { ...settings };
   for (const name of ['PATH', 'SystemRoot']) {
     const value = process.env[name];
     if (value !== undefined) env[name] = value;
@@ -20,10 +20,13 @@ function bareEnv(): Record<string, string> {
 
 type Outcome = { code: number | null; stdout: string; stderr: string };
 
-function runMain(args: readonly string[]): Promise<Outcome> {
+function runMain(
+  args: readonly string[],
+  settings: Readonly<Record<string, string>> = {},
+): Promise<Outcome> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [MAIN, ...args], {
-      env: bareEnv(),
+      env: bareEnv(settings),
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -81,4 +84,19 @@ describe('main decrypt', () => {
       }),
     ]);
   });
+
+  // Der Zeitplan-Dienst der Sicherung schreibt ins Protokoll des Servers; dort wäre der Klartext lesbar. Erkennbar
+  // ist er an seinem Datenbank-Rechner, den der Dienst zum Öffnen nicht kennt.
+  it.each(['decrypt', 'register-decrypt'])(
+    'refuses %s inside the scheduled backup service, whose output is logged',
+    async (mode) => {
+      const outcome = await runMain([mode], { FLOVU_BACKUP_DB_HOST: 'db.example.invalid' });
+      expect(outcome.code).toBe(2);
+      expect(outcome.stdout).toBe('');
+      expect(events(outcome.stderr)).toEqual([
+        expect.objectContaining({ event: 'wrong_service', expected: 'backup-open' }),
+      ]);
+      expect(outcome.stderr).not.toContain('db.example.invalid');
+    },
+  );
 });

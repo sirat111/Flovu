@@ -98,8 +98,19 @@ function collector(): { stream: Writable; text: () => string } {
   };
 }
 
-// Ein Eimer, in dem neben dem Register auch eine Sicherung und Fremdes liegen.
-function bucket(objects: ReadonlyArray<[string, Buffer]>, extra: readonly string[] = []) {
+// Ein Eimer, in dem neben dem Register auch eine Sicherung und Fremdes liegen. `times`: wann der Speicher ein Objekt
+// abgelegt hat, wie er es selbst nennt; `headTimes` weicht davon ab, wenn das Objekt nach der Auflistung ersetzt wurde.
+function bucket(
+  objects: ReadonlyArray<[string, Buffer]>,
+  extra: readonly string[] = [],
+  times: ReadonlyMap<string, Date> = new Map(),
+  headTimes: ReadonlyMap<string, Date> = times,
+) {
+  const folder = `${LOCATION.prefix}${REGISTER_FOLDER}`;
+  const timeOf = (from: ReadonlyMap<string, Date>, key: string) => {
+    const at = from.get(key.slice(folder.length));
+    return at === undefined ? {} : { LastModified: at };
+  };
   const byKey = new Map(
     objects.map(([name, data]) => [`${LOCATION.prefix}${REGISTER_FOLDER}${name}`, data]),
   );
@@ -110,22 +121,31 @@ function bucket(objects: ReadonlyArray<[string, Buffer]>, extra: readonly string
   return fakeClient((sent) => {
     if (sent.name === 'ListObjectsV2Command') {
       expect(sent.input['Prefix']).toBe(`${LOCATION.prefix}${REGISTER_FOLDER}`);
-      return { Contents: listed.map((Key) => ({ Key })), IsTruncated: false };
+      return {
+        Contents: listed.map((Key) => ({ Key, ...timeOf(times, Key) })),
+        IsTruncated: false,
+      };
     }
     const key = sent.input['Key'];
     const data = typeof key === 'string' ? byKey.get(key) : undefined;
-    if (data === undefined) throw s3Error('NotFound', 404);
+    if (typeof key !== 'string' || data === undefined) throw s3Error('NotFound', 404);
     if (sent.name === 'HeadObjectCommand') {
-      return { ETag: '"e"', ContentLength: data.length, ChecksumSHA256: sha256(data) };
+      return {
+        ETag: '"e"',
+        ContentLength: data.length,
+        ChecksumSHA256: sha256(data),
+        ...timeOf(headTimes, key),
+      };
     }
     return { Body: Readable.from([data]) };
   });
 }
 
-function fetchWith(client: ReturnType<typeof fakeClient>, stdin = CREDENTIALS) {
+function fetchWith(client: ReturnType<typeof fakeClient>, stdin = CREDENTIALS, before?: Date) {
   const out = collector();
   const credentialsSeen: string[] = [];
   const run = runRegisterFetch({
+    ...(before === undefined ? {} : { before }),
     dir,
     stdin: input(stdin),
     stdout: out.stream,
@@ -200,6 +220,124 @@ describe('runRegisterFetch', () => {
     });
     const { run } = fetchWith(tampered);
     expect(await run).toEqual({ ok: false, reason: 'checksum_mismatch' });
+  });
+});
+
+// Nach einem Einbruch zählt nur, was der Speicher vor dem Zeitpunkt abgelegt hat. Alles andere — Zeit im Eintrag,
+// Nummer im Namen, Sperr-Datum — setzt der Server, der dann nicht mehr vertrauenswürdig ist.
+describe('runRegisterFetch with a cutoff', () => {
+  const CUTOFF = new Date('2026-11-20T10:00:00.000Z');
+  const at = (time: string): Date => new Date(`2026-11-20T${time}.000Z`);
+  const object = (seq: number): [string, Buffer] => [
+    registerObjectName(entry(seq)),
+    sealed(entry(seq)),
+  ];
+  const stored = (pairs: ReadonlyArray<[number, string]>): Map<string, Date> =>
+    new Map(pairs.map(([seq, time]) => [registerObjectName(entry(seq)), at(time)]));
+  const inFolder = async (): Promise<string[]> =>
+    (await readdir(join(dir, REGISTER_LOCAL_FOLDER))).sort();
+  const logged = (): Record<string, unknown> => JSON.parse(logs.at(-1) ?? '{}');
+
+  it('takes only what the storage kept before the cutoff, and says what it left out', async () => {
+    const times = stored([
+      [1, '08:00:00'],
+      [2, '09:59:59'],
+      [3, '10:00:00'],
+      [4, '11:00:00'],
+    ]);
+    const { run, out } = fetchWith(
+      bucket([1, 2, 3, 4].map(object), [], times),
+      CREDENTIALS,
+      CUTOFF,
+    );
+    expect(await run).toEqual({ ok: true, listed: 4, fetched: 2, excluded: 2 });
+    expect(await inFolder()).toEqual([1, 2].map((seq) => registerObjectName(entry(seq))));
+    expect(out.text()).toBe('2\n');
+    expect(logged()).toMatchObject({
+      event: 'register_fetch_succeeded',
+      before: '2026-11-20T10:00:00.000Z',
+      listed: 4,
+      excluded: 2,
+      excluded_out_of_order: 0,
+      total: 2,
+    });
+  });
+
+  it('never goes by the time inside the entry or by its number', async () => {
+    // Beide Einträge nennen dieselbe Zeit vor der Grenze (entry); der mit der kleineren Nummer kam danach an.
+    const times = stored([
+      [1, '11:00:00'],
+      [2, '09:00:00'],
+    ]);
+    const { run } = fetchWith(bucket([1, 2].map(object), [], times), CREDENTIALS, CUTOFF);
+    expect(await run).toEqual({ ok: true, listed: 2, fetched: 1, excluded: 1 });
+    expect(await inFolder()).toEqual([registerObjectName(entry(2))]);
+    // Kleinere Nummer, später abgelegt: Vielleicht fehlt jetzt eine echte ältere Löschung; das wird eigens gezählt.
+    expect(logged()).toMatchObject({ excluded: 1, excluded_out_of_order: 1 });
+  });
+
+  it('leaves nothing behind from an earlier run without a cutoff', async () => {
+    const times = stored([
+      [1, '08:00:00'],
+      [2, '11:00:00'],
+    ]);
+    const objects = [1, 2].map(object);
+    expect(await fetchWith(bucket(objects, [], times)).run).toEqual({
+      ok: true,
+      listed: 2,
+      fetched: 2,
+    });
+    const { run, out } = fetchWith(bucket(objects, [], times), CREDENTIALS, CUTOFF);
+    expect(await run).toEqual({ ok: true, listed: 2, fetched: 0, excluded: 1 });
+    expect(await inFolder()).toEqual([registerObjectName(entry(1))]);
+    expect(out.text()).toBe('1\n');
+    expect(logged()).toMatchObject({ removed: 1 });
+  });
+
+  it('drops an entry that lies in the folder but not in the storage', async () => {
+    await placeObjects([object(7)]);
+    const { run } = fetchWith(
+      bucket([object(1)], [], stored([[1, '08:00:00']])),
+      CREDENTIALS,
+      CUTOFF,
+    );
+    expect(await run).toEqual({ ok: true, listed: 1, fetched: 1, excluded: 0 });
+    expect(await inFolder()).toEqual([registerObjectName(entry(1))]);
+  });
+
+  it('stops when the storage names no time for an entry, before fetching anything', async () => {
+    const client = bucket([1, 2].map(object), [], stored([[1, '08:00:00']]));
+    const { run, out } = fetchWith(client, CREDENTIALS, CUTOFF);
+    expect(await run).toEqual({ ok: false, reason: 'stored_at_missing' });
+    expect(out.text()).toBe('');
+    expect(client.sent.map((command) => command.name)).toEqual(['ListObjectsV2Command']);
+  });
+
+  it('does not ask for the time of anything that is no register entry', async () => {
+    const { run } = fetchWith(
+      bucket([object(1)], ['fremd.txt'], stored([[1, '08:00:00']])),
+      CREDENTIALS,
+      CUTOFF,
+    );
+    expect(await run).toEqual({ ok: true, listed: 1, fetched: 1, excluded: 0 });
+  });
+
+  it('stops when an entry was replaced between listing and fetching', async () => {
+    const listed = stored([[1, '08:00:00']]);
+    for (const head of [stored([[1, '11:30:00']]), new Map<string, Date>()]) {
+      const { run, out } = fetchWith(bucket([object(1)], [], listed, head), CREDENTIALS, CUTOFF);
+      expect((await run).ok).toBe(false);
+      expect(out.text()).toBe('');
+      expect(await inFolder()).toEqual([]);
+    }
+  });
+
+  it('without a cutoff takes everything, also when the storage names no time', async () => {
+    expect(await fetchWith(bucket([1, 2].map(object))).run).toEqual({
+      ok: true,
+      listed: 2,
+      fetched: 2,
+    });
   });
 });
 

@@ -82,7 +82,7 @@ Das Programm **startet nicht**, wenn die Datenbank nicht erreichbar ist oder Mig
 | `backup-egress` | 10.157.5.0/24 | nein | backup |
 | `migrate` | 10.157.6.0/24 | ja | db, ops |
 
-Sechs Dienste in `deploy/server/compose.yml`: `proxy` (Traefik), `app`, `db` (PostGIS), `backup`, `backup-probe` (Daten nur im Arbeitsspeicher) und `ops` (nur über `docker compose run --rm ops …`). Nur `proxy` hat `ports:`. Jeder Dienst ist gehärtet (nie Root, `cap_drop: ALL`, `no-new-privileges`, `read_only` mit `tmpfs`, Speichergrenze, kein Docker-Socket). Die Datenbank liest eine eigene `pg_hba.conf`: jede Rolle nur aus ihrem Netz per `scram-sha-256` — `fluvo_app` aus `database` (und aus `migrate`, weil die Betreiber-Skripte auch die Laufzeitrolle nutzen), `fluvo_migrator` nur aus `migrate`, `fluvo_backup` nur aus `backup` —, danach `reject` für alles andere. Das Programm kann sich so auch mit gestohlenem Passwort nie als Umbau-Rolle anmelden; das ist die Grundlage von Q32 Weg A. **Geheimnisse** kommen per `env_file` je Dienst (Hinweis in der Anleitung: in `docker inspect` sichtbar — der Server-Zugang bleibt der Schutz). Das Türsteher-Zertifikat holt eine **eigene statische Traefik-Datei**; die Domain-Bindung kommt später mit der Domain.
+Sechs Dienste in `deploy/server/compose.yml`: `proxy` (Traefik), `app`, `db` (PostGIS), `backup`, `backup-probe` (Daten nur im Arbeitsspeicher) und `ops` (nur über `docker compose run --rm ops …`); seit dem Nachtrag 2026-12-24 dazu `backup-open`. Nur `proxy` hat `ports:`. Jeder Dienst ist gehärtet (nie Root, `cap_drop: ALL`, `no-new-privileges`, `read_only` mit `tmpfs`, Speichergrenze, kein Docker-Socket). Die Datenbank liest eine eigene `pg_hba.conf`: jede Rolle nur aus ihrem Netz per `scram-sha-256` — `fluvo_app` aus `database` (und aus `migrate`, weil die Betreiber-Skripte auch die Laufzeitrolle nutzen), `fluvo_migrator` nur aus `migrate`, `fluvo_backup` nur aus `backup` —, danach `reject` für alles andere. Das Programm kann sich so auch mit gestohlenem Passwort nie als Umbau-Rolle anmelden; das ist die Grundlage von Q32 Weg A. **Geheimnisse** kommen per `env_file` je Dienst (Hinweis in der Anleitung: in `docker inspect` sichtbar — der Server-Zugang bleibt der Schutz). Das Türsteher-Zertifikat holt eine **eigene statische Traefik-Datei**; die Domain-Bindung kommt später mit der Domain.
 
 Geprüft wird mit `pnpm check:server` (Compose, `pg_hba`, Traefik-Datei, Host-Dateien, Beispiel-Geheimnisse, Image-Pins) und einem Integrationslauf `pnpm check:server-stack` (stellt die ganze Aufstellung mit Wegwerf-Geheimnissen auf und prüft Gesundheit, Rollen und Netzgrenzen). **Host-Dateien** unter `deploy/server/host/`: `daemon.json` (journald als Treiber, kein userland-proxy, `no-new-privileges`) und ein journald-Drop-in (Abschnitt 5). Das Anwenden auf dem Server ist Handarbeit nach Anleitung.
 
@@ -161,3 +161,23 @@ Die Auslagerungsdatei (swap) auf dem Server ist **aus oder verschlüsselt**, wei
 **Festlegung (Code-Ansage Sirat, 2026-12-14).** Genau diese zwei Befehle liegen zusätzlich im Programm-Image und laufen per `exec` im laufenden Programm-Container, mit `FLOVU_OPS_CONTEXT=server-container` nur für diesen Aufruf. Sie arbeiten als `fluvo_app` unter `withTenant`. Die Dateiliste steht in `tools/image-check/image-check.mjs` (`VOICE_AGENT_COMMAND_FILES`); jedes andere Betreiber-Skript lehnt die Image-Prüfung im Programm-Image weiter ab. Kommt der Konto-Befehl aus [ADR 0071](0071-betreiber-zugang.md) §7 dazu, wird die Liste gezielt erweitert, nie der Ordner `apps/api/ops` als Ganzes kopiert. Ihre Ausgabe geht nur an den Aufrufer und enthält keine Schlüssel.
 
 **Verworfen.** Ausgang ins Internet und Verwaltungs-Schlüssel für `ops`: Dieser Container hält das Migrator-Passwort, er soll nichts nach außen senden können.
+
+## Nachtrag 2026-12-24 — Öffnen einer Sicherung ohne Protokoll (zu Abschnitten 4 und 5)
+
+**Status:** angenommen (Sirat, 2026-12-24; Vorschlag `architect`).
+
+**Anlass.** Im Ernstfall schreiben `decrypt` und `register-decrypt` den Klartext nach stdout, für die Leitung zum nächsten Befehl. Liefen sie im Dienst `backup`, schriebe Docker diese Ausgabe ins journald (Regel 8, ADR 0062 „nie auf der Platte“).
+
+**Festlegung.** Ein siebter Dienst `backup-open` aus dem Sicherungs-Image, nur einzeln gestartet: ohne Protokoll, ohne Netz, ohne Umgebungsdatei, der Sicherungsordner nur lesend. `check:server` erzwingt genau das, `check:restore` benutzt ihn. Der Dienst `backup` lehnt beide Befehle ab (`wrong_service`); Holen bleibt bei ihm, weil es den Ausgang braucht und nur Namen und Zahlen ausgibt. Beim Einspielen steht `log_min_messages=panic` in der Verbindung von `pg_restore`: Postgres schriebe eine gescheiterte Zeile sonst mit Inhalt in sein Protokoll. Kein neues Image, keine neue Abhängigkeit.
+
+## Nachtrag 2026-12-24 — Erster Start ohne echtes Zertifikat (zu Abschnitt 4 und zum Nachtrag 2026-11-17)
+
+**Status:** angenommen (Sirat, 2026-12-24; Vorschlag `architect`).
+
+**Anlass.** Zeigt die Adresse noch nicht auf den Server, stellt keine Zertifikatsstelle eines aus, und der Türsteher mit strenger SNI (`sniStrict` bleibt) antwortet nicht: Das Lebenszeichen des ersten Deployments scheitert.
+
+**Festlegung.** `deploy/server/temporary-certificate.sh create` legt vor dem ersten Start ein selbst ausgestelltes Wegwerf-Zertifikat für beide Rechnernamen aus `server.env` neben die Wege des Türstehers. `remove` löscht es, erstellt den Türsteher neu und gilt nur als erfolgreich, wenn er danach mit einem Zertifikat der Zertifikatsstelle antwortet. `check:deploy` geht diesen Weg beim ersten Start und prüft den Wechsel gegen eine selbst geschriebene ACME-Attrappe, die nur in der Probe läuft: Solange das Wegwerf-Zertifikat liegt, fragt der Türsteher nicht an, danach holt er eines. Die Einstellungen des Türstehers in Produktion ändern sich nicht.
+
+**Verworfen.** Strenge SNI lockern; DNS-Prüfung (DNS-Zugang auf dem Server); altes Zertifikat mitsichern (privater Schlüssel am zweiten Ort).
+
+**Ungeprüft** bleibt die Ausstellung durch Let's Encrypt selbst; das zeigt erst ein echter Server.
