@@ -30,11 +30,13 @@ Bisher stand der Stand nur verstreut in `deploy.log`, und `deploy.sh` löschte n
 2. **Abfrage:** `deploy/server/status.sh`, nur `FLOVU_DEPLOY_STATE_DIR`: zeigt `release.env`, `release.previous.env`, die letzte erfolgreiche Zeile aus `deploy.log`, einen Fehlschlag danach und zuletzt die Stand-Zeile. „Noch keine Auslieferung …“, wenn es keine gibt; Ende 1 und WARNUNG, wenn die Dateien nicht zusammenpassen.
 3. **Reihenfolge der Fassungen:** `deploy.log` von unten nach oben. Erfolgreiche Zeilen (Auslieferung und Rückweg) zählen als Fassung, bis drei verschiedene beisammen sind. Was erst in älteren Zeilen steht, auch aus gescheiterten Läufen, ist alt. Ein Fehlschlag, der jünger ist als die dritte behaltene Fassung, bleibt vorerst.
 4. **Sicherungen:** nur Images aus `deploy.log`, nie die der neuen oder vorigen Fassung, nie eines, das ein Container nach Kennung oder Name benutzt, nie mit Zwang. Eine Zeile in fremder Form, ein Image in fremder Form (etwa ohne Digest), eine vorige Fassung außerhalb der drei jüngsten: nichts gelöscht, WARNUNG mit Grund, „Fertig mit Warnung … Aufräumen prüfen“.
+5. **Abgebrochener Wechsel:** Solange nicht feststeht, was läuft, liegt `release.switching` im Zustandsordner. `status.sh` meldet dann `Stand: offen …` mit Ende 1 statt der alten Fassung. Lässt sich die Datei nicht schreiben, startet nichts. Ein nicht beschreibbares `deploy.log` hält den Rückfall auf die bisherige Fassung nicht mehr auf.
 
 ## Abnahmekriterien
 
 - [x] `deploy.sh` und `rollback.sh` enden nach Erfolg mit genau einer Stand-Zeile; Zeit und Images gleich der Zeile in `deploy.log`; nach Fehlschlag keine
 - [x] `status.sh` zeigt den Stand nur lesend, ohne Docker, ohne Pfad und ohne Werte aus `server.env` und Geheimnisdateien; sagt klar, wenn es noch keine Auslieferung gibt
+- [x] Bricht ein Lauf mitten im Wechsel ab (Signal, volle Platte), nennt `status.sh` keine Fassung als laufend und warnt
 - [x] Nach einer erfolgreichen Auslieferung bleiben laufende, vorige und eine weitere Fassung; ältere eigene Images sind weg, fremde und benutzte bleiben; kein `prune`, kein Zwang
 - [x] Scheitert das Aufräumen, bleibt die Auslieferung erfolgreich, mit Warnung und Grund; nach Fehlschlag und Rückweg wird nichts gelöscht
 - [x] Reihenfolge nur aus `deploy.log`; ist sie nicht lesbar, wird nichts gelöscht
@@ -76,6 +78,6 @@ Bisher stand der Stand nur verstreut in `deploy.log`, und `deploy.sh` löschte n
 
 Gebaut am 2026-12-24, noch nicht geprüft und nicht gemergt.
 
-- **Dateien:** `deploy/server/lib.sh` (`state_line`, `clean_old_images`), `deploy.sh`, `rollback.sh`, neu `status.sh`; Tests `tools/deploy-check/deploy-state-line.test.mjs` und `deploy-cleanup.test.mjs`, Nachbau um Images und Container erweitert; `check:deploy` mit fünf Fassungen.
+- **Dateien:** `deploy/server/lib.sh` (`state_line`, `clean_old_images`), `deploy.sh`, `rollback.sh`, neu `status.sh`; Tests `tools/deploy-check/deploy-state-line.test.mjs` und `deploy-cleanup.test.mjs`, `deploy-switch.test.mjs`, Nachbau um Images und Container erweitert; `check:deploy` mit fünf Fassungen.
 - **Doku:** `entwicklung.md`, Notfallplan („Welche Fassung läuft?“, Fall A Schritt 4, Fall D), Ernstfall Schritt 7, `code-uebersicht.md`, Nachtrag in ADR 0064.
 - **Nicht geprüft:** am echten Server; dort holt `deploy.sh` die Images aus der Registry, `check:deploy` nimmt lokal gebaute. Ob Docker auf dem Server mit dem klassischen Bildspeicher läuft, ist nicht nachgesehen; die Erkennung benutzter Images greift dann über den Namen und Dockers eigene Weigerung.
