@@ -69,6 +69,9 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     trace: 'on-first-retry',
+    // Knöpfe blenden ihre Fläche 140 ms lang über, die Schrift springt sofort um. Wer direkt nach dem Wechsel auf Dunkel
+    // misst, sähe helle Schrift auf heller Fläche. Mit „weniger Bewegung“ entfällt die Überblendung (bausteine.css).
+    contextOptions: { reducedMotion: 'reduce' },
   },
   projects: [
     { name: 'chromium', testIgnore: OPERATOR_SPECS, use: { ...devices['Desktop Chrome'] } },
