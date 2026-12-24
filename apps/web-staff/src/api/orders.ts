@@ -65,10 +65,11 @@ import type { TransportSignal } from '../connectivity/transport-signal';
 type Failure = 'bad_request' | 'session_expired' | 'network' | 'timeout' | 'error';
 
 // Die Liste trägt ihre Ansicht mit, damit der Aufrufer die Form ohne Überladung unterscheiden kann.
+// `retryAfterSeconds`: Der Server hat gebremst (429) und diese Wartezeit genannt; für die Seite bleibt es ein Fehler.
 export type ListOrdersResult =
   | { readonly status: 'ok'; readonly view: 'open'; readonly list: OpenOrdersResponse }
   | { readonly status: 'ok'; readonly view: 'done'; readonly list: DoneOrdersResponse }
-  | { readonly status: Failure };
+  | { readonly status: Failure; readonly retryAfterSeconds?: number | undefined };
 
 // Tagesliste der Seite „Heute“ (ADR 0033): eine Form, deshalb ohne Ansicht im Ergebnis.
 export type ListDayOrdersResult =
@@ -311,6 +312,9 @@ export function createOrdersApi(
   return {
     listOrders(view) {
       return get(`/orders?view=${view}`, async (res): Promise<ListOrdersResult> => {
+        if (res.status === 429) {
+          return { status: 'error', retryAfterSeconds: retryAfterSecondsOf(res) };
+        }
         if (res.status !== 200) return { status: failureFor(res.status) };
         if (view === 'open') {
           const list = await readParsed(res, OpenOrdersResponseSchema);

@@ -74,8 +74,6 @@ describe('getOffers', () => {
     [429, { error: 'too_many_requests' }, 'failed'],
     [500, { error: 'x' }, 'failed'],
     [200, { offers: 'kaputt', incomplete: [] }, 'failed'],
-    // Ein Feld mehr ist keine bekannte Form: Es wird nicht durchgereicht.
-    [200, { ...READ, extra: true }, 'failed'],
     // Ein Gericht ohne Namen ist keine bekannte Form.
     [
       200,
@@ -139,7 +137,8 @@ describe('setActive', () => {
     [409, { ok: false, error: 'no_items' }, { status: 'unclear' }],
     [502, { error: 'x' }, { status: 'unclear' }],
     [200, { ok: true }, { status: 'unclear' }],
-    [200, { ok: true, changed: true, extra: 1 }, { status: 'unclear' }],
+    // Ein Feld, das diese Fassung nicht kennt, wird überlesen.
+    [200, { ok: true, changed: true, extra: 1 }, { status: 'ok', changed: true }],
   ])('maps %i %j', async (status, body, expected) => {
     expect(await apiWith(reply(status, body)).setActive(OFFER, false)).toEqual(expected);
   });
@@ -386,5 +385,47 @@ describe('removeHoliday', () => {
     expect(await apiWith(reply(404, { error: 'not_found' })).removeHoliday(OFFER)).toEqual({
       status: 'not_found',
     });
+  });
+});
+
+// Ein neuerer Server darf in einer Ablehnung Felder schicken, die diese Fassung nicht kennt (ADR 0025, Nachtrag).
+describe('rejections with a field this version does not know', () => {
+  it('reads the offers without the field and does not pass it on', async () => {
+    const body = { ...READ, extra: true, offers: READ.offers.map((o) => ({ ...o, extra: 1 })) };
+    expect(await apiWith(reply(200, body)).getOffers()).toEqual({ status: 'ok', offers: READ });
+  });
+
+  const HOLIDAY = {
+    holiday_date: '2026-12-25',
+    label: 'Weihnachten (erfunden)',
+    idempotency_key: KEY,
+  };
+
+  it.each([
+    [
+      { ok: false, error: 'no_items', added: 1 },
+      { status: 'conflict', error: 'no_items', itemIds: [] },
+    ],
+    [
+      { ok: false, error: 'size_not_priced', item_ids: [DISH], added: 1 },
+      { status: 'conflict', error: 'size_not_priced', itemIds: [DISH] },
+    ],
+    [{ ok: false, error: 'idempotency_key_reused', added: 1 }, { status: 'key_reused' }],
+    // Unbekannter Code und fehlende Pflichtangabe bleiben kein sicheres Nein.
+    [{ ok: false, error: 'something_else', added: 1 }, { status: 'unclear' }],
+    [{ ok: false, error: 'size_not_priced', added: 1 }, { status: 'unclear' }],
+  ])('create maps 409 %j', async (body, expected) => {
+    expect(await apiWith(reply(409, body)).create(CREATE_BODY)).toEqual(expected);
+  });
+
+  it.each([
+    [
+      { ok: false, error: 'holiday_exists', added: 1 },
+      { status: 'conflict', error: 'holiday_exists' },
+    ],
+    [{ ok: false, error: 'idempotency_key_reused', added: 1 }, { status: 'key_reused' }],
+    [{ ok: false, error: 'no_items', added: 1 }, { status: 'unclear' }],
+  ])('addHoliday maps 409 %j', async (body, expected) => {
+    expect(await apiWith(reply(409, body)).addHoliday(HOLIDAY)).toEqual(expected);
   });
 });

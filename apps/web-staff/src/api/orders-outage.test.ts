@@ -26,7 +26,7 @@ describe('getOutageOrders', () => {
     });
   });
 
-  it('refuses an answer that carries a name', async () => {
+  it('does not take a name into the stand, should an answer carry one', async () => {
     const carrying = {
       ...RESPONSE,
       orders: RESPONSE.orders.map((order) => ({ ...order, contact_name: 'Erika (erfunden)' })),
@@ -34,7 +34,7 @@ describe('getOutageOrders', () => {
 
     const result = await createOrdersApi(async () => jsonResponse(200, carrying)).getOutageOrders();
 
-    expect(result).toEqual({ status: 'error' });
+    expect(result).toEqual({ status: 'ok', outage: RESPONSE });
   });
 
   it.each([

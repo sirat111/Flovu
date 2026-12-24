@@ -8,6 +8,7 @@ import {
   type OperatorPriceListResponse,
   type PriceListVersion,
 } from '@fluvo/schemas/operator-price-list';
+import { readReply } from '@fluvo/schemas/read-reply';
 import { send } from '../../session/api';
 
 // Die drei Wege der Preisliste. Jede Antwort wird an der Grenze gegen ihr Schema geprüft. Fehler werden zum Ergebnis
@@ -29,7 +30,7 @@ export async function loadPriceList(signal: AbortSignal): Promise<PriceListResul
   const reply = await send(LIST_PATH, { method: 'GET' }, signal);
   if (reply?.status === 401) return { kind: 'signed-out' };
   if (reply?.status !== 200) return { kind: 'unavailable' };
-  const parsed = OperatorPriceListResponseSchema.safeParse(reply.body);
+  const parsed = readReply(OperatorPriceListResponseSchema, reply.body);
   return parsed.success ? { kind: 'ok', ...parsed.data } : { kind: 'unavailable' };
 }
 
@@ -38,7 +39,7 @@ export async function loadVersionOn(on: string, signal: AbortSignal): Promise<Ve
   const reply = await send(path, { method: 'GET' }, signal);
   if (reply?.status === 401) return { kind: 'signed-out' };
   if (reply?.status !== 200) return { kind: 'unavailable' };
-  const parsed = OperatorPriceListOnDateResponseSchema.safeParse(reply.body);
+  const parsed = readReply(OperatorPriceListOnDateResponseSchema, reply.body);
   // Eine Antwort über einen anderen Tag wird nicht gezeigt.
   if (!parsed.success || parsed.data.on !== on) return { kind: 'unavailable' };
   return { kind: 'ok', ...parsed.data };
@@ -65,11 +66,11 @@ export async function createVersion(body: CreatePriceListVersionBody): Promise<C
   if (reply === null) return { kind: 'unclear' };
   if (reply.status === 401) return { kind: 'signed-out' };
   if (reply.status === 201) {
-    const parsed = CreatePriceListVersionResponseSchema.safeParse(reply.body);
+    const parsed = readReply(CreatePriceListVersionResponseSchema, reply.body);
     return parsed.success ? { kind: 'created', version: parsed.data.version } : { kind: 'unclear' };
   }
   if (!REFUSALS.includes(reply.status)) return { kind: 'unclear' };
-  const refusal = CreatePriceListVersionErrorSchema.safeParse(reply.body);
+  const refusal = readReply(CreatePriceListVersionErrorSchema, reply.body);
   return refusal.success && refusal.data.error === 'valid_from_in_past'
     ? { kind: 'valid-from-in-past' }
     : { kind: 'rejected' };

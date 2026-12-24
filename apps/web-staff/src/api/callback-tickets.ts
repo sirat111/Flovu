@@ -4,7 +4,7 @@ import {
   type CallbackTicketList,
 } from '@fluvo/schemas';
 import type { TransportSignal } from '../connectivity/transport-signal';
-import { DEFAULT_TIMEOUT_MS, readParsed, timedRequest } from './http';
+import { DEFAULT_TIMEOUT_MS, readParsed, retryAfterSecondsOf, timedRequest } from './http';
 
 // Rückruf-Zettel der Telefon-KI (ADR 0074): `GET /api/callback-tickets` und „Erledigt“
 // (`POST /api/callback-tickets/:id/resolve`). In der Adresse steht nur die Kennung des Zettels, nie Nummer, Name oder
@@ -12,7 +12,11 @@ import { DEFAULT_TIMEOUT_MS, readParsed, timedRequest } from './http';
 
 export type GetCallbackTicketsResult =
   | { readonly status: 'ok'; readonly list: CallbackTicketList }
-  | { readonly status: 'session_expired' | 'network' | 'timeout' | 'error' };
+  | {
+      readonly status: 'session_expired' | 'network' | 'timeout' | 'error';
+      // Der Server hat gebremst (429) und diese Wartezeit genannt.
+      readonly retryAfterSeconds?: number | undefined;
+    };
 
 // `not_found`: Den Zettel gibt es nicht mehr. `rejected`: sicher nicht erledigt. `unclear`: ohne sichere Antwort; er
 // kann erledigt sein. Ein zweiter Versuch schadet nie, der Server antwortet dann mit `changed: false`.
@@ -38,6 +42,7 @@ const RESOLVE: RequestInit = {
 
 async function listOf(res: Response): Promise<GetCallbackTicketsResult> {
   if (res.status === 401) return { status: 'session_expired' };
+  if (res.status === 429) return { status: 'error', retryAfterSeconds: retryAfterSecondsOf(res) };
   if (res.status !== 200) return { status: 'error' };
   const list = await readParsed(res, CallbackTicketListSchema);
   return list === undefined ? { status: 'error' } : { status: 'ok', list };

@@ -12,4 +12,7 @@ export interface LiveSetup {
   readonly wakeLock: WakeLockDevice | null;
   // Zufall zwischen 0 und 1.
   readonly random: () => number;
+  // Stößt die Prüfung der Verbindung an (ADR 0045), wenn der Stand länger nicht abrufbar ist; ohne Angabe bleibt es
+  // beim Hinweis der Live-Meldung.
+  readonly reportOutage?: (() => void) | undefined;
 }
