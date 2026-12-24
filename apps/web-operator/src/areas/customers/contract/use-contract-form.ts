@@ -5,6 +5,7 @@ import {
 } from '@fluvo/schemas/operator-contract';
 import type { PriceListTerms } from '@fluvo/schemas/operator-price-list';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { usePageHooks } from '../../../page-hooks';
 import { replacePath } from '../../../router';
 import { loadVersionOn, type VersionOnResult } from '../../price-list/api';
@@ -124,10 +125,14 @@ export function useContractForm({
     const list = result.kind === 'unavailable' ? 'unavailable' : result.version;
     const before = shownForm.current;
     const next = changeDay(before, day, versions, list, todayTerms);
-    setFailedDay(list === 'unavailable' ? day : null);
-    setForm(next.form);
-    setErrors((previous) => withoutFilled(previous, before, next.form));
-    if (next.source !== null) setSource(next.source);
+    // Sofort gezeichnet: Ein Klick zwischen Antwort und Zeichnen träfe sonst noch die alten Preise, und das Umschalten
+    // eines Moduls schriebe sie über die neuen.
+    flushSync(() => {
+      setFailedDay(list === 'unavailable' ? day : null);
+      setForm(next.form);
+      setErrors((previous) => withoutFilled(previous, before, next.form));
+      if (next.source !== null) setSource(next.source);
+    });
     // Eine Ansage für alles: Ein zweites `say` gleich danach verschluckte das erste.
     if (next.said !== null) say(next.said);
   };

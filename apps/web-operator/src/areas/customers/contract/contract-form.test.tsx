@@ -22,6 +22,7 @@ import { alertText, describedText, recordLiveEntries } from '../../../../test/op
 import {
   deferred,
   rawReply,
+  type Deferred,
   type OperatorServerDouble,
   type RawReply,
   type Reply,
@@ -461,6 +462,46 @@ describe('another day', () => {
     await waitFor(() => expect(field(price('Basis')).value).toBe('12,12'));
     submit();
     await waitFor(() => expect(server.to('POST', contractPath(ALPHA))).toHaveLength(1));
+  });
+});
+
+// Die Antwort ist verarbeitet, sobald ihre Versprechen gelaufen sind; React zeichnet von sich aus erst eine Aufgabe
+// später. Wer genau dazwischen klickt, darf keinen alten Stand treffen.
+async function arrive(answer: Deferred, reply: RawReply): Promise<void> {
+  answer.resolve(reply);
+  for (let step = 0; step < 200; step += 1) await Promise.resolve();
+}
+
+describe('a click in the moment the price list arrives', () => {
+  async function openWithAnswerOnItsWay() {
+    const answer = deferred();
+    const server = await openForm({ gets: { [effectivePath('2027-01-01')]: answer } });
+    type('Gültig ab', '2027-01-01');
+    expect(field(price('Basis')).value).toBe('11,11');
+    return { answer, server };
+  }
+
+  it('books the module at the prices of the new list', async () => {
+    const { answer } = await openWithAnswerOnItsWay();
+    await arrive(answer, listOn('2027-01-01', OTHER_LIST));
+
+    fireEvent.click(box('Fahrermanager'));
+
+    await screen.findByText(/^Vorausgefüllt mit der Preisliste, gültig ab 01.01.2027/);
+    expect(field(price('Basis')).value).toBe('12,12');
+    expect(field(price('Fahrermanager')).value).toBe('45,45');
+  });
+
+  it('never sends the prices of the old list for the new day', async () => {
+    const { answer, server } = await openWithAnswerOnItsWay();
+    await arrive(answer, listOn('2027-01-01', OTHER_LIST));
+
+    submit();
+
+    await waitFor(() => expect(sentBodies(server)).toHaveLength(1));
+    expect(sentBodies(server)[0]).toMatchObject({
+      terms: { valid_from: '2027-01-01', modules: { base: { price_cents: 1212 } } },
+    });
   });
 });
 
