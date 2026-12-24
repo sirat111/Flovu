@@ -56,6 +56,7 @@ export function ActivationRoute({
 export function ChoiceScreen({
   active,
   denied,
+  codeUnchecked,
   connection,
   openInputs,
   snapshotNotDeleted,
@@ -65,6 +66,7 @@ export function ChoiceScreen({
 }: {
   readonly active: SessionInfo | null;
   readonly denied: DeniedNote | null;
+  readonly codeUnchecked: boolean;
   readonly connection: ConnectionStatus;
   // Zahl der Eingaben, die ein Neuladen verlöre.
   readonly openInputs: number;
@@ -79,6 +81,7 @@ export function ChoiceScreen({
       <AreaChoice
         active={active}
         denied={denied}
+        codeUnchecked={codeUnchecked}
         connection={connection}
         openInputs={openInputs}
         headingRef={headingRef}

@@ -359,15 +359,18 @@ test.describe('Annahme · Neue Bestellung ohne Netz', () => {
     }) => {
       await page.emulateMedia({ colorScheme });
       const unavailable = { status: 503, contentType: 'application/json', body: '{"ok":false}' };
-      await page.route('**/api/auth/people', (route) =>
-        route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"x"}' }),
-      );
-      await page.route('**/api/health', (route) => route.fulfill(unavailable));
 
       await page.goto('/');
       await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
       await page.getByRole('textbox').fill(seed.deviceCode);
       await page.getByRole('button', { name: /einrichten/i }).click();
+      await expect(page.getByRole('heading', { name: 'Wähle deinen Bereich' })).toBeVisible();
+
+      // Schon das Einrichten fragt den Server: Die Störung beginnt erst danach, sonst sperrt sie die Bereichswahl.
+      await page.route('**/api/auth/people', (route) =>
+        route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"x"}' }),
+      );
+      await page.route('**/api/health', (route) => route.fulfill(unavailable));
       await page.getByRole('button', { name: /^Annahme/ }).click();
 
       await expect(page.getByRole('group', { name: 'Server gestört.' })).toBeVisible();

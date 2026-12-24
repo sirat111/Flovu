@@ -286,7 +286,7 @@ export function NewPersonSheet({
       error={error}
       actions={
         <SheetButton
-          label="Weiter zum PIN"
+          label="Weiter zur PIN"
           primary
           why={common.why}
           focusKey="personsave"

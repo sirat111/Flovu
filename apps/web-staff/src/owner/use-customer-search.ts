@@ -155,6 +155,7 @@ export function useCustomerSearch(
           ? []
           : [`${countText(erased.callbackTickets, 'Rückruf ist', 'Rückrufe sind')} gelöscht.`]),
         ...(erased.orders === 0 ? [] : ['Die Belege bleiben.']),
+        ...(erased.byPhone ? ['Bestellungen ohne Rufnummer sind nicht dabei.'] : []),
       ].join(' '),
     );
   };

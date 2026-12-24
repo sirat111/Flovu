@@ -219,7 +219,9 @@ describe('OwnerCustomerData with callback tickets', () => {
     await screen.findByRole('heading', { level: 2, name: 'Kundendaten gelöscht' });
     expect(screen.getByText('1 Rückruf ist gelöscht.')).toBeDefined();
     expect(screen.queryByText(/Die Belege bleiben/)).toBeNull();
-    expect(statusTexts()).toContain('Kundendaten gelöscht. 1 Rückruf ist gelöscht.');
+    expect(statusTexts()).toContain(
+      'Kundendaten gelöscht. 1 Rückruf ist gelöscht. Bestellungen ohne Rufnummer sind nicht dabei.',
+    );
   });
 
   it('says that callbacks stay when only the entry is erased', async () => {
@@ -399,6 +401,9 @@ describe('OwnerCustomerData with callback tickets', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Endgültig löschen' }));
     await screen.findByRole('heading', { level: 2, name: 'Kundendaten gelöscht' });
     expect(screen.getByText('2 Rückrufe sind gelöscht.')).toBeDefined();
+    expect(statusTexts()).toContain(
+      'Kundendaten gelöscht. 2 Rückrufe sind gelöscht. Die Belege bleiben. Bestellungen ohne Rufnummer sind nicht dabei.',
+    );
     expect(screen.getByText(/Die Belege bleiben/, { selector: 'li' })).toBeDefined();
   });
 

@@ -106,7 +106,7 @@ test.describe('Inhaberbereich: Mitarbeiter und Geräte', () => {
     await page.getByRole('button', { name: 'Person anlegen' }).click();
     await expect(sheet(page).getByRole('heading', { name: 'Person anlegen' })).toBeVisible();
     await sheet(page).getByLabel('Name', { exact: true }).fill(person);
-    await sheet(page).getByRole('button', { name: 'Weiter zum PIN' }).click();
+    await sheet(page).getByRole('button', { name: 'Weiter zur PIN' }).click();
 
     await expect(
       sheet(page).getByRole('heading', { name: `Neue PIN für ${person}` }),

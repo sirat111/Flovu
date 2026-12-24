@@ -67,7 +67,7 @@ import { createOrderReprintApi, type OrderReprintApi } from './api/order-reprint
 import { createCallbackTicketsApi, type CallbackTicketsApi } from './api/callback-tickets';
 import { createPrintingApi, type PrintingApi } from './api/printing';
 import {
-  clearDeviceCode,
+  dropRejectedDeviceCode,
   readDeviceCode,
   takeDeviceCodeFromFragment,
   writeDeviceCode,
@@ -112,12 +112,7 @@ import {
   WorkHoldsProvider,
   type WorkHolds,
 } from './pwa/work-holds';
-import {
-  ConfirmCodeScreen,
-  DeviceUnknownScreen,
-  SetupScreen,
-  StorageUnavailableScreen,
-} from './screens/DeviceScreens';
+import { DeviceScreen, isDeviceState } from './screens/DeviceScreens';
 import { ActivationRoute, ChoiceScreen } from './screens/EntryScreens';
 import type { PinKey } from './screens/PinPanel';
 import { SigninScreen } from './screens/SigninScreen';
@@ -232,7 +227,7 @@ function reducer(state: State, action: Action): State {
         checkFailed: false,
       };
     case 'need_setup':
-      return { screen: 'setup', emptySubmit: false };
+      return { screen: 'setup' };
     case 'storage_unavailable':
       return { screen: 'storage_unavailable' };
     case 'confirm_code':
@@ -249,7 +244,13 @@ function reducer(state: State, action: Action): State {
     case 'to_activation':
       return { screen: 'activation', token: action.token };
     case 'to_choice':
-      return { screen: 'choice', active: null, denied: null, toast: firstToast(action.toast) };
+      return {
+        screen: 'choice',
+        active: null,
+        denied: null,
+        toast: firstToast(action.toast),
+        codeUnchecked: action.codeUnchecked ?? false,
+      };
     case 'operator_start':
       return { screen: 'operator', session: action.session, area: action.area, ending: 'idle' };
     case 'show_access_page':
@@ -316,10 +317,6 @@ function reducer(state: State, action: Action): State {
       };
     }
     return state;
-  }
-
-  if (state.screen === 'setup' && action.type === 'setup_empty') {
-    return { ...state, emptySubmit: true };
   }
 
   if (action.type === 'connection_back') {
@@ -879,10 +876,7 @@ function AppScreens({
 
   // Fokus-Ziele je Fläche (fluvo-accessibility: Fokus bei jedem Flächenwechsel führen).
   const startErrorRef = useRef<HTMLHeadingElement>(null);
-  const setupHeadingRef = useRef<HTMLHeadingElement>(null);
-  const storageRef = useRef<HTMLHeadingElement>(null);
-  const confirmRef = useRef<HTMLHeadingElement>(null);
-  const deviceUnknownRef = useRef<HTMLHeadingElement>(null);
+  const deviceHeadingRef = useRef<HTMLHeadingElement>(null);
   const choiceHeadingRef = useRef<HTMLHeadingElement>(null);
   const deniedNoteRef = useRef<HTMLDivElement>(null);
   // Zeigt mal auf den Lade-Status (<p>), mal auf die Fehler-Überschrift (<h1>) — darum ein Callback-Ref.
@@ -1053,8 +1047,7 @@ function AppScreens({
       if (cancelled) return;
       if (result.status === 'ok') dispatch({ type: 'people_loaded', people: result.people });
       else if (result.status === 'device_unknown') {
-        clearDeviceCode();
-        dispatch({ type: 'to_device_unknown' });
+        dispatch({ type: dropRejectedDeviceCode(code) ? 'to_device_unknown' : 'to_choice' });
       } else dispatch({ type: 'people_failed', error: result.status });
     })();
     return () => {
@@ -1401,16 +1394,10 @@ function AppScreens({
         target = startErrorRef.current;
         break;
       case 'setup':
-        target = setupHeadingRef.current;
-        break;
       case 'storage_unavailable':
-        target = storageRef.current;
-        break;
       case 'confirm_code':
-        target = confirmRef.current;
-        break;
       case 'device_unknown':
-        target = deviceUnknownRef.current;
+        target = deviceHeadingRef.current;
         break;
       case 'choice':
         target = deniedNoteRef.current ?? choiceHeadingRef.current;
@@ -1585,30 +1572,17 @@ function AppScreens({
       );
     }
 
-    if (state.screen === 'storage_unavailable') {
-      return <StorageUnavailableScreen headingRef={storageRef} dispatch={dispatch} />;
-    }
-
-    if (state.screen === 'confirm_code') {
+    if (isDeviceState(state)) {
       return (
-        <ConfirmCodeScreen incoming={state.incoming} headingRef={confirmRef} dispatch={dispatch} />
-      );
-    }
-
-    if (state.screen === 'setup') {
-      return (
-        <SetupScreen
+        <DeviceScreen
+          state={state}
           connection={connection}
           pendingHint={resetWhilePending}
-          emptySubmit={state.emptySubmit}
-          headingRef={setupHeadingRef}
+          api={api}
+          headingRef={deviceHeadingRef}
           dispatch={dispatch}
         />
       );
-    }
-
-    if (state.screen === 'device_unknown') {
-      return <DeviceUnknownScreen pendingHint={resetWhilePending} headingRef={deviceUnknownRef} />;
     }
 
     if (state.screen === 'activation') {
@@ -1628,6 +1602,7 @@ function AppScreens({
         <ChoiceScreen
           active={state.active}
           denied={state.denied}
+          codeUnchecked={state.codeUnchecked === true}
           connection={connection}
           openInputs={drafts.state.drafts.filter(draftHoldsWork).length}
           snapshotNotDeleted={snapshotNotDeleted}

@@ -493,7 +493,6 @@ describe('signinReducer — Verbindung', () => {
 
 describe('signinReducer — Aktionen anderer Bildschirme', () => {
   const others: readonly Action[] = [
-    { type: 'setup_empty' },
     { type: 'snapshot_check_failed', check: 0 },
     { type: 'retry_snapshot_check' },
     { type: 'choose_annahme' },

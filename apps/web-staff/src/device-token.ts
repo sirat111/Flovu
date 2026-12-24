@@ -15,6 +15,11 @@ export function readDeviceCode(): string | null {
   }
 }
 
+// Ein Geräte-Code hat keine Leerzeichen. Beim Kopieren kommen welche mit, oder eine Nachricht bricht ihn um.
+export function cleanDeviceCode(input: string): string {
+  return input.replace(/\s+/g, '');
+}
+
 // Gibt zurück, OB gespeichert werden konnte. Scheitert das Schreiben (z. B. privater Modus), meldet der
 // Aufrufer das sichtbar, statt zwischen Einrichten und Anmelden zu pendeln (ADR 0037, Review L-Speicher).
 export function writeDeviceCode(code: string): boolean {
@@ -45,6 +50,15 @@ export function clearDeviceCode(): void {
   } catch {
     /* privater Modus */
   }
+}
+
+// Der Server kennt den Code nicht mehr: Er kommt vom Tablet, aber nur er. Ein anderer Tab kann inzwischen einen neuen
+// gespeichert haben; der bleibt. Gibt zurück, ob das Tablet damit ohne Code ist.
+export function dropRejectedDeviceCode(rejected: string): boolean {
+  const stored = readDeviceCode();
+  if (stored !== null && stored !== rejected) return false;
+  clearDeviceCode();
+  return true;
 }
 
 // Einrichtungslink: der Code steht NUR im Fragment (`#token=…`, nie im Pfad/Query — der ginge in
