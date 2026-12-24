@@ -359,12 +359,12 @@ Die CI prüft Image, Türsteher und Aufstellung bei Pull Requests, die sie berü
 
 ### Server-Aufstellung
 
-Auf dem Server läuft flovu als Aufstellung aus sechs Containern (Türsteher, Programm, Datenbank, Sicherung, Wegwerf-Probe, kurzlebiger Betreiber-Container) aus `deploy/server/compose.yml` ([ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md)). Laufzettel für Sirat: [betrieb-live-tag.md](betrieb-live-tag.md), [betrieb-ernstfall.md](betrieb-ernstfall.md), [betrieb-notfallplan.md](betrieb-notfallplan.md).
+Auf dem Server läuft flovu als Aufstellung aus sieben Diensten (Türsteher, Programm, Datenbank, Sicherung, Wegwerf-Probe; nur einzeln gestartet und ohne Protokoll: Betreiber-Container und `backup-open`) aus `deploy/server/compose.yml` ([ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md)). Laufzettel für Sirat: [betrieb-live-tag.md](betrieb-live-tag.md), [betrieb-ernstfall.md](betrieb-ernstfall.md), [betrieb-notfallplan.md](betrieb-notfallplan.md).
 
 - `pnpm check:server` prüft die Dateien statisch.
 - `pnpm check:server-stack` stellt alles mit Wegwerf-Geheimnissen auf und prüft Gesundheit, Rollen und Netzgrenzen.
 - `pnpm server:serve` lässt die Aufstellung laufen, Strg+C räumt ab.
-- `pnpm check:deploy` prüft `deploy.sh` und `rollback.sh` gegen zwei Fassungen, `pnpm check:restore` den Rückspiel-Weg auf zwei Wegwerf-Servern.
+- `pnpm check:deploy` prüft `deploy.sh` und `rollback.sh` gegen zwei Fassungen, dazu den ersten Start mit `temporary-certificate.sh` und den Wechsel zum echten Zertifikat (Attrappe der Zertifikatsstelle). `pnpm check:restore` prüft den Rückspiel-Weg samt Löschregister auf zwei Wegwerf-Servern.
 
 `check:server-stack`, `check:deploy` und `check:restore` belegen dieselben festen Netze: **nie gleichzeitig**.
 
@@ -402,7 +402,7 @@ Voraussetzung: Debian mit Docker, `ufw`, automatischen Sicherheits-Updates und Z
     - Aufruf: `<wert> | ssh <kurzname> "~/set-secret.sh <app|backup> FLOVU_NAME"`, Ausgabe nur `NAME gesetzt (<n> Zeichen)`. **Nie mit `sudo`**, Aufrufe nacheinander, genau eine Zeile, nur ASCII ohne `$` und Anführungszeichen.
     - Geheime Werte aus KeePassXC, nie über Zwischenablage oder Chat: `$v = & "C:\Program Files\KeePassXC\keepassxc-cli.exe" show -a Password <datenbank.kdbx> "<Eintrag>"; $v | ssh <kurzname> "~/set-secret.sh backup FLOVU_BACKUP_S3_SECRET_ACCESS_KEY"; $v = $null` (Zugangsschlüssel mit `-a UserName`, Ping-Adressen mit `-a URL`). Nach Strg+C `Remove-Variable v`.
     - `backup.env` (Regeln: `apps/backup/src/config.ts`): `FLOVU_BACKUP_S3_ENDPOINT`, `…_REGION`, `…_BUCKET`, wahlweise `…_PREFIX`, `…_ACCESS_KEY_ID`, `…_SECRET_ACCESS_KEY` (Anlegen-Zugang, nie der Lese-Zugang); `FLOVU_BACKUP_HEARTBEAT_URL` und `…_FAIL_URL`; `FLOVU_BACKUP_REGISTER_HEARTBEAT_URL` und `…_FAIL_URL` (**ohne sie startet `backup serve` bei `s3` nicht**); zuletzt `FLOVU_BACKUP_STORAGE=s3` statt `local-only`.
-    - `app.env` (Meldeweg): `FLOVU_ERROR_REPORT_MODE=watcher`, `FLOVU_ERROR_REPORT_URL` (Ping-Adresse mit `/fail`), `FLOVU_ERROR_REPORT_RESET_URL` (ohne `/fail`), wahlweise `FLOVU_ERROR_REPORT_CONTENT` (`technical` oder `status_only`).
+    - `app.env` (Meldeweg): `FLOVU_ERROR_REPORT_MODE=watcher`, `FLOVU_ERROR_REPORT_URL` (Ping-Adresse mit `/fail`), `FLOVU_ERROR_REPORT_RESET_URL` (ohne `/fail`), wahlweise `FLOVU_ERROR_REPORT_CONTENT` (`technical` oder `status_only`) und `FLOVU_ERROR_REPORT_HEARTBEAT_URL` (tägliches Lebenszeichen, eigener Eintrag beim Wächter: Abstand 1 Tag, Nachfrist 6 Stunden; braucht die Reset-Adresse).
     - `app.env` (Telefon-KI, Regeln: `apps/api/src/voice-env.ts`): `FLOVU_RETELL_API_KEYS` und `FLOVU_RETELL_SOURCE_IPS` nur zusammen; `FLOVU_RETELL_ADMIN_API_KEY` ist ein eigener Schlüssel, ohne ihn ist nur der Abgleich aus. Zur Probe `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS` (1 bis 6000, nur für Test-Restaurants), danach wieder `6000`. Vorher das Skript neu kopieren, eine alte Fassung lehnt die Namen ab.
       - Kommt ein Wert über die Leitung leer an, in einer angemeldeten Sitzung unsichtbar eingeben. Erst diese Zeile mit Enter, dann den Schlüssel, dann Enter: `read -rs v; printf '%s\n' "$v" | ~/set-secret.sh app FLOVU_RETELL_ADMIN_API_KEY; unset v`.
       - **Ein ungültiger Wert hält das ganze Programm an, für alle Restaurants:** Das Skript prüft nur die Zeichen, die Regeln prüft erst der Start. Darum die gemeldete Zeichenzahl vergleichen, außerhalb der Öffnungszeit neu erstellen und mit `<dc> ps app` auf `healthy` prüfen. Rückweg: `sed -i '/^FLOVU_RETELL_/d;/^FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS=/d' /srv/flovu/secrets/app.env` (nie mit `sudo`, nicht neben `set-secret.sh`), dann neu erstellen.
@@ -433,7 +433,7 @@ Der erste legt nur einen Entwurf an (spätere Abgleiche ohne `--create`), der zw
 
 Gut ist die Zeile `Probe angenommen und Waechter wieder scharf gestellt` (Exit 0). `Probe angenommen, keine Reset-Adresse` (Exit 0): Der Wächter bleibt gestört, bis ihn jemand scharf stellt. Exit 1: nicht angenommen oder Scharfstellen gescheitert. Exit 2: kein Meldeweg eingerichtet. Exit 3: Einstellungen ungültig. Die Probe löst beim Wächter einen echten Alarm aus.
 
-Der Wächter benachrichtigt nur beim Wechsel auf „gestört“. Mit `FLOVU_ERROR_REPORT_RESET_URL` stellt das Programm ihn nach jeder angenommenen Meldung selbst wieder scharf; scheitert das, steht `error_report_reset_failed` im Protokoll. Ohne Reset-Adresse nach einem Alarm von Hand pingen. Melde- und Reset-Adresse müssen auf `hc-ping.com` liegen.
+Der Wächter benachrichtigt nur beim Wechsel auf „gestört“. Mit `FLOVU_ERROR_REPORT_RESET_URL` stellt das Programm ihn nach jeder angenommenen Meldung selbst wieder scharf; scheitert das, steht `error_report_reset_failed` im Protokoll. Ohne Reset-Adresse nach einem Alarm von Hand pingen. Alle Adressen des Meldewegs müssen auf `hc-ping.com` liegen und dürfen im Pfad kein `%` tragen, sonst startet der Server nicht.
 
 #### Vor dem Einspielen dieser Fassung auf einen bereits laufenden Server
 
@@ -497,13 +497,13 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
 **Sicherung holen und öffnen (Ernstfall, ADR 0062):** Reihenfolge und fertige Befehle in [betrieb-ernstfall.md](betrieb-ernstfall.md). Die Bausteine:
 
 - `<dc> run --rm --no-deps -T backup fetch --latest` (oder `fetch <name>`) holt eine Sicherung vom zweiten Ort (OVH), prüft Länge und Prüfsumme und schreibt nur ihren Namen nach stdout. Der Lese-Zugang kommt über stdin, zwei Zeilen: Zugangsschlüssel, dann Geheimnis.
-- `<dc> run --rm --no-deps -T backup decrypt <name> | <dc> exec -T db pg_restore -U postgres -d fluvo --single-transaction --exit-on-error` öffnet und spielt zurück. Der private age-Schlüssel kommt nur über stdin. Mit `set -o pipefail` den Exit-Code prüfen, bevor flovu startet.
+- `<dc> run --rm --no-deps -T backup-open decrypt <name> | <dc> exec -T -e 'PGOPTIONS=-c log_min_messages=panic' db pg_restore -U postgres -d fluvo --single-transaction --exit-on-error` öffnet und spielt zurück. Nur im Dienst `backup-open`: Er hat weder Protokoll noch Netz (ADR 0064); im Dienst `backup` lehnt der Befehl ab (`wrong_service`). Der private age-Schlüssel kommt nur über stdin. Mit `set -o pipefail` den Exit-Code prüfen, bevor flovu startet.
 - Meldungen sind je eine JSON-Zeile auf stderr (`fetch_succeeded`/`fetch_failed`, `decrypt_succeeded`/`decrypt_failed` mit Grund; Gründe in `apps/backup/src/fetch.ts` und `decrypt.ts`). `credentials_rejected`: Reihenfolge der zwei Zeilen prüfen.
 - Direkt nach `fetch` öffnen: Der Dienst `backup` räumt alte Sicherungen bei seinem nächsten Lauf weg.
 - Abzüge ab Migration 0055 brauchen `fluvo_operator` im Ziel („Vor dem Einspielen …“, Schritt 3).
 - **Lese-Zugang bei OVH (einmal):** eigener Nutzer nur für das Rückspielen mit der Richtlinie `deploy/server/backup/ovh-backup-restore-user-policy.json`; Zugangsdaten nur in KeePassXC, nie auf einem Server. Lehnt OVH beim Import eine Aktion ab, Katalog in `tools/server-check/storage-policy-check.mjs` und beide Richtlinien anpassen und neu importieren.
 
-**Löschregister (ADR 0066 Abschnitt 7):** Bei `s3` schiebt der Dienst `backup` jede Minute neue Einträge aus `deletion_log` verschlossen nach `<präfix>deletion-register/`. Beim Wächter eine eigene Prüfung je Umgebung (Zeitraum 5, Nachfrist 10 Minuten); Alarm, wenn ein Eintrag länger als `FLOVU_BACKUP_REGISTER_ALARM_MINUTES` (Vorgabe 15) hängt. Die Ablaufregel bei OVH muss das ganze Präfix erfassen. Im Ernstfall: `backup register-fetch`, `backup register-decrypt`, dann `apps/api/ops/register-apply.ts --file -` (lokal `pnpm register:apply`); Reihenfolge in [betrieb-ernstfall.md](betrieb-ernstfall.md), Schritt 6.
+**Löschregister (ADR 0066 Abschnitt 7):** Bei `s3` schiebt der Dienst `backup` jede Minute neue Einträge aus `deletion_log` verschlossen nach `<präfix>deletion-register/`. Beim Wächter eine eigene Prüfung je Umgebung (Zeitraum 5, Nachfrist 10 Minuten); Alarm, wenn ein Eintrag länger als `FLOVU_BACKUP_REGISTER_ALARM_MINUTES` (Vorgabe 15) hängt. Die Ablaufregel bei OVH muss das ganze Präfix erfassen. Im Ernstfall: `backup register-fetch` (nach einem Einbruch mit `--before <UTC-Zeitpunkt>`), `backup-open register-decrypt`, dann `apps/api/ops/register-apply.ts --file -` (lokal `pnpm register:apply`); Reihenfolge in [betrieb-ernstfall.md](betrieb-ernstfall.md), Schritt 6.
 
 ---
 

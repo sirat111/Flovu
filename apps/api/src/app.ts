@@ -27,6 +27,7 @@ import {
 import { createServer as createHttpsServer } from 'node:https';
 import { defaultDeps, type ApiDeps } from './deps.js';
 import { createDispatchLoop, type Ticker } from './dispatch-loop.js';
+import { InvalidReplyError } from './http-result.js';
 import { createQuoteCleanupLoop } from './quote-cleanup-loop.js';
 import { createRetentionLoop } from './retention-loop.js';
 import { createPrintWatchLoop } from './print-watch-loop.js';
@@ -368,10 +369,11 @@ export interface StaffAccessSweepOptions {
 }
 
 // Eine Anschlussstelle mit Buendelung braucht einen Takt fuer faellige Sammelnachrichten und wartet beim
-// Herunterfahren auf laufende Sendungen.
+// Herunterfahren auf laufende Sendungen: mit `close` in eigener Frist, sonst mit einem letzten `flush` und `idle`.
 export type ReportingOutlet = ErrorReporter & {
   readonly flush?: () => void;
   readonly idle?: () => Promise<void>;
+  readonly close?: () => Promise<void>;
 };
 
 declare module 'fastify' {
@@ -1328,6 +1330,14 @@ function registerErrorHandler(app: FastifyInstance, errorReport: ErrorReportPoin
     if (client !== undefined) {
       return reply.code(client.status).send({ error: 'bad_request', code: client.code });
     }
+    // Eine Antwort, die ihr Schema verletzt: aufklaerbar ueber Routen-Muster, Feldpfad und Zod-Code, nie ueber einen
+    // Wert.
+    if (error instanceof InvalidReplyError) {
+      request.log.error(
+        { event: 'invalid_reply', route: request.routeOptions.url, issues: error.issues },
+        'reply does not match its schema',
+      );
+    }
     // Ohne diese Zeile bliebe ein Serverfehler im Betrieb unsichtbar; der Serializer kuerzt auf Typ/Code.
     request.log.error({ event: 'request_failed', err: error }, 'request failed');
     reportUnexpected(errorReport, request, error);
@@ -1805,8 +1815,7 @@ function reportUnexpected(
 // Faellige Sammelnachrichten im Minutentakt; beim Herunterfahren noch laufende Sendungen abwarten. Der Takt haelt
 // den Prozess nicht am Leben.
 function registerErrorReportFlush(app: FastifyInstance, reporter: ReportingOutlet): void {
-  const flush = reporter.flush;
-  const idle = reporter.idle;
+  const { flush, idle, close } = reporter;
   let timer: ReturnType<typeof setInterval> | undefined;
   if (flush !== undefined) {
     app.addHook('onReady', async () => {
@@ -1817,6 +1826,10 @@ function registerErrorReportFlush(app: FastifyInstance, reporter: ReportingOutle
   // Beim Herunterfahren gehen faellige Sammelnachrichten und Zurueckgehalten-Zahlen noch hinaus.
   app.addHook('onClose', async () => {
     clearInterval(timer);
+    if (close !== undefined) {
+      await close();
+      return;
+    }
     flush?.();
     if (idle !== undefined) await idle();
   });

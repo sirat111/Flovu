@@ -3,8 +3,11 @@ import {
   type OperatorBillingDetailsResponse,
   type OperatorBillingDetailsSavedResponse,
   OperatorSaveBillingDetailsBodySchema,
+  OperatorBillingDetailsResponseSchema,
+  OperatorBillingDetailsSavedResponseSchema,
 } from '@fluvo/schemas';
 import { z } from 'zod';
+import { checkReply } from '../../http-result.js';
 import { sendNotFound } from '../host-split.js';
 import { operatorSessionOf } from '../session-guard.js';
 import type { OperatorAreaPlugin } from './types.js';
@@ -34,7 +37,7 @@ export const billingDetailsArea: OperatorAreaPlugin = async (area, { billingDeta
     const reading = await withOperator((tx) => readBillingDetails(tx, tenantId));
     if (reading.state === 'unknown_customer') return sendNotFound(reply);
     const body: OperatorBillingDetailsResponse = reading;
-    return reply.code(200).send(body);
+    return reply.code(200).send(checkReply(OperatorBillingDetailsResponseSchema, body));
   });
 
   const saving = { bodyLimit: SAVE_BODY_LIMIT_BYTES };
@@ -62,6 +65,6 @@ export const billingDetailsArea: OperatorAreaPlugin = async (area, { billingDeta
       tenant_id: tenantId,
       version: result.version,
     };
-    return reply.code(200).send(saved);
+    return reply.code(200).send(checkReply(OperatorBillingDetailsSavedResponseSchema, saved));
   });
 };

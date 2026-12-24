@@ -18,6 +18,7 @@ import {
   type OrderingMenuVariant,
 } from '@fluvo/schemas';
 import { keepFocusInside } from '../focus-trap';
+import { unavailableText, useOutageCause, type OutageCause } from '../connectivity/outage-cause';
 import { CloseIcon, InfoIcon, PlusIcon, TickIcon, TrashIcon } from '../icons';
 import { formatCents } from '../orders/format';
 import { SheetLiveNote } from '../live/SheetLiveNote';
@@ -103,14 +104,14 @@ export function pieceLabel(piece: DraftLine, item: OrderingMenuItem): string {
 }
 
 // Stand des Preises ohne passende Antwort des Servers, im Stil des Zettels: nie ein Betrag.
-function priceStatusText(preview: OrderPreviewState): string {
+function priceStatusText(preview: OrderPreviewState, cause: OutageCause): string {
   switch (preview.kind) {
     case 'pending':
     // Nach der Bremse fragt die Seite von selbst neu.
     case 'rate_limited':
       return 'Preis wird berechnet …';
     case 'offline':
-      return 'Preis ohne Verbindung nicht verfügbar. Keinen Betrag nennen.';
+      return `${unavailableText('Preis', cause)}. Keinen Betrag nennen.`;
     case 'empty':
     case 'expired':
     case 'failed':
@@ -338,6 +339,7 @@ function SheetActions({
   readonly onRemove: (event: MouseEvent) => void;
 }) {
   const bound = partOfCombo(combo);
+  const cause = useOutageCause();
   return (
     <div className="sheet__actions">
       <p className="pos__price">
@@ -345,7 +347,7 @@ function SheetActions({
           {count} Stück{bound && combo.applied ? ' in der Kombi' : ''}
         </span>
         {amounts === null ? (
-          <span>{priceStatusText(preview)}</span>
+          <span>{priceStatusText(preview, cause)}</span>
         ) : amounts.totalCents === null ? null : (
           <b>{formatCents(amounts.totalCents)}</b>
         )}

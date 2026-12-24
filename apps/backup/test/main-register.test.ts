@@ -71,6 +71,31 @@ describe('main register-fetch', () => {
     expect(events(out.stderr)).toEqual(['usage']);
   });
 
+  it.each([
+    ['--before'],
+    ['--before', '2026-11-20'],
+    ['--before', '2999-01-01T00:00:00Z'],
+    ['--before', '2026-11-20T10:00:00Z', 'x'],
+    ['--before=2026-11-20T10:00:00Z'],
+  ])('refuses the cutoff %j %j with exit 2 and does not repeat it', async (...args) => {
+    const out = await runMain(['register-fetch', ...args], { ...LOCATION, FLOVU_BACKUP_DIR: dir });
+    expect(out.code).toBe(2);
+    expect(out.stdout).toBe('');
+    expect(events(out.stderr)).toEqual(['usage']);
+    // Was jemand als Argument eintippt, kann alles sein, auch ein Zugang.
+    expect(out.stderr).not.toContain('2999-01-01');
+  });
+
+  it('accepts a cutoff in the past and goes on to the credentials', async () => {
+    const out = await runMain(
+      ['register-fetch', '--before', '2026-11-20T10:00:00Z'],
+      { ...LOCATION, FLOVU_BACKUP_DIR: dir },
+      'nur-eine-zeile\n',
+    );
+    expect(out.code).toBe(1);
+    expect(events(out.stderr)).toEqual(['register_fetch_failed']);
+  });
+
   it('fails without credentials before any request, and never repeats what came on stdin', async () => {
     const out = await runMain(
       ['register-fetch'],

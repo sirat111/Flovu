@@ -2,12 +2,9 @@ import type { MouseEvent, RefObject } from 'react';
 import type { MenuItemSuggestion, OrderingMenuItem, OrderingMenuVariant } from '@fluvo/schemas';
 import { ItemSearchField, ItemSearchResults, NO_SELECTABLE_TEXT } from '../new-order/ItemSearch';
 import { ItemRow, menuOfflineText, MenuPanel, unavailableHint } from '../new-order/MenuPanel';
-import {
-  SEARCH_OFFLINE_TEXT,
-  hitStateText,
-  type ItemOnMenu,
-  type useMenu,
-} from '../new-order/NewOrderPage';
+import { useOutageCause } from '../connectivity/outage-cause';
+import { searchOutageText } from '../new-order/announcements';
+import { hitStateText, type ItemOnMenu, type useMenu } from '../new-order/NewOrderPage';
 import type { MenuSearch, MenuSearchState } from '../new-order/use-menu-search';
 import { useInOperatorAccess } from '../operator/write-lock';
 
@@ -94,6 +91,7 @@ export function AmendItemsPanel({
   };
 
   const withPaper = !useInOperatorAccess();
+  const cause = useOutageCause();
   return (
     <section aria-labelledby={headingId} className="panel">
       <h3 id={headingId} className="visually-hidden">
@@ -118,7 +116,7 @@ export function AmendItemsPanel({
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- nur das Halten des Fokus beim Antippen, keine eigene Bedienung */}
       <div ref={resultsRef} className="results" onMouseDown={keepTyping}>
         {query.trim() !== '' && offline ? (
-          <p className="results__head">{SEARCH_OFFLINE_TEXT}</p>
+          <p className="results__head">{searchOutageText(cause)}</p>
         ) : query.trim() === '' ? (
           <MenuPanel
             state={menuState.state}
@@ -139,7 +137,7 @@ export function AmendItemsPanel({
             rows={(suggestions) => suggestions.map(hitRow)}
             menuNote={
               menuState.state.kind === 'failed' && offline ? (
-                <p className="results__head">{menuOfflineText(withPaper)}</p>
+                <p className="results__head">{menuOfflineText(withPaper, cause)}</p>
               ) : null
             }
             onRetry={() => {

@@ -1,9 +1,14 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { readTenantProfile, setTenantContact } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import { SetTenantContactBodySchema } from '@fluvo/schemas';
+import {
+  SetTenantContactBodySchema,
+  SetTenantContactResponseSchema,
+  TenantProfileSchema,
+} from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
-import { parseBody, sendOutcome } from '../http-result.js';
+import { checkReply, parseBody, sendOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import { actorOf, authOf, deviceThrottleKey, operatorMay, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
@@ -37,14 +42,14 @@ export const ownerTenantProfileRoutes: FastifyPluginAsync<OwnerTenantProfileRout
   app.get('/tenant-profile', async (request, reply) => {
     const auth = authOf(request);
     const profile = await withTenant(auth.tenantId, (tx) => readTenantProfile(tx));
-    return reply.code(200).send(profile);
+    return reply.code(200).send(checkReply(TenantProfileSchema, profile));
   });
 
   app.post('/tenant-profile', operatorMay('tenant_profile'), async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(SetTenantContactBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [SetTenantContactResponseSchema], (tx) =>
       setTenantContact(tx, { ...body, role: auth.role, actor: actorOf(auth) }),
     );
     await sendOutcome(reply, result);

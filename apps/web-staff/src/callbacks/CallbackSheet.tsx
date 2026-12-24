@@ -11,6 +11,7 @@ import {
   TickIcon,
   UserIcon,
 } from '../icons';
+import type { OutageCause } from '../connectivity/outage-cause';
 import type { PlacesState } from '../new-order/DeliveryFields';
 import type { MenuState } from '../new-order/MenuPanel';
 import { NO_ENTRIES, entriesByVariant } from '../new-order/menu-entries';
@@ -351,6 +352,8 @@ export interface CallbackSheetProps {
   readonly nowMs: number;
   readonly timezone: string;
   readonly offline: boolean;
+  // Welcher Ausfall es ist, für den Satz am gesperrten Knopf.
+  readonly outageCause: OutageCause;
   readonly ordering: NewOrderApi;
   readonly onClose: () => void;
   readonly onSessionExpired: () => void;
@@ -366,6 +369,7 @@ export function CallbackSheet({
   nowMs,
   timezone,
   offline,
+  outageCause,
   ordering,
   onClose,
   onSessionExpired,
@@ -409,7 +413,8 @@ export function CallbackSheet({
   const resolveLock = useWriteLock();
   const offlineMatters =
     resolveLock === null || (takeLock === null && mainActionOf(ticket) === 'take');
-  const offlineWhy = offline && offlineMatters ? offlineText(ticket, resolveLock === null) : null;
+  const offlineWhy =
+    offline && offlineMatters ? offlineText(ticket, resolveLock === null, outageCause) : null;
   const unlessBlocked = (lock: string | null, run: () => void) => () => {
     const why = lock ?? offlineWhy;
     if (why === null) run();

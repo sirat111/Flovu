@@ -1308,6 +1308,35 @@ describe('exactly one revision', () => {
     fireEvent.click(save);
     expect(apis.amendSent).toEqual([]);
   });
+
+  it('with a disturbed server the note names the server, not the connection', async () => {
+    const apis = makeApis();
+    const view = renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+
+    view.rerender(
+      <OrdersView
+        api={apis.api}
+        timezone="Europe/Berlin"
+        businessDay="2026-10-06"
+        onSessionExpired={() => undefined}
+        amend={{
+          orders: apis.orders,
+          ordering: apis.ordering,
+          previewDelayMs: 0,
+          searchDelayMs: 0,
+        }}
+        connection="degraded"
+      />,
+    );
+
+    const title = within(page).getByText('Server gestört.');
+    expect(title.parentElement?.textContent).toContain(
+      'Änderung erst speichern, wenn der Server wieder antwortet',
+    );
+    expect(title.parentElement?.textContent).not.toContain('mit Verbindung');
+  });
 });
 
 describe('the announcements', () => {

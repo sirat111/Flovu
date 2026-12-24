@@ -1,20 +1,20 @@
 # AP-191 · Ernstfall-Weg: drei Lücken schließen
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-30 · **Zuletzt geändert:** 2026-12-14
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-30 · **Zuletzt geändert:** 2026-12-24
 - **Herkunft:** Vorschlag Jarvis (Befund des `security-reviewer` beim Gegenlesen der Ernstfall-Anleitung)
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — Ansage steht aus
-- **Phase:** —
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
+- **Phase:** Sichern
 - **Rang:** 2.93966 — Risiko: Beim Rückspielen landen Kundendaten im Klartext im Server-Protokoll, und der erste Start auf dem neuen Server scheitert voraussichtlich am fehlenden Zertifikat
 - **Epic:** AP-151
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
 
 ## Ziel
 
 > Als Betreiber will ich, dass der Weg „neuer Server aus der Sicherung“ ohne bekannte Lücke durchläuft, damit ich im Ernstfall nicht an Schritt 7 hängen bleibe und keine Kundendaten ungewollt auf der Platte liegen.
 
-Die [Ernstfall-Anleitung](../betrieb-ernstfall.md) nennt seit dem 2026-11-30 die Produktion, trägt aber drei bekannte Lücken, die sich nicht in der Anleitung lösen lassen.
+Die [Ernstfall-Anleitung](../betrieb-ernstfall.md) nannte seit dem 2026-11-30 die Produktion, trug aber drei bekannte Lücken, die sich nicht in der Anleitung lösen ließen.
 
 **Vorführung:** Sirat sieht `pnpm check:restore` grün mit dem neuen Dienst zum Öffnen und geht die Anleitung einmal trocken durch, ohne dass ein Schritt „Lücke bekannt“ sagt.
 
@@ -26,11 +26,11 @@ Die [Ernstfall-Anleitung](../betrieb-ernstfall.md) nennt seit dem 2026-11-30 die
 
 ## Abnahmekriterien
 
-- [ ] Das Öffnen einer Sicherung und des Löschregisters schreibt nichts ins Server-Protokoll: eigener Dienst ohne Protokoll und ohne Netz, von `pnpm check:server` erzwungen, von `pnpm check:restore` benutzt
-- [ ] Der erste Start auf einem Server, auf den die Adresse noch nicht zeigt, gelingt nach einem beschriebenen und geprüften Weg; nach dem Umstellen der Adresse holt der Türsteher ein echtes Zertifikat
-- [ ] Nach einem Einbruch lassen sich Einträge des Löschregisters ab einem Zeitpunkt ausschließen; `architect` hat entschieden, woran der Zeitpunkt hängt
-- [ ] Die Ernstfall-Anleitung trägt keinen Kasten „Bekannte Lücken“ mehr; Notfallplan, `entwicklung.md` und der Wechsel-Plan nennen keinen Testserver mehr als gültigen Weg
-- [ ] `pnpm check` grün
+- [x] Das Öffnen einer Sicherung und des Löschregisters schreibt nichts ins Server-Protokoll: eigener Dienst ohne Protokoll und ohne Netz, von `pnpm check:server` erzwungen, von `pnpm check:restore` benutzt — geprüft
+- [x] Der erste Start auf einem Server, auf den die Adresse noch nicht zeigt, gelingt nach einem beschriebenen und geprüften Weg; nach dem Umstellen der Adresse holt der Türsteher ein echtes Zertifikat — geprüft mit `pnpm check:deploy` gegen eine Attrappe der Zertifikatsstelle, nicht gegen Let's Encrypt
+- [x] Nach einem Einbruch lassen sich Einträge des Löschregisters ab einem Zeitpunkt ausschließen; `architect` hat entschieden, woran der Zeitpunkt hängt — geprüft mit nachgestelltem Speicher, nicht bei OVH
+- [x] Die Ernstfall-Anleitung trägt keinen Kasten „Bekannte Lücken“ mehr; Notfallplan, `entwicklung.md` und der Wechsel-Plan nennen keinen Testserver mehr als gültigen Weg — geprüft (der Wechsel-Plan liegt im Archiv)
+- [x] `pnpm check` grün — geprüft am 2026-12-24 mit `pnpm check:throwaway`: 22.440 Tests ohne und 8.552 mit Datenbank grün, 9 und 11 übersprungen
 
 ## Team
 
@@ -50,18 +50,31 @@ Die [Ernstfall-Anleitung](../betrieb-ernstfall.md) nennt seit dem 2026-11-30 die
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-23 (Programm nach dem Audit Dezember 2026); `architect` hat Zertifikat und Zeitgrenze entschieden
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Öffnen 304, Zertifikat 34, Zeitgrenze 13 und eine Datei ohne Modul; nach dem Prüfen 2 weitere
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; `check:deploy` und `check:restore` bestanden
+- [x] 4 · Prüfen — `/review` durch `code-reviewer`, `security-reviewer`, `silent-failure-hunter`, `compliance-guard` (ohne Vorwissen), Blocker: keine; ein wichtiger Fund behoben (Nachhol-Zeile hing an einem vergessbaren `pipefail`)
+- [x] 5 · Verifizieren — `/verify`: Standards und Sicherheit geprüft; `check:throwaway` (22.440 Tests und 8.552 Datenbank-Tests), `check:server`, `check:server-stack`, `check:deploy` und `check:restore` bestanden; Abdeckung (`pnpm test:coverage`) nicht gemessen
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-- Code-Ansage und Freigabe des Plans (angefragt 2026-11-30).
+- Vorführung. Den drei Nachträgen vom 2026-12-24 (ADR 0064, ADR 0066) und dem Merge hat Sirat am 2026-12-24 zugestimmt.
+- Anwaltsfrage in Q10: Genügt es nach einem Einbruch, echte Löschungen nach Rückfrage beim Restaurant von Hand zu wiederholen?
 - Antworten auf die Fragen in der Ernstfall-Anleitung (Namen der Tresor-Einträge, Kurzname im Ernstfall, Übung mit echten Daten).
 
 ## Ergebnis
 
-—
+**Entstanden**
+
+- **Klartext im Protokoll:** Dienst `backup-open` in `deploy/server/compose.yml` ohne Protokoll und ohne Netz; der Dienst `backup` lehnt `decrypt` und `register-decrypt` ab. Beim Einspielen schreibt auch die Datenbank keine gescheiterte Zeile mehr in ihr Protokoll. `check:restore` prüft beides samt Gegenprobe und spielt das Löschregister mit durch.
+- **Zertifikat:** `deploy/server/temporary-certificate.sh create|remove`. `check:deploy` geht damit den ersten Start und den Wechsel zum echten Zertifikat.
+- **Zeitgrenze:** `register-fetch --before <UTC-Zeitpunkt>` nach der Ablage-Zeit des Speichers.
+- **Entscheidungen:** ADR 0064, zwei Nachträge 2026-12-24; ADR 0066, Nachtrag 2026-12-24 (alle angenommen).
+
+**Offen**
+
+- Ausstellung durch Let's Encrypt und die Ablage-Zeit bei OVH sind nur nachgestellt; das zeigt erst die Übung oder ein echter Server.
+- Echte Löschungen nach der Zeitgrenze holt der Betreiber von Hand nach.
+- Gefälschte Einträge bleiben bis zum Ende ihrer Aufbewahrung im Speicher; ein zweites Rückspielen in dieser Zeit bräuchte eine Grenze nach unten und oben.
+- `remove` prüft nur das Zertifikat der Haupt-Adresse, nicht das des Betreiber-Namens.

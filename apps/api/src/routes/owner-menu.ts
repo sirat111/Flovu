@@ -25,7 +25,6 @@ import {
   restoreMenuOption,
   updateMenuItemIngredient,
 } from '@fluvo/core';
-import { withTenant } from '@fluvo/db';
 import {
   ArchiveMenuItemIngredientBodySchema,
   ArchiveMenuItemIngredientInputSchema,
@@ -57,13 +56,39 @@ import {
   MenuChoiceGroupActionInputSchema,
   RenameMenuChoiceGroupBodySchema,
   UpdateMenuChoiceBodySchema,
+  CopyMenuChoiceGroupsResponseSchema,
+  CreateCategorySizeResponseSchema,
+  CreateMenuCategoryResponseSchema,
+  CreateMenuChoiceGroupResponseSchema,
+  CreateMenuChoiceResponseSchema,
+  CreateMenuItemIngredientResponseSchema,
+  CreateMenuOptionResponseSchema,
+  MenuCategoryCommandResponseSchema,
+  MenuChoiceCommandResponseSchema,
+  MenuItemIngredientCommandResponseSchema,
+  MenuOptionCommandResponseSchema,
+  MenuSizeCommandResponseSchema,
+  SetMenuItemSizePriceResponseSchema,
+  SizeLeavesItemWithoutPriceSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import { actorOf, authOf, deviceThrottleKey, operatorMay, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 const OPERATOR_MAY = operatorMay('menu');
+
+// Antwort-Schemas je Befehl: zuerst das des Erfolgs, dann die der Ablehnungen mit Einzelheiten.
+const CREATE_MENU_ITEM_INGREDIENT = [CreateMenuItemIngredientResponseSchema] as const;
+const MENU_ITEM_INGREDIENT_COMMAND = [MenuItemIngredientCommandResponseSchema] as const;
+const MENU_SIZE_COMMAND_OR_REFUSED = [
+  MenuSizeCommandResponseSchema,
+  SizeLeavesItemWithoutPriceSchema,
+] as const;
+const SET_MENU_ITEM_SIZE_PRICE = [SetMenuItemSizePriceResponseSchema] as const;
+const CREATE_MENU_CHOICE_GROUP = [CreateMenuChoiceGroupResponseSchema] as const;
+const COPY_MENU_CHOICE_GROUPS = [CopyMenuChoiceGroupsResponseSchema] as const;
 
 // Zutaten, Extras, Kategorien und ihre Groessen (ADR 0054), Wahlgruppen (ADR 0055) im Inhaberbereich (ADR 0049 Punkt 8, ADR 0050 Punkt 5, FA-12). Tenant, Akteur und Rolle kommen nur aus
 // der Sitzung; die strict Bodies kennen diese Felder nicht, ein mitgeschicktes ist 400. Der Kern prueft die Rolle
@@ -103,7 +128,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, CREATE_MENU_ITEM_INGREDIENT, (tx) =>
       createMenuItemIngredient(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
@@ -120,7 +145,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const ingredientId = IngredientIdSchema.safeParse(request.params.id);
     if (!ingredientId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, MENU_ITEM_INGREDIENT_COMMAND, (tx) =>
       updateMenuItemIngredient(
         tx,
         { ...body, ingredient_id: ingredientId.data, role: auth.role, actor: actorOf(auth) },
@@ -137,7 +162,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const ingredientId = IngredientIdSchema.safeParse(request.params.id);
     if (!ingredientId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, MENU_ITEM_INGREDIENT_COMMAND, (tx) =>
       archiveMenuItemIngredient(
         tx,
         { ...body, ingredient_id: ingredientId.data, role: auth.role, actor: actorOf(auth) },
@@ -153,7 +178,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [CreateMenuOptionResponseSchema], (tx) =>
       createMenuOption(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
@@ -170,7 +195,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const optionId = OptionIdSchema.safeParse(request.params.id);
     if (!optionId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuOptionCommandResponseSchema], (tx) =>
       changeMenuOptionPrices(
         tx,
         { ...body, option_id: optionId.data, role: auth.role, actor: actorOf(auth) },
@@ -191,7 +216,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
       if (body === undefined) return reply;
       const optionId = OptionIdSchema.safeParse(request.params.id);
       if (!optionId.success) return reply.code(404).send({ error: 'not_found' });
-      const result = await withTenant(auth.tenantId, (tx) =>
+      const result = await commandInTenant(auth.tenantId, [MenuOptionCommandResponseSchema], (tx) =>
         command(
           tx,
           { ...body, option_id: optionId.data, role: auth.role, actor: actorOf(auth) },
@@ -207,7 +232,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     const auth = authOf(request);
     const body = await parseBody(CreateMenuCategoryBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [CreateMenuCategoryResponseSchema], (tx) =>
       createMenuCategory(tx, { ...body, role: auth.role, actor: actorOf(auth) }, opts.deps),
     );
     await sendOutcome(reply, result, 201);
@@ -220,7 +245,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const categoryId = CategoryIdSchema.safeParse(request.params.id);
     if (!categoryId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuCategoryCommandResponseSchema], (tx) =>
       renameMenuCategory(
         tx,
         { ...body, category_id: categoryId.data, role: auth.role, actor: actorOf(auth) },
@@ -237,7 +262,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const categoryId = CategoryIdSchema.safeParse(request.params.id);
     if (!categoryId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuCategoryCommandResponseSchema], (tx) =>
       moveMenuCategory(
         tx,
         { ...body, category_id: categoryId.data, role: auth.role, actor: actorOf(auth) },
@@ -255,7 +280,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const categoryId = CategoryIdSchema.safeParse(request.params.id);
     if (!categoryId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuCategoryCommandResponseSchema], (tx) =>
       removeMenuCategory(
         tx,
         { ...body, category_id: categoryId.data, role: auth.role, actor: actorOf(auth) },
@@ -273,7 +298,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const categoryId = CategoryIdSchema.safeParse(request.params.id);
     if (!categoryId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [CreateCategorySizeResponseSchema], (tx) =>
       createCategorySize(
         tx,
         { ...body, category_id: categoryId.data, role: auth.role, actor: actorOf(auth) },
@@ -290,7 +315,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const sizeId = SizeIdSchema.safeParse(request.params.id);
     if (!sizeId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, MENU_SIZE_COMMAND_OR_REFUSED, (tx) =>
       renameCategorySize(
         tx,
         { ...body, size_id: sizeId.data, role: auth.role, actor: actorOf(auth) },
@@ -307,7 +332,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const sizeId = SizeIdSchema.safeParse(request.params.id);
     if (!sizeId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, MENU_SIZE_COMMAND_OR_REFUSED, (tx) =>
       moveCategorySize(
         tx,
         { ...body, size_id: sizeId.data, role: auth.role, actor: actorOf(auth) },
@@ -326,7 +351,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const sizeId = SizeIdSchema.safeParse(request.params.id);
     if (!sizeId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, MENU_SIZE_COMMAND_OR_REFUSED, (tx) =>
       removeCategorySize(
         tx,
         { ...body, size_id: sizeId.data, role: auth.role, actor: actorOf(auth) },
@@ -344,7 +369,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, SET_MENU_ITEM_SIZE_PRICE, (tx) =>
       setMenuItemSizePrice(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
@@ -361,7 +386,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuSizeCommandResponseSchema], (tx) =>
       removeMenuItemSizePrice(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
@@ -378,7 +403,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, CREATE_MENU_CHOICE_GROUP, (tx) =>
       createMenuChoiceGroup(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
@@ -396,7 +421,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const itemId = ItemIdSchema.safeParse(request.params.id);
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, COPY_MENU_CHOICE_GROUPS, (tx) =>
       copyMenuChoiceGroups(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
@@ -413,7 +438,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const groupId = ChoiceGroupIdSchema.safeParse(request.params.id);
     if (!groupId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuChoiceCommandResponseSchema], (tx) =>
       renameMenuChoiceGroup(
         tx,
         { ...body, group_id: groupId.data, role: auth.role, actor: actorOf(auth) },
@@ -430,7 +455,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const groupId = ChoiceGroupIdSchema.safeParse(request.params.id);
     if (!groupId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuChoiceCommandResponseSchema], (tx) =>
       archiveMenuChoiceGroup(
         tx,
         { ...body, group_id: groupId.data, role: auth.role, actor: actorOf(auth) },
@@ -449,7 +474,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const groupId = ChoiceGroupIdSchema.safeParse(request.params.id);
     if (!groupId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [CreateMenuChoiceResponseSchema], (tx) =>
       createMenuChoice(
         tx,
         { ...body, group_id: groupId.data, role: auth.role, actor: actorOf(auth) },
@@ -466,7 +491,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const choiceId = ChoiceIdSchema.safeParse(request.params.id);
     if (!choiceId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuChoiceCommandResponseSchema], (tx) =>
       updateMenuChoice(
         tx,
         { ...body, choice_id: choiceId.data, role: auth.role, actor: actorOf(auth) },
@@ -483,7 +508,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     if (body === undefined) return reply;
     const choiceId = ChoiceIdSchema.safeParse(request.params.id);
     if (!choiceId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [MenuChoiceCommandResponseSchema], (tx) =>
       archiveMenuChoice(
         tx,
         { ...body, choice_id: choiceId.data, role: auth.role, actor: actorOf(auth) },

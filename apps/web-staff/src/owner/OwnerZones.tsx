@@ -23,7 +23,7 @@ import type { OwnerZonesApi, ZoneRejection } from '../api/owner-zones';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
 import { keepFocusInside } from '../focus-trap';
-import { AlertIcon, BackIcon, NoteIcon, OfflineIcon, PinIcon, PlusIcon, TickIcon } from '../icons';
+import { AlertIcon, BackIcon, OfflineIcon, PinIcon, PlusIcon, TickIcon } from '../icons';
 import { withoutReload } from '../link-click';
 import {
   BlockedLine,
@@ -46,6 +46,9 @@ import { NO_STREETS_CARD, noStreetsDetail, noStreetsTitle } from './zones-text';
 import './owner.css';
 import './owner-zones.css';
 import { SheetHeadRow } from '../SheetHead';
+import { LoadOutageNote } from './LoadOutageNote';
+
+const LOAD_SUBJECT = { name: 'Die Lieferzonen', plural: true, pronoun: 'Sie' } as const;
 
 // Lieferzonen des Inhabers (Prototyp inhaber-lieferzonen, FA-17, ADR 0053): je Zone eine Karte mit den drei Werten
 // groß und ihrer PLZ, dazu die Abholzeit. Eine Zone ist ein benannter Ortsteil mit genau einer PLZ; mehrere Zonen
@@ -776,15 +779,7 @@ function OwnerZonesPage({
         ) : null}
         {load.kind === 'failed' ? (
           isOffline(connection) ? (
-            <div className="note note--error" role="status">
-              <NoteIcon />
-              <div>
-                <span>
-                  Die Lieferzonen laden ohne Verbindung nicht. Sie kommen, sobald wieder Verbindung
-                  da ist.
-                </span>
-              </div>
-            </div>
+            <LoadOutageNote subject={LOAD_SUBJECT} connection={connection} />
           ) : (
             <section className="panel">
               <p role="status">Die Lieferzonen laden gerade nicht.</p>

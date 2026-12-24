@@ -10,7 +10,6 @@ import {
   ChevronIcon,
   ClockIcon,
   ListIcon,
-  NoteIcon,
   OfflineIcon,
   PhoneIcon,
   ShieldIcon,
@@ -32,6 +31,9 @@ import {
 } from './owner-log-text';
 import './owner.css';
 import './owner-log.css';
+import { LoadOutageNote } from './LoadOutageNote';
+
+const LOAD_SUBJECT = { name: 'Das Protokoll', plural: false, pronoun: 'Es' } as const;
 
 // Protokoll des Inhabers (Prototyp inhaber-protokoll, FA-12, FA-18, FA-13, FA-23): wer wann was an Karte, Zeiten,
 // Zonen und Personen geändert hat, vor allem die Annahme mit ihren Betriebsrechten, und was an Bestellungen geschah
@@ -413,15 +415,7 @@ function OwnerLogPage({
           ) : null}
           {failed ? (
             offline ? (
-              <div className="note note--error" role="status">
-                <NoteIcon />
-                <div>
-                  <span>
-                    Das Protokoll lädt ohne Verbindung nicht. Es kommt, sobald wieder Verbindung da
-                    ist.
-                  </span>
-                </div>
-              </div>
+              <LoadOutageNote subject={LOAD_SUBJECT} connection={connection} />
             ) : (
               <>
                 <p role="status">Das Protokoll lädt gerade nicht.</p>

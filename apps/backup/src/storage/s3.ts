@@ -18,6 +18,7 @@ import { REGISTER_FOLDER } from '../register/entry.ts';
 import type { RegisterStorage } from '../register/push.ts';
 import type {
   BackupReader,
+  StoredObject,
   BackupStorage,
   PutResult,
   ReadCredentials,
@@ -80,10 +81,15 @@ function lockEnabled(answer: unknown): boolean {
   );
 }
 
+// Nur für die kurze Prüfung, samt Wiederholungen der Bibliothek. Das Hochladen dauert je nach Größe viel länger und
+// bekommt hier keine Grenze.
+const CHECK_TIMEOUT_MS = 30_000;
+
 export function s3Storage(
   cfg: S3Settings,
   client: S3Sender,
   openFile: (path: string) => Readable,
+  checkTimeoutMs: number = CHECK_TIMEOUT_MS,
 ): BackupStorage {
   return {
     kind: 's3',
@@ -91,6 +97,7 @@ export function s3Storage(
       try {
         const answer = await client.send(
           new GetObjectLockConfigurationCommand({ Bucket: cfg.bucket }),
+          { abortSignal: AbortSignal.timeout(checkTimeoutMs) },
         );
         return lockEnabled(answer) ? { ok: true } : { ok: false, reason: 'lock_not_enabled' };
       } catch (error) {
@@ -171,7 +178,7 @@ function readFailure(error: unknown): ReadFailure {
 
 // Antworten des Speichers sind eine Systemgrenze; geprüft wird nur, was das Lesen braucht.
 const ListAnswer = z.object({
-  Contents: z.array(z.object({ Key: z.string() })).optional(),
+  Contents: z.array(z.object({ Key: z.string(), LastModified: z.date().optional() })).optional(),
   IsTruncated: z.boolean().optional(),
   NextContinuationToken: z.string().min(1).optional(),
 });
@@ -179,6 +186,7 @@ const HeadAnswer = z.object({
   ETag: z.string().min(1).optional(),
   ChecksumSHA256: z.string().optional(),
   ContentLength: z.number().int().nonnegative().optional(),
+  LastModified: z.date().optional(),
 });
 const GetAnswer = z.object({ Body: z.instanceof(Readable) });
 
@@ -189,7 +197,11 @@ export function s3Reader(cfg: S3Location, client: S3Sender): BackupReader {
   const prefix = cfg.prefix === '' ? {} : { Prefix: cfg.prefix };
   return {
     async list(signal) {
-      const names: string[] = [];
+      const listed = await this.listStored(signal);
+      return listed.ok ? { ok: true, names: listed.objects.map(({ name }) => name) } : listed;
+    },
+    async listStored(signal) {
+      const objects: StoredObject[] = [];
       const seen = new Set<string>();
       let token: string | undefined;
       try {
@@ -205,10 +217,11 @@ export function s3Reader(cfg: S3Location, client: S3Sender): BackupReader {
             ),
           );
           if (!answer.success) return { ok: false, reason: 'unknown' };
-          for (const { Key } of answer.data.Contents ?? []) {
-            if (Key.startsWith(cfg.prefix)) names.push(Key.slice(cfg.prefix.length));
+          for (const { Key, LastModified } of answer.data.Contents ?? []) {
+            if (!Key.startsWith(cfg.prefix)) continue;
+            objects.push({ name: Key.slice(cfg.prefix.length), storedAt: LastModified });
           }
-          if (answer.data.IsTruncated !== true) return { ok: true, names };
+          if (answer.data.IsTruncated !== true) return { ok: true, objects };
           // Eine unvollständige Liste darf nie entscheiden, welche Sicherung die neueste ist.
           token = answer.data.NextContinuationToken;
           if (token === undefined || seen.has(token)) return { ok: false, reason: 'unknown' };
@@ -242,6 +255,7 @@ export function s3Reader(cfg: S3Location, client: S3Sender): BackupReader {
           body: got.data.Body,
           sha256Base64: head.data.ChecksumSHA256,
           bytes: head.data.ContentLength,
+          storedAt: head.data.LastModified,
         };
       } catch (error) {
         return { ok: false, reason: readFailure(error) };

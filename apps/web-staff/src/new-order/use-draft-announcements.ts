@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { OrderQuoteDraft, OrderType } from '@fluvo/schemas';
+import { useOutageCause } from '../connectivity/outage-cause';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { useInOperatorAccess } from '../operator/write-lock';
 import { deliveryStatusText, type PlacesState } from './DeliveryFields';
@@ -146,15 +147,23 @@ export function useSearchAnnouncement(
   offline: boolean,
   setSaid: SetSaid,
 ): () => void {
+  const cause = useOutageCause();
   const searchSaidRef = useRef<SearchSaid | null>(null);
   const searchOfflineRef = useRef(offline);
   useEffect(() => {
     const switched = searchOfflineRef.current !== offline;
     searchOfflineRef.current = offline;
-    const step = nextSearchSaid(searchSaidRef.current, searchTerm, searchState, offline, switched);
+    const step = nextSearchSaid(
+      searchSaidRef.current,
+      searchTerm,
+      searchState,
+      offline,
+      switched,
+      cause,
+    );
     searchSaidRef.current = step.said;
     if (step.text !== null) setSaid(nextSaid(step.text));
-  }, [searchState, searchTerm, offline, setSaid]);
+  }, [searchState, searchTerm, offline, cause, setSaid]);
   return () => {
     searchSaidRef.current = null;
   };
@@ -169,12 +178,13 @@ export function usePlacesFailedAnnouncement(
   setSaid: SetSaid,
 ): void {
   const withPaper = !useInOperatorAccess();
+  const cause = useOutageCause();
   const placesKindRef = useRef(placesKind);
   useEffect(() => {
     const before = placesKindRef.current;
     placesKindRef.current = placesKind;
     if (placesKind !== 'failed' || before === 'failed' || step !== 'customer' || !delivery) return;
-    setSaid(nextSaid(placesFailedText(offline, withPaper)));
+    setSaid(nextSaid(placesFailedText(offline, withPaper, cause)));
     // Nur beim Scheitern ansagen; einen späteren Wechsel der Verbindung sagt die Hülle an.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placesKind, step, delivery, setSaid]);
@@ -189,12 +199,16 @@ export function useMenuAnnouncement(
   offline: boolean,
 ): string {
   const withPaper = !useInOperatorAccess();
+  const cause = useOutageCause();
   const [menuSaid, setMenuSaid] = useState(() => ({
     state: menu,
-    text: menuSaidText(menu, quietLoading, offline, withPaper),
+    text: menuSaidText(menu, quietLoading, offline, withPaper, cause),
   }));
   if (menuSaid.state !== menu) {
-    setMenuSaid({ state: menu, text: menuSaidText(menu, quietLoading, offline, withPaper) });
+    setMenuSaid({
+      state: menu,
+      text: menuSaidText(menu, quietLoading, offline, withPaper, cause),
+    });
   }
   return menuSaid.text;
 }

@@ -1,4 +1,5 @@
 import type { ComboTopping } from '../api/owner-offers';
+import { loadOutageText } from '../connectivity/outage-cause';
 import { TickIcon } from '../icons';
 import { ActButton } from './ActButton';
 import { inclKey, isBare, toppingKey } from './combo-check';
@@ -58,6 +59,12 @@ function toppingNotes(part: ComboPart, stale: readonly string[], included: numbe
   ];
 }
 
+const TOPPINGS_SUBJECT = {
+  name: 'Die Beläge dieser Gerichte',
+  plural: true,
+  pronoun: 'Sie',
+} as const;
+
 function hintOf(toppings: readonly string[], included: number, valid: number): string {
   if (included > 0 && toppings.length === 0) return 'Bitte die Beläge wählen, die inklusive sind.';
   if (included > 0 && valid < included)
@@ -112,12 +119,7 @@ function ToppingsNote({
         </p>
       );
     case 'offline':
-      return (
-        <p className="panel__hint">
-          Die Beläge dieser Gerichte laden ohne Verbindung nicht. Sie kommen, sobald wieder
-          Verbindung da ist.
-        </p>
-      );
+      return <p className="panel__hint">{loadOutageText(TOPPINGS_SUBJECT, toppings.cause)}</p>;
     case 'failed':
       return (
         <div className="note note--warning">

@@ -398,4 +398,23 @@ describe('report reporter lifecycle', () => {
 
     expect(calls).toEqual(['flush', 'idle']);
   });
+
+  it('leaves the end to a reporter that can close itself', async () => {
+    const calls: string[] = [];
+    const app = buildApp({
+      deps: fixedDeps(),
+      errorReporter: () => ({
+        report: () => undefined,
+        flush: () => void calls.push('flush'),
+        close: () => {
+          calls.push('close');
+          return Promise.resolve();
+        },
+      }),
+    });
+    await app.ready();
+    await app.close();
+
+    expect(calls).toEqual(['close']);
+  });
 });

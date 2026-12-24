@@ -53,6 +53,9 @@ import {
   incompleteStatusNotes,
 } from './IncompleteOrdersNotes';
 import { UnclosedEarlierNote } from './UnclosedEarlierNote';
+import { LoadOutageNote } from './LoadOutageNote';
+
+const LOAD_SUBJECT = { name: 'Der Tagesabschluss', plural: false, pronoun: 'Er' } as const;
 
 // Seite Tagesabschluss des Inhabers (Prototyp inhaber-tagesabschluss, FA-16 Schritt b, ADR 0033): ein Tor ohne Geld.
 // Die eine große Sache ist der Stand des Tages: noch offen, alles beendet oder abgeschlossen. Offene Bestellungen
@@ -112,6 +115,7 @@ interface Said {
 }
 
 const OFFLINE_CLOSE = 'Abschließen geht erst wieder mit Verbindung.';
+const DEGRADED_CLOSE = 'Abschließen geht erst wieder, wenn der Server antwortet.';
 
 function targetOf(order: ClosingOpenOrder): OrderTarget {
   return { id: order.id, orderNumber: order.order_number, orderType: order.order_type };
@@ -206,6 +210,7 @@ export function OwnerClosing({
   }, []);
   const { backCount } = useOutageChanges(connection);
   const offline = isOffline(connection);
+  const outageClose = connection === 'degraded' ? DEGRADED_CLOSE : OFFLINE_CLOSE;
   // Im Betreiber-Zugriff (ADR 0075) sind Abschließen und Beenden gesperrt; der Grund steht an derselben Stelle wie der
   // für eine fehlende Verbindung.
   const writeLock = useWriteLock();
@@ -360,7 +365,7 @@ export function OwnerClosing({
 
   const openCount =
     closing === null ? 0 : Math.max(closing.counts.open, closing.open_orders.length);
-  const closeWhy = closeWhyOf(closing, openCount, writeLock ?? (offline ? OFFLINE_CLOSE : null));
+  const closeWhy = closeWhyOf(closing, openCount, writeLock ?? (offline ? outageClose : null));
 
   // Der Grund eines gesperrten Knopfs: angesagt und sichtbar als Meldung, die Vorleser nicht noch einmal lesen.
   const sayBlocked = (why: string) => {
@@ -444,7 +449,7 @@ export function OwnerClosing({
             <div>
               <b>{connection === 'offline' ? 'Keine Verbindung' : 'Server gestört'}</b>
               <span>
-                {`Angezeigt ist der Stand von ${formatClock(load.kind === 'ready' ? load.loadedAt.toISOString() : '', timezone)}. ${OFFLINE_CLOSE}`}
+                {`Angezeigt ist der Stand von ${formatClock(load.kind === 'ready' ? load.loadedAt.toISOString() : '', timezone)}. ${outageClose}`}
               </span>
             </div>
           </div>
@@ -486,15 +491,7 @@ export function OwnerClosing({
         ) : null}
         {load.kind === 'failed' ? (
           offline ? (
-            <div className="note note--error" role="status">
-              <NoteIcon />
-              <div>
-                <span>
-                  Der Tagesabschluss lädt ohne Verbindung nicht. Er kommt, sobald wieder Verbindung
-                  da ist.
-                </span>
-              </div>
-            </div>
+            <LoadOutageNote subject={LOAD_SUBJECT} connection={connection} />
           ) : (
             <section className="panel">
               <p role="status">Der Tagesabschluss lädt gerade nicht.</p>
@@ -663,7 +660,7 @@ export function OwnerClosing({
         <CloseDaySheet
           dayLabel={dayLabel}
           busy={layer.busy}
-          blockedReason={offline ? OFFLINE_CLOSE : null}
+          blockedReason={offline ? outageClose : null}
           onConfirm={() => {
             if (closeWhy !== null) {
               setBlockedSaid(null);

@@ -250,7 +250,7 @@ async function setUp(postgis) {
     FLOVU_OPERATOR_HOST: OPERATOR_HOST,
   });
 
-  const base = JSON.parse((await compose(['config', '--format', 'json'])).stdout);
+  const base = JSON.parse((await compose(['--profile', 'ops', 'config', '--format', 'json'])).stdout);
   const persist = {};
   if (RESTART_DOCKER) {
     // Vorgemerkt vor dem Anlegen: auch ein halb angelegter Ordner wird wieder entfernt.

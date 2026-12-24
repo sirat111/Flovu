@@ -109,7 +109,7 @@ test.describe('Inhaberbereich: Mitarbeiter und Geräte', () => {
     await sheet(page).getByRole('button', { name: 'Weiter zum PIN' }).click();
 
     await expect(
-      sheet(page).getByRole('heading', { name: `Neuer PIN für ${person}` }),
+      sheet(page).getByRole('heading', { name: `Neue PIN für ${person}` }),
     ).toBeVisible();
     await tapDigits(page, PERSON_PIN);
     await sheet(page).getByRole('button', { name: 'Setzen' }).click();

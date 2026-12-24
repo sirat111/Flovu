@@ -82,4 +82,10 @@ describe('Texte der Rückruf-Zettel', () => {
       'Keine Verbindung: Erledigen geht erst wieder mit Internet.',
     );
   });
+
+  it('nennt bei gestörtem Server den Server, nicht das Internet', () => {
+    expect(offlineText(ticket(1, { draft: {} }), true, 'degraded')).toBe(
+      'Server gestört: Übernehmen und Erledigen gehen erst wieder, wenn der Server antwortet. Zurückrufen geht.',
+    );
+  });
 });

@@ -370,3 +370,25 @@ describe('OwnerHours: Fokus mit ausstehenden Effekten', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Samstag/ }));
   });
 });
+
+describe('OwnerHours: Laden bei Ausfall nennt die Ursache', () => {
+  it('sagt ohne Verbindung, dass es mit der Verbindung kommt', async () => {
+    renderHours(fakeApi({ status: 'failed' }), 'offline');
+    expect(
+      await screen.findByText(
+        'Die Öffnungszeiten laden ohne Verbindung nicht. Sie kommen, sobald wieder Verbindung da ist.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('nennt bei gestörtem Server den Server und nicht die Verbindung', async () => {
+    renderHours(fakeApi({ status: 'failed' }), 'degraded');
+    expect(
+      await screen.findByText(
+        'Die Öffnungszeiten laden gerade nicht: Der Server ist gestört. Sie kommen, sobald er wieder antwortet.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/ohne Verbindung/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+  });
+});

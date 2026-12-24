@@ -28,15 +28,30 @@ export type ReadFailure =
   'denied' | 'credentials_rejected' | 'unreachable' | 'stalled' | 'not_found' | 'unknown';
 export type ListResult = { ok: true; names: string[] } | { ok: false; reason: ReadFailure };
 /**
- * Inhalt samt der Prüfsumme, die der Speicher beim Anlegen geprüft hat, und der Länge, die er nennt —
+ * `storedAt`: wann der Speicher diese Fassung des Objekts abgelegt hat. Er setzt die Zeit selbst; wer nur anlegen
+ * darf, kann sie nicht wählen. Nennt er keine, bleibt sie leer.
+ */
+export type StoredObject = { name: string; storedAt: Date | undefined };
+export type ListStoredResult =
+  { ok: true; objects: StoredObject[] } | { ok: false; reason: ReadFailure };
+/**
+ * Inhalt samt der Prüfsumme, die der Speicher beim Anlegen geprüft hat, der Länge und der Zeit, die er nennt —
  * fehlt eine davon, bleibt sie leer.
  */
 export type OpenResult =
-  | { ok: true; body: Readable; sha256Base64: string | undefined; bytes: number | undefined }
+  | {
+      ok: true;
+      body: Readable;
+      sha256Base64: string | undefined;
+      bytes: number | undefined;
+      storedAt: Date | undefined;
+    }
   | { ok: false; reason: ReadFailure };
 export type BackupReader = {
   /** Alle Namen unter dem Präfix, ungefiltert: Was davon eine Sicherung ist, entscheidet der Aufrufer. */
   list(signal?: AbortSignal): Promise<ListResult>;
+  /** Wie `list`, dazu je Objekt die Zeit des Speichers. */
+  listStored(signal?: AbortSignal): Promise<ListStoredResult>;
   open(name: string, signal?: AbortSignal): Promise<OpenResult>;
   /** Gibt offene Verbindungen frei; danach ist der Leser nicht mehr zu benutzen. */
   close(): void;

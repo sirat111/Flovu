@@ -420,3 +420,25 @@ describe('OwnerLog: Sperrgrund bei „Mehr laden“', () => {
     release(ok({ entries: [], next: null }));
   });
 });
+
+describe('OwnerLog: Laden bei Ausfall nennt die Ursache', () => {
+  it('sagt ohne Verbindung, dass es mit der Verbindung kommt', async () => {
+    renderLog(api({ status: 'failed' }), 'offline');
+    expect(
+      await screen.findByText(
+        'Das Protokoll lädt ohne Verbindung nicht. Es kommt, sobald wieder Verbindung da ist.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('nennt bei gestörtem Server den Server und nicht die Verbindung', async () => {
+    renderLog(api({ status: 'failed' }), 'degraded');
+    expect(
+      await screen.findByText(
+        'Das Protokoll lädt gerade nicht: Der Server ist gestört. Es kommt, sobald er wieder antwortet.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/ohne Verbindung/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+  });
+});

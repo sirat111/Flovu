@@ -3,7 +3,11 @@ import { assertDatabaseEnv, checkDatabaseReady } from '@fluvo/db';
 import { buildApp, operatorSignInLimitsFor, throttleOptionsFor } from './app.js';
 import { parseErrorReportEnv } from './error-report/env.js';
 import { installProcessErrorHandlers } from './error-report/process-handlers.js';
-import { createWatcherReset, createWatcherSend } from './error-report/send.js';
+import {
+  createWatcherHeartbeatPing,
+  createWatcherReset,
+  createWatcherSend,
+} from './error-report/send.js';
 import { warnIfLogOnlyBehindProxy, warnIfWatcherNotRearmed } from './error-report/startup.js';
 import { createWatcherReporter } from './error-report/watcher-reporter.js';
 import { createModuleRegistry } from './modules.js';
@@ -142,6 +146,9 @@ const app = buildApp({
             ...(errorReportConfig.resetUrl === undefined
               ? {}
               : { reset: createWatcherReset({ url: errorReportConfig.resetUrl }) }),
+            ...(errorReportConfig.heartbeatUrl === undefined
+              ? {}
+              : { heartbeat: createWatcherHeartbeatPing({ url: errorReportConfig.heartbeatUrl }) }),
             content: errorReportConfig.content,
           }),
       }

@@ -8,9 +8,15 @@ import {
   RemoveClosureBodySchema,
   RemoveClosureInputSchema,
   SetOpeningDayBodySchema,
+  AddClosureResponseSchema,
+  ClosureOverlapResponseSchema,
+  InvalidWindowsResponseSchema,
+  OpeningCommandResponseSchema,
+  PreordersAffectedResponseSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import { actorOf, authOf, deviceThrottleKey, operatorMay, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
@@ -77,8 +83,11 @@ export const ownerOpeningHoursRoutes: FastifyPluginAsync<OwnerOpeningHoursRoutes
       return reply.code(404).send({ error: 'not_found' });
     }
     const weekday = Number(request.params.weekday);
-    const result = await withTenant(auth.tenantId, (tx) =>
-      setOpeningDay(tx, { ...body, weekday, role: auth.role, actor: actorOf(auth) }, opts.deps),
+    const result = await commandInTenant(
+      auth.tenantId,
+      [OpeningCommandResponseSchema, PreordersAffectedResponseSchema, InvalidWindowsResponseSchema],
+      (tx) =>
+        setOpeningDay(tx, { ...body, weekday, role: auth.role, actor: actorOf(auth) }, opts.deps),
     );
     await sendOutcome(reply, result);
     return reply;
@@ -88,8 +97,15 @@ export const ownerOpeningHoursRoutes: FastifyPluginAsync<OwnerOpeningHoursRoutes
     const auth = authOf(request);
     const body = await parseBody(AddClosureBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
-      addClosure(tx, { ...body, role: auth.role, actor: actorOf(auth) }, opts.deps),
+    const result = await commandInTenant(
+      auth.tenantId,
+      [
+        AddClosureResponseSchema,
+        ClosureOverlapResponseSchema,
+        PreordersAffectedResponseSchema,
+        InvalidWindowsResponseSchema,
+      ],
+      (tx) => addClosure(tx, { ...body, role: auth.role, actor: actorOf(auth) }, opts.deps),
     );
     await sendOutcome(reply, result, 201);
     return reply;
@@ -101,12 +117,15 @@ export const ownerOpeningHoursRoutes: FastifyPluginAsync<OwnerOpeningHoursRoutes
     if (body === undefined) return reply;
     const closureId = ClosureIdSchema.safeParse(request.params.id);
     if (!closureId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
-      removeClosure(
-        tx,
-        { ...body, closure_id: closureId.data, role: auth.role, actor: actorOf(auth) },
-        opts.deps,
-      ),
+    const result = await commandInTenant(
+      auth.tenantId,
+      [OpeningCommandResponseSchema, PreordersAffectedResponseSchema],
+      (tx) =>
+        removeClosure(
+          tx,
+          { ...body, closure_id: closureId.data, role: auth.role, actor: actorOf(auth) },
+          opts.deps,
+        ),
     );
     await sendOutcome(reply, result);
     return reply;

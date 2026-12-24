@@ -8,7 +8,7 @@ import {
   EraseCustomerDataResponseSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
-import { parseBody } from '../http-result.js';
+import { checkReply, parseBody } from '../http-result.js';
 import { logInvalidResponse } from '../maintenance-notes.js';
 import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { retryErasure } from '../retry-erasure.js';
@@ -54,20 +54,24 @@ export const privacyRoutes: FastifyPluginAsync<PrivacyRoutesOptions> = async (ap
     const auth = authOf(request);
     const body = await parseBody(EraseCustomerDataBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await retryErasure(() =>
-      withTenant(auth.tenantId, (tx) =>
-        eraseCustomerData(tx, { ...body, actor: actorOf(auth) }, opts.deps),
-      ),
+    // In der Transaktion geprueft: Verletzt die Antwort ihr Schema, ist nichts geloescht.
+    const checked = await retryErasure(() =>
+      withTenant(auth.tenantId, async (tx) => {
+        const result = await eraseCustomerData(tx, { ...body, actor: actorOf(auth) }, opts.deps);
+        return result.ok
+          ? { ok: true as const, data: checkReply(EraseCustomerDataResponseSchema, result) }
+          : result;
+      }),
     );
-    if (result === undefined) {
+    if (checked === undefined) {
       request.log.warn(
         { event: 'privacy.erase_busy', tenant_id: auth.tenantId },
         'erasure was overtaken twice, nothing erased',
       );
       return reply.code(503).header('Retry-After', RETRY_AFTER_SECONDS).send({ error: 'busy' });
     }
-    if (!result.ok) {
-      switch (result.error) {
+    if (!checked.ok) {
+      switch (checked.error) {
         case 'not_found':
           return reply.code(404).send({ error: 'not_found' });
         case 'order_open':
@@ -77,6 +81,6 @@ export const privacyRoutes: FastifyPluginAsync<PrivacyRoutesOptions> = async (ap
           throw new Error('POST /privacy/erase: Kern lehnt eine gepruefte Eingabe ab');
       }
     }
-    return reply.code(200).send(EraseCustomerDataResponseSchema.parse(result));
+    return reply.code(200).send(checked.data);
   });
 };

@@ -21,6 +21,7 @@ import {
 import type { CreateOrderOutcome, CreateRejectionCode, NewOrderApi } from '../api/new-order';
 import type { PrintingStatusApi } from '../api/printing';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
+import { OutageCauseProvider } from '../connectivity/outage-cause';
 import { INVISIBLE_CHAR_TEXT } from '../orders/format';
 import { toLoadFailure } from '../today/load-failure';
 import type { MenuState } from './MenuPanel';
@@ -427,14 +428,16 @@ export function NewOrderPage({ headingRef, now = Date.now, ...props }: NewOrderP
       <h1 ref={headingRef ?? ownHeadingRef} tabIndex={-1} className="visually-hidden">
         Neue Bestellung
       </h1>
-      <DraftPage
-        key={props.draft.id}
-        {...props}
-        now={now}
-        menu={menu}
-        places={places}
-        previewMemo={previewMemo}
-      />
+      <OutageCauseProvider connection={props.connection ?? 'online'}>
+        <DraftPage
+          key={props.draft.id}
+          {...props}
+          now={now}
+          menu={menu}
+          places={places}
+          previewMemo={previewMemo}
+        />
+      </OutageCauseProvider>
     </>
   );
 }

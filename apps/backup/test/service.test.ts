@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { PipelineResult } from '../src/pipeline.ts';
 import type { SelfCheck } from '../src/database/source.ts';
+import { backupName } from '../src/names.ts';
 import { registerLoop, runOnce, serve, startupCheck, type ServiceDeps } from '../src/service.ts';
 import type { StorageCheck } from '../src/storage/storage.ts';
 import {
+  DATABASE,
   PIPELINE_OK,
   fakePipeline,
   fakeProbe,
@@ -29,9 +31,19 @@ const MAX_CALLS = 20_000;
 type View = { now: number; runs: number; sleeps: number };
 
 type HarnessOptions = {
+  startAt?: number;
   existing?: readonly string[];
   selfCheck?: SelfCheck;
-  storageCheck?: StorageCheck;
+  storageCheck?: StorageCheck | ((now: number) => StorageCheck);
+  // Nimmt die Datenbank bzw. die Wegwerf-Probe zu diesem Zeitpunkt Verbindungen an? Gilt auch beim Start.
+  sourceUp?: (now: number) => boolean;
+  probeUp?: (now: number) => boolean;
+  // Hält die Verbindung die Selbstprüfung durch, oder reißt sie dabei ab?
+  selfCheckUp?: (now: number) => boolean;
+  // Der letzte Lauf vor dem Start war gescheitert (Merker im Sicherungsordner).
+  lastRunFailed?: boolean;
+  // Der Sicherungsordner lässt den Merker nicht lesen oder nicht schreiben.
+  brokenMark?: 'read' | 'write';
   // Nummer des Versuchs über alle Verbindungen (ab 1) → Sperre bekommen?
   tryLock?: (attempt: number) => boolean;
   pipeline?: (run: number) => PipelineResult;
@@ -45,7 +57,8 @@ type HarnessOptions = {
 type Beat = { kind: 'ok' | 'failed'; at: number };
 
 function harness(o: HarnessOptions = {}) {
-  let now = START;
+  let now = o.startAt ?? START;
+  let marked = o.lastRunFailed ?? false;
   let tryLocks = 0;
   let startupDone = false;
   let guardTripped = false;
@@ -85,12 +98,14 @@ function harness(o: HarnessOptions = {}) {
     openSource: async () => {
       calls.push('openSource');
       guard();
+      if (o.sourceUp?.(now) === false) throw new Error('connect ECONNREFUSED');
       if (startupDone && o.failOpenAt?.(now) === true) {
         openFailures.push(now);
         throw new Error('connect ECONNREFUSED');
       }
       const fake = fakeSource(calls, {
         selfCheck: () => {
+          if (o.selfCheckUp?.(now) === false) throw new Error('terminating connection');
           startupDone = true;
           return o.selfCheck ?? { ok: true };
         },
@@ -104,17 +119,37 @@ function harness(o: HarnessOptions = {}) {
       return fake.source;
     },
     openProbe: async () => {
+      if (o.probeUp?.(now) === false) throw new Error('connect ECONNREFUSED');
       probes += 1;
       return fakeProbe(calls).probe;
     },
     pipeline: pipeline.run,
-    storage: fakeStorage(calls, { check: () => o.storageCheck ?? { ok: true } }).storage,
+    storage: fakeStorage(calls, {
+      check: () =>
+        typeof o.storageCheck === 'function'
+          ? o.storageCheck(now)
+          : (o.storageCheck ?? { ok: true }),
+    }).storage,
     heartbeat: {
       ok: async () => {
         beats.push({ kind: 'ok', at: now });
       },
       failed: async () => {
         beats.push({ kind: 'failed', at: now });
+      },
+    },
+    failureMark: {
+      set: async () => {
+        if (o.brokenMark === 'write') throw new Error('EROFS');
+        marked = true;
+      },
+      clear: async () => {
+        if (o.brokenMark === 'write') throw new Error('EROFS');
+        marked = false;
+      },
+      isSet: async () => {
+        if (o.brokenMark === 'read') throw new Error('EACCES');
+        return marked;
       },
     },
     fs: mem.fs,
@@ -130,6 +165,10 @@ function harness(o: HarnessOptions = {}) {
     sleeps,
     log,
     now: () => now,
+    advanceTo: (at: number) => {
+      now = at;
+    },
+    marked: () => marked,
     tryLocks: () => tryLocks,
     probes: () => probes,
     guardTripped: () => guardTripped,
@@ -417,5 +456,273 @@ describe('serve', () => {
     expect(await serve(h.deps, h.signal)).toBe(1);
     expect(h.runs).toEqual([]);
     expect(kinds(h.beats)).toEqual(['failed']);
+  });
+});
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * HOUR_MS;
+// Neustart nach Sicherheits-Updates; der letzte geplante Lauf war drei Stunden vorher (01:00 UTC).
+const REBOOT = Date.parse('2026-11-16T04:00:00.000Z');
+const backupFrom = (iso: string): string => backupName(DATABASE, new Date(iso));
+const FRESH = backupFrom('2026-11-16T01:00:00.000Z');
+const OVERDUE = backupFrom('2026-11-15T01:00:00.000Z');
+
+// Startet der Server neu, laufen alle Container zugleich an, und die Datenbank braucht länger als der
+// Sicherungs-Dienst. Der Dienst wartet deshalb einige Minuten, statt „gescheitert“ zu melden.
+describe('serve after a restart', () => {
+  it('raises no false alarm over ten restarts with a slow database and reports ok after each', async () => {
+    const delays = [0, 1_000, 7_000, 20_000, 45_000, 90_000, 120_000, 180_000, 240_000, 280_000];
+    let upAt = 0;
+    const h = harness({
+      startAt: REBOOT,
+      existing: [FRESH],
+      sourceUp: (now) => now >= upAt,
+      probeUp: (now) => now >= upAt,
+    });
+    const okDelays: number[] = [];
+    for (const [day, delay] of delays.entries()) {
+      const reboot = REBOOT + day * DAY_MS;
+      h.advanceTo(reboot);
+      upAt = reboot + delay;
+      const before = h.beats.length;
+      // Bis kurz vor dem nächsten Neustart. Endet der Dienst mit Fehler, startet Docker ihn gleich wieder.
+      const until = reboot + DAY_MS - MINUTE_MS;
+      const container = new AbortController();
+      const deps: ServiceDeps = {
+        ...h.deps,
+        sleep: async (ms, signal) => {
+          await h.deps.sleep(ms, signal);
+          if (h.now() >= until) container.abort();
+        },
+      };
+      while (!container.signal.aborted) {
+        if ((await serve(deps, container.signal)) !== 0) await deps.sleep(1_000, container.signal);
+      }
+      const firstOk = h.beats.slice(before).find((beat) => beat.kind === 'ok');
+      okDelays.push((firstOk?.at ?? Number.POSITIVE_INFINITY) - upAt);
+    }
+    expect(h.beats.filter((beat) => beat.kind === 'failed')).toEqual([]);
+    // „gut“, kurz nachdem die Datenbank da ist, nicht erst mit dem Lauf der nächsten Nacht.
+    expect(okDelays).toHaveLength(10);
+    expect(okDelays.filter((ms) => ms < 0 || ms > MINUTE_MS)).toEqual([]);
+    // Die nächtlichen Läufe finden weiter statt, je Nacht genau einer.
+    expect(h.runs).toHaveLength(10);
+    expect(h.guardTripped()).toBe(false);
+  });
+
+  it('raises the alarm after a few minutes when the database stays away and exits 1', async () => {
+    const h = harness({ startAt: REBOOT, existing: [FRESH], sourceUp: () => false });
+    expect(await serve(h.deps, h.signal)).toBe(1);
+    expect(kinds(h.beats)).toEqual(['failed']);
+    const waited = (h.beats[0]?.at ?? 0) - REBOOT;
+    expect(waited).toBeGreaterThanOrEqual(3 * MINUTE_MS);
+    expect(waited).toBeLessThanOrEqual(10 * MINUTE_MS);
+    expect(h.log.events()).toContain('source_unreachable');
+    expect(h.runs).toEqual([]);
+    expect(h.guardTripped()).toBe(false);
+  });
+
+  it('clears that alarm once the database is back and the last backup is fresh', async () => {
+    const upAt = REBOOT + 20 * MINUTE_MS;
+    const h = harness({
+      startAt: REBOOT,
+      existing: [FRESH],
+      sourceUp: (now) => now >= upAt,
+      stopWhen: (v) => v.now >= upAt + 10 * MINUTE_MS,
+    });
+    while (!h.signal.aborted) {
+      if ((await serve(h.deps, h.signal)) !== 0) await h.deps.sleep(1_000, h.signal);
+    }
+    expect(h.beats[0]?.kind).toBe('failed');
+    expect(h.beats.at(-1)?.kind).toBe('ok');
+    expect(h.beats.at(-1)?.at).toBeGreaterThanOrEqual(upAt);
+    expect(h.guardTripped()).toBe(false);
+  });
+
+  it('stops without an alarm when it is told to end while still waiting', async () => {
+    const h = harness({
+      startAt: REBOOT,
+      existing: [FRESH],
+      sourceUp: () => false,
+      stopWhen: (v) => v.sleeps >= 2,
+    });
+    expect(await serve(h.deps, h.signal)).toBe(0);
+    expect(h.beats).toEqual([]);
+  });
+
+  it('does not wait when the role is wrong: that is no slow start', async () => {
+    const h = harness({
+      startAt: REBOOT,
+      existing: [FRESH],
+      selfCheck: { ok: false, problems: ['superuser'] },
+    });
+    expect(await serve(h.deps, h.signal)).toBe(1);
+    expect(h.beats).toEqual([{ kind: 'failed', at: REBOOT }]);
+  });
+
+  it('waits for a second storage that is not reachable yet as well', async () => {
+    const h = harness({
+      startAt: REBOOT,
+      existing: [FRESH],
+      storageCheck: (now) =>
+        now < REBOOT + MINUTE_MS ? { ok: false, reason: 'unreachable' } : { ok: true },
+      stopWhen: (v) => v.now >= REBOOT + HOUR_MS,
+    });
+    expect(await serve(h.deps, h.signal)).toBe(0);
+    expect(kinds(h.beats)).toEqual(['ok']);
+  });
+
+  it('does not report ok when the last backup is overdue but runs one at once', async () => {
+    const h = harness({
+      startAt: REBOOT,
+      existing: [OVERDUE],
+      pipeline: () => pipelineFailure('dump'),
+      stopWhen: (v) => v.sleeps >= 1,
+    });
+    expect(await serve(h.deps, h.signal)).toBe(0);
+    expect(h.runs).toEqual([REBOOT]);
+    expect(kinds(h.beats)).toEqual(['failed']);
+  });
+
+  // Die Probe richtet sich nach jedem Neustart im Arbeitsspeicher neu ein und ist die langsamere von beiden.
+  it('waits for the throwaway probe before a run that is due at the start', async () => {
+    const h = harness({
+      startAt: REBOOT,
+      existing: [OVERDUE],
+      probeUp: (now) => now >= REBOOT + 2 * MINUTE_MS,
+      stopWhen: (v) => v.now >= REBOOT + HOUR_MS,
+    });
+    expect(await serve(h.deps, h.signal)).toBe(0);
+    expect(h.runs).toHaveLength(1);
+    expect(kinds(h.beats)).toEqual(['ok']);
+  });
+
+  it('raises the alarm when the probe stays away although a run is due', async () => {
+    const h = harness({
+      startAt: REBOOT,
+      existing: [OVERDUE],
+      probeUp: () => false,
+      stopWhen: (v) => v.now >= REBOOT + HOUR_MS / 2,
+    });
+    expect(await serve(h.deps, h.signal)).toBe(0);
+    expect(h.runs).toEqual([]);
+    expect(kinds(h.beats)).toEqual(['failed']);
+  });
+
+  it('stops without an alarm when it is told to end while waiting for the probe', async () => {
+    const h = harness({
+      startAt: REBOOT,
+      existing: [OVERDUE],
+      probeUp: () => false,
+      stopWhen: (v) => v.sleeps >= 2,
+    });
+    expect(await serve(h.deps, h.signal)).toBe(0);
+    expect(h.beats).toEqual([]);
+    expect(h.marked()).toBe(false);
+    expect(h.log.events()).toContain('run_aborted');
+    expect(allClosed(h.sources)).toBe(true);
+    expect(h.sources.filter((s) => s.locked).every((s) => s.unlocks >= 1)).toBe(true);
+  });
+
+  it('starts no run when it is told to end just before the probe is up', async () => {
+    const h = harness({
+      startAt: REBOOT,
+      existing: [OVERDUE],
+      probeUp: (now) => now > REBOOT,
+      stopWhen: (v) => v.sleeps >= 1,
+    });
+    expect(await serve(h.deps, h.signal)).toBe(0);
+    expect(h.runs).toEqual([]);
+    expect(h.beats).toEqual([]);
+    expect(h.probes()).toBe(0);
+  });
+
+  it('keeps waiting when the connection breaks during the self-check', async () => {
+    const h = harness({
+      startAt: REBOOT,
+      existing: [FRESH],
+      selfCheckUp: (now) => now >= REBOOT + MINUTE_MS,
+      stopWhen: (v) => v.now >= REBOOT + HOUR_MS,
+    });
+    expect(await serve(h.deps, h.signal)).toBe(0);
+    expect(kinds(h.beats)).toEqual(['ok']);
+    expect(allClosed(h.sources)).toBe(true);
+  });
+
+  it('never reports ok for a backup that claims to be from the future', async () => {
+    const h = harness({
+      startAt: REBOOT,
+      existing: [backupFrom('2027-01-01T01:00:00.000Z')],
+      stopWhen: (v) => v.sleeps >= 1,
+    });
+    expect(await serve(h.deps, h.signal)).toBe(0);
+    expect(h.beats).toEqual([]);
+  });
+});
+
+// Ein Neustart darf einen echten Fehlschlag nicht auf „gut“ stellen: Scheitert ein Lauf erst beim Aufräumen oder
+// scheitert die Sicherung vor einem Deploy, liegt trotzdem eine frische Datei im Ordner.
+describe('a failed run stays an alarm across a restart', () => {
+  it('does not report ok after a restart while the last run had failed', async () => {
+    const h = harness({
+      startAt: REBOOT,
+      existing: [FRESH],
+      lastRunFailed: true,
+      stopWhen: (v) => v.sleeps >= 1,
+    });
+    expect(await serve(h.deps, h.signal)).toBe(0);
+    expect(h.beats).toEqual([]);
+  });
+
+  it('remembers a failed run before a deploy and forgets it after the next good one', async () => {
+    const h = harness({
+      existing: [FRESH],
+      pipeline: (run) => (run === 1 ? pipelineFailure('restore') : PIPELINE_OK),
+    });
+    expect(await runOnce(h.deps, h.signal)).toBe(1);
+    expect(h.marked()).toBe(true);
+    expect(await runOnce(h.deps, h.signal)).toBe(0);
+    expect(h.marked()).toBe(false);
+    expect(kinds(h.beats)).toEqual(['failed', 'ok']);
+  });
+
+  it('remembers a failed scheduled run', async () => {
+    const h = harness({ pipeline: () => pipelineFailure('dump'), stopWhen: (v) => v.sleeps >= 1 });
+    expect(await serve(h.deps, h.signal)).toBe(0);
+    expect(h.marked()).toBe(true);
+  });
+
+  it('remembers a backup before a deploy that could not even start', async () => {
+    const h = harness({ existing: [FRESH], sourceUp: () => false });
+    expect(await runOnce(h.deps, h.signal)).toBe(1);
+    expect(kinds(h.beats)).toEqual(['failed']);
+    expect(h.marked()).toBe(true);
+  });
+
+  // Der Deploy darf ohne Sicherung nicht weiterlaufen, auch wenn niemand Alarm bekommt.
+  it('exits 1 without an alarm when a backup before a deploy is told to end while waiting', async () => {
+    const h = harness({ probeUp: () => false, stopWhen: (v) => v.sleeps >= 2 });
+    expect(await runOnce(h.deps, h.signal)).toBe(1);
+    expect(h.beats).toEqual([]);
+    expect(h.log.events()).toContain('run_aborted');
+  });
+
+  it('does not report ok when the memory of the last run cannot be read', async () => {
+    const h = harness({
+      startAt: REBOOT,
+      existing: [FRESH],
+      brokenMark: 'read',
+      stopWhen: (v) => v.sleeps >= 1,
+    });
+    expect(await serve(h.deps, h.signal)).toBe(0);
+    expect(h.beats).toEqual([]);
+    expect(h.log.events()).toContain('failure_mark_unreadable');
+  });
+
+  it('raises the alarm of a failed run even when it cannot be remembered', async () => {
+    const h = harness({ brokenMark: 'write', pipeline: () => pipelineFailure('dump') });
+    expect(await runOnce(h.deps, h.signal)).toBe(1);
+    expect(kinds(h.beats)).toEqual(['failed']);
+    expect(h.log.events()).toContain('failure_mark_write_failed');
   });
 });

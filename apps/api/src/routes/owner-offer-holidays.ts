@@ -1,16 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import { addOfferHoliday, removeOfferHoliday } from '@fluvo/core';
-import { withTenant } from '@fluvo/db';
 import {
   AddOfferHolidayBodySchema,
   EmptyCommandBodySchema,
   RemoveOfferHolidayInputSchema,
-  type AddOfferHolidayResponse,
-  type OfferCommandResponse,
-  type OfferHolidayRejectionResponse,
+  AddOfferHolidayResponseSchema,
+  OfferHolidayRejectionResponseSchema,
+  OfferCommandResponseSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import { actorOf, authOf } from '../plugins/auth.js';
 import type { KeyedSend } from './owner-offer-keyed-send.js';
 
@@ -18,13 +18,6 @@ import type { KeyedSend } from './owner-offer-keyed-send.js';
 // Die Routen haengen im Plugin der Angebote und erben dort Sitzung, Inhaber-Gate und Drossel. Tenant, Akteur und Rolle
 // kommen nur aus der Sitzung; die strict Bodies kennen sie nicht. Fremdes und Unbekanntes ist 404, eine ungueltige ID
 // antwortet genauso. Geloggt wird nie eine Bezeichnung.
-
-// Was die Befehle ergeben duerfen, abgeleitet aus den Antwort-Schemas wie bei den Angeboten.
-export type OfferHolidayOutcome =
-  | AddOfferHolidayResponse
-  | OfferCommandResponse
-  | OfferHolidayRejectionResponse
-  | { readonly ok: false; readonly error: 'forbidden' | 'invalid_input' | 'not_found' };
 
 interface IdParams {
   readonly Params: { readonly id: string };
@@ -35,7 +28,7 @@ const HolidayIdSchema = RemoveOfferHolidayInputSchema.shape.holiday_id;
 export function registerOfferHolidayRoutes(
   app: FastifyInstance,
   deps: ApiDeps,
-  sendKeyed: KeyedSend<OfferHolidayOutcome>,
+  sendKeyed: KeyedSend,
 ): void {
   app.post('/offer-holidays', async (request, reply) => {
     const auth = authOf(request);
@@ -46,8 +39,10 @@ export function registerOfferHolidayRoutes(
       reply,
       auth.tenantId,
       () =>
-        withTenant(auth.tenantId, (tx) =>
-          addOfferHoliday(tx, { ...body, role: auth.role, actor: actorOf(auth) }, deps),
+        commandInTenant(
+          auth.tenantId,
+          [AddOfferHolidayResponseSchema, OfferHolidayRejectionResponseSchema],
+          (tx) => addOfferHoliday(tx, { ...body, role: auth.role, actor: actorOf(auth) }, deps),
         ),
       201,
     );
@@ -60,7 +55,7 @@ export function registerOfferHolidayRoutes(
     if (body === undefined) return reply;
     const holidayId = HolidayIdSchema.safeParse(request.params.id);
     if (!holidayId.success) return reply.code(404).send({ error: 'not_found' });
-    const result: OfferHolidayOutcome = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [OfferCommandResponseSchema], (tx) =>
       removeOfferHoliday(
         tx,
         { holiday_id: holidayId.data, role: auth.role, actor: actorOf(auth) },

@@ -1,4 +1,5 @@
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
+import { loadOutageText, outageCauseOf } from '../connectivity/outage-cause';
 import { AlertIcon, NoteIcon, OfflineIcon } from '../icons';
 import { formatClock } from '../orders/format';
 import { ActButton, EVERY_TAP } from './ActButton';
@@ -6,6 +7,8 @@ import { WarningNote } from './OfferList';
 import { unreadableNote } from './offers-text';
 import type { OffersLoadState } from './use-offers-load';
 import { LOAD_FAILED, LOADING } from './use-offers-retry';
+
+const OFFERS_SUBJECT = { name: 'Die Angebote', plural: true, pronoun: 'Sie' } as const;
 
 // Hinweise oben auf der Seite „Angebote“ und was statt der Liste steht, solange sie nicht geladen ist. Ohne Verbindung
 // und bei gestörtem Server sagen die Texte jeweils, was los ist; „Erneut versuchen“ gibt es nur mit Verbindung.
@@ -126,11 +129,7 @@ export function LoadPanel({
       <div className="note note--error" role="status">
         <NoteIcon />
         <div>
-          <span>
-            {connection === 'offline'
-              ? 'Die Angebote laden ohne Verbindung nicht. Sie kommen, sobald wieder Verbindung da ist.'
-              : 'Die Angebote laden gerade nicht: Der Server ist gestört. Sie kommen, sobald er wieder antwortet.'}
-          </span>
+          <span>{loadOutageText(OFFERS_SUBJECT, outageCauseOf(connection))}</span>
         </div>
       </div>
     );

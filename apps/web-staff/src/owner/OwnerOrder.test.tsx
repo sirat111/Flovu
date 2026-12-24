@@ -257,3 +257,25 @@ describe('OwnerOrder', () => {
     await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
   });
 });
+
+describe('OwnerOrder: Laden bei Ausfall nennt die Ursache', () => {
+  it('sagt ohne Verbindung, dass es mit der Verbindung kommt', async () => {
+    renderOrder(api({ status: 'failed' }), 'offline');
+    expect(
+      await screen.findByText(
+        'Die Bestellung lädt ohne Verbindung nicht. Sie kommt, sobald wieder Verbindung da ist.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('nennt bei gestörtem Server den Server und nicht die Verbindung', async () => {
+    renderOrder(api({ status: 'failed' }), 'degraded');
+    expect(
+      await screen.findByText(
+        'Die Bestellung lädt gerade nicht: Der Server ist gestört. Sie kommt, sobald er wieder antwortet.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/ohne Verbindung/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+  });
+});

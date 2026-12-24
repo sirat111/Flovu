@@ -372,10 +372,10 @@ export function PinSheet({
     if (outcome === null || outcome.status === 'ok' || outcome.status === 'session_expired') return;
     setError(
       outcome.status === 'invalid'
-        ? `Der PIN braucht ${PIN_MIN} bis ${PIN_MAX} Ziffern.`
+        ? `Die PIN braucht ${PIN_MIN} bis ${PIN_MAX} Ziffern.`
         : failureText(
             outcome,
-            'Keine sichere Antwort vom Server. Bitte den PIN noch einmal setzen, das schadet nicht.',
+            'Keine sichere Antwort vom Server. Bitte die PIN noch einmal setzen, das schadet nicht.',
           ),
     );
   };
@@ -427,7 +427,7 @@ export function PinSheet({
 
   return (
     <SheetFrame
-      title={`Neuer PIN für ${name}`}
+      title={`Neue PIN für ${name}`}
       sub={`${PIN_MIN} bis ${PIN_MAX} Ziffern. Wird danach nie wieder angezeigt.`}
       initialFocus="k1"
       common={common}

@@ -1,5 +1,6 @@
 -- Erfundene Testdaten für `pnpm check:restore`: zwei Restaurants mit je drei Einträgen im Protokoll, das erste auch im
--- Verzeichnis des Betreibers, mit Rechnungsdaten und mit einer Vertrags-Fassung.
+-- Verzeichnis des Betreibers, mit Rechnungsdaten, mit einer Vertrags-Fassung und mit zwei Kundeneinträgen (einen davon
+-- löscht das nachgeholte Löschregister, der andere muss bleiben).
 -- Läuft als Superuser im Wegwerf-Datenbank-Container (die Zeilen-Sicherheit greift für ihn nicht).
 -- Namen und Inhalte sind erkennbar unecht; das Werkzeug prüft, dass keiner davon in seiner Ausgabe steht.
 begin;
@@ -25,6 +26,12 @@ insert into operator_contract_versions
    phone_ai_price_cents, whatsapp_price_cents, created_at) values
   ('7e570000-0000-4000-8000-00000000a001', 1, '2026-01-05', 'active', 123, 9876501, 7654301, 8765401, 0, null, null,
    null, null, 0, null, '2026-01-05T09:30:00Z');
+
+insert into customers (id, tenant_id, phone_display, phone_key, name, consent_logged_at) values
+  ('7e570000-0000-4000-8000-00000000c001', '7e570000-0000-4000-8000-00000000a001', '+49 30 23125 002', '03023125002',
+   'Rueckspiel-Kundin (erfunden)', '2026-01-05T09:40:00Z'),
+  ('7e570000-0000-4000-8000-00000000c002', '7e570000-0000-4000-8000-00000000a001', '+49 30 23125 003', '03023125003',
+   'Rueckspiel-Kunde (erfunden)', '2026-01-05T09:41:00Z');
 
 insert into order_events (tenant_id, type, payload, actor, occurred_at) values
   ('7e570000-0000-4000-8000-00000000a001', 'restore_check.seeded', '{"marker": "rueckspiel-ost-1"}', 'restore-check', '2026-01-05T10:00:00Z'),

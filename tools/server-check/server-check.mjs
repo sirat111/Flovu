@@ -41,7 +41,11 @@ export const SERVER_NETWORKS = {
 // Feste Adresse des Türstehers im Netz edge: das Programm glaubt nur ihm die Absender-Angabe (ADR 0061).
 export const PROXY_EDGE_ADDRESS = '10.157.1.2';
 
-const SERVICES = ['proxy', 'app', 'db', 'backup', 'backup-probe', 'ops'];
+const SERVICES = ['proxy', 'app', 'db', 'backup', 'backup-open', 'backup-probe', 'ops'];
+// Öffnet im Ernstfall eine Sicherung und das Löschregister (ADR 0064): Seine Ausgabe ist deren Klartext.
+const OPEN_SERVICE = 'backup-open';
+// Laufen nur einzeln per `run --rm`, ohne Protokoll des Docker-Dienstes, und nie mit `up`.
+const RUN_ONLY_SERVICES = new Set(['ops', OPEN_SERVICE]);
 const DATA_DIR = '/var/lib/postgresql/data';
 const HBA_SOURCE = 'deploy/server/postgres/pg_hba.conf';
 // Rollen der Anwendung, Sicherungsrolle (ADR 0062) und Betreiber-Rolle (ADR 0069 A): Fehlt eine, scheitert die
@@ -73,8 +77,10 @@ const CONFIG_MOUNTS = {
     PROBE_ROLE_SCRIPTS.map(initScript).map(([target, source]) => [target, [source]]),
   ),
 };
-// Nur diese Dienste halten Daten über einen Neustart: Zertifikate, Datenbank, Sicherungsordner.
-const NAMED_VOLUME_SERVICES = new Set(['proxy', 'db', 'backup']);
+// Nur diese Dienste halten Daten über einen Neustart: Zertifikate, Datenbank, Sicherungsordner. Der Dienst zum Öffnen
+// liest den Sicherungsordner nur (openFindings).
+const NAMED_VOLUME_SERVICES = new Set(['proxy', 'db', 'backup', OPEN_SERVICE]);
+const BACKUP_VOLUME = 'backup-spool';
 // Die Zertifikatsablage darf ein beschreibbarer Ordner des Servers sein: ein neues benanntes Volume gehörte
 // root, und der Türsteher läuft ohne Root.
 const ACME_DIR = '/acme';
@@ -110,6 +116,8 @@ const FOREIGN_ENV = {
   // Name der Rolle und der Schalter FLOVU_OPERATOR_LOGIN braucht Skript 40 dort; ein Passwort nie (ohne Anmeldung).
   'backup-probe': [/^FLOVU_OPERATOR_PASSWORD$/, OPERATOR_TOTP_KEY],
   proxy: [/PASSWORD/, /SECRET/, /_KEY$/, /TOKEN/, /^POSTGRES_/, /^PG/],
+  // Öffnen braucht nur den Ordner; der Schlüssel kommt über stdin, jeder andere Name wäre ein Zugang zu viel.
+  [OPEN_SERVICE]: [/^(?!FLOVU_BACKUP_DIR$)/],
   // Ohne Anmeldung legt Skript 40 die Betreiber-Rolle nur in der Probe an (ADR 0069 A); in der Datenbank muss sie
   // sich anmelden können. Das Passwort braucht Skript 40, den Schlüssel des zweiten Faktors nie.
   db: [/^FLOVU_OPERATOR_LOGIN$/, OPERATOR_TOTP_KEY],
@@ -196,6 +204,8 @@ function hardeningFindings(name, service) {
   }
   if (service.privileged === true) findings.push(`${name}: privileged`);
   for (const key of ['network_mode', 'pid', 'ipc', 'userns_mode', 'devices', 'volumes_from']) {
+    // Der Dienst zum Öffnen hat ausdrücklich kein Netz; das verlangt openFindings.
+    if (name === OPEN_SERVICE && key === 'network_mode') continue;
     if (service[key] !== undefined && service[key] !== null)
       findings.push(`${name}: ${key} gesetzt`);
   }
@@ -203,10 +213,11 @@ function hardeningFindings(name, service) {
   return findings;
 }
 
-// Nur der Betreiber-Container schaltet sein Protokoll ab: Seine Ausgabe kann Einladungs-Links und Drucker-Schlüssel
-// tragen und darf nie ins journald (ADR 0057, ADR 0064). Alle anderen behalten die Einstellung des Docker-Dienstes.
+// Zwei Dienste schalten ihr Protokoll ab, denn ihre Ausgabe darf nie ins journald (ADR 0057, ADR 0064): der
+// Betreiber-Container (Einladungs-Links, Drucker-Schlüssel) und der Dienst zum Öffnen (Klartext einer Sicherung).
+// Alle anderen behalten die Einstellung des Docker-Dienstes.
 function loggingFindings(name, logging) {
-  if (name === 'ops') {
+  if (RUN_ONLY_SERVICES.has(name)) {
     const keys = logging !== null && typeof logging === 'object' ? Object.keys(logging) : [];
     const off = logging?.driver === 'none' && keys.length === 1;
     return off ? [] : [`${name}: logging muss genau driver: none sein (Ausgabe nie ins Protokoll)`];
@@ -248,10 +259,10 @@ function volumeFindings(name, service) {
 }
 
 function restartFindings(name, restart) {
-  if (name === 'ops') {
+  if (RUN_ONLY_SERVICES.has(name)) {
     return restart === undefined || restart === 'no'
       ? []
-      : ['ops: restart gesetzt (läuft nur per run --rm)'];
+      : [`${name}: restart gesetzt (läuft nur per run --rm)`];
   }
   return restart === 'unless-stopped' ? [] : [`${name}: restart nicht unless-stopped`];
 }
@@ -573,11 +584,33 @@ function dbFindings(db) {
 function opsFindings(ops) {
   const findings = [];
   const env = ops.environment ?? {};
-  if (!listOf(ops.profiles).includes('ops')) findings.push('ops: ohne Profil ops');
   if (env.FLOVU_OPS_CONTEXT !== 'server-container') {
     findings.push('ops: FLOVU_OPS_CONTEXT nicht server-container');
   }
   if (env.PGHOST !== 'db') findings.push('ops: PGHOST nicht db');
+  return findings;
+}
+
+// Öffnen im Ernstfall: kein Netz und kein mitgestarteter Dienst, der Sicherungsordner nur lesend. Protokoll, Umgebung,
+// Profil und Neustart-Regel prüfen die gemeinsamen Regeln.
+function openFindings(open) {
+  const findings = [];
+  if (open.network_mode !== 'none') {
+    findings.push(`${OPEN_SERVICE}: network_mode muss none sein (Öffnen ohne Netz)`);
+  }
+  const volumes = listOf(open.volumes);
+  const folder = volumes.find((volume) => volume?.type === 'volume' && volume.source === BACKUP_VOLUME);
+  if (folder === undefined) {
+    findings.push(`${OPEN_SERVICE}: Sicherungsordner (Volume ${BACKUP_VOLUME}) nicht eingebunden`);
+  } else if (folder.target !== open.environment?.FLOVU_BACKUP_DIR) {
+    findings.push(`${OPEN_SERVICE}: FLOVU_BACKUP_DIR zeigt nicht auf den eingebundenen Sicherungsordner`);
+  }
+  if (volumes.some((volume) => volume?.type === 'volume' && volume.read_only !== true)) {
+    findings.push(`${OPEN_SERVICE}: Volume nicht nur lesend`);
+  }
+  if (Object.keys(open.depends_on ?? {}).length > 0) {
+    findings.push(`${OPEN_SERVICE}: depends_on gesetzt (Öffnen startet keinen anderen Dienst)`);
+  }
   return findings;
 }
 
@@ -623,7 +656,9 @@ export function composeFindings(config, pins) {
       ...foreignEnvFindings(name, service.environment),
       ...extraHostsFindings(name, service),
     );
-    if (name !== 'ops' && listOf(service.profiles).length > 0) {
+    if (RUN_ONLY_SERVICES.has(name)) {
+      if (!listOf(service.profiles).includes('ops')) findings.push(`${name}: ohne Profil ops`);
+    } else if (listOf(service.profiles).length > 0) {
       findings.push(`${name}: Profil gesetzt, startet sonst nicht mit up`);
     }
   }
@@ -637,6 +672,11 @@ export function composeFindings(config, pins) {
   if (services.app !== undefined) findings.push(...appFindings(services.app, trustedProxy));
   if (services.db !== undefined) findings.push(...dbFindings(services.db));
   if (services.ops !== undefined) findings.push(...opsFindings(services.ops));
+  if (services[OPEN_SERVICE] !== undefined) findings.push(...openFindings(services[OPEN_SERVICE]));
+  // Daran erkennt das Programm den Dienst des Zeitplans, dessen Ausgabe ins Protokoll geht, und lehnt das Öffnen ab.
+  if (services.backup !== undefined && !services.backup.environment?.FLOVU_BACKUP_DB_HOST) {
+    findings.push('backup: FLOVU_BACKUP_DB_HOST fehlt (sonst öffnet auch dieser Dienst eine Sicherung)');
+  }
   if (services['backup-probe'] !== undefined)
     findings.push(...probeFindings(services['backup-probe']));
   return findings;

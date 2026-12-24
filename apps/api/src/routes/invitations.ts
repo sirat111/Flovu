@@ -6,9 +6,18 @@ import {
   RedeemInvitationBodySchema,
   type InvitationDelivery,
   type MailProvider,
+  CreateInvitationResponseSchema,
+  RedeemInvitationResultSchema,
+  CreateInvitationResultSchema,
 } from '@fluvo/schemas';
 import { DEFAULT_MAIL_TIMEOUT_MS, type ApiDeps } from '../deps.js';
-import { parseBody, sendOutcome } from '../http-result.js';
+import {
+  checkOutcome,
+  checkRejection,
+  checkReply,
+  parseBody,
+  sendOutcome,
+} from '../http-result.js';
 import { invitationLink } from '../invitation-link.js';
 import { OPERATOR_KEY_HEADER, operatorKeyMatches } from '../operator-key.js';
 import {
@@ -104,17 +113,22 @@ export const invitationRoutes: FastifyPluginAsync<InvitationRoutesOptions> = asy
       opts.deps,
     );
     if (!result.ok) {
-      await sendOutcome(reply, result);
+      await sendOutcome(reply, checkRejection(result));
       return reply;
     }
+    // Vor dem Versand geprueft: Fuer eine Antwort, die nicht hinausgeht, geht auch keine Mail hinaus.
+    checkReply(CreateInvitationResultSchema, result);
     // Nutzlast nur IDs und Link — keine E-Mail, kein Name.
     const delivery = await deliver(
       opts.mail,
       { to_user_id: result.user_id, tenant_id: body.tenant_id, link: invitationLink(result.token) },
       mailTimeoutMs,
     );
-    const response = { ...result, delivery };
-    await sendOutcome(reply, response, 201);
+    await sendOutcome(
+      reply,
+      checkOutcome({ ...result, delivery }, CreateInvitationResponseSchema),
+      201,
+    );
     return reply;
   });
 
@@ -141,7 +155,7 @@ export const invitationRoutes: FastifyPluginAsync<InvitationRoutesOptions> = asy
       { token: body.token, pin: body.pin, deviceLabel: body.device_label },
       opts.deps,
     );
-    await sendOutcome(reply, result);
+    await sendOutcome(reply, checkOutcome(result, RedeemInvitationResultSchema));
     return reply;
   });
 };

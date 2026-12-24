@@ -1,9 +1,14 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { beginShift, settleShift } from '@fluvo/core';
-import { withTenant } from '@fluvo/db';
-import { BeginShiftBodySchema, SettleShiftBodySchema } from '@fluvo/schemas';
+import {
+  BeginShiftBodySchema,
+  SettleShiftBodySchema,
+  BeginShiftResultSchema,
+  SettleShiftResultSchema,
+} from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
+import { commandInTenant } from '../command-in-tenant.js';
 import { actorOf, requireStaff, staffAuthOf } from '../plugins/auth.js';
 
 // STILLGELEGT (ADR 0033): fluvo kassiert vorerst nicht; diese Routen sind in app.ts bewusst
@@ -28,7 +33,7 @@ export const shiftRoutes: FastifyPluginAsync<ShiftRoutesOptions> = async (app, o
     const auth = staffAuthOf(request);
     const body = await parseBody(BeginShiftBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [BeginShiftResultSchema], (tx) =>
       beginShift(
         tx,
         { user_id: auth.userId, device_id: auth.deviceId, actor: actorOf(auth) },
@@ -43,7 +48,7 @@ export const shiftRoutes: FastifyPluginAsync<ShiftRoutesOptions> = async (app, o
     const auth = staffAuthOf(request);
     const body = await parseBody(SettleShiftBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
+    const result = await commandInTenant(auth.tenantId, [SettleShiftResultSchema], (tx) =>
       settleShift(
         tx,
         { ...body, shift_id: request.params.id, reported_by: auth.userId, actor: actorOf(auth) },

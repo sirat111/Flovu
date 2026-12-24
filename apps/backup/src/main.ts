@@ -13,11 +13,13 @@ import {
   type BackupConfig,
 } from './config.ts';
 import { runDecrypt } from './decrypt.ts';
+import { fileFailureMark } from './failure-mark.ts';
 import { runFetch } from './fetch.ts';
 import { httpHeartbeat, offHeartbeat, type Heartbeat } from './heartbeat.ts';
 import type { HeartbeatSettings } from './config.ts';
 import { connectRegisterSource } from './database/register-source.ts';
 import { runAgeBytes } from './register/age.ts';
+import { parseCutoff } from './register/cutoff.ts';
 import { runRegisterDecrypt } from './register/decrypt.ts';
 import { REGISTER_FOLDER } from './register/entry.ts';
 import { runRegisterFetch } from './register/fetch.ts';
@@ -122,6 +124,7 @@ function deps(config: BackupConfig, log: Log, stop: AbortSignal): ServiceDeps {
       }),
     storage: storageFor(config),
     heartbeat: heartbeatFor(config.heartbeat, log),
+    failureMark: fileFailureMark(config.dir),
     fs: {
       list: (dir) => readdir(dir),
       link: (from, to) => link(from, to),
@@ -152,10 +155,20 @@ function stderrLog(): Log {
   );
 }
 
+// Klartext nach stdout gibt es nur im Dienst `backup-open` (deploy/server/compose.yml), der weder Protokoll noch Netz
+// hat. Im Dienst des Zeitplans schriebe Docker die Ausgabe ins Protokoll des Servers; erkennbar ist er an seinem
+// Datenbank-Rechner, den der Dienst zum Öffnen nicht kennt.
+function refusedHere(log: Log): boolean {
+  if (process.env['FLOVU_BACKUP_DB_HOST'] === undefined) return false;
+  log('wrong_service', { expected: 'backup-open' });
+  return true;
+}
+
 // Öffnen im Ernstfall: stdout trägt nur den Klartext, jede Meldung geht nach stderr. Braucht nur den
 // Ordner, nicht die Zugänge des Sicherungslaufs.
 async function decryptMain(args: readonly string[]): Promise<number> {
   const log = stderrLog();
+  if (refusedHere(log)) return EXIT_BAD_CONFIG;
   const loaded = loadDecryptConfig(process.env);
   if (!loaded.ok) {
     for (const problem of loaded.problems) log('config_invalid', { problem });
@@ -205,11 +218,19 @@ async function fetchMain(args: readonly string[]): Promise<number> {
   return result.reason === 'name_invalid' ? EXIT_BAD_CONFIG : EXIT_FAILED;
 }
 
-// Holen des Löschregisters im Ernstfall: wie `fetch`, nur alle Register-Objekte. stdout trägt nur ihre Zahl.
+// Holen des Löschregisters im Ernstfall: wie `fetch`, nur alle Register-Objekte — nach einem Einbruch mit `--before` nur
+// die, die der Speicher vor dem Zeitpunkt abgelegt hat. stdout trägt nur ihre Zahl.
 async function registerFetchMain(args: readonly string[]): Promise<number> {
   const log = stderrLog();
-  if (args.length > 0) {
-    log('usage', { expected: 'register-fetch (ohne Argumente)' });
+  const [flag, time] = args;
+  const before =
+    args.length === 2 && flag === '--before' && time !== undefined
+      ? parseCutoff(time, new Date())
+      : undefined;
+  if (args.length > 0 && before === undefined) {
+    log('usage', {
+      expected: 'register-fetch [--before JJJJ-MM-TTThh:mm:ssZ] (UTC, nicht in der Zukunft)',
+    });
     return EXIT_BAD_CONFIG;
   }
   const loaded = loadFetchConfig(process.env);
@@ -220,6 +241,7 @@ async function registerFetchMain(args: readonly string[]): Promise<number> {
   const { dir, storage } = loaded.config;
   const location = { ...storage, prefix: `${storage.prefix}${REGISTER_FOLDER}` };
   const result = await runRegisterFetch({
+    ...(before === undefined ? {} : { before }),
     dir,
     stdin: process.stdin,
     stdout: process.stdout,
@@ -234,6 +256,7 @@ async function registerFetchMain(args: readonly string[]): Promise<number> {
 // Öffnen des Löschregisters im Ernstfall: stdout trägt nur die personenfreie Liste für `register:apply`.
 async function registerDecryptMain(args: readonly string[]): Promise<number> {
   const log = stderrLog();
+  if (refusedHere(log)) return EXIT_BAD_CONFIG;
   if (args.length > 0) {
     log('usage', { expected: 'register-decrypt (ohne Argumente)' });
     return EXIT_BAD_CONFIG;

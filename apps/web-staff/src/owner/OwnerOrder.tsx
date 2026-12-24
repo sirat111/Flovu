@@ -3,7 +3,7 @@ import type { OwnerOrderView } from '@fluvo/schemas';
 import type { OwnerOrderApi } from '../api/owner-order';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
-import { BackIcon, NoteIcon, OfflineIcon } from '../icons';
+import { BackIcon, OfflineIcon } from '../icons';
 import { withoutReload } from '../link-click';
 import { DetailContent } from '../orders/detail-content';
 import { formatBusinessDay, formatClock } from '../orders/format';
@@ -11,6 +11,9 @@ import { HistoryList } from '../today/HistoryList';
 import { pathForOwnerView } from '../view-url';
 import { ownerOrderWho } from './owner-log-text';
 import './owner.css';
+import { LoadOutageNote } from './LoadOutageNote';
+
+const LOAD_SUBJECT = { name: 'Die Bestellung', plural: false, pronoun: 'Sie' } as const;
 
 // Lese-Ansicht einer Bestellung aus dem Protokoll (Prototyp inhaber-protokoll): Nummer, Stand, Positionen, Summe vom
 // Server und Kunde wie im Detailblatt der Annahme, darunter der Verlauf mit Grund. Die Person steht mit Namen nur bei
@@ -164,15 +167,7 @@ export function OwnerOrder({
         ) : null}
         {state.kind === 'failed' ? (
           offline ? (
-            <div className="note note--error" role="status">
-              <NoteIcon />
-              <div>
-                <span>
-                  Die Bestellung lädt ohne Verbindung nicht. Sie kommt, sobald wieder Verbindung da
-                  ist.
-                </span>
-              </div>
-            </div>
+            <LoadOutageNote subject={LOAD_SUBJECT} connection={connection} />
           ) : (
             <>
               <p role="status">Die Bestellung lädt gerade nicht.</p>
