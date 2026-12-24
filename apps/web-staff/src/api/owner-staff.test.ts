@@ -64,10 +64,10 @@ describe('owner staff reads', () => {
     expect(await api.listDevices()).toEqual({ status: 'failed' });
   });
 
-  it('never accepts a person that carries PIN material', async () => {
+  it('never takes PIN material into the list, should a person carry it', async () => {
     const leaking = { people: [{ ...PEOPLE.people[0], pin_hash: 'scrypt$x' }] };
     const api = createOwnerStaffApi(reply(200, leaking), 1000);
-    expect(await api.listPeople()).toEqual({ status: 'failed' });
+    expect(await api.listPeople()).toEqual({ status: 'ok', people: [PEOPLE.people[0]] });
   });
 
   it('calls a network error a failure without throwing', async () => {

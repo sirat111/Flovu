@@ -106,11 +106,14 @@ describe('orders API: searchOrdersByPhoneSuffix', () => {
     expect(await api.searchOrdersByPhoneSuffix('105')).toEqual({ status: 'ok', result: empty });
   });
 
-  it('macht aus einer Antwort mit Rufnummer error (strikte Form, nur IDs)', async () => {
+  it('reicht eine Rufnummer in der Antwort nicht weiter (nur IDs)', async () => {
     const withPhone = { ...SEARCH_RESPONSE, contact_phone: '+49 30 23125 105' };
     const api = createOrdersApi(stubFetch(() => jsonResponse(200, withPhone)).fetchImpl);
 
-    expect(await api.searchOrdersByPhoneSuffix('105')).toEqual({ status: 'error' });
+    expect(await api.searchOrdersByPhoneSuffix('105')).toEqual({
+      status: 'ok',
+      result: SEARCH_RESPONSE,
+    });
   });
 
   it('macht aus einer ID, die keine UUID ist, error', async () => {

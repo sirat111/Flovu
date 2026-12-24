@@ -63,9 +63,17 @@ describe('readLog', () => {
     expect(result).toEqual({ status: 'failed' });
   });
 
-  it('never accepts a 200 with a form it does not know', async () => {
+  it('does not take a phone number into the log, should an entry carry one', async () => {
     const result = await createOwnerLogApi(
       reply(200, { entries: [{ ...ENTRY, contact_phone: '+49 30 23125 001' }], next: null }),
+      1000,
+    ).readLog({});
+    expect(result).toEqual({ status: 'ok', page: { entries: [ENTRY], next: null } });
+  });
+
+  it('never accepts a 200 with a form it does not know', async () => {
+    const result = await createOwnerLogApi(
+      reply(200, { entries: 'kaputt', next: null, contact_phone: '+49 30 23125 001' }),
       1000,
     ).readLog({});
     expect(result).toEqual({ status: 'failed' });

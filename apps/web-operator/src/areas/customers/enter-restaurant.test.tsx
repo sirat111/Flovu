@@ -439,10 +439,6 @@ describe('an answer without a ticket', () => {
     ['an answer that is no JSON', rawReply(200, '<html>')],
     ['an answer without a ticket', json(200, { redeem_url: REDEEM_URL })],
     ['a ticket in another form', json(200, { ticket: 'erfunden', redeem_url: REDEEM_URL })],
-    [
-      'an answer with a field too many',
-      json(200, { ticket: TICKET, redeem_url: REDEEM_URL, name: 'x' }),
-    ],
     ['a script as address', json(200, { ticket: TICKET, redeem_url: 'javascript:void(0)' })],
     ['an address without a host', json(200, { ticket: TICKET, redeem_url: '/erfunden' })],
   ])('says that the server is out of reach for %s and sends no form', async (_label, reply) => {
