@@ -1,7 +1,7 @@
 # AP-082 · Heute und Übersicht schlanker: weniger Text, Symbole
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-03
+- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-04
 - **Herkunft:** Befund Sirat beim Prototyp-Vergleich (2026-11-03) und systematischer Abgleich
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR

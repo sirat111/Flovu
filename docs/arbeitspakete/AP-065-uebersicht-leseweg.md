@@ -1,7 +1,7 @@
 # AP-065 · Übersicht-Leseweg: offene und erledigte Bestellungen, Detail
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-10-20 · **Zuletzt geändert:** 2026-10-20
+- **Angelegt:** 2026-10-20 · **Zuletzt geändert:** 2026-10-21
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (Epic AP-060, je Scheibe nach Planfreigabe); Bau erst nach Freigabe des Plans

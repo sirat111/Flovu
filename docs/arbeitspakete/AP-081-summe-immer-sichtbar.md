@@ -1,7 +1,7 @@
 # AP-081 · Summe immer sichtbar
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-03
+- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-04
 - **Herkunft:** Befund Sirat beim Prototyp-Vergleich (2026-11-03)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR

@@ -1,7 +1,7 @@
 # AP-097 · Doppelte Helfer zusammenführen
 
 - **Status:** freigegeben (pausiert)
-- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-09
+- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (Prüfung der PRs #94–#97 auf Doppeltes, 2026-11-09)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-09

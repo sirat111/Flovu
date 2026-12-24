@@ -1,7 +1,7 @@
 # AP-083 · Übersicht: Knöpfe bei Internetausfall sperren
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-03
+- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-04
 - **Herkunft:** Systematischer Abgleich mit dem Prototyp (2026-11-03), Vorschlag Jarvis
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: nach E-f ohne weitere Freigabe bauen, committen, PR

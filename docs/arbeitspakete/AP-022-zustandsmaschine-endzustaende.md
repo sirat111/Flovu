@@ -1,7 +1,7 @@
 # AP-022 · Scheibe 6: Zustandsmaschine und Endzustände
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-10-06 · **Zuletzt geändert:** 2026-10-06
+- **Angelegt:** 2026-10-06 · **Zuletzt geändert:** 2026-10-08
 - **Herkunft:** Vorschlag Jarvis (Zuschnitt `planner` aus AP-015, ADR 0018)
 - **Roadmap-Schritt:** 1
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-08
