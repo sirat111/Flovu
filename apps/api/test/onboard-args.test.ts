@@ -290,3 +290,64 @@ describe('parseOnboardArgs inside the server container', () => {
     });
   });
 });
+
+// Ein neuer Link für den schon vorhandenen Inhaber: nur für ein genanntes Restaurant und nie zusammen mit Anlegen,
+// Import oder Erst-Einladung, damit ein Aufruf genau eine Sache tut.
+describe('parseOnboardArgs with --owner-reset', () => {
+  it('accepts --owner-reset together with --tenant, from a folder and from stdin', () => {
+    expect(parseOnboardArgs(['--dir', DIR, '--tenant', TENANT_ID, '--owner-reset'], LOCAL)).toEqual(
+      { ok: true, dir: DIR, apply: false, invite: false, ownerReset: true, tenantId: TENANT_ID },
+    );
+    expect(parseOnboardArgs(['--stdin', '--owner-reset', '--tenant', TENANT_ID], LOCAL)).toEqual({
+      ok: true,
+      stdin: true,
+      apply: false,
+      invite: false,
+      ownerReset: true,
+      tenantId: TENANT_ID,
+    });
+  });
+
+  it('refuses --owner-reset without --tenant', () => {
+    expect(parseOnboardArgs(['--dir', DIR, '--owner-reset'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--stdin', '--owner-reset'], LOCAL)).toEqual(USAGE);
+  });
+
+  it('refuses --owner-reset together with --apply or --invite', () => {
+    const base = ['--dir', DIR, '--tenant', TENANT_ID, '--owner-reset'];
+    expect(parseOnboardArgs([...base, '--apply'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs([...base, '--invite'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs([...base, '--apply', '--invite'], LOCAL)).toEqual(USAGE);
+  });
+
+  it('refuses --owner-reset given twice or with a value', () => {
+    const base = ['--dir', DIR, '--tenant', TENANT_ID];
+    expect(parseOnboardArgs([...base, '--owner-reset', '--owner-reset'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs([...base, '--owner-reset=yes'], LOCAL)).toEqual(USAGE);
+  });
+
+  it('names --tenant as invalid and refuses a remote host like every other call', () => {
+    expect(
+      parseOnboardArgs(['--dir', DIR, '--tenant', 'keine-uuid', '--owner-reset'], LOCAL),
+    ).toEqual({ ok: false, error: 'invalid_input', fields: ['tenant'] });
+    expect(
+      parseOnboardArgs(['--dir', DIR, '--tenant', TENANT_ID, '--owner-reset'], {
+        PGHOST: 'db.example.invalid',
+      }),
+    ).toEqual({ ok: false, error: 'remote_host' });
+  });
+
+  it('leaves the result of every other call without the switch as it was', () => {
+    expect(parseOnboardArgs(['--dir', DIR, '--tenant', TENANT_ID, '--invite'], LOCAL)).toEqual({
+      ok: true,
+      dir: DIR,
+      apply: false,
+      invite: true,
+      tenantId: TENANT_ID,
+    });
+  });
+
+  it('explains the switch in the usage text', () => {
+    expect(ONBOARD_USAGE).toContain('--owner-reset');
+  });
+});

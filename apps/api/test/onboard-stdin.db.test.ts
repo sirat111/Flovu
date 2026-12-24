@@ -91,6 +91,8 @@ describe('pnpm onboard --stdin against the database', () => {
       createInvitation,
       isDatabaseRejection,
       importMenu: importWithContact,
+      // Nur `--owner-reset` liest den Inhaber; diese Läufe nie.
+      readOwnerAccess: async () => ({ owner_ids: [], is_test: false, sign_in_locked: false }),
       menuIsEmpty: (tenantId) => withTenant(tenantId, (tx) => menuIsEmpty(tx)),
       findSameTenants,
     };

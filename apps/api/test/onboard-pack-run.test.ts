@@ -422,6 +422,7 @@ describe('onboard:pack and onboard --stdin round trip', () => {
         createInvitation: notTouched,
         isDatabaseRejection: () => false,
         importMenu: notTouched,
+        readOwnerAccess: notTouched,
         menuIsEmpty: notTouched,
         findSameTenants: notTouched,
       };

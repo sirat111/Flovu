@@ -504,6 +504,7 @@ export {
 
 // Einladung des Inhabers, Personen- und Geraeteverwaltung
 export { createInvitation } from './create-invitation.js';
+export { readOwnerAccess, type OwnerAccess } from './owner-access.js';
 export { redeemInvitation } from './redeem-invitation.js';
 export { createStaffUser } from './create-staff-user.js';
 export { setStaffPin } from './set-staff-pin.js';
