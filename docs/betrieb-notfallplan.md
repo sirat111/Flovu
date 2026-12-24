@@ -19,14 +19,15 @@ Meldet ein Befehl `command not found` oder `invalid option`, fehlt diese Zeile i
 | `sicherung-…` „down“ | Healthchecks.io | Sicherung gescheitert oder ausgeblieben → **Fall B** |
 | `register-…` „down“ | Healthchecks.io | Die Löschliste erreicht den zweiten Speicherort nicht → **Fall B**, letzter Absatz |
 | `fehler-…` „down“ | Healthchecks.io | Die App meldet einen Fehler → **Fall C**; steht `server.print_…` oder `server.dispatch_failed` darin, kann ein Bon fehlen → **Fall F** |
+| `lebenszeichen-…` „down“, falls eingerichtet | Healthchecks.io | Der Meldeweg für Fehler ist gestört, `fehler-…` schweigt vielleicht nur deshalb, oder die App steht → **Fall C**, letzter Absatz |
 | `platte-…` „down“ | Healthchecks.io | Festplatte fast voll → **Fall D** |
 | Anruf: „Ich komme nicht mehr hinein“ | Inhaber | Code vergessen oder Handy verloren → **Fall H** |
 | Anruf: „Es kommt kein Bon“ | Restaurant | → **Fall F** |
 | Anruf: „Bei uns klingelt es nicht“ | Restaurant, Gäste | → **Fall I** |
 
-**Wieder scharf stellen, nur bei `fehler-…`.** Healthchecks.io meldet nur den Wechsel auf „down“. Die App stellt diese Prüfung nach jeder Meldung sofort selbst zurück, wenn die Adresse dafür hinterlegt ist. **Grün heißt hier nur „bereit für die nächste Meldung“, nicht „behoben“.** Steht sie trotzdem noch auf „down“: ihre Ping-Adresse **ohne** `/fail` einmal im Browser öffnen, sonst bleibt der nächste Fehler still. **Nie bei `sicherung-…`, `platte-…` oder `register-…`:** Dort heißt derselbe Aufruf „alles gut“, obwohl nichts gesichert ist. Sie werden von selbst grün, sobald die Arbeit wieder klappt.
+**Wieder scharf stellen, nur bei `fehler-…`.** Healthchecks.io meldet nur den Wechsel auf „down“. Die App stellt diese Prüfung nach jeder Meldung sofort selbst zurück, wenn die Adresse dafür hinterlegt ist. **Grün heißt hier nur „bereit für die nächste Meldung“, nicht „behoben“.** Steht sie trotzdem noch auf „down“: ihre Ping-Adresse **ohne** `/fail` einmal im Browser öffnen, sonst bleibt der nächste Fehler still. **Nie bei `sicherung-…`, `platte-…`, `register-…` oder `lebenszeichen-…`:** Dort heißt derselbe Aufruf „alles gut“, obwohl nichts gesichert oder gemeldet ist. Sie werden von selbst grün, sobald die Arbeit wieder klappt.
 
-**Nachricht kurz nach 04:00 Uhr?** Nach Sicherheits-Updates startet der Server bei Bedarf um 04:00 Uhr selbst neu. flovu ist dann kurz weg und kommt allein wieder. Prüfen: Fall A, Schritt 2. **Nach jedem Neustart des Servers** kann `sicherung-…` auf „down“ gehen, weil die Sicherung vor der Datenbank wach war: Fall B, Schritt 2, sonst bleibt sie bis zur nächsten Sicherung rot.
+**Nachricht kurz nach 04:00 Uhr?** Nach Sicherheits-Updates startet der Server bei Bedarf um 04:00 Uhr selbst neu. flovu ist dann kurz weg und kommt allein wieder. Prüfen: Fall A, Schritt 2. **Nach jedem Neustart des Servers** wartet die Sicherung bis zu 5 Minuten auf die Datenbank und meldet sich erst dann. Bleibt `sicherung-…` danach auf „down“, ist der letzte Lauf gescheitert, die Sicherung veraltet oder Datenbank oder Speicher fehlt: Fall B. Läuft in Produktion noch eine Fassung ohne AP-261, geht sie nach einem Neustart auch ohne echten Fehler auf „down“: Fall B, Schritt 2.
 
 ### Wie schnell kommt welche Nachricht?
 
@@ -94,6 +95,8 @@ Kein Notfall für das Restaurant. Am selben Tag erledigen.
 1. Die Nachricht enthält nur technische Kennungen, Fassung und Zeit, nie Namen, Adressen oder Bestellinhalte.
 2. Bei Healthchecks.io nachsehen, ob die Prüfung wieder scharf ist (siehe „Wieder scharf stellen“). Grün heißt nicht, dass der Fehler weg ist.
 3. Restaurant fragen, ob etwas nicht geht. Funktioniert alles: Jarvis am nächsten Tag die Wächter-Nachricht zeigen — nie Zeilen aus dem Server-Protokoll (journald), die tragen Kennungen von Restaurant, Bestellung und Gerät. Geht etwas nicht: wie Fall A.
+
+**Meldeweg (`lebenszeichen-…`).** Kein Notfall, solange `app.flovu.de` erreichbar ist; sonst Fall A. Nachsehen, was hakt: `ssh flovu-prod "$dc logs --since 48h app | grep -E 'error_report_(undelivered|heartbeat|reset)'"`. Bei Healthchecks.io prüfen, ob es `fehler-…` und `lebenszeichen-…` noch gibt und die Adressen stimmen. Dann eine Probe senden (löst bei `fehler-…` einen echten Alarm aus): `ssh flovu-prod "$dc exec -T app node --import ./apps/api/demo/enable-ts.mjs apps/api/src/watcher-probe.ts"`. Klappt der Meldeweg wieder, wird die Prüfung von selbst grün.
 
 ## Fall D · Festplatte fast voll
 
