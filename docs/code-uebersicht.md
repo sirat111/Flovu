@@ -168,7 +168,7 @@ Bewusst offen: Drosseln je Prozess (Q52), keine TSE (Q2), Rechtsfragen (Q10).
 
 ## 6. Was fehlt
 
-Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzhalter:** „KI und Annahmestopp" kann nur An/Aus; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Störungsanzeige, Verlaufseintrag, Probe am echten Drucker. **Angebote:** Angebotspreis in der Annahme. **Telefon:** Rückruf-Zettel und „Adresse merken?“ (nur Server), gemerkte Adresse, Sperre bei stummem Tablet, Sperrliste, echter Notfall-Agent bei Retell (in Produktion Eingang aus), Seite für die Durchstellnummer; Löschfrist fürs Anruf-Protokoll; Extras und abgewählte Zutaten beim Prüfen. **Betreiber-Bereich:** Konto-Befehl im Paket, Kundenliste, Vertrag, Rechnungsdaten-Seite. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
+Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzhalter:** „KI und Annahmestopp" kann nur An/Aus; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Verlaufseintrag, Probe am echten Drucker. **Angebote:** Angebotspreis in der Annahme. **Telefon:** Rückruf-Zettel und „Adresse merken?“ (nur Server), gemerkte Adresse, Sperre bei stummem Tablet, Sperrliste, echter Notfall-Agent bei Retell (in Produktion Eingang aus), Seite für die Durchstellnummer; Löschfrist fürs Anruf-Protokoll; Extras und abgewählte Zutaten beim Prüfen. **Betreiber-Bereich:** Konto-Befehl im Paket, Kundenliste, Vertrag, Rechnungsdaten-Seite. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
 
 ---
 

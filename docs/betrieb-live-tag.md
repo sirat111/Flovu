@@ -123,7 +123,7 @@ curl.exe -4 https://app.flovu.de/api/health
 curl.exe -6 https://app.flovu.de/api/health
 ```
 
-Beide zeigen `{"ok":true}`. Dazu aus „Ausliefern und zurückrollen“, Schritt 6: Zertifikat von Let's Encrypt, Umleitung von `http`, nur Ports 22, 80, 443 offen. Dann `ssh -t flovu-prod "sudo reboot"`; nach zwei Minuten zeigt `ssh flovu-prod "docker ps"` alle Dienste `healthy`. Jarvis kann die Prüfungen von außen wiederholen.
+Beide zeigen `{"ok":true}`. Dazu aus „Ausliefern und zurückrollen“, Schritt 6: Zertifikat von Let's Encrypt, Umleitung von `http`, nur Ports 22, 80, 443 offen. Dann `ssh -t flovu-prod "sudo reboot"`; nach zwei Minuten zeigt `ssh flovu-prod "docker ps"` fünf Dienste: `app`, `db` und `backup-probe` mit `healthy`, `proxy` und `backup` nur mit `Up` (sie haben keine eigene Prüfung). Geht `sicherung-prod` nach dem Neustart auf „down“: [Notfallplan](betrieb-notfallplan.md) Fall B, Schritt 2. Jarvis kann die Prüfungen von außen wiederholen.
 
 ## 8 · Haltepunkt vor dem Restaurant
 
@@ -176,10 +176,10 @@ $ops = "docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /s
 
 ## 10 · Der erste Abend
 
-- Der Bon ist die Kontrolle: Ein Druckerausfall fällt am Tablet nicht auf. Nach jeder Bestellung auf den Bon achten; fehlt er, Bestellung vom Tablet ablesen.
+- Der Bon ist die Kontrolle: Nach jeder Bestellung auf ihn achten. Antwortet der Drucker nicht, zeigt es das Tablet unter „Übersicht“ und „Heute“ mit bis zu anderthalb Minuten Verzug. Fehlt der Bon, Bestellung vom Tablet ablesen.
 - Fällt das Internet aus: Papier (ADR 0013).
 - Handy laut: Alarme von Healthchecks.io und updown.io kommen dort an. Was dann zu tun ist: [betrieb-notfallplan.md](betrieb-notfallplan.md).
-- Bewusst offen beim Start (Sirat 2026-11-21): Der Befehl für die Schritte nach einem Rückspielen ([AP-165](arbeitspakete/AP-165-nach-dem-rueckspielen.md)) fehlt. Muss eine Sicherung zurückgespielt werden, **flovu danach nicht starten**, sondern erst mit Jarvis klären, wie Lücke und Bestellnummern behandelt werden (Start-Regel in der [Ernstfall-Anleitung](betrieb-ernstfall.md)).
+- Muss eine Sicherung zurückgespielt werden, **flovu danach nicht sofort starten**: erst die Start-Regel in der [Ernstfall-Anleitung](betrieb-ernstfall.md).
 
 ## 11 · Danach aufräumen (Abschnitt E)
 
