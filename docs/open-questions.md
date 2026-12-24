@@ -77,8 +77,9 @@ Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an de
 **Vorläufig (Anwalt, 2026-11-19):** Kundeneinträge **24 Monate**; als Einstellung gebaut (AP-080/088). Sirat (F5): ab letzter Bestellung; Bestelldaten 24 Monate ab Bestelldatum; Rückruf-Zettel: ADR 0074 B1, Anwaltsfragen im Nachtrag dort.
 **Fragen an den Anwalt (Wortlaut A1–A6 in `docs/konzept/vertraege/datenwoerterbuch.md`):**
 - **A1–A6:** Rechtsgrundlage und Wortlaut der Einwilligungsfrage („Soll ich mir Ihre Adresse merken?", auch bei Handannahme, Nachweis als Protokolleintrag ohne Audio); Löschfrist (vorläufig 24 Monate, s. o.); Zulässigkeit, bei Wiedererkennung die **volle Adresse** vorzulesen (Hausjurist empfiehlt Namensabgleich + Straße ohne Hausnummer); AVV-Formulierung (fluvo bleibt Auftragsverarbeiter); DSFA-/DSB-Pflicht des Restaurants; Identifizierung bei Auskunft/Löschung per Rufnummer.
+- Text „Telefonische Bestellung“ für die Restaurant-Website (KI, „Adresse merken?“, Rückruf, USA). Genügen er und der AVV vor der ersten Bestellung (FA-20)? Restaurant ohne Website? Drei Sätze auf dem [Tresen-Blatt](vorlagen/tresen/tresen-blatt.html)?
 - Löschfrist für `auth_sessions` (Sitzungen, kurze Frist) und `auth_attempts` (Fehlversuch-/Sperrzähler), mit A5, § 26 BDSG.
-- Ist der **Beschäftigtenbezug** in den unveränderlichen Auth-Ereignissen (`staff.signed_in`/`auth.failed`/`auth.locked`, nur IDs) im 10-Jahre-Trail über 10 Jahre zulässig? Die Anmeldung wird seit [ADR 0036](decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md) allein über diese Ereignisse nachvollzogen (keine `staff_shifts`-Zeile mehr; bestehende offene Zeilen bleiben, keine Migration).
+- Ist der **Beschäftigtenbezug** in den unveränderlichen Auth-Ereignissen (`staff.signed_in`/`auth.failed`/`auth.locked`, nur IDs) im 10-Jahre-Trail über 10 Jahre zulässig? Die Anmeldung wird seit [ADR 0036](decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md) allein über diese Ereignisse nachvollzogen.
 - Frist für **Positionsnotizen** (`order_item_notes`, Klasse a, ≤ 140 Zeichen, können freiwillig Personendaten enthalten): Eine Bestellung mit Notiz, aber ohne Name/Telefon ist über den Rufnummern-Weg nicht auffindbar — reicht eine fristbasierte Löschung aller Notizen, welche Frist? (Löschung über alle Fassungen, `WHERE order_id = …`.)
 - Zulässigkeit der **Anzeige aktiver Beschäftigter** (Anzeigename + Rolle, `POST /api/auth/people`) gegenüber Geräte-Token-Inhabern vor der Anmeldung (mit A5).
 - Ist die **Verlaufsanzeige** einer Bestellung (`GET /api/orders/:id/history`: „Mitarbeiter/Gerät hat um HH:MM quittiert/geändert/storniert", nur als Art, nie ID/Name) für alle Rollen zulässig oder als Verhaltens-/Leistungskontrolle zu werten und auf den Inhaber zu begrenzen (A5, § 26 BDSG, ggf. § 87 Abs. 1 Nr. 6 BetrVG)? Gilt auch für das Merkmal „Gesamtpreis von Hand gesetzt/zurückgenommen" (ohne Beträge). Gebaut; Rollenbindung additiv möglich.
@@ -145,12 +146,10 @@ Im ersten Piloten druckt fluvo bei Lieferung zwei Bons (ADR 0008); ein Exemplar 
 **Wer:** Anwalt (mit Q10), Umsetzung in der Einweisung (FA-20).
 
 ### Q21 · Offene Punkte aus dem Gegenlesen K1, die Sirat noch nicht beantwortet hat
-Einzelfall-Fragen ohne Entscheidung, noch offen:
 - **B20** — **Testbestellung beim Onboarding** (FA-20): Wie wird sie als Test gekennzeichnet bzw. entfernt (landet in Bestellungen, Bon, Zählung, später Kasse/TSE)? → Q44.
 - **Tagesübersicht / Log des Inhabers:** eigener Fall oder Teil von K10?
 - **Bestellhistorie „das Übliche" (FA-02):** mehrere Adressen, neue Adresse merken, „das Übliche".
 - **Onboarding-Reihenfolge ohne Wechselgeld-Schritt (FA-20):** Lesart Jarvis — Stammdaten → Module → Rufnummer/KI → Drucker → Öffnungszeiten → Liefergebiet → Speisekarte → Mitarbeiter/PINs → Geräte → Testbestellung → Übergabe per E-Mail-Link; Wechselgeld-Schritt entfällt (ADR 0012). **Von Sirat zu bestätigen.**
-(B18 → in Q6 geklärt; B19 entfällt durch ADR 0008; Übriges beantwortet: ADR 0009, FA-19, Q2 und Q23 in `open-questions-erledigt.md`.)
 **Wer:** Sirat, beim Durchgehen der Fälle.
 
 ### Q29 · Fahrer-Enden (Scan lösen, „nicht zustellbar", Bargeld-Kassensturz)

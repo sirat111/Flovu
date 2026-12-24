@@ -132,6 +132,16 @@ describe('SetTenantContactBodySchema', () => {
     expect(issuePaths(parsed)).toEqual(['phone']);
   });
 
+  // Die Dauer der Pruefung waechst nur mit der Laenge der Eingabe. Die Grenze ist weit gewaehlt, damit ein langsamer
+  // Rechner sie nicht reisst.
+  it('rejects an oversized phone number without delay', () => {
+    const phone = `${'1'.repeat(100_000)}x`;
+    const start = performance.now();
+    const parsed = SetTenantContactBodySchema.safeParse(body({ phone }));
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(issuePaths(parsed)).toEqual(['phone']);
+  });
+
   it('rejects a postal code sent as a number', () => {
     expect(SetTenantContactBodySchema.safeParse(body({ postal_code: 99901 })).success).toBe(false);
   });

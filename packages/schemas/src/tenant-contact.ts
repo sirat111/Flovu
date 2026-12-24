@@ -21,7 +21,9 @@ export type TenantContactField = z.infer<typeof TenantContactFieldSchema>;
 
 // Ziffern mit den ueblichen Trennzeichen (Leerzeichen, `/`, `-`, Klammern) und einem `+` fuer die internationale Form,
 // mindestens eine Ziffer. Kein Buchstabe: Auf dem Bon steht nur die Nummer.
-const PHONE_FORMAT = /^[\d +/()-]*\d[\d +/()-]*$/;
+// Vor der ersten Ziffer stehen nur Trennzeichen: So passt jeder Text auf hoechstens eine Weise, und die Pruefung
+// waechst nur mit der Laenge. Die Laengengrenze davor bricht nicht ab, das Muster sieht auch zu lange Texte.
+const PHONE_FORMAT = /^[ +/()-]*\d[\d +/()-]*$/;
 
 const storedStreetLine = singleLineText(MAX_STREET_LENGTH);
 const storedPostalCode = singleLineText(MAX_ADDRESS_POSTAL_CODE_LENGTH);

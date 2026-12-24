@@ -5,6 +5,6 @@ export type { ConvertedFile, ConvertIssue, ConvertResult } from './convert.js';
 export { FILL_ISSUE_TEXT, fillWorkbook } from './fill.js';
 export type { FillIssue, FillResult } from './fill.js';
 export { SAMPLE_RESTAURANT, SAMPLE_RESTAURANT_NAME } from './sample-restaurant.js';
-export { filledWorkbook, templateWorkbook } from './sheets.js';
+export { DATA_SHEETS, filledWorkbook, templateWorkbook } from './sheets.js';
 export type { CustomerCsv, SheetContent } from './sheets.js';
 export { writeFolder } from './write-folder.js';

@@ -212,13 +212,10 @@ test.describe('Annahme · Neustart ohne Netz', () => {
     await signIn(page);
     await workerControlsPage(page);
     await snapshotStored(page);
-    await page.evaluate(async () => {
-      await new Promise<void>((resolve, reject) => {
-        const open = indexedDB.deleteDatabase('fluvo-outage');
-        open.onerror = () => reject(new Error('delete failed'));
-        open.onblocked = () => reject(new Error('delete blocked'));
-        open.onsuccess = () => resolve();
-      });
+    // Gelöscht wird erst beim Neustart, vor dem ersten Skript der App: Die laufende App legt nach jedem Laden einen
+    // neuen Stand ab, ein Löschen in ihrer Seite käme ihr manchmal zuvor.
+    await context.addInitScript(() => {
+      indexedDB.deleteDatabase('fluvo-outage');
     });
 
     const reopened = await restartWithoutNetwork(context, page);

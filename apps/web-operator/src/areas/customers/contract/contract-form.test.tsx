@@ -534,8 +534,9 @@ describe('prices taken anew for another day', () => {
     await openForm({ versions: LATER, gets });
     const quiet = recordLiveEntries();
     type('Gültig ab', '2027-01-01');
-    await waitFor(() => expect(describedText(field('Gültig ab'))).not.toContain('schon'));
-    await act(async () => Promise.resolve());
+    // Der Hinweis nennt den neuen Tag erst mit der Antwort; der nächste Tag bräche eine offene Frage ab.
+    await screen.findByText(/^Vorausgefüllt mit der am 01.01.2027 geltenden Fassung/);
+    expect(describedText(field('Gültig ab'))).not.toContain('schon');
     expect(said(quiet)).toEqual([]);
 
     fireEvent.click(box('Fahrermanager'));
