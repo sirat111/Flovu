@@ -32,6 +32,7 @@ Jede Spalte mit Personenbezug gehört klar zu (a) DSGVO-löschbar oder (b) GoBD-
 
 - Nur vorwärts, klein, ohne lange Sperren (Index `CONCURRENTLY`, Spalte erst nullable, dann befüllen, dann `NOT NULL`).
 - Keine Migration, die bestehende Events oder Fiskaldaten umschreibt.
+- Umbauten nur hinzufügend (`pnpm check:migrations`, `docs/entwicklung.md` „Migrationen“): Jede `rueckroll-ausnahme` in einer Migration einzeln prüfen, ob die vorige Fassung wirklich weiterläuft; ohne Sirats Ja → Blocker.
 - Neue Tabelle ohne RLS-Policy in derselben Migration → Blocker.
 
 ## Abfragen
