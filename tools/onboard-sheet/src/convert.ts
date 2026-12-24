@@ -4,6 +4,7 @@ import {
   MAX_IMPORT_CSV_ROWS,
   MAX_IMPORT_ISSUES_PER_SHEET,
 } from '@fluvo/schemas';
+import { requiredValueIssues, type RequiredValueReason } from './required-values.js';
 import {
   ANSWER_COLUMN,
   DATA_SHEETS,
@@ -26,12 +27,15 @@ import { columnLetter, type WriteCell } from './xlsx-write.js';
 // sichtbar ist und keine verbundenen Zellen hat, die Kopfzeile nur Spalten des Imports trägt und alle Pflichtspalten
 // samt „Hinweis“ hat, dass jede Zelle Text ist (keine Zahl, keine Formel, kein Text, der beim Öffnen der CSV als Formel
 // liefe), dass rechts der Kopfzeile nichts steht, dass keine Beispielzeile übrig ist und jede Frage an den Kunden eine
-// Antwort hat. Ob die Werte stimmen, prüft danach der Probelauf von `pnpm onboard`.
+// Antwort hat. Dazu die Pflichtangaben: Keine fehlt, und die der Stammdaten stimmen (required-values.ts), denn die
+// umgewandelte Fassung ist die, die der Kunde bestätigt. Alle übrigen Werte prüft danach der Probelauf von
+// `pnpm onboard`.
 //
 // Die Zeilennummern bleiben erhalten: Eine leere Zeile im Blatt wird eine leere Zeile in der Datei. So nennt eine
 // Meldung des Probelaufs dieselbe Zeile wie Excel. Meldungen nennen Blatt, Zelle und Grund, nie einen Zelleninhalt.
 
 export type ConvertIssueReason =
+  | RequiredValueReason
   | 'not_xlsx'
   | 'too_large'
   | 'damaged'
@@ -48,6 +52,7 @@ export type ConvertIssueReason =
   | 'cell_merged'
   | 'cell_hidden'
   | 'cell_outside_header'
+  | 'row_only_note'
   | 'example_row'
   | 'question_open'
   | 'too_many_rows'
@@ -76,6 +81,19 @@ export const CONVERT_ISSUE_TEXT: Readonly<Record<ConvertIssueReason, string>> = 
   cell_hidden:
     'ausgeblendete Zeilen oder Spalten (auch durch einen Filter): einblenden, prüfen, Filter entfernen',
   cell_outside_header: 'Wert rechts der Kopfzeile, in keiner Spalte',
+  value_missing: 'Pflichtangabe fehlt: Zelle ausfüllen',
+  price_missing: 'Pflichtangabe fehlt: Preis in mindestens einer Größe eintragen',
+  name_invalid:
+    'kein gültiger Name: eine Zeile, höchstens 120 Zeichen; im Zweifel neu eintippen statt einfügen',
+  timezone_invalid: 'keine gültige Zeitzone: wie Europe/Berlin eintragen',
+  cutoff_invalid: 'keine gültige Tagesgrenze: HH:MM eintragen, nicht 02:00 bis 02:59',
+  transfer_phone_invalid:
+    'keine wählbare Rufnummer: nur die Nummer eintippen (+49 … oder 0 …), alles andere in die Spalte „Hinweis“',
+  transfer_phone_not_allowed:
+    'diese Nummer geht nicht: nur eine deutsche Mobil- oder Festnetznummer, keine Sondernummer',
+  transfer_phone_same:
+    'dieselbe Nummer wie in der Spalte Telefon: eine andere eintragen, sonst klingelt der Anruf wieder dort',
+  row_only_note: 'Zeile nur mit Hinweis: löschen oder die Angaben ergänzen',
   example_row: 'BEISPIEL-Zeile der Vorlage: löschen',
   question_open: 'Frage an den Kunden ohne Antwort',
   too_many_rows: 'zu viele Zeilen',
@@ -88,7 +106,7 @@ export interface ConvertIssue {
   readonly sheet: string | null;
   // Excel-Adresse wie `D7`; `null` betrifft das ganze Blatt.
   readonly cell: string | null;
-  // Fester Spaltenname aus dem Import, nur bei `header_missing`.
+  // Fester Spaltenname aus dem Import: die fehlende Spalte oder die der beanstandeten Pflichtangabe.
   readonly column: string | null;
   readonly reason: ConvertIssueReason;
 }
@@ -244,11 +262,39 @@ function exampleRows(
   return marked;
 }
 
-function checkCell(cell: SheetCell, ref: string, issues: SheetIssues): void {
-  if (cell.kind === 'formula') issues.add(ref, 'cell_formula');
-  else if (cell.kind !== 'text') issues.add(ref, 'cell_not_text');
-  else if (INVALID_CHAR.test(cell.text)) issues.add(ref, 'cell_invalid_char');
-  else if (isFormulaLike(cell.text)) issues.add(ref, 'cell_formula_like');
+function cellIssue(cell: SheetCell): ConvertIssueReason | null {
+  if (cell.kind === 'formula') return 'cell_formula';
+  if (cell.kind !== 'text') return 'cell_not_text';
+  if (INVALID_CHAR.test(cell.text)) return 'cell_invalid_char';
+  return isFormulaLike(cell.text) ? 'cell_formula_like' : null;
+}
+
+// Pflichtangaben einer Zeile. Eine Spalte, die in der Kopfzeile fehlt, und eine Zelle, die schon beanstandet ist
+// (`reported`), werden nicht noch einmal gemeldet. Steht nur in Spalten etwas, die der Import nicht liest, ist die Zeile
+// überflüssig, nicht lückenhaft.
+function checkRequired(
+  spec: DataSheetSpec,
+  header: Header,
+  cells: ReadonlyMap<number, SheetCell>,
+  r: number,
+  reported: ReadonlySet<number>,
+  issues: SheetIssues,
+): void {
+  const filled = [...cells]
+    .filter(([i, cell]) => i < header.names.length && isSignificant(cell))
+    .map(([i]) => i);
+  if (filled.length === 0) return;
+  if (filled.every((i) => spec.unread.includes(header.names[i] ?? ''))) {
+    if (!filled.some((i) => reported.has(i)))
+      issues.add(address(Math.min(...filled), r), 'row_only_note');
+    return;
+  }
+  const place = (column: string): number => header.names.indexOf(column);
+  const checkable = (column: string): boolean =>
+    place(column) !== -1 && !reported.has(place(column));
+  const valueOf = (column: string): string => textOf(cells.get(place(column))).trim();
+  for (const { column, reason } of requiredValueIssues(spec, checkable, valueOf))
+    issues.add(address(place(column), r), reason, column);
 }
 
 // Letzte Zeile mit Inhalt unter der Kopfzeile (1, wenn keine).
@@ -268,6 +314,7 @@ const noteRef = (header: Header, r: number): string | null => {
 // Prüft die Datenzeilen eines Blatts; liefert die Zeilen als Text, Lücken als leere Zeilen. Die Länge wird laufend
 // gezählt, damit ein zu großes Blatt nie erst ganz zusammengebaut wird.
 function readBody(
+  spec: DataSheetSpec,
   sheet: WorkbookSheet,
   header: Header,
   examples: ReadonlySet<number>,
@@ -284,12 +331,15 @@ function readBody(
       body.push([]);
       continue;
     }
+    const reported = new Set<number>();
     for (const [i, cell] of [...cells.entries()].sort(([a], [b]) => a - b)) {
       if (!isSignificant(cell)) continue;
-      const ref = address(i, r);
-      if (i >= width) issues.add(ref, 'cell_outside_header');
-      else checkCell(cell, ref, issues);
+      const reason = i < width ? cellIssue(cell) : 'cell_outside_header';
+      if (reason === null) continue;
+      issues.add(address(i, r), reason);
+      reported.add(i);
     }
+    checkRequired(spec, header, cells, r, reported, issues);
     const row = Array.from({ length: width }, (_, i) => textOf(cells.get(i)));
     // Zeichen sind höchstens so viele wie Bytes in UTF-8; dazu je Zelle ein Trennzeichen.
     size += row.reduce((n, c) => n + c.length + 1, 0);
@@ -368,7 +418,7 @@ function convertSheet(
   if (lastFilledRow(sheet) > MAX_IMPORT_CSV_ROWS) return void issues.add(null, 'too_many_rows');
   const columns = spec.columns.map((c) => c.header);
   const examples = exampleRows(sheet, header, TEMPLATE_EXAMPLES[spec.sheet], columns);
-  const body = readBody(sheet, header, examples, issues);
+  const body = readBody(spec, sheet, header, examples, issues);
   const rows = body.filter((cells) => cells.some((c) => c.trim() !== '')).length;
   if (rows === 0) {
     if (issues.list.length > 0) return undefined;
