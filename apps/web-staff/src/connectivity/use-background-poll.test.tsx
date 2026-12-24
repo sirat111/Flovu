@@ -180,3 +180,86 @@ describe('eigene Frist ab der ersten gescheiterten Abfrage', () => {
     expect(result.current.unknownSince).not.toBeNull();
   });
 });
+
+describe('Sofort fragen und den Ausgang erfahren', () => {
+  it('nennt den Ausgang der Abfrage', async () => {
+    const { result, answerWith } = setup();
+    await advance();
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.refreshAndWait();
+    });
+    expect(outcome).toEqual({ status: 'ok' });
+    answerWith({ status: 'network' });
+    await act(async () => {
+      outcome = await result.current.refreshAndWait();
+    });
+    expect(outcome).toEqual({ status: 'failed' });
+  });
+
+  it('reicht die Wartezeit einer Bremse durch', async () => {
+    const { result, answerWith } = setup();
+    await advance();
+    answerWith({ status: 'error', retryAfterSeconds: 12 });
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.refreshAndWait();
+    });
+    expect(outcome).toEqual({ status: 'failed', retryAfterSeconds: 12 });
+  });
+
+  it('nennt den Ausgang der nächsten Abfrage, wenn gerade eine läuft', async () => {
+    const answers: ((answer: PollAnswer<string>) => void)[] = [];
+    const ask = vi.fn(() => new Promise<PollAnswer<string>>((resolve) => answers.push(resolve)));
+    const { result } = renderHook(() =>
+      useBackgroundPoll(ask, { onValue: () => undefined, route: '/api/live/state' }),
+    );
+    expect(ask).toHaveBeenCalledTimes(1);
+    let outcome: unknown = null;
+    act(() => {
+      void result.current.refreshAndWait().then((value) => {
+        outcome = value;
+      });
+    });
+    // Die laufende Abfrage kann den Stand davor bringen: Ihr Ausgang zählt nicht.
+    await act(async () => {
+      answers[0]?.({ status: 'network' });
+      await Promise.resolve();
+    });
+    expect(outcome).toBeNull();
+    expect(ask).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      answers[1]?.({ status: 'ok', value: 'stand' });
+      await Promise.resolve();
+    });
+    expect(outcome).toEqual({ status: 'ok' });
+  });
+
+  it('fragt ohne Verbindung nicht und sagt das', async () => {
+    const { result, ask } = setup({ offline: true });
+    await advance();
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.refreshAndWait();
+    });
+    expect(outcome).toEqual({ status: 'resting' });
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('sagt nach dem Ende der Anmeldung, dass Schluss ist', async () => {
+    const { result, answerWith, ask } = setup();
+    await advance();
+    answerWith({ status: 'session_expired' });
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.refreshAndWait();
+    });
+    expect(outcome).toEqual({ status: 'stopped' });
+    const calls = ask.mock.calls.length;
+    await act(async () => {
+      outcome = await result.current.refreshAndWait();
+    });
+    expect(outcome).toEqual({ status: 'stopped' });
+    expect(ask).toHaveBeenCalledTimes(calls);
+  });
+});

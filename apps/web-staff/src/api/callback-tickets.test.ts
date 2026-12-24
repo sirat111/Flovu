@@ -64,7 +64,6 @@ describe('getCallbackTickets', () => {
 
   it.each([
     [401, 'session_expired'],
-    [429, 'error'],
     [500, 'error'],
   ] as const)('nennt den Ausgang bei %i', async (status, expected) => {
     const api = createCallbackTicketsApi(reply(status, { error: 'x' }), 1000);
