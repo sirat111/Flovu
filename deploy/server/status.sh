@@ -7,7 +7,8 @@
 # Liest release.env, release.previous.env und deploy.log und zeigt nur Images, Zeiten und Zahlen, nie einen Pfad. Die
 # letzte Zeile ist die Stand-Zeile der letzten erfolgreichen Zeile in deploy.log, genau so, wie deploy.sh und rollback.sh
 # sie am Ende ausgeben. Ende 0: Stand stimmig oder noch keine Auslieferung. Ende 1: Zustandsdateien unlesbar oder
-# widersprüchlich; die WARNUNG nennt, was.
+# widersprüchlich; die WARNUNG nennt, was. Liegt die Merkdatei eines nicht abgeschlossenen Wechsels da, ist die letzte
+# Zeile `Stand: offen …`, ebenfalls mit Ende 1.
 set -euo pipefail
 
 here="${BASH_SOURCE[0]%/*}"
@@ -22,7 +23,19 @@ STATE_DIR="${FLOVU_DEPLOY_STATE_DIR:-}"
 current="$STATE_DIR/release.env"
 previous="$STATE_DIR/release.previous.env"
 log="$STATE_DIR/deploy.log"
+switching="$STATE_DIR/release.switching"
 problem=0
+
+if [[ -e "$switching" ]]; then
+  warn 'Ein Wechsel der Fassung läuft gerade oder brach ab; welche läuft, ist offen. Läuft gerade kein Wechsel: nicht zurückrollen; Jarvis Bescheid sagen.'
+  if [[ -e "$current" ]] && read_release "$current" CUR; then
+    printf 'Zuletzt eingetragen in release.env: app=%s ops=%s backup=%s\n' "$CUR_APP" "$CUR_OPS" "$CUR_BACKUP"
+  fi
+  line=''
+  [[ -f "$switching" && -r "$switching" ]] && { IFS= read -r line <"$switching" || true; }
+  open_state_line "$line"
+  exit 1
+fi
 
 # Nur Zeilen in der Form von log_line zählen; die letzte erfolgreiche und die letzte überhaupt.
 last_ok=''

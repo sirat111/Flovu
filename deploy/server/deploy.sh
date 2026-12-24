@@ -125,7 +125,7 @@ migrations=0
 # Protokoll, Meldung, Ende. release.env und release.previous.env bleiben, wie sie waren.
 fail() {
   rm -f -- "$next"
-  log_line deploy fehler "$NEW_APP" "$NEW_OPS" "$NEW_BACKUP" "$migrations"
+  log_failure deploy "$NEW_APP" "$NEW_OPS" "$NEW_BACKUP" "$migrations"
   die "$1"
 }
 
@@ -225,6 +225,8 @@ say "Umbau fertig: $migrations Migration(en) angewandt."
 
 # --- 5. Starten und Lebenszeichen ---------------------------------------------------------------------
 
+begin_switch deploy "$NEW_APP" "$NEW_OPS" "$NEW_BACKUP" ||
+  fail 'Zustandsordner nicht beschreibbar (Platte voll?). Die laufende Fassung bleibt, keine neue gestartet.'
 if start_release "$next"; then
   if [[ -f "$current" ]]; then
     cp -f -- "$current" "$previous.tmp"
@@ -232,6 +234,7 @@ if start_release "$next"; then
   fi
   mv -f -- "$next" "$current"
   log_line deploy ok "$NEW_APP" "$NEW_OPS" "$NEW_BACKUP" "$migrations"
+  end_switch
   operator_probe "$current"
   guide='docs/betrieb-betreiber-bereich.md'
   say_operator_allow_state
@@ -275,9 +278,14 @@ kept="$migrations Migration(en) angewandt, Datenbank nicht zurückgespielt"
 if [[ -f "$current" ]]; then
   warn 'Neue Fassung nicht gesund oder ohne Lebenszeichen; starte die vorige Fassung.'
   if start_release "$current"; then
+    end_switch
     fail "Neue Fassung nicht gesund; vorige Fassung app=$CUR_APP läuft wieder. $kept."
   fi
   fail "Neue Fassung nicht gesund, vorige Fassung auch nicht. $kept. Einzelheiten: docker compose ps, docker compose logs app."
 fi
-dc "$next" stop >/dev/null 2>&1 || warn 'Anhalten der neuen Dienste gescheitert.'
+if dc "$next" stop >/dev/null 2>&1; then
+  end_switch
+else
+  warn 'Anhalten der neuen Dienste gescheitert.'
+fi
 fail "Erste Fassung nicht gesund; Dienste angehalten. $kept. Einzelheiten: docker compose logs app."

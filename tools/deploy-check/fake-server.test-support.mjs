@@ -29,6 +29,7 @@
 // Die Sicherung meldet wie der echte Sicherungs-Container ihr Ergebnis als JSON-Zeile; ohne Steuerdatei
 // `run_succeeded` (BACKUP_SUCCEEDED). Das Protokoll des Programms trägt ohne Steuerdatei die Zeile der gelungenen
 // Startprobe des Betreiber-Zugangs (OPERATOR_DB_REACHABLE).
+// ctl/kill-on-<schritt> schickt dem rufenden Skript bei diesem Schritt ein Signal (Name in der Datei).
 // ctl/exit-<schritt> setzt den Exit-Code eines Schritts, ctl/out-<schritt> seine Ausgabe, ctl/leak wird
 // bei jedem Aufruf auf stdout und stderr geschrieben (Ausgabe von Docker und Containern mit Geheimnis); beim
 // Schritt `hba` nur auf stderr, denn dort ist stdout genau der Inhalt der Datei.
@@ -40,6 +41,7 @@
 // JSON-Werts), ctl/compose-allow-absent lässt die Zeile weg. ctl/out-hba enthält anfangs die ausgelieferte pg_hba.conf.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -171,6 +173,7 @@ if [ -f "$ctl/leak" ]; then
   cat "$ctl/leak" >&2
 fi
 [ -f "$ctl/out-$step" ] && cat "$ctl/out-$step"
+[ -f "$ctl/kill-on-$step" ] && kill -s "$(cat "$ctl/kill-on-$step")" "$PPID"
 code=0
 [ -f "$ctl/exit-$step" ] && code="$(cat "$ctl/exit-$step")"
 case "$step" in
@@ -457,8 +460,10 @@ export function createServer() {
     logLines() {
       return (server.stateFile('deploy.log') ?? '').split('\n').filter((line) => line !== '');
     },
-    cleanUp() {
-      rmSync(dir, { recursive: true, force: true });
+    // Nach einem Signal hält Windows den Arbeitsordner des beendeten Prozesses noch einen Moment; `rmSync` wiederholt bei
+    // dieser Meldung nicht.
+    async cleanUp() {
+      await rm(dir, { recursive: true, force: true, maxRetries: 10 });
     },
   };
   return server;

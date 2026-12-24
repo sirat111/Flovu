@@ -161,7 +161,7 @@ export const it = base.extend({
   server: async ({}, use) => {
     const server = createServer();
     await use(server);
-    server.cleanUp();
+    await server.cleanUp();
   },
   w: async ({ server }, use) => {
     const steps = () => server.dockerCalls().map((call) => call.step);

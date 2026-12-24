@@ -471,11 +471,11 @@ write_release() {
 }
 
 # Compose mit der Server-Umgebungsdatei und der Release-Datei, die spätere gewinnt. Die Sperre (fd 9) geht
-# nicht an Docker weiter: Ein Hilfsprozess, der länger lebt, hielte sie sonst fest.
+# nicht an Docker weiter: Ein Hilfsprozess, der länger lebt, hielte sie sonst fest; ebenso fd 8 (begin_switch).
 dc() {
   local release="$1"
   shift
-  docker compose -f "$COMPOSE_FILE_PATH" --env-file "$ENV_FILE" --env-file "$release" "$@" 9>&-
+  docker compose -f "$COMPOSE_FILE_PATH" --env-file "$ENV_FILE" --env-file "$release" "$@" 8>&- 9>&-
 }
 
 # Lebenszeichen durch den Türsteher, nicht über die Ports des Rechners (ohne userland-proxy wäre Loopback
@@ -527,12 +527,46 @@ operator_probe() {
   done
 }
 
-# Eine Zeile je Lauf in deploy.log; ihre Zeit steht danach in LOGGED_AT (für state_line).
+# Eine Zeile je Lauf in deploy.log; ihre Zeit steht danach in LOGGED_AT (für state_line). Ende 1, wenn sie nicht
+# geschrieben ist; die Meldung der Bash dazu nennte den Pfad.
 log_line() {
   now
-  printf '%s %s %s app=%s ops=%s backup=%s migrations=%s\n' "$NOW" "$1" "$2" "$3" "$4" "$5" "$6" \
-    >>"$STATE_DIR/deploy.log"
+  { printf '%s %s %s app=%s ops=%s backup=%s migrations=%s\n' "$NOW" "$1" "$2" "$3" "$4" "$5" "$6" \
+    >>"$STATE_DIR/deploy.log"; } 2>/dev/null || return 1
   LOGGED_AT="$NOW"
+}
+
+# Zeile eines gescheiterten Laufs. Lässt sie sich nicht schreiben, geht der Lauf weiter: Rückfall und Meldung sind
+# wichtiger als das Protokoll.
+log_failure() {
+  log_line "$1" fehler "$2" "$3" "$4" "$5" ||
+    warn 'Zeile in deploy.log nicht geschrieben (Platte voll?).'
+}
+
+# Merkdatei für das Umschalten: Zwischen dem Start der Container und ihrem Eintrag in release.env und deploy.log kann ein
+# Lauf abbrechen (Signal, volle Platte); die Zustandsdateien nennen dann noch die alte Fassung, ohne sich zu
+# widersprechen. Solange die Datei liegt, nennt status.sh keinen Stand. Eine Zeile: Zeit, Art, die drei Images.
+SWITCH_PATTERN='^([^ ]+) (deploy|rollback) app=([^ ]+) ops=([^ ]+) backup=([^ ]+)$'
+
+# Vor dem Start, Argumente wie bei log_line ohne Ergebnis und Zahl. Ende 1: nicht geschrieben, dann darf nichts starten.
+begin_switch() {
+  local file="$STATE_DIR/release.switching"
+  now
+  { printf '%s %s app=%s ops=%s backup=%s\n' "$NOW" "$1" "$2" "$3" "$4" >"$file.tmp" &&
+    mv -f -- "$file.tmp" "$file"; } 2>/dev/null || return 1
+  # Ein Signal trifft meist, während ein Docker-Aufruf mit stummer Fehlerausgabe läuft; fd 8 hält die echte.
+  exec 8>&2
+  trap switch_unfinished EXIT
+}
+
+# Sobald wieder feststeht, was läuft: neue Fassung eingetragen, bisherige wieder gestartet oder alles angehalten.
+end_switch() {
+  rm -f -- "$STATE_DIR/release.switching"
+}
+
+switch_unfinished() {
+  [[ -e "$STATE_DIR/release.switching" ]] || return 0
+  warn 'Wechsel der Fassung nicht abgeschlossen; welche läuft, ist offen. Nicht zurückrollen; Jarvis Bescheid sagen.' 2>&8
 }
 
 # Eine Zeile in deploy.log, wie log_line sie schreibt: Zeit, Art, Ergebnis, die drei Images, Migrationen.
@@ -545,6 +579,18 @@ state_line() {
   local kind=Auslieferung
   [[ "$1" == rollback ]] && kind='Rückweg'
   printf 'Stand: %s %s app=%s ops=%s backup=%s\n' "$kind" "$2" "$3" "$4" "$5"
+}
+
+# Dieselbe Stelle, solange der Wechsel nicht abgeschlossen ist: Argument ist die Zeile der Merkdatei.
+open_state_line() {
+  local kind=Auslieferung
+  if [[ ! "$1" =~ $SWITCH_PATTERN ]]; then
+    printf '%s\n' 'Stand: offen'
+    return 0
+  fi
+  [[ "${BASH_REMATCH[2]}" == rollback ]] && kind='Rückweg'
+  printf 'Stand: offen seit %s: %s auf app=%s ops=%s backup=%s\n' \
+    "${BASH_REMATCH[1]}" "$kind" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" "${BASH_REMATCH[5]}"
 }
 
 # Migrationen, die seit dem letzten gelungenen Lauf mit dieser Fassung angewandt wurden — auch von
@@ -571,9 +617,9 @@ migrations_since() {
   SINCE_UNKNOWN="$unknown"
 }
 
-# Docker ohne Compose. Die Sperre (fd 9) geht wie bei dc nicht mit.
+# Docker ohne Compose. fd 8 und 9 gehen wie bei dc nicht mit.
 dk() {
-  docker "$@" 9>&-
+  docker "$@" 8>&- 9>&-
 }
 
 # --- Alte Fassungen aufräumen (nur deploy.sh, nur nach Erfolg) ----------------------------------------------------------
