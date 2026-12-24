@@ -147,14 +147,17 @@ describe('orders API: listDayOrders', () => {
     expect(await api.listDayOrders()).toEqual({ status: 'error' });
   });
 
-  it('macht aus einer Zeile mit Rufnummer error (strikte Form, keine Personendaten darüber hinaus)', async () => {
+  it('reicht eine Rufnummer in einer Zeile nicht weiter (keine Personendaten über die Form hinaus)', async () => {
     const withPhone = {
       ...DAY_RESPONSE,
       orders: [{ ...DAY_RESPONSE.orders[0], contact_phone: '+49 30 23125 001' }],
     };
     const api = createOrdersApi(stubFetch(() => jsonResponse(200, withPhone)).fetchImpl);
 
-    expect(await api.listDayOrders()).toEqual({ status: 'error' });
+    expect(await api.listDayOrders()).toEqual({
+      status: 'ok',
+      list: { ...DAY_RESPONSE, orders: [DAY_RESPONSE.orders[0]] },
+    });
   });
 
   it('macht aus kaputtem JSON error', async () => {

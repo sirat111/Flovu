@@ -24,7 +24,10 @@ import { useWakeLock } from './use-wake-lock';
 export const LIVE_POLL_MS = 5_000;
 
 // So lange nach der ersten gescheiterten Abfrage gilt der Stand als nicht abrufbar. Länger als ein Neustart des Servers,
-// kurz genug, dass niemand sich zu lange auf das Klingeln verlässt.
+// kurz genug, dass niemand sich zu lange auf das Klingeln verlässt. Dann stößt die Hülle auch die Prüfung der Verbindung
+// an (`reportOutage`): Ein Tablet, an dem niemand tippt, merkt einen Ausfall sonst nie und zeigt den Weg auf Papier
+// nicht. Ob wirklich auf Papier gearbeitet wird, entscheidet allein die Prüfung (ADR 0045); ein kurzer Aussetzer
+// erreicht sie nicht.
 export const LIVE_UNKNOWN_AFTER_MS = 20_000;
 
 // So lange hält „1 Minute stumm“ das Klingeln auf diesem Gerät an.
@@ -47,6 +50,19 @@ export interface ShellLive {
   readonly heardCallbacks: ReadonlySet<string>;
   // Sofort fragen, etwa nach einem eigenen Befehl.
   readonly refresh: () => void;
+}
+
+// Beim Eintritt in „Stand nicht abrufbar“: ein kurzer Ton, und die Prüfung der Verbindung wird angestoßen. Solange der
+// Zustand anhält, folgt keine zweite Prüfung.
+function useStaleSignals(stale: boolean, live: LiveSetup | undefined): void {
+  const tone = live?.tone;
+  const reportOutage = live?.reportOutage;
+  useEffect(() => {
+    if (stale) tone?.playCallback();
+  }, [stale, tone]);
+  useEffect(() => {
+    if (stale) reportOutage?.();
+  }, [stale, reportOutage]);
 }
 
 export function useShellLive(
@@ -121,10 +137,7 @@ export function useShellLive(
 
   // Ein kurzer Ton beim Eintritt, damit es auch hört, wer nicht hinsieht: Ab jetzt klingelt nichts mehr von selbst.
   const unknownSince = connected && signals.failed ? staleSince : null;
-  const stale = unknownSince !== null;
-  useEffect(() => {
-    if (stale) tone?.playCallback();
-  }, [stale, tone]);
+  useStaleSignals(unknownSince !== null, live);
 
   return {
     state: signals.state,

@@ -66,7 +66,7 @@ describe('reviewIncompleteOrders', () => {
   it('calls a server error, an unknown answer and a lost connection unclear, without throwing', async () => {
     const answers = [
       reply(500, { error: 'internal_error' }),
-      reply(200, { ok: true, changed: true, count: 1 }),
+      reply(200, { ok: true, count: 1 }),
       reply(409, { ok: false, error: 'gone' }),
       vi.fn<typeof fetch>(() => Promise.reject(new TypeError('offline'))),
     ];

@@ -7,6 +7,7 @@ import {
 } from '@fluvo/schemas/operator-contract';
 import type { OperatorCustomer } from '@fluvo/schemas/operator-customers';
 import type { PriceListTerms } from '@fluvo/schemas/operator-price-list';
+import { readReply } from '@fluvo/schemas/read-reply';
 import { send } from '../../../session/api';
 import { loadVersionOn } from '../../price-list/api';
 import { isTenantId, loadCustomer } from '../api';
@@ -29,7 +30,7 @@ export async function loadContract(tenantId: string, signal: AbortSignal): Promi
   if (reply?.status === 401) return { kind: 'signed-out' };
   if (reply?.status === 404) return { kind: 'not-found' };
   if (reply?.status !== 200) return { kind: 'unavailable' };
-  const parsed = OperatorContractResponseSchema.safeParse(reply.body);
+  const parsed = readReply(OperatorContractResponseSchema, reply.body);
   if (!parsed.success || parsed.data.tenant_id !== tenantId) return { kind: 'unavailable' };
   return { kind: 'ok', contract: parsed.data };
 }
@@ -57,14 +58,14 @@ export async function appendContract(body: OperatorAppendContractBody): Promise<
   if (reply === null) return { kind: 'unclear' };
   if (reply.status === 401) return { kind: 'signed-out' };
   if (reply.status === 201) {
-    const parsed = OperatorContractAppendedResponseSchema.safeParse(reply.body);
+    const parsed = readReply(OperatorContractAppendedResponseSchema, reply.body);
     return parsed.success && parsed.data.tenant_id === body.tenant_id
       ? { kind: 'created', versionNo: parsed.data.version_no }
       : { kind: 'unclear' };
   }
   if (REFUSALS.includes(reply.status)) return { kind: 'rejected' };
   if (reply.status !== 409) return { kind: 'unclear' };
-  const refusal = OperatorContractErrorSchema.safeParse(reply.body);
+  const refusal = readReply(OperatorContractErrorSchema, reply.body);
   if (!refusal.success) return { kind: 'unclear' };
   return refusal.data.error === 'version_conflict' ? { kind: 'conflict' } : { kind: 'rejected' };
 }

@@ -68,12 +68,12 @@ describe('getClosing', () => {
     expect(result).toEqual({ status: 'failed' });
   });
 
-  it('never accepts a 200 that carries an amount', async () => {
+  it('does not take an amount into the result, should a 200 carry one', async () => {
     const result = await createOwnerClosingApi(
       reply(200, { ...CLOSING, total_cents: 4200 }),
       1000,
     ).getClosing(null);
-    expect(result).toEqual({ status: 'failed' });
+    expect(result).toEqual({ status: 'ok', closing: CLOSING });
   });
 
   it('calls a network error a failure without throwing', async () => {

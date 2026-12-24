@@ -154,19 +154,31 @@ describe('new-order API: searchStreets', () => {
   });
 
   it('macht aus einer Antwort, die ihr Schema verletzt, `error`', async () => {
-    const extra = {
-      suggestions: [{ ...ANSWER.suggestions[0], house_number: '7a' }],
+    const wrongType = {
+      suggestions: [{ ...ANSWER.suggestions[0], street: 7 }],
     };
     const noPlace = {
       suggestions: [
         { street: 'Linienweg (erfunden)', city: null, district: null, postal_code: '99911' },
       ],
     };
-    const extraApi = createNewOrderApi(stubFetch(() => jsonResponse(200, extra)).fetchImpl);
+    const wrongTypeApi = createNewOrderApi(stubFetch(() => jsonResponse(200, wrongType)).fetchImpl);
     const noPlaceApi = createNewOrderApi(stubFetch(() => jsonResponse(200, noPlace)).fetchImpl);
 
-    expect(await extraApi.searchStreets(PREFIX)).toEqual({ status: 'error' });
+    expect(await wrongTypeApi.searchStreets(PREFIX)).toEqual({ status: 'error' });
     expect(await noPlaceApi.searchStreets(PREFIX)).toEqual({ status: 'error' });
+  });
+
+  it('überliest ein Feld, das diese Fassung nicht kennt, und reicht es nicht weiter', async () => {
+    const extra = {
+      suggestions: ANSWER.suggestions.map((suggestion) => ({ ...suggestion, house_number: '7a' })),
+    };
+    const api = createNewOrderApi(stubFetch(() => jsonResponse(200, extra)).fetchImpl);
+
+    expect(await api.searchStreets(PREFIX)).toEqual({
+      status: 'ok',
+      suggestions: ANSWER.suggestions,
+    });
   });
 
   it('nimmt Vorschläge in der alten Form (mit `place_id`) nicht an und meldet `error`', async () => {

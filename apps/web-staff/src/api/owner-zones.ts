@@ -9,6 +9,7 @@ import {
   type DeliveryZonesResponse,
   type UpdateDeliveryZoneBody,
 } from '@fluvo/schemas';
+import { readReply } from '@fluvo/schemas/read-reply';
 import type { TransportSignal } from '../connectivity/transport-signal';
 import {
   DEFAULT_TIMEOUT_MS,
@@ -69,9 +70,9 @@ async function conflictOf(res: Response): Promise<ZoneRejection> {
     // Kein JSON: offen, nie ein sicheres Nein.
     return UNCLEAR;
   }
-  const taken = DeliveryZoneNameTakenResponseSchema.safeParse(body);
+  const taken = readReply(DeliveryZoneNameTakenResponseSchema, body);
   if (taken.success) return { status: 'name_taken', zoneId: taken.data.zone_id };
-  const code = ErrorCodeResponseSchema.safeParse(body);
+  const code = readReply(ErrorCodeResponseSchema, body);
   if (!code.success) return UNCLEAR;
   if (code.data.error === 'values_missing') return { status: 'values_missing' };
   if (code.data.error === 'off_raster') return { status: 'off_raster' };

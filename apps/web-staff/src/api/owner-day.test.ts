@@ -42,9 +42,17 @@ describe('getDaySummary', () => {
     expect(result).toEqual({ status: 'failed' });
   });
 
-  it('never accepts a 200 with a form it does not know', async () => {
+  it('does not take an amount into the summary, should a 200 carry one', async () => {
     const result = await createOwnerDayApi(
       reply(200, { ...SUMMARY, counts: { ...SUMMARY.counts, total_cents: 4200 } }),
+      1000,
+    ).getDaySummary();
+    expect(result).toEqual({ status: 'ok', summary: SUMMARY });
+  });
+
+  it('never accepts a 200 with a form it does not know', async () => {
+    const result = await createOwnerDayApi(
+      reply(200, { ...SUMMARY, counts: 'kaputt', total_cents: 4200 }),
       1000,
     ).getDaySummary();
     expect(result).toEqual({ status: 'failed' });

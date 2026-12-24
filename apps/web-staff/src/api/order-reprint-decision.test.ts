@@ -104,7 +104,7 @@ describe('recordReprintDecision', () => {
   });
 
   it.each([
-    ['a 200 of another form', 200, { ok: true, requested: true }],
+    ['a 200 of another form', 200, { requested: true }],
     ['a 409 of another form', 409, { ok: false, error: 'something_else' }],
     ['a 500', 500, { error: 'x' }],
   ])('treats %s as unclear from the server', async (_name, status, body) => {
@@ -112,6 +112,12 @@ describe('recordReprintDecision', () => {
       status: 'unclear',
       cause: 'server',
     });
+  });
+
+  it('reads a 200 with a field this version does not know as recorded', async () => {
+    expect(
+      await apiWith(reply(200, { ok: true, added: 1 })).recordReprintDecision(ID, BODY),
+    ).toEqual({ status: 'recorded' });
   });
 
   it('treats a network failure as unclear for lack of connection', async () => {

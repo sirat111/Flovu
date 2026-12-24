@@ -98,11 +98,20 @@ describe('new-order API: searchRememberedCustomer', () => {
 
   it('nimmt eine Antwort, die nicht dem Schema entspricht, nicht als Treffer', async () => {
     const { fetchImpl } = stubFetch(() =>
-      jsonResponse(200, { customer: { ...FOUND.customer, extra: 'x' } }),
+      jsonResponse(200, { customer: { ...FOUND.customer, name: 7, extra: 'x' } }),
     );
     const result = await searchOf(createNewOrderApi(fetchImpl))(PHONE);
 
     expect(result).toEqual({ status: 'error' });
+  });
+
+  it('überliest ein Feld, das diese Fassung nicht kennt, und reicht es nicht weiter', async () => {
+    const { fetchImpl } = stubFetch(() =>
+      jsonResponse(200, { customer: { ...FOUND.customer, extra: 'x' } }),
+    );
+    const result = await searchOf(createNewOrderApi(fetchImpl))(PHONE);
+
+    expect(result).toEqual({ status: 'ok', customer: FOUND.customer });
   });
 
   it('nennt 401 als abgelaufene Sitzung und andere Stati als Fehler', async () => {
