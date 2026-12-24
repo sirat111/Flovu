@@ -181,3 +181,20 @@ Die Auslagerungsdatei (swap) auf dem Server ist **aus oder verschlüsselt**, wei
 **Verworfen.** Strenge SNI lockern; DNS-Prüfung (DNS-Zugang auf dem Server); altes Zertifikat mitsichern (privater Schlüssel am zweiten Ort).
 
 **Ungeprüft** bleibt die Ausstellung durch Let's Encrypt selbst; das zeigt erst ein echter Server.
+
+## Nachtrag 2026-12-24 — Stand festhalten und alte Fassungen aufräumen (zu Abschnitt 6 und zum Nachtrag 2026-11-17)
+
+**Status:** vorgeschlagen (Bau nach dem Verbesserungsprogramm, freigegeben von Sirat am 2026-12-23).
+
+**Anlass.** `deploy.sh` löschte bisher nie etwas: Jede Auslieferung ließ ihre drei Images liegen, bis die Platte voll war und von Hand aufgeräumt werden musste (Notfallplan Fall D). Welche Fassung läuft und seit wann, stand nur verstreut in `deploy.log`.
+
+**Festlegung.**
+
+- `deploy.sh` und `rollback.sh` enden nach Erfolg mit einer Zeile `Stand: <Auslieferung|Rückweg> <Zeit in UTC> app=… ops=… backup=…`; Zeit und Images stammen aus ihrer eigenen Zeile in `deploy.log`, keine zweite Quelle. `status.sh` zeigt denselben Stand jederzeit, nur lesend: keine Sperre, kein Docker, kein Pfad in der Ausgabe.
+- Nach einer **erfolgreichen** Auslieferung bleiben drei Fassungen: die laufende, die vorige (Rückweg) und eine davor. Ältere Images von Programm, `ops` und Sicherung entfernt `deploy.sh` mit `docker image rm`, ohne Zwang. Die Reihenfolge kommt nur aus `deploy.log`, jüngste Zeile zuerst; erfolgreiche Läufe zählen, auch Rückwege. In Frage kommen nur Images, die dort stehen — nie Datenbank oder Türsteher —, und nie eines, das ein Container benutzt.
+- Ist eine Zeile von `deploy.log` nicht in der Form, die das Skript schreibt, oder passen `deploy.log` und die Release-Dateien nicht zusammen, wird nichts gelöscht. Ein Fehler beim Aufräumen nimmt der Auslieferung nichts: Sie endet mit „Fertig mit Warnung“ und nennt den Grund. Nach einer gescheiterten Auslieferung und beim Rückweg wird nichts gelöscht.
+- „Zurück“ bleibt bei der vorigen Fassung (Abschnitt 6). Die dritte ist nur ein Puffer; einen Befehl für sie gibt es nicht.
+
+**Verworfen.** `docker image prune -a` oder `docker system prune`: träfe fremde Images und solche, die ein angehaltener Container hält. Reihenfolge nach dem Alter der Images: Eine wieder ausgelieferte frühere Fassung trüge ihr altes Datum.
+
+**Nachweis.** Einheitstests in `tools/deploy-check` (Nachbau des Servers) und `pnpm check:deploy` mit fünf Fassungen gegen echtes Docker.
