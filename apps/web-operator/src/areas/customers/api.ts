@@ -6,6 +6,7 @@ import {
   type OperatorCustomerAccessBody,
   type OperatorCustomerAccessResponse,
 } from '@fluvo/schemas/operator-customers';
+import { readReply } from '@fluvo/schemas/read-reply';
 import { send } from '../../session/api';
 
 // Die Wege des Bereichs Kunden: Liste, ein Kunde, Ticket für dessen Betrieb. Jede Antwort wird an der Grenze gegen ihr
@@ -39,7 +40,7 @@ export async function loadCustomers(signal: AbortSignal): Promise<CustomersResul
   const reply = await send(CUSTOMERS_PATH, { method: 'GET' }, signal);
   if (reply?.status === 401) return { kind: 'signed-out' };
   if (reply?.status !== 200) return { kind: 'unavailable' };
-  const parsed = OperatorCustomersResponseSchema.safeParse(reply.body);
+  const parsed = readReply(OperatorCustomersResponseSchema, reply.body);
   return parsed.success
     ? { kind: 'ok', customers: parsed.data.customers }
     : { kind: 'unavailable' };
@@ -59,7 +60,7 @@ export async function loadCustomer(tenantId: string, signal: AbortSignal): Promi
   if (reply?.status === 401) return { kind: 'signed-out' };
   if (reply?.status === 404) return { kind: 'not-found' };
   if (reply?.status !== 200) return { kind: 'unavailable' };
-  const parsed = OperatorCustomerResponseSchema.safeParse(reply.body);
+  const parsed = readReply(OperatorCustomerResponseSchema, reply.body);
   // Eine Antwort über einen anderen Kunden wird nicht gezeigt.
   if (!parsed.success || parsed.data.customer.tenant_id !== tenantId)
     return { kind: 'unavailable' };
@@ -96,6 +97,6 @@ export async function requestEntry(
   if (reply?.status === 404) return { kind: 'not-found' };
   if (reply?.status === 422) return { kind: 'wrong-code' };
   if (reply?.status !== 200) return { kind: 'unavailable' };
-  const parsed = OperatorCustomerAccessResponseSchema.safeParse(reply.body);
+  const parsed = readReply(OperatorCustomerAccessResponseSchema, reply.body);
   return parsed.success ? { kind: 'ok', entry: parsed.data } : { kind: 'unavailable' };
 }

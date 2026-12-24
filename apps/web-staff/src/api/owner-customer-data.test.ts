@@ -88,8 +88,9 @@ describe('owner customer data search', () => {
       ],
       [reply(400, { error: 'invalid_input', issues: [] }), { status: 'invalid' }],
       [reply(500, { error: 'internal' }), { status: 'failed' }],
-      // Eine Antwort mit Gerichten oder Beträgen ist kein gültiger Bericht.
-      [reply(200, { ...REPORT, total_cents: 1200 }), { status: 'failed' }],
+      // Gerichte oder Beträge gehören nicht in den Bericht: Trägt eine Antwort sie, kommen sie nicht an.
+      [reply(200, { ...REPORT, total_cents: 1200 }), { status: 'ok', report: REPORT }],
+      [reply(200, { ...REPORT, orders: 'kaputt' }), { status: 'failed' }],
       [vi.fn<typeof fetch>(() => Promise.reject(new TypeError('offline'))), { status: 'failed' }],
     ];
     for (const [fetchImpl, expected] of cases) {

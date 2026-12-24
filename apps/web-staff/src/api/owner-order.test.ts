@@ -81,9 +81,17 @@ describe('readOrder', () => {
     });
   });
 
-  it('never accepts a 200 with a form it does not know', async () => {
+  it('does not take an actor id into the view, should a 200 carry one', async () => {
     const result = await createOwnerOrderApi(
       reply(200, { ...VIEW, actor_id: 'aaaaaaaa-0000-4000-8000-000000000001' }),
+      1000,
+    ).readOrder(ORDER_ID);
+    expect(result).toEqual({ status: 'ok', view: VIEW });
+  });
+
+  it('never accepts a 200 with a form it does not know', async () => {
+    const result = await createOwnerOrderApi(
+      reply(200, { actor_id: 'aaaaaaaa-0000-4000-8000-000000000001' }),
       1000,
     ).readOrder(ORDER_ID);
     expect(result).toEqual({ status: 'failed' });

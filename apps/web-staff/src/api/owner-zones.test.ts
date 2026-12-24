@@ -149,3 +149,36 @@ describe('writing', () => {
     await expect(apiWith(fetchImpl).archiveZone(ZONE)).resolves.toEqual({ status: 'unclear' });
   });
 });
+
+// Ein neuerer Server darf in einer Ablehnung Felder schicken, die diese Fassung nicht kennt (ADR 0025, Nachtrag).
+describe('rejections with a field this version does not know', () => {
+  const zone = {
+    name: 'Neudorf/Süd (erfunden)',
+    postal_code: '99901',
+    delivery_time_minutes: null,
+    delivery_fee_cents: 250,
+    min_order_cents: 1500,
+  };
+
+  it('still names the zone that already has the name', async () => {
+    const taken = { ok: false, error: 'name_taken', zone_id: OTHER_ZONE, added: 1 };
+    expect(await apiWith(reply(409, taken)).createZone(zone)).toEqual({
+      status: 'name_taken',
+      zoneId: OTHER_ZONE,
+    });
+  });
+
+  it('does not take another rejection for a taken name', async () => {
+    const missing = { ok: false, error: 'values_missing', zone_id: OTHER_ZONE, added: 1 };
+    expect(await apiWith(reply(409, missing)).createZone(zone)).toEqual({
+      status: 'values_missing',
+    });
+    const noId = { ok: false, error: 'name_taken', added: 1 };
+    expect(await apiWith(reply(409, noId)).createZone(zone)).toEqual({ status: 'unclear' });
+  });
+
+  it('reads the zones with a field this version does not know', async () => {
+    const body = { ...READ, added: 1, zones: [{ ...READ.zones[0], added: 2 }] };
+    expect(await apiWith(reply(200, body)).getZones()).toEqual({ status: 'ok', zones: READ });
+  });
+});

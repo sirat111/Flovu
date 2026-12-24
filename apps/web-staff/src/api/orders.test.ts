@@ -246,11 +246,60 @@ describe('orders API: listOrders', () => {
     expect(await api.listOrders('open')).toEqual({ status: 'error' });
   });
 
-  it('macht aus einer 200-Antwort mit unbekanntem Feld error (strikte Form)', async () => {
+  // Ein neuerer Server darf Felder schicken, die diese Fassung der App nicht kennt (ADR 0025, Nachtrag).
+  it('überliest ein unbekanntes Feld ganz oben in der Liste', async () => {
     const extra = { ...OPEN_RESPONSE, unexpected: true };
     const api = createOrdersApi(stubFetch(() => jsonResponse(200, extra)).fetchImpl);
 
+    expect(await api.listOrders('open')).toEqual({
+      status: 'ok',
+      view: 'open',
+      list: OPEN_RESPONSE,
+    });
+  });
+
+  it('überliest ein unbekanntes Feld in einer einzelnen Bestellung der Liste', async () => {
+    const extra = {
+      ...OPEN_RESPONSE,
+      orders: [{ ...OPEN_RESPONSE.orders[0], unexpected: { nested: 1 } }],
+      incomplete: [{ ...OPEN_RESPONSE.incomplete[0], unexpected: 'x' }],
+    };
+    const api = createOrdersApi(stubFetch(() => jsonResponse(200, extra)).fetchImpl);
+
+    expect(await api.listOrders('open')).toEqual({
+      status: 'ok',
+      view: 'open',
+      list: OPEN_RESPONSE,
+    });
+  });
+
+  it('macht aus einer Liste mit unbekanntem Feld und fehlendem Pflichtfeld weiter error', async () => {
+    const { truncated: _truncated, ...withoutTruncated } = OPEN_RESPONSE;
+    const api = createOrdersApi(
+      stubFetch(() => jsonResponse(200, { ...withoutTruncated, unexpected: true })).fetchImpl,
+    );
+
     expect(await api.listOrders('open')).toEqual({ status: 'error' });
+  });
+
+  it('macht aus einer Bestellung mit falschem Typ weiter error, auch neben einem unbekannten Feld', async () => {
+    const broken = {
+      ...OPEN_RESPONSE,
+      orders: [{ ...OPEN_RESPONSE.orders[0], total_cents: '2340', unexpected: true }],
+    };
+    const api = createOrdersApi(stubFetch(() => jsonResponse(200, broken)).fetchImpl);
+
+    expect(await api.listOrders('open')).toEqual({ status: 'error' });
+  });
+
+  it('macht aus einer erledigten Bestellung mit unbekanntem Status weiter error', async () => {
+    const broken = {
+      ...DONE_RESPONSE,
+      orders: [{ ...DONE_RESPONSE.orders[0], status: 'paused', unexpected: true }],
+    };
+    const api = createOrdersApi(stubFetch(() => jsonResponse(200, broken)).fetchImpl);
+
+    expect(await api.listOrders('done')).toEqual({ status: 'error' });
   });
 
   it('macht aus kaputtem JSON error', async () => {
@@ -323,6 +372,40 @@ describe('orders API: getOrderDetail', () => {
     expect(calls[0]?.url).toBe(`/api/orders/${ORDER_ID}`);
     expect(calls[0]?.init?.method ?? 'GET').toBe('GET');
     expect(calls[0]?.init?.credentials).toBe('same-origin');
+  });
+
+  it('überliest unbekannte Felder tief im Bestellblatt', async () => {
+    const extra = {
+      ...DETAIL,
+      unexpected: 1,
+      positions: DETAIL.positions.map((position) => ({ ...position, unexpected: [2] })),
+      customer: {
+        ...DETAIL.customer,
+        unexpected: 3,
+        address: { ...DETAIL.customer?.address, unexpected: { deep: 4 } },
+      },
+      delivery: { ...DETAIL.delivery, unexpected: null },
+    };
+    const api = createOrdersApi(stubFetch(() => jsonResponse(200, extra)).fetchImpl);
+
+    expect(await api.getOrderDetail(ORDER_ID)).toEqual({ status: 'ok', order: DETAIL });
+  });
+
+  it('macht aus einem Bestellblatt mit unbekanntem Status weiter error', async () => {
+    const api = createOrdersApi(
+      stubFetch(() => jsonResponse(200, { ...DETAIL, status: 'paused', unexpected: 1 })).fetchImpl,
+    );
+
+    expect(await api.getOrderDetail(ORDER_ID)).toEqual({ status: 'error' });
+  });
+
+  it('macht aus einem Bestellblatt ohne Positionen-Feld weiter error', async () => {
+    const { positions: _positions, ...withoutPositions } = DETAIL;
+    const api = createOrdersApi(
+      stubFetch(() => jsonResponse(200, { ...withoutPositions, unexpected: 1 })).fetchImpl,
+    );
+
+    expect(await api.getOrderDetail(ORDER_ID)).toEqual({ status: 'error' });
   });
 
   it('ordnet 404 → not_found, 400 → bad_request, 401 → session_expired zu', async () => {
@@ -704,14 +787,17 @@ describe('orders API: Ergebnisse der Befehle', () => {
       expect(await send(make(200, {}), command)).toEqual({ status: 'error' });
       const broken = createOrdersApi(stubFetch(() => brokenJsonResponse()).fetchImpl);
       expect(await send(broken, command)).toEqual({ status: 'error' });
-      const extra = { ...okBody(command, true), unexpected: true };
-      expect(await send(make(200, extra), command)).toEqual({
-        status: 'error',
-      });
       const wrongType = { ...okBody(command, true), changed: 'ja' };
       expect(await send(make(200, wrongType), command)).toEqual({
         status: 'error',
       });
+    });
+
+    it(`${command}: überliest ein unbekanntes Feld in der 200-Antwort`, async () => {
+      const extra = { ...okBody(command, true), unexpected: true };
+      expect(await send(make(200, extra), command)).toEqual(
+        await send(make(200, okBody(command, true)), command),
+      );
     });
 
     it(`${command}: eine 200-Antwort mit ok: false ist error, nicht ok`, async () => {
