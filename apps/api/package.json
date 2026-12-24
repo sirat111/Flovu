@@ -4,14 +4,14 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@fastify/cookie": "^11.1.5",
+    "@fastify/cookie": "^11.1.6",
     "@fastify/static": "^11.0.0",
     "@fluvo/core": "workspace:*",
     "@fluvo/db": "workspace:*",
     "@fluvo/module-printing": "workspace:*",
     "@fluvo/module-voice": "workspace:*",
     "@fluvo/schemas": "workspace:*",
-    "fastify": "^5.12.9",
+    "fastify": "^5.12.10",
     "zod": "^4.6.7"
   },
   "devDependencies": {
