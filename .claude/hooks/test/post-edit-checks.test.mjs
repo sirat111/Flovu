@@ -15,10 +15,11 @@ afterEach(() => {
   for (const dir of created.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function checkFile(content) {
+function checkFile(content, folder = '') {
   const project = mkdtempSync(join(tmpdir(), 'fluvo-hooks-'));
   created.push(project);
-  const file = join(project, 'apps', 'api', 'src', 'example.ts');
+  if (folder.startsWith('../')) created.push(join(project, folder));
+  const file = join(project, folder, 'apps', 'api', 'src', 'example.ts');
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, content);
   return spawnSync(process.execPath, [join(HOOKS, 'post-edit-checks.mjs')], {
@@ -31,6 +32,27 @@ function checkFile(content) {
     encoding: 'utf8',
   });
 }
+
+describe('post-edit-checks: Arbeitsordner', () => {
+  it.each([
+    ['logger.info({ phone }, "read");', 'Personendaten'],
+    ['const total = parseFloat(input);', 'Gleitkomma'],
+    ['console.log("x");', 'console.log'],
+  ])('meldet %s auch dort', (line, reason) => {
+    const result = checkFile(`${line}\n`, '.claude/worktrees/beispiel');
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(reason);
+    expect(result.stderr).toContain('an apps/api/src/example.ts');
+  });
+
+  it('lässt Dateien außerhalb des Projekts in Ruhe', () => {
+    expect(checkFile('console.log("x");\n', '../fluvo-hooks-ausserhalb').status).toBe(0);
+  });
+
+  it('prüft die eigenen Hooks und Skills weiterhin nicht', () => {
+    expect(checkFile('console.log("x");\n', '.claude/worktrees/beispiel/.claude').status).toBe(0);
+  });
+});
 
 describe('post-edit-checks: Personendaten in Logs', () => {
   it.each([

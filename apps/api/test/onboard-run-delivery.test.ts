@@ -164,6 +164,8 @@ async function run(argv: readonly string[], overrides: Partial<OnboardPorts> = {
       counts: countMenuImport(plan),
       delivery: countsOf(deliverySetup),
     }),
+    // Nur `--owner-reset` liest den Inhaber; diese Läufe nie.
+    readOwnerAccess: async () => ({ owner_ids: [], is_test: false, sign_in_locked: false }),
     menuIsEmpty: async () => false,
     findSameTenants: async () => [],
     ...overrides,
@@ -213,6 +215,7 @@ async function run(argv: readonly string[], overrides: Partial<OnboardPorts> = {
       imports.push({ tenantId, options, deliverySetup });
       return fake.importMenu(tenantId, plan, deps, options, contact, deliverySetup, transferPhone);
     },
+    readOwnerAccess: (tenantId, deps) => fake.readOwnerAccess(tenantId, deps),
     menuIsEmpty: (tenantId) => {
       steps.push(`menuIsEmpty:${tenantId}`);
       return fake.menuIsEmpty(tenantId);

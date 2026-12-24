@@ -109,3 +109,85 @@ describe('pre-bash-guard: Commit-Prüfung', () => {
     expect(commitGuard(project).status).toBe(0);
   });
 });
+
+// Fast alle Sitzungen arbeiten in Arbeitsordnern unter .claude/worktrees/, die Hooks laufen aus dem Hauptordner.
+describe('Wächter in einem Arbeitsordner', () => {
+  const WORKTREE = '.claude/worktrees/beispiel';
+  function projectWithWorktree() {
+    const project = stagedProject({ 'README.md': 'basis\n' });
+    git(project, '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '-m', 'basis');
+    git(project, 'worktree', 'add', '-q', '-b', 'beispiel', WORKTREE);
+    return { project, worktree: join(project, WORKTREE) };
+  }
+  const commitFrom = (project, cwd, command) =>
+    runHook('pre-bash-guard.mjs', project, { cwd, tool_name: 'Bash', tool_input: { command } });
+
+  it('blockiert einen verbotenen Modul-Import', () => {
+    const file = join(WORKTREE, 'packages/modules/voice/src/example.ts');
+    const result = writeGuard(tempProject(), file, "import { x } from '@fluvo/module-printing';\n");
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('packages/modules/voice/src/example.ts');
+  });
+
+  it.each([
+    ['cwd', 'git commit -m "test"'],
+    ['project', 'git -C .claude/worktrees/beispiel commit -m "test"'],
+    ['project', 'cd .claude/worktrees/beispiel && git commit -m "test"'],
+    ['project', 'cd ".claude/worktrees/beispiel"; git commit -m "test"'],
+    ['project', 'Set-Location .claude/worktrees/beispiel; git commit -m "test"'],
+  ])('blockiert ein vorgemerktes Token (Start im %s): %s', (start, command) => {
+    const { project, worktree } = projectWithWorktree();
+    writeFileSync(join(worktree, 'notiz.md'), `token: ${FAKE_TOKEN}\n`);
+    git(worktree, 'add', 'notiz.md');
+    const result = commitFrom(project, start === 'cwd' ? worktree : project, command);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('GitHub-Token');
+  });
+
+  it('lässt einen sauberen Commit im Arbeitsordner durch, auch wenn im Hauptordner etwas liegt', () => {
+    const { project, worktree } = projectWithWorktree();
+    writeFileSync(join(project, 'fremd.md'), `token: ${FAKE_TOKEN}\n`);
+    git(project, 'add', 'fremd.md');
+    writeFileSync(join(worktree, 'notiz.md'), 'sauber\n');
+    git(worktree, 'add', 'notiz.md');
+    expect(commitFrom(project, worktree, 'git commit -m "test"').status).toBe(0);
+  });
+
+  it('blockiert, wenn der Ordner des Commits nicht erkennbar ist', () => {
+    const { project } = projectWithWorktree();
+    const result = commitFrom(project, project, 'cd "$ORDNER" && git commit -m "test"');
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('ausschreiben');
+  });
+});
+
+describe('pre-bash-guard: Vormerken und Commit in einem Befehl', () => {
+  it.each(['git add -A && git commit -m "test"', 'git add notiz.md; git commit -m "test"'])(
+    'blockiert bei „%s“ ein Token, das erst der Befehl selbst vormerkt',
+    (command) => {
+      const project = stagedProject({ 'README.md': 'basis\n' });
+      writeFileSync(join(project, 'notiz.md'), `token: ${FAKE_TOKEN}\n`);
+      const result = commitGuard(project, command);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('GitHub-Token');
+    },
+  );
+
+  it('kommt mit einem Repo im Repo zurecht', () => {
+    const project = stagedProject({ 'README.md': 'basis\n' });
+    const inner = join(project, 'innen');
+    mkdirSync(inner);
+    spawnSync('git', ['init', '-q'], { cwd: inner });
+    writeFileSync(join(inner, 'x.md'), 'x\n');
+    writeFileSync(join(project, 'notiz.md'), `token: ${FAKE_TOKEN}\n`);
+    expect(commitGuard(project, 'git add -A && git commit -m "test"').status).toBe(2);
+  });
+
+  it('lässt ihn ohne Geheimnis durch und übergeht Dateien, die er nicht vormerkt', () => {
+    const project = stagedProject({ 'README.md': 'basis\n' });
+    writeFileSync(join(project, 'notiz.md'), 'sauber\n');
+    expect(commitGuard(project, 'git add -A && git commit -m "test"').status).toBe(0);
+    writeFileSync(join(project, 'fremd.md'), `token: ${FAKE_TOKEN}\n`);
+    expect(commitGuard(project, 'git add notiz.md && git commit -m "test"').status).toBe(0);
+  });
+});

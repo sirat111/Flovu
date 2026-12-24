@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./maintenance": "./src/maintenance/index.ts",
     "./operator": "./src/operator/index.ts",
-    "./testing": "./test/helpers/index.ts"
+    "./testing": "./test/helpers/index.ts",
+    "./testing/assert-local-db": "./test/helpers/assert-local-db.ts"
   },
   "dependencies": {
     "@fluvo/schemas": "workspace:*",

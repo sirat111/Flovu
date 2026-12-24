@@ -1,4 +1,4 @@
-import { createInvitation, findTenantIdentity, menuIsEmpty } from '@fluvo/core';
+import { createInvitation, findTenantIdentity, menuIsEmpty, readOwnerAccess } from '@fluvo/core';
 import { pingDatabase, withTenant } from '@fluvo/db';
 import {
   createTenant,
@@ -37,6 +37,7 @@ export function onboardPorts(): OnboardPorts {
     isDatabaseRejection,
     // Die Laufzeitrolle sieht unter `withTenant` nur dieses eine Restaurant.
     readTenant: (tenantId) => withTenant(tenantId, (tx) => findTenantIdentity(tx)),
+    readOwnerAccess: (tenantId, deps) => withTenant(tenantId, (tx) => readOwnerAccess(tx, deps)),
     importMenu: importWithContact,
     menuIsEmpty: (tenantId) => withTenant(tenantId, (tx) => menuIsEmpty(tx)),
     findSameTenants,
