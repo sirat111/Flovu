@@ -36,6 +36,19 @@ function minimalEnv(port: number, database: string, project: string): NodeJS.Pro
   return env;
 }
 
+// Meldet im Kindprozess, sobald der Kern geladen wird. Der Schutz muss vorher greifen: Sonst lädt jeder Abbruch
+// erst die ganze Anwendung und läuft auf einem ausgelasteten Rechner in die Zeitgrenze.
+const CORE_LOADED = 'core-was-loaded';
+const reportCoreLoad = `data:text/javascript,${encodeURIComponent(`
+  import { registerHooks } from 'node:module';
+  registerHooks({
+    load(url, context, nextLoad) {
+      if (url.includes('/packages/core/')) process.stderr.write('${CORE_LOADED}');
+      return nextLoad(url, context);
+    },
+  });
+`)}`;
+
 interface ScriptResult {
   readonly status: number | null;
   readonly stdout: string;
@@ -72,18 +85,18 @@ describe.concurrent.each([
   ['demo', 'apps/api/demo/demo.ts', 'fluvo_pilot_test', ''],
   ['demo', 'apps/api/demo/demo.ts', 'fluvo', 'fluvo-pilot'],
 ])('%s (%s) against the database %s in project "%s"', (_name, script, database, project) => {
-  it('aborts with "Abbruch", names the pilot rule and exits non-zero', async () => {
+  it('aborts with "Abbruch", names the pilot rule and exits non-zero before loading the core', async () => {
     const port = await closedPort();
-    const result = await runScript(['--import', './apps/api/demo/enable-ts.mjs', script], {
-      cwd: root,
-      env: minimalEnv(port, database, project),
-      timeout: 60_000,
-    });
+    const result = await runScript(
+      ['--import', './apps/api/demo/enable-ts.mjs', '--import', reportCoreLoad, script],
+      { cwd: root, env: minimalEnv(port, database, project), timeout: 60_000 },
+    );
     expect(result.status).not.toBe(0);
     expect(result.status).not.toBeNull();
     // seed wirft (stderr), demo meldet den Fehler über die eigene Ausgabe (stdout).
     const output = `${result.stdout}${result.stderr}`;
     expect(output).toContain('Abbruch');
     expect(output).toContain('Pilot-Datenbank');
+    expect(output).not.toContain(CORE_LOADED);
   }, 70_000);
 });
