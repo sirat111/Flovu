@@ -32,7 +32,7 @@
     "db:up": "node --env-file=.env tools/db-guard/cli.mjs up && docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:reset": "node --env-file=.env tools/db-guard/cli.mjs reset && docker compose down -v && docker compose up -d --wait",
-    "db:generate": "cd packages/db && node --env-file=../../.env ../../node_modules/drizzle-kit/bin.cjs generate",
+    "db:generate": "cd packages/db && node ../../node_modules/drizzle-kit/bin.cjs generate --config drizzle.generate.config.ts",
     "db:migrate": "node --env-file=.env tools/db-guard/cli.mjs up && cd packages/db && node --env-file=../../.env ../../node_modules/drizzle-kit/bin.cjs migrate",
     "db:backup": "node --env-file=.env tools/pilot-db/cli.mjs backup",
     "db:restore-check": "node --env-file=.env tools/pilot-db/cli.mjs restore-check",
