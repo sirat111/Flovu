@@ -220,7 +220,7 @@ pnpm --silent onboard:fill --json "<Kunden-Ordner>\karte.json" --out "<Kunden-Or
 pnpm --silent onboard:convert --file "<Kunden-Ordner>\erfassung.xlsx" --dir "<Kunden-Ordner>"
 ```
 
-`onboard:fill` füllt aus dem JSON des Skills `karte-erfassen`. `onboard:convert` schreibt alles oder nichts und lehnt Beispielzeilen, unbeantwortete Fragen und Zellen ab, die Excel nicht als Text hält.
+`onboard:fill` füllt aus dem JSON des Skills `karte-erfassen`. `onboard:convert` schreibt alles oder nichts und lehnt Beispielzeilen, unbeantwortete Fragen, fehlende oder unmögliche Pflichtangaben und Zellen ab, die Excel nicht als Text hält.
 
 | Datei | Zu beachten |
 |---|---|
