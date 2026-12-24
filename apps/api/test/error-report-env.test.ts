@@ -189,6 +189,125 @@ describe('error report settings: reset address', () => {
   );
 });
 
+describe('error report settings: heartbeat address', () => {
+  const FIELD = 'FLOVU_ERROR_REPORT_HEARTBEAT_URL';
+  const HOST = 'https://waechter.example.invalid';
+  const HEARTBEAT_OK = `${HOST}/ping/7e57e57e-leben`;
+
+  function watcher(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+    return {
+      ...TEST_HOSTS,
+      FLOVU_ERROR_REPORT_MODE: 'watcher',
+      FLOVU_ERROR_REPORT_URL: `${URL_OK}/fail`,
+      FLOVU_ERROR_REPORT_RESET_URL: RESET_OK,
+      ...overrides,
+    };
+  }
+
+  it('has no heartbeat address unless one is set', () => {
+    expect(parseErrorReportEnv(watcher())).not.toHaveProperty('heartbeatUrl');
+    expect(parseErrorReportEnv(watcher({ [FIELD]: '' }))).not.toHaveProperty('heartbeatUrl');
+  });
+
+  it('reads the heartbeat address in the watcher mode', () => {
+    expect(parseErrorReportEnv(watcher({ [FIELD]: HEARTBEAT_OK }))).toMatchObject({
+      mode: 'watcher',
+      heartbeatUrl: HEARTBEAT_OK,
+    });
+  });
+
+  // Ohne Reset-Adresse kommt schon die zweite Fehlermeldung still an: Das Lebenszeichen lobte einen Meldeweg, der
+  // niemanden mehr benachrichtigt.
+  it('needs a reset address and names both fields', () => {
+    const text = thrownText(() =>
+      parseErrorReportEnv(watcher({ [FIELD]: HEARTBEAT_OK, FLOVU_ERROR_REPORT_RESET_URL: '' })),
+    );
+
+    expect(text).toContain(FIELD);
+    expect(text).toContain('FLOVU_ERROR_REPORT_RESET_URL');
+    expect(text).not.toContain('example.invalid');
+  });
+
+  it('accepts two checks below the same ping key', () => {
+    const env = watcher({
+      FLOVU_ERROR_REPORT_URL: `${HOST}/schluessel/fehler/fail`,
+      FLOVU_ERROR_REPORT_RESET_URL: `${HOST}/schluessel/fehler`,
+      [FIELD]: `${HOST}/schluessel/fehler-leben`,
+    });
+
+    expect(parseErrorReportEnv(env)).toMatchObject({
+      heartbeatUrl: `${HOST}/schluessel/fehler-leben`,
+    });
+  });
+
+  it('rejects the check of a report address that signals the failure with an exit code', () => {
+    const text = thrownText(() =>
+      parseErrorReportEnv(
+        watcher({
+          FLOVU_ERROR_REPORT_URL: `${URL_OK}/1`,
+          [FIELD]: URL_OK,
+        }),
+      ),
+    );
+
+    expect(text).toContain(FIELD);
+  });
+
+  // Ein Lebenszeichen an denselben Eintrag stellte einen offenen Alarm jeden Tag wieder auf „in Ordnung“.
+  it.each([
+    ['the report address', `${URL_OK}/fail`],
+    ['the same check without the fail part', URL_OK],
+    ['the same check with a slash at the end', `${URL_OK}/`],
+    ['the same check in capitals', `${HOST}/ping/7E57E57E`],
+    ['the same check with an exit code', `${URL_OK}/0`],
+    ['the same check with a query', `${URL_OK}?rid=1`],
+    ['the same check with an encoded letter', `${HOST}/ping/%37e57e57e`],
+    ['the reset address', RESET_OK],
+    ['the reset address with an exit code', `${RESET_OK}/0`],
+    ['an address above both checks', `${HOST}/ping`],
+    ['an address without a path', `${HOST}/`],
+  ])('rejects %s as heartbeat address and names only the field', (_label, url) => {
+    const text = thrownText(() => parseErrorReportEnv(watcher({ [FIELD]: url })));
+
+    expect(text).toContain(FIELD);
+    expect(text).not.toMatch(/FLOVU_ERROR_REPORT_URL\b/);
+    expect(text).not.toContain('example.invalid');
+    expect(text).not.toMatch(/7e57e57e/i);
+  });
+
+  it.each([
+    ['a fail address', `${HOST}/ping/${CONTROL}/fail`],
+    ['a start address', `${HOST}/ping/${CONTROL}/start`],
+    ['a log address', `${HOST}/ping/${CONTROL}/log/`],
+    ['an address with an exit code', `${HOST}/ping/${CONTROL}/1`],
+    ['plain http', `http://waechter.example.invalid/ping/${CONTROL}`],
+    ['a foreign host', `https://andere.example.invalid/ping/${CONTROL}`],
+    ['no address at all', CONTROL],
+  ])('rejects %s and names only the field', (_label, url) => {
+    const text = thrownText(() => parseErrorReportEnv(watcher({ [FIELD]: url })));
+
+    expect(text).toContain(FIELD);
+    expect(text).not.toContain(CONTROL);
+    expect(text).not.toContain('example.invalid');
+  });
+
+  it.each([
+    ['in the log mode', { FLOVU_ERROR_REPORT_MODE: 'log' }],
+    ['without a mode', {}],
+    ['without a report address', { FLOVU_ERROR_REPORT_MODE: 'watcher' }],
+  ] satisfies [string, NodeJS.ProcessEnv][])(
+    'refuses to start with a heartbeat address %s',
+    (_label, env) => {
+      const text = thrownText(() =>
+        parseErrorReportEnv({ ...TEST_HOSTS, ...env, [FIELD]: `${HOST}/ping/${CONTROL}` }),
+      );
+
+      expect(text).toContain(FIELD);
+      expect(text).not.toContain(CONTROL);
+    },
+  );
+});
+
 describe('error report settings: allowed host names', () => {
   const PATH = `/ping/${CONTROL}`;
 
@@ -237,12 +356,27 @@ describe('error report settings: allowed host names', () => {
     ['the allowed name as a user', `https://hc-ping.com@evil.test${PATH}`],
     ['an explicit port', `https://hc-ping.com:8443${PATH}`],
     ['an IP address', `https://192.0.2.10${PATH}`],
+    ['an encoded letter in the path', `https://hc-ping.com${PATH}/%66ail`],
   ])('rejects %s and names only the field', (_label, url) => {
     const text = thrownText(() => parseErrorReportEnv(watcherAt(url)));
 
     expect(text).toContain('FLOVU_ERROR_REPORT_URL');
     expect(text).not.toContain(CONTROL);
     expect(text).not.toContain('evil');
+  });
+
+  // Kodiert sähe die Adresse der Fehlermeldung nicht mehr wie eine aus.
+  it('rejects an encoded letter in the reset address as well', () => {
+    const text = thrownText(() =>
+      parseErrorReportEnv(
+        watcherAt(`https://hc-ping.com${PATH}/fail`, {
+          FLOVU_ERROR_REPORT_RESET_URL: `https://hc-ping.com${PATH}/%66ail`,
+        }),
+      ),
+    );
+
+    expect(text).toContain('FLOVU_ERROR_REPORT_RESET_URL');
+    expect(text).not.toContain(CONTROL);
   });
 
   it('rejects a foreign host for the reset address as well', () => {

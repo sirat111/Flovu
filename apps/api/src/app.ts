@@ -368,10 +368,11 @@ export interface StaffAccessSweepOptions {
 }
 
 // Eine Anschlussstelle mit Buendelung braucht einen Takt fuer faellige Sammelnachrichten und wartet beim
-// Herunterfahren auf laufende Sendungen.
+// Herunterfahren auf laufende Sendungen: mit `close` in eigener Frist, sonst mit einem letzten `flush` und `idle`.
 export type ReportingOutlet = ErrorReporter & {
   readonly flush?: () => void;
   readonly idle?: () => Promise<void>;
+  readonly close?: () => Promise<void>;
 };
 
 declare module 'fastify' {
@@ -1805,8 +1806,7 @@ function reportUnexpected(
 // Faellige Sammelnachrichten im Minutentakt; beim Herunterfahren noch laufende Sendungen abwarten. Der Takt haelt
 // den Prozess nicht am Leben.
 function registerErrorReportFlush(app: FastifyInstance, reporter: ReportingOutlet): void {
-  const flush = reporter.flush;
-  const idle = reporter.idle;
+  const { flush, idle, close } = reporter;
   let timer: ReturnType<typeof setInterval> | undefined;
   if (flush !== undefined) {
     app.addHook('onReady', async () => {
@@ -1817,6 +1817,10 @@ function registerErrorReportFlush(app: FastifyInstance, reporter: ReportingOutle
   // Beim Herunterfahren gehen faellige Sammelnachrichten und Zurueckgehalten-Zahlen noch hinaus.
   app.addHook('onClose', async () => {
     clearInterval(timer);
+    if (close !== undefined) {
+      await close();
+      return;
+    }
     flush?.();
     if (idle !== undefined) await idle();
   });

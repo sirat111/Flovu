@@ -1,7 +1,11 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWatcherReset, createWatcherSend } from '../src/error-report/send.js';
+import {
+  createWatcherHeartbeatPing,
+  createWatcherReset,
+  createWatcherSend,
+} from '../src/error-report/send.js';
 
 // Versand an den Wächter (ADR 0060 Abschnitt 6): ein POST mit JSON, kurzes Zeitlimit, Umleitungen werden
 // nicht verfolgt. `true` nur bei 2xx; alles andere — Umleitung, Fehlerstatus, Ablehnung, Zeitlimit — ist
@@ -38,6 +42,23 @@ function respond(request: IncomingMessage, response: ServerResponse): void {
     response.statusCode = 307;
     response.setHeader('location', '/second');
     response.end();
+    return;
+  }
+  if (path?.startsWith('/answer/') === true) {
+    response.statusCode = 200;
+    response.setHeader('content-type', 'text/plain; charset=utf-8');
+    response.end(decodeURIComponent(path.slice('/answer/'.length)));
+    return;
+  }
+  if (path === '/endless') {
+    // Kopf und erste Zeichen kommen, das Ende nie.
+    response.statusCode = 200;
+    response.write('OK');
+    return;
+  }
+  if (path === '/flood') {
+    response.statusCode = 200;
+    response.end('x'.repeat(1_000_000));
     return;
   }
   response.statusCode = 200;
@@ -211,5 +232,47 @@ describe('watcher reset ping', () => {
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+// Der Wächter antwortet auch dann mit 200, wenn er den Ruf nicht zählt: Die Adresse gibt es nicht (mehr), oder es
+// kamen zu viele in kurzer Zeit. Nur der Text verrät es. Ein solcher Ruf löst keinen Alarm aus und gilt deshalb als
+// nicht angenommen. Der Text selbst wird nie geschrieben.
+describe('watcher answer', () => {
+  const calls = [
+    ['report', (url: string) => createWatcherSend({ url, timeoutMs: 1_000 })(BODY)],
+    ['reset ping', (url: string) => createWatcherReset({ url, timeoutMs: 1_000 })()],
+    ['heartbeat ping', (url: string) => createWatcherHeartbeatPing({ url, timeoutMs: 1_000 })()],
+  ] satisfies [string, (url: string) => Promise<boolean>][];
+
+  it.each(calls)('is false for a %s the watcher answers but does not count', async (_l, call) => {
+    for (const text of ['OK (not found)', 'OK (rate limited)', 'OK (not found)\n']) {
+      await expect(call(`${base}/answer/${encodeURIComponent(text)}`)).resolves.toBe(false);
+    }
+  });
+
+  it.each(calls)('is true for a %s with any other answer', async (_l, call) => {
+    for (const text of ['OK', '', 'accepted', 'x'.repeat(100)]) {
+      await expect(call(`${base}/answer/${encodeURIComponent(text)}`)).resolves.toBe(true);
+    }
+    await expect(call(`${base}/flood`)).resolves.toBe(true);
+  });
+
+  it('is false when the answer never ends', async () => {
+    const send = createWatcherSend({ url: `${base}/endless`, timeoutMs: 100 });
+
+    await expect(send(BODY)).resolves.toBe(false);
+  });
+});
+
+describe('watcher heartbeat ping', () => {
+  it('posts without content', async () => {
+    const ping = createWatcherHeartbeatPing({ url: `${base}/status/200` });
+
+    await expect(ping()).resolves.toBe(true);
+
+    expect(received).toStrictEqual([
+      { method: 'POST', path: '/status/200', contentType: undefined, body: '' },
+    ]);
   });
 });

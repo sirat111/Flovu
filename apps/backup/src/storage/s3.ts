@@ -80,10 +80,15 @@ function lockEnabled(answer: unknown): boolean {
   );
 }
 
+// Nur für die kurze Prüfung, samt Wiederholungen der Bibliothek. Das Hochladen dauert je nach Größe viel länger und
+// bekommt hier keine Grenze.
+const CHECK_TIMEOUT_MS = 30_000;
+
 export function s3Storage(
   cfg: S3Settings,
   client: S3Sender,
   openFile: (path: string) => Readable,
+  checkTimeoutMs: number = CHECK_TIMEOUT_MS,
 ): BackupStorage {
   return {
     kind: 's3',
@@ -91,6 +96,7 @@ export function s3Storage(
       try {
         const answer = await client.send(
           new GetObjectLockConfigurationCommand({ Bucket: cfg.bucket }),
+          { abortSignal: AbortSignal.timeout(checkTimeoutMs) },
         );
         return lockEnabled(answer) ? { ok: true } : { ok: false, reason: 'lock_not_enabled' };
       } catch (error) {

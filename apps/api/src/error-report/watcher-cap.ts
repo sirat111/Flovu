@@ -23,8 +23,9 @@ export interface CapGate {
   roll(t: number): WithheldSummary | null;
   // Zaehlt gegen die Deckel; `false` heisst zurueckgehalten.
   admit(source: ErrorSource, tenantId: string | undefined, t: number): boolean;
-  // Zaehlt eine Meldung als zurueckgehalten, ohne die Deckel zu befragen (etwa bei vollem Buendel-Speicher).
-  withhold(source: ErrorSource, t: number): void;
+  // Zaehlt Meldungen als zurueckgehalten, ohne die Deckel zu befragen (voller Buendel-Speicher, verlorene
+  // Nachricht).
+  withhold(source: ErrorSource, t: number, count?: number): void;
 }
 
 interface CapWindow {
@@ -85,8 +86,8 @@ export function createCapGate(limits: CapLimits): CapGate {
       else window.withheld[source] += 1;
       return allowed;
     },
-    withhold(source, t) {
-      windowAt(t).withheld[source] += 1;
+    withhold(source, t, count = 1) {
+      windowAt(t).withheld[source] += count;
     },
   };
 }
