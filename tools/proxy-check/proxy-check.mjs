@@ -2,21 +2,6 @@
 // der Absender-Container bewerten. Kein Docker, kein Netz — das macht cli.mjs. Jede Funktion gibt eine
 // Liste von Befunden zurück; leer heißt bestanden.
 
-// Offizielles Image, per Digest festgeschrieben wie Node- und PostGIS-Image. Erneuern über den normalen
-// Deploy-Weg, zuerst auf dem Testserver (ADR 0059 Frage 11).
-export const TRAEFIK_IMAGE =
-  'traefik:v3.7.19@sha256:b7b1b31e6440de0b1f7c4e0f6cf0a0f3f004866761d30c025fe00c80daaf7d9c';
-
-const PINNED = /^[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$/;
-
-/** Das Node-Image aus dem `ARG NODE_IMAGE` des Dockerfiles — nur mit Tag und Digest. */
-export function nodeImageFromDockerfile(text) {
-  const match = /^ARG NODE_IMAGE=(\S+)\s*$/m.exec(text);
-  const image = match?.[1];
-  if (image === undefined || !PINNED.test(image)) return undefined;
-  return image;
-}
-
 // Kommentare zählen nicht: ein Hinweis „kein Docker-Anbieter“ ist kein Docker-Anbieter.
 function withoutComments(text) {
   return text

@@ -1,24 +1,74 @@
-// Teil von `pnpm check`: bricht ab, sobald eine Datei über ihre Wortgrenze wächst.
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+// Teil von `pnpm check`: bricht ab, sobald eine Datei über ihre Wortgrenze wächst, eine Nummer doppelt vergeben
+// ist oder die Übersicht der Arbeitspakete eine Datei nicht lesen kann. Nahe an einer Wortgrenze warnt es nur.
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkBudgets } from './doc-budget.mjs';
+import { duplicateNumbers } from '../numbers/numbers.mjs';
+import {
+  PACKAGES_DIR,
+  headerProblems,
+  misnamedFiles,
+  readWorkPackages,
+  tableRows,
+} from '../work-packages/work-packages.mjs';
+import { checkBudgets, nearLimit } from './doc-budget.mjs';
 
-const root = fileURLToPath(new URL('../..', import.meta.url));
+const root = process.argv[2] ?? fileURLToPath(new URL('../..', import.meta.url));
 
 function readText(file) {
   const path = join(root, file);
   return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
 }
 
-const violations = checkBudgets(readText);
-
-if (violations.length > 0) {
-  for (const v of violations) {
-    console.error(v.words === null ? `${v.file}: fehlt` : `${v.file}: ${v.words} Wörter, Grenze ${v.limit}`);
-  }
-  console.error('\nKürzen statt die Grenze anheben: Verlauf gehört in Git, hier steht nur der heutige Stand.');
-  process.exitCode = 1;
-} else {
-  process.stdout.write('Doku innerhalb der Wortgrenzen.\n');
+function filesBelow(dir) {
+  const path = join(root, dir);
+  if (!existsSync(path)) return [];
+  return readdirSync(path, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(root, join(entry.parentPath, entry.name)).split(sep).join('/'))
+    .sort();
 }
+
+// Das Archiv zählt mit: Eine Nummer bleibt vergeben, wenn ihre Datei dorthin umzieht.
+const NUMBERED_DIRS = [PACKAGES_DIR, 'docs/decisions', 'docs/archiv', 'packages/db/migrations'];
+
+let failed = false;
+function fail(lines, advice) {
+  if (lines.length === 0) return;
+  for (const line of lines) console.error(line);
+  console.error(`${advice}\n`);
+  failed = true;
+}
+
+fail(
+  checkBudgets(readText).map((v) =>
+    v.words === null ? `${v.file}: fehlt` : `${v.file}: ${v.words} Wörter, Grenze ${v.limit}`,
+  ),
+  'Kürzen statt die Grenze anheben: Verlauf gehört in Git, hier steht nur der heutige Stand.',
+);
+fail(
+  duplicateNumbers(NUMBERED_DIRS.flatMap(filesBelow)).map((d) => `${d.number} doppelt vergeben: ${d.files.join(' und ')}`),
+  'Die Datei, die noch nicht in main ist, bekommt eine neue Nummer: `pnpm number ap|adr|migration`. Verweise mitziehen.',
+);
+fail(
+  misnamedFiles(filesBelow(PACKAGES_DIR).map((file) => file.slice(PACKAGES_DIR.length + 1))).map(
+    (name) => `${PACKAGES_DIR}/${name}: fehlt mit diesem Namen in der Übersicht`,
+  ),
+  'Ein Paket heißt `AP-NNN-kurztitel.md`, eine Begleitdatei `<Art>-AP-NNN-kurztitel.md`.',
+);
+fail(
+  readWorkPackages(root).flatMap(headerProblems),
+  `Die Übersicht der Arbeitspakete entsteht aus diesen Kopfzeilen, Muster: ${PACKAGES_DIR}/_vorlage.md.`,
+);
+const rows = tableRows(readText(`${PACKAGES_DIR}/README.md`) ?? '');
+fail(
+  rows.length === 0 ? [] : [`${PACKAGES_DIR}/README.md: enthält wieder eine Paket-Tabelle (${rows.length} Zeilen)`],
+  'Die Übersicht entsteht aus den AP-Dateien (`pnpm backlog`). Fassung von main übernehmen oder ' +
+    '`node tools/work-packages/convert-table.mjs` ausführen.',
+);
+
+for (const { file, words, limit } of nearLimit(readText)) {
+  console.warn(`Warnung: ${file} hat ${words} von ${limit} Wörtern (${Math.floor((words / limit) * 100)} %), bald kürzen.`);
+}
+if (failed) process.exitCode = 1;
+else process.stdout.write('Doku innerhalb der Wortgrenzen, Nummern eindeutig, Arbeitspakete lesbar.\n');

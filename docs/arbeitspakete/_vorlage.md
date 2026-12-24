@@ -1,5 +1,7 @@
 # AP-NNN · Kurztitel
 
+<!-- Nummer aus `pnpm number ap`. Aus den Kopfzeilen entsteht die Übersicht (`pnpm backlog`): alle Felder ausfüllen, Namen nicht ändern. Diese Zeile beim Anlegen löschen. -->
+
 - **Status:** vorgeschlagen | freigegeben | in Arbeit | blockiert | fertig (geprüft) | verworfen
 - **Angelegt:** JJJJ-MM-TT · **Zuletzt geändert:** JJJJ-MM-TT
 - **Herkunft:** Auftrag Sirat | Vorschlag Jarvis

@@ -1,5 +1,7 @@
 # NNNN · Kurztitel der Entscheidung
 
+<!-- Nummer aus `pnpm number adr`. Diese Zeile beim Ausfüllen löschen. -->
+
 - **Status:** vorgeschlagen | angenommen | abgelehnt | ersetzt durch NNNN
 - **Datum:** JJJJ-MM-TT
 - **Stufe:** [FEST] | [STACK]

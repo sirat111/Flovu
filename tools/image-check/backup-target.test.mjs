@@ -32,14 +32,10 @@ const instructions = (stage, keyword) =>
   stage.lines.filter((line) => new RegExp(`^${keyword}\\b`, 'i').test(line.trim()));
 
 describe('Dockerfile target backup', () => {
-  it('pins the database image of docker-compose.yml as POSTGIS_IMAGE', () => {
+  it('builds the backup container on the database image of docker-compose.yml', () => {
     expect(composeImage.ok).toBe(true);
-    const arg = /^ARG POSTGIS_IMAGE=(\S+)\s*$/m.exec(dockerfile);
-    expect(arg?.[1]).toBe(composeImage.image);
-  });
-
-  it('builds the backup container on that database image', () => {
-    expect(backup?.base).toBe('${POSTGIS_IMAGE}');
+    const base = all.find((stage) => stage.name === backup?.base);
+    expect(base?.base).toBe(composeImage.image);
   });
 
   it('installs age only with a fixed package version', () => {

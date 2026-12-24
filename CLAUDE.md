@@ -63,7 +63,7 @@ Maßgeblich sind [ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md) und
 | `docs/briefing.md` | Umsetzungs-Briefing, Quelle der Wahrheit für die Technik |
 | `docs/roadmap.md` | Baureihenfolge: nur Stufen mit Status |
 | `docs/open-questions.md` | Was noch nicht entschieden ist |
-| `docs/arbeitspakete/` | Arbeitspakete (Übersicht in `README.md`, Vorlage `_vorlage.md`) |
+| `docs/arbeitspakete/` | Arbeitspakete (Übersicht: `pnpm backlog`, Vorlage `_vorlage.md`) |
 | `docs/konzept/` | Konzept-Artefakte K1–K11 (Landkarte in `README.md`) |
 | `docs/decisions/` | ADRs, eine Datei je Entscheidung; ältere nennen das Produkt noch „fluvo“ (ADR 0063) |
 | `docs/handoffs/` | Die letzten drei Übergabe-Notizen |

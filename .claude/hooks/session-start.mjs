@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { readInput, projectDir } from './lib.mjs';
+import { isOpen, readWorkPackages, tableRow } from '../../tools/work-packages/work-packages.mjs';
 
 const root = projectDir(readInput());
 const read = (p) => (existsSync(join(root, p)) ? readFileSync(join(root, p), 'utf8') : '');
@@ -11,7 +12,7 @@ const out = ['# flovu — Stand zu Sitzungsbeginn', ''];
 
 // Die Desktop-App startet Sitzungen in Arbeitsordnern mit den Einstellungen und Hooks des Hauptordners. Steht der
 // auf einem älteren Zweig, fehlen neuere Hooks ohne jede Meldung.
-const HOOK_FILES = ['.claude/settings.json', '.claude/hooks', ':(exclude).claude/hooks/test'];
+const HOOK_FILES = ['.claude/settings.json', '.claude/hooks', 'tools/work-packages/work-packages.mjs', ':(exclude).claude/hooks/test'];
 const missing = spawnSync('git', ['log', '--format=%h %s', 'HEAD..origin/main', '--', ...HOOK_FILES], { cwd: root, encoding: 'utf8' });
 if (missing.status !== 0) {
   out.push(`Stand der Hooks nicht prüfbar (kein Vergleich mit origin/main in ${root}).`, '');
@@ -41,12 +42,13 @@ const clip = (l, n = 300) => (l.length > n ? l.slice(0, n) + ' …' : l);
 const current = roadmap.split(/\r?\n/).filter((l) => /^\|/.test(l) && /(in Arbeit|als Nächstes)/i.test(l));
 if (current.length) out.push('', '## Aktuell laut docs/roadmap.md', ...current.slice(0, 5).map((l) => clip(l)));
 
-// Tabellenzeile eines APs, mit oder ohne vorangestellte Rang-Spalte (ADR 0018).
-const AP_ROW = /^\|\s*(?:[\d.]+\s*\|\s*)?\[?AP-\d+/;
-const packages = read('docs/arbeitspakete/README.md')
-  .split(/\r?\n/)
-  .filter((l) => AP_ROW.test(l) && !/fertig \(geprüft\)|verworfen/i.test(l));
-out.push('', `## Offene Arbeitspakete (${packages.length}) — docs/arbeitspakete/README.md`, ...(packages.length ? packages.slice(0, 10).map((l) => clip(l, 220)) : ['- keine']));
+// Eine unlesbare Datei (gesperrt, gerade verschwunden) darf nicht den ganzen Start-Text kosten.
+try {
+  const packages = readWorkPackages(root).filter(isOpen);
+  out.push('', `## Offene Arbeitspakete (${packages.length}) — nach Rang, alle mit \`pnpm backlog\``, ...(packages.length ? packages.slice(0, 10).map((p) => clip(tableRow(p), 220)) : ['- keine']));
+} catch (error) {
+  out.push('', `## Arbeitspakete nicht lesbar: ${error.message}`);
+}
 
 // Konzept-Artefakte: nur Zählstand. Seit ADR 0014 gibt es keine feste Reihenfolge mehr.
 const artifacts = read('docs/konzept/README.md').split(/\r?\n/).filter((l) => /^\|\s*K\d+\s*\|/.test(l)).map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));

@@ -15,9 +15,6 @@ import {
   OrderStatusSchema,
   OrderTypeSchema,
   PrintBonTypeSchema,
-  TERMINAL_STATES,
-  isTerminalStatus,
-  type OrderStatus,
   PrintCopyLabelSchema,
   type PrintCopyLabel,
   type PrintJobStatus,
@@ -26,15 +23,18 @@ import {
 } from '@fluvo/schemas';
 import type { PrintConfirmation, PrintProvider } from './print-provider.js';
 import { CONDITION_VALID_FOR_MS } from './printer-health.js';
-import { holdsCopy, onPaper } from './paper-rule.js';
+import { holdsCopy, onPaper, orderWantsBon, wantedByOrder } from './paper-rule.js';
 import type { PreviousRevision } from './receipt-diff.js';
-import { receiptCopies, renderReceipt, type ChangedBon } from './receipt-layout.js';
+import { receiptCopies, renderReceipt, type ChangedBon, type HandedOut } from './receipt-layout.js';
+import { BON_TEXT_EVENTS } from './reprint-copies.js';
 
 // Warteschlange eines Druckers (ADR 0056 Punkt 6, ADR 0058). Jede Funktion laeuft in der Tenant-Transaktion des
 // Aufrufers; jede Abfrage bindet zusaetzlich an `tenant_id` UND `device_id` (Regel 6), damit ein Drucker nur die
 // Auftraege sieht, die auf ihn warten. Nur was ein Exemplar ueber alle Drucker betrifft (offener Auftrag, erster Druck),
 // bindet an `tenant_id`, Bestellung und Exemplar. Gedruckt zaehlt erst nach der Bestaetigung; der Bon entsteht beim
 // Abholen aus dem heutigen Stand von Bestellung und Restaurant.
+
+type SqlFragment = ReturnType<typeof sql>;
 
 // Warum ein Auftrag nicht druckbar war; nur Codes, nie Inhalt (Regel 8).
 export type UnprintableReason = 'job_unreadable' | 'order_unreadable' | 'render_failed';
@@ -60,8 +60,8 @@ export type FetchPrintJobResult = { readonly withdrawn: readonly WithdrawnJob[] 
     }
 );
 
-// Ein Auftrag, den das Abholen zurückgezogen hat: Seine Bestellung ist storniert, oder das Exemplar passt nach einem
-// Wechsel der Bestellart nicht mehr zu ihr.
+// Ein Auftrag, den das Abholen zurückgezogen hat: Seine Bestellung ist storniert oder beendet, oder das Exemplar passt
+// nach einem Wechsel der Bestellart nicht mehr zu ihr.
 export interface WithdrawnJob {
   readonly jobId: string;
   readonly orderId: string;
@@ -75,29 +75,32 @@ export type ConfirmPrintJobResult =
       readonly orderId: string;
       readonly confirmation: PrintConfirmation;
     }
+  | ({ readonly kind: 'withdrawn' } & WithdrawnJob)
   | { readonly kind: 'none' };
 
-// Wird je Drucker alle paar Sekunden gefragt: nur ein `exists`, kein Lesen der Zeilen und keine Sperre. Ein Auftrag
-// einer stornierten Bestellung zählt nicht, auch bevor der Verteiler ihn zurückgezogen hat (ADR 0009); ebenso ein
-// geänderter Bon einer beendeten Bestellung und ein Erstdruck, deren Bestellung ohne Quittieren endete. Dieselben Regeln
-// wie beim Abholen, das alle drei zurückzieht (`stillWanted`).
-export async function hasOpenPrintJob(tx: Tx, printer: ResolvedPrinter): Promise<boolean> {
-  const res = await tx.execute<{ ready: boolean }>(sql`
-    select exists (
-      select 1
-        from print_jobs j
-       where j.tenant_id = ${printer.tenant_id} and j.device_id = ${printer.device_id}
-         and j.status in ('queued', 'fetched')
-         and not exists (
-           select 1 from orders o
-            where o.tenant_id = j.tenant_id and o.id = j.order_id
-              and (o.status = 'cancelled'
-                or (o.status in ${[...TERMINAL_STATES]}
-                  and (j.bon_type = 'changed' or (j.bon_type = 'initial' and not o.acknowledged))))
-         )
-    ) as ready
+// Die Aufträge, die für diesen Drucker offen sind.
+function openForPrinter(printer: ResolvedPrinter): SqlFragment {
+  return sql`(j.tenant_id = ${printer.tenant_id} and j.device_id = ${printer.device_id}
+    and j.status in ('queued', 'fetched'))`;
+}
+
+// Zuerst ein schon abgeholter, unbestaetigter Auftrag (der Drucker hat ihn nach Stromausfall nie gedruckt), sonst
+// der aelteste wartende; bei gleicher Zeit Station vor Fahrer/Kunde, dann die ID, damit die Wahl stabil bleibt.
+const NEXT_FIRST = sql`(j.status = 'fetched') desc, j.created_at,
+  case j.copy_label when 'station' then 0 when 'fahrer_kunde' then 1 else 2 end, j.id`;
+
+// Der Auftrag, den dieser Drucker als Nächstes bekommt; `null`: keiner. Wird je Drucker alle paar Sekunden gefragt, ohne
+// Sperre. Ein Auftrag, den seine Bestellung nicht mehr will, zählt nicht, auch bevor der Verteiler ihn zurückgezogen hat
+// (`wantedByOrder`); das Abholen zieht ihn zurück.
+export async function nextOpenPrintJob(tx: Tx, printer: ResolvedPrinter): Promise<string | null> {
+  const res = await tx.execute<{ id: string }>(sql`
+    select j.id
+      from print_jobs j
+     where ${openForPrinter(printer)} and ${wantedByOrder(sql`j`)}
+     order by ${NEXT_FIRST}
+     limit 1
   `);
-  return res.rows[0]?.ready === true;
+  return res.rows[0]?.id ?? null;
 }
 
 // Seltener muss das Lebenszeichen nicht erneuert werden: Stumm ist ein Drucker erst nach einer Minute.
@@ -172,7 +175,7 @@ export async function isCopyHeld(tx: Tx, copy: OrderCopy, now: Date): Promise<bo
   return res.rows[0]?.held === true;
 }
 
-// `created_at` als ISO-Text aus `to_json`, damit die Zeit nicht an der Darstellung des Treibers haengt.
+// Zeiten als ISO-Text aus `to_json`, damit sie nicht an der Darstellung des Treibers haengen.
 type OpenJobRow = {
   id: string;
   order_id: string;
@@ -180,23 +183,31 @@ type OpenJobRow = {
   bon_type: string;
   status: string;
   created_at: string;
+  fetched_at: string | null;
 };
 
-// Zuerst ein schon abgeholter, unbestaetigter Auftrag (der Drucker hat ihn nach Stromausfall nie gedruckt), sonst
-// der aelteste wartende; bei gleicher Zeit Station vor Fahrer/Kunde, dann die ID, damit die Wahl stabil bleibt.
-// Die Zeilensperre haelt eine zweite, gleichzeitige Abholung desselben Druckers an.
-async function lockNextOpenJob(tx: Tx, printer: ResolvedPrinter): Promise<OpenJobRow | undefined> {
+// Mit `jobId` genau dieser Auftrag, wenn er fuer den Drucker noch offen ist, sonst der naechste (`NEXT_FIRST`). Die
+// Zeilensperre haelt eine zweite, gleichzeitige Abholung desselben Druckers an.
+async function lockOpenJob(
+  tx: Tx,
+  printer: ResolvedPrinter,
+  jobId: string | undefined,
+): Promise<OpenJobRow | undefined> {
   const res = await tx.execute<OpenJobRow>(sql`
-    select id, order_id, copy_label, bon_type, status, to_json(created_at) #>> '{}' as created_at
-      from print_jobs
-     where tenant_id = ${printer.tenant_id} and device_id = ${printer.device_id}
-       and status in ('queued', 'fetched')
-     order by (status = 'fetched') desc, created_at,
-              case copy_label when 'station' then 0 when 'fahrer_kunde' then 1 else 2 end, id
+    select j.id, j.order_id, j.copy_label, j.bon_type, j.status,
+           to_json(j.created_at) #>> '{}' as created_at, to_json(j.fetched_at) #>> '{}' as fetched_at
+      from print_jobs j
+     where ${openForPrinter(printer)} and ${isJob(jobId)}
+     order by ${NEXT_FIRST}
      limit 1
        for update
   `);
   return res.rows[0];
+}
+
+// Ohne Kennung des Druckers kommt jeder Auftrag in Frage.
+function isJob(jobId: string | undefined): SqlFragment {
+  return jobId === undefined ? sql`true` : sql`j.id = ${jobId}`;
 }
 
 // Wann dasselbe Exemplar zuerst als gedruckt bestaetigt wurde, auf welchem Drucker auch immer; `null`: nie.
@@ -233,14 +244,8 @@ async function changedBonOf(
      limit 1
   `);
   const revision = base.rows[0]?.printed_revision ?? null;
-  let previous: PreviousRevision | null = null;
-  if (revision !== null) {
-    const read = await readRevisionPositions(tx, copy.orderId, Number(revision));
-    // Der Fremdschlüssel bindet die gemerkte Fassung an die Bestellung; fehlt sie oder ist sie nicht zu lesen, ist eine
-    // Invariante verletzt.
-    if (!read.ok) throw new Error(`printing: printed revision ${read.reason}`);
-    previous = read.revision;
-  }
+  const previous =
+    revision === null ? null : await readPrintedRevision(tx, copy.orderId, Number(revision));
   const at = await tx.execute<{ created_at: string }>(sql`
     select to_json(created_at) #>> '{}' as created_at
       from order_revisions
@@ -250,6 +255,55 @@ async function changedBonOf(
   const changedAt = at.rows[0]?.created_at;
   if (changedAt === undefined) throw new Error('printing: current revision not found');
   return { changed_at: changedAt, previous };
+}
+
+// Der Fremdschlüssel bindet die gemerkte Fassung an die Bestellung; fehlt sie oder ist sie nicht zu lesen, ist eine
+// Invariante verletzt.
+async function readPrintedRevision(
+  tx: Tx,
+  orderId: string,
+  revision: number,
+): Promise<PreviousRevision> {
+  const read = await readRevisionPositions(tx, orderId, revision);
+  if (!read.ok) throw new Error(`printing: printed revision ${read.reason}`);
+  return read.revision;
+}
+
+// Was sich an der Bestellung geändert hat, wenn der Drucker denselben Auftrag erneut holt; `null`: nichts. Gezählt wird
+// ab dem Anlegen des Auftrags, nicht ab dem letzten Abholen: Wer nur den ersten von drei Bons hat, darf den dritten nicht
+// für denselben halten. Eine neue Fassung zählt, und jedes Ereignis, das den Bon ohne neue Fassung ändert
+// (`BON_TEXT_EVENTS`); beim Vergleich der Ereignisse deckt die gemerkte Folgenummer den Fall ab, dass eine Änderung vor
+// dem Auftrag begann und erst nach dem Abholen fertig wurde. Markiert wird gegen die Fassung, die zuletzt an den Drucker
+// ging.
+async function changedSinceQueued(
+  tx: Tx,
+  copy: OrderCopy,
+  jobId: string,
+  currentRevision: number,
+): Promise<ChangedBon | null> {
+  const res = await tx.execute<{ handed_out_revision: number; changed_at: string | null }>(sql`
+    select coalesce(j.rendered_revision, j.revision) as handed_out_revision,
+           to_json(greatest(
+             (select r.created_at from order_revisions r
+               where r.tenant_id = j.tenant_id and r.order_id = j.order_id
+                 and r.revision = ${currentRevision} and r.revision > j.revision),
+             (select max(e.occurred_at) from order_events e
+               where e.tenant_id = j.tenant_id and e.order_id = j.order_id
+                 and e.type in ${[...BON_TEXT_EVENTS]}
+                 and (e.occurred_at > j.created_at or e.seq > j.rendered_event_seq))
+           )) #>> '{}' as changed_at
+      from print_jobs j
+     where j.tenant_id = ${copy.tenantId} and j.order_id = ${copy.orderId} and j.id = ${jobId}
+  `);
+  const row = res.rows[0];
+  if (row === undefined) throw new Error('printing: refetched job not found');
+  if (row.changed_at === null) return null;
+  const handedOut = Number(row.handed_out_revision);
+  return {
+    changed_at: row.changed_at,
+    previous:
+      handedOut === currentRevision ? null : await readPrintedRevision(tx, copy.orderId, handedOut),
+  };
 }
 
 async function setJobStatus(
@@ -304,17 +358,33 @@ async function renderJob(
   };
   let detail: OrderDetailResult;
   let changed: ChangedBon | null = null;
+  let handedOut: HandedOut | null = null;
   try {
     detail = await readOrderDetail(tx, job.order_id);
-    if (detail.ok && bonType.data === 'changed') {
-      changed = await changedBonOf(tx, orderCopy, job.id, detail.detail.current_revision);
+    if (detail.ok) {
+      const currentRevision = detail.detail.current_revision;
+      if (bonType.data === 'changed') {
+        changed = await changedBonOf(tx, orderCopy, job.id, currentRevision);
+      }
+      // Schon einmal abgeholt und nie bestätigt: Vielleicht liegt der Bon schon in der Küche, dieser hier sagt es.
+      if (job.status === 'fetched') {
+        handedOut = {
+          at: job.fetched_at ?? job.created_at,
+          changed: await changedSinceQueued(tx, orderCopy, job.id, currentRevision),
+        };
+      }
     }
   } catch (error) {
     if (isDatabaseError(error)) throw error;
     return { reason: 'order_unreadable', error };
   }
   if (!detail.ok) return { reason: 'order_unreadable', error: undefined };
-  const common = { order: detail.detail, restaurant, copy: copy.data };
+  const common = {
+    order: detail.detail,
+    restaurant,
+    copy: copy.data,
+    ...(handedOut === null ? {} : { handed_out: handedOut }),
+  };
   // Ausserhalb der Fehlerbehandlung des Auftrags: ein Datenbankfehler laeuft durch wie beim Lesen der Bestellung.
   const reprint =
     bonType.data === 'reprint'
@@ -371,14 +441,17 @@ const MAX_WITHDRAWN_PER_FETCH = 20;
 type Wanted =
   { readonly wanted: false } | { readonly wanted: true; readonly revision: number | null };
 
-async function stillWanted(tx: Tx, printer: ResolvedPrinter, job: OpenJobRow): Promise<Wanted> {
+async function stillWanted(
+  tx: Tx,
+  printer: ResolvedPrinter,
+  job: Pick<OpenJobRow, 'order_id' | 'bon_type' | 'copy_label'>,
+): Promise<Wanted> {
   const res = await tx.execute<{
     status: string;
     order_type: string;
     current_revision: number;
-    acknowledged: boolean;
   }>(sql`
-    select status, order_type, current_revision, acknowledged
+    select status, order_type, current_revision
       from orders
      where tenant_id = ${printer.tenant_id} and id = ${job.order_id}
        for share
@@ -391,14 +464,7 @@ async function stillWanted(tx: Tx, printer: ResolvedPrinter, job: OpenJobRow): P
   const status = OrderStatusSchema.safeParse(order.status);
   const orderType = OrderTypeSchema.safeParse(order.order_type);
   if (!status.success || !orderType.success) return { wanted: true, revision: null };
-  // Ein Storno bekommt keinen Bon (ADR 0009).
-  if (status.data === 'cancelled') return { wanted: false };
-  // Ein geänderter Bon nur für offene Bestellungen (wie beim Anfordern): Ist sie inzwischen beendet, entfällt er.
-  if (job.bon_type === 'changed' && isTerminalStatus(status.data)) return { wanted: false };
-  // Ebenso der Notdruck einer Bestellung, die ohne Quittieren endete: Sein „bitte noch quittieren“ ginge ins Leere.
-  if (job.bon_type === 'initial' && !order.acknowledged && isTerminalStatus(status.data)) {
-    return { wanted: false };
-  }
+  if (!orderWantsBon(status.data, job.bon_type)) return { wanted: false };
   const wanted = { wanted: true, revision: Number(order.current_revision) } as const;
   const copy = PrintCopyLabelSchema.safeParse(job.copy_label);
   // Ein unlesbares Exemplar macht der Renderweg zu `job_unreadable`.
@@ -407,17 +473,20 @@ async function stillWanted(tx: Tx, printer: ResolvedPrinter, job: OpenJobRow): P
   return fits ? wanted : { wanted: false };
 }
 
+// Mit `jobId` (die Kennung, die der Drucker zurückgibt) genau dieser Auftrag oder keiner: Ein anderer Bon unter dieser
+// Kennung würde beim Bestätigen dem falschen Auftrag zugerechnet. Ohne sie der nächste.
 export async function fetchNextPrintJob(
   tx: Tx,
   printer: ResolvedPrinter,
   provider: Pick<PrintProvider, 'encode'>,
   now: Date,
+  jobId?: string,
 ): Promise<FetchPrintJobResult> {
   const withdrawn: WithdrawnJob[] = [];
   let job: OpenJobRow | undefined;
   let renderedRevision: number | null;
   for (;;) {
-    job = await lockNextOpenJob(tx, printer);
+    job = await lockOpenJob(tx, printer, jobId);
     if (job === undefined) return { kind: 'none', withdrawn };
     const verdict = await stillWanted(tx, printer, job);
     if (verdict.wanted) {
@@ -461,24 +530,37 @@ const STATUS_AFTER: Record<PrintConfirmation, Exclude<PrintJobStatus, 'fetched' 
 };
 
 // Bestaetigt wird nur ein abgeholter Auftrag dieses Druckers, nie ein nur wartender: Ohne Abholen gibt es nichts,
-// worauf sich die Bestaetigung bezieht.
+// worauf sich die Bestaetigung bezieht. Mit `jobId` (die Kennung, die der Drucker zurueckgibt) nur genau dieser: Eine
+// verspaetete Bestaetigung hakt so nie den Bon einer anderen Bestellung ab. Ohne sie der am laengsten abgeholte.
 export async function confirmPrintJob(
   tx: Tx,
   printer: ResolvedPrinter,
   confirmation: PrintConfirmation,
   now: Date,
+  jobId?: string,
 ): Promise<ConfirmPrintJobResult> {
-  const res = await tx.execute<{ id: string; order_id: string }>(sql`
-    select id, order_id
-      from print_jobs
-     where tenant_id = ${printer.tenant_id} and device_id = ${printer.device_id}
-       and status = 'fetched'
-     order by fetched_at, created_at, id
+  const res = await tx.execute<{
+    id: string;
+    order_id: string;
+    bon_type: string;
+    copy_label: string;
+  }>(sql`
+    select j.id, j.order_id, j.bon_type, j.copy_label
+      from print_jobs j
+     where j.tenant_id = ${printer.tenant_id} and j.device_id = ${printer.device_id}
+       and j.status = 'fetched' and ${isJob(jobId)}
+     order by j.fetched_at, j.created_at, j.id
      limit 1
        for update
   `);
   const job = res.rows[0];
   if (job === undefined) return { kind: 'none' };
+  // Nicht gedruckt, und die Bestellung will den Bon nicht mehr: Er wartet nicht noch einmal. Der Rückzug beim Ende ist
+  // schon vorbei, und die Abfrage böte ihn nie wieder an.
+  if (confirmation === 'retry' && !(await stillWanted(tx, printer, job)).wanted) {
+    await setJobStatus(tx, printer, job.id, 'withdrawn', now);
+    return { kind: 'withdrawn', jobId: job.id, orderId: job.order_id };
+  }
   await setJobStatus(tx, printer, job.id, STATUS_AFTER[confirmation], now);
   return { kind: 'confirmed', jobId: job.id, orderId: job.order_id, confirmation };
 }

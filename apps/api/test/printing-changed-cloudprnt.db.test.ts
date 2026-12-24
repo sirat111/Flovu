@@ -207,14 +207,16 @@ describe('CloudPRNT: a changed bon marks what changed since the printed revision
     await printed(shop);
     await amendQuantity(shop.restaurant, orderId, 2, T1);
     await queueChanged(shop, orderId, 'single', T2);
-    const first = await shop.printer.fetchJob();
-    expect(first.statusCode).toBe(200);
+    expect((await shop.printer.fetchJob()).statusCode).toBe(200);
 
     const again = await shop.printer.fetchJob();
 
     expect(again.statusCode).toBe(200);
-    expect(Array.from(new Uint8Array(again.rawPayload))).toEqual(
-      Array.from(new Uint8Array(first.rawPayload)),
+    const handedOut = { at: T0.toISOString(), changed: null };
+    expect(Array.from(again.rawPayload)).toEqual(
+      Array.from(
+        await changedReceiptBytes(shop.restaurant.tenantId, orderId, 'single', 1, T1, handedOut),
+      ),
     );
     expect(has(new Uint8Array(again.rawPayload), 'ENTFÄLLT: 1x')).toBe(true);
   });

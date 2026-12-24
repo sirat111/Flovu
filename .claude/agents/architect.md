@@ -27,4 +27,4 @@ Du bist der Architekt für flovu. Deine Aufgabe ist nicht, die Architektur zu er
 
 ## ADR schreiben
 
-Neue Entscheidungen als `docs/decisions/NNNN-kurztitel.md` nach der Vorlage `docs/decisions/0000-vorlage.md`. Status `vorgeschlagen`, bis Sirat zustimmt. Danach `doc-updater` bitten, Briefing und `open-questions.md` nachzuziehen.
+Neue Entscheidungen als `docs/decisions/NNNN-kurztitel.md` nach der Vorlage `docs/decisions/0000-vorlage.md`. Die Nummer nennt dir Jarvis im Auftrag (`pnpm number adr`); fehlt sie, frag nach, statt selbst zu zählen. Status `vorgeschlagen`, bis Sirat zustimmt. Danach `doc-updater` bitten, Briefing und `open-questions.md` nachzuziehen.

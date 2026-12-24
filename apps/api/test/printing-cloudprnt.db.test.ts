@@ -18,6 +18,7 @@ import { buildApp } from '../src/app.js';
 import { movableClock, type MovableClock } from './helpers/clock.js';
 import {
   currentReceiptBytes,
+  offerOfOnlyJob,
   orderInput,
   placeOrder,
   placePrintedOrder,
@@ -121,15 +122,17 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
       expect(res.json()).toEqual({ jobReady: false, mediaTypes: [STAR_MEDIA_TYPE] });
     });
 
-    it('answers jobReady true for a queued job, without a job token', async () => {
+    it('answers jobReady true for a queued job and names it, nothing else', async () => {
       const { restaurant, printer } = await setup('Abfrage wartend');
       await placePrintedOrder(restaurant, 'takeaway', T0);
 
       const res = await printer.poll();
 
       expect(res.statusCode).toBe(200);
-      // Genau diese Felder: ein `jobToken` kaeme vom Drucker in der URL zurueck.
-      expect(res.json()).toEqual({ jobReady: true, mediaTypes: [STAR_MEDIA_TYPE] });
+      // Genau diese Felder: Was der Drucker zurueckgibt, steht in der URL.
+      expect(res.json()).toEqual(
+        await offerOfOnlyJob(reader, restaurant.tenantId, STAR_MEDIA_TYPE),
+      );
     });
 
     it('keeps answering jobReady true while a fetched job is not confirmed', async () => {
@@ -137,10 +140,9 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
       await placePrintedOrder(restaurant, 'takeaway', T0);
       expect((await printer.fetchJob()).statusCode).toBe(200);
 
-      expect((await printer.poll()).json()).toEqual({
-        jobReady: true,
-        mediaTypes: [STAR_MEDIA_TYPE],
-      });
+      expect((await printer.poll()).json()).toEqual(
+        await offerOfOnlyJob(reader, restaurant.tenantId, STAR_MEDIA_TYPE),
+      );
     });
 
     it('answers jobReady false once the only job is printed', async () => {
@@ -161,7 +163,9 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
       const res = await printer.poll(null);
 
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toEqual({ jobReady: true, mediaTypes: [STAR_MEDIA_TYPE] });
+      expect(res.json()).toEqual(
+        await offerOfOnlyJob(reader, restaurant.tenantId, STAR_MEDIA_TYPE),
+      );
     });
 
     // Der Status des Druckers wird hier nicht ausgewertet: Ein unerwarteter Wert darf den Drucker nie in eine
@@ -189,7 +193,9 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
       });
 
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toEqual({ jobReady: true, mediaTypes: [STAR_MEDIA_TYPE] });
+      expect(res.json()).toEqual(
+        await offerOfOnlyJob(reader, restaurant.tenantId, STAR_MEDIA_TYPE),
+      );
     });
 
     it('refuses a body of more than a few kilobytes and changes nothing', async () => {
@@ -230,7 +236,9 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
 
       // Kaputtes JSON heisst „Zustand unbekannt“: keine 400-Schleife am Drucker.
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toEqual({ jobReady: true, mediaTypes: [STAR_MEDIA_TYPE] });
+      expect(res.json()).toEqual(
+        await offerOfOnlyJob(reader, restaurant.tenantId, STAR_MEDIA_TYPE),
+      );
       expect((await onlyJob(restaurant)).status).toBe('queued');
     });
   });
@@ -308,16 +316,23 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
       });
     });
 
-    it('hands out the same receipt again when a fetched job is fetched again (after a power cut)', async () => {
+    it('hands out the receipt again, marked, when a fetched job is fetched again (after a power cut)', async () => {
       const { restaurant, printer, clock } = await setup('Abholen erneut');
-      await placePrintedOrder(restaurant, 'takeaway', T0);
+      const orderId = await placePrintedOrder(restaurant, 'takeaway', T0);
+      const { tenantId } = restaurant;
       const first = await printer.fetchJob();
       clock.advance(MINUTE_MS);
 
       const second = await printer.fetchJob();
 
       expect(second.statusCode).toBe(200);
-      expect(bytesOf(second)).toEqual(bytesOf(first));
+      expect(bytesOf(first)).toEqual(
+        Array.from(await currentReceiptBytes(tenantId, orderId, 'single')),
+      );
+      const handedOut = { at: T0.toISOString(), changed: null };
+      expect(bytesOf(second)).toEqual(
+        Array.from(await currentReceiptBytes(tenantId, orderId, 'single', undefined, handedOut)),
+      );
       expect(await onlyJob(restaurant)).toMatchObject({ status: 'fetched', confirmed_at: null });
     });
 
@@ -381,8 +396,17 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
       const res = await printer.fetchJob();
 
       expect(res.statusCode).toBe(200);
+      const handedOut = { at: PRINTER_ADDED.toISOString(), changed: null };
       expect(bytesOf(res)).toEqual(
-        Array.from(await currentReceiptBytes(restaurant.tenantId, fetchedOrder, 'single')),
+        Array.from(
+          await currentReceiptBytes(
+            restaurant.tenantId,
+            fetchedOrder,
+            'single',
+            undefined,
+            handedOut,
+          ),
+        ),
       );
       const jobs = await jobsOf(restaurant);
       expect(jobs.find((job) => job.order_id === queuedOrder)?.status).toBe('queued');
@@ -474,10 +498,9 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
 
         expect(res.statusCode).toBe(200);
         expect(await onlyJob(restaurant)).toMatchObject({ status: 'queued', confirmed_at: null });
-        expect((await printer.poll()).json()).toEqual({
-          jobReady: true,
-          mediaTypes: [STAR_MEDIA_TYPE],
-        });
+        expect((await printer.poll()).json()).toEqual(
+          await offerOfOnlyJob(reader, restaurant.tenantId, STAR_MEDIA_TYPE),
+        );
         const again = await printer.printNext();
         expect(Array.from(again ?? [])).toEqual(
           Array.from(await currentReceiptBytes(restaurant.tenantId, orderId, 'single')),
@@ -685,10 +708,9 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
       const { restaurant, printer } = await setup('Adapter', provider);
       await placePrintedOrder(restaurant, 'takeaway', T0);
 
-      expect((await printer.poll()).json()).toEqual({
-        jobReady: true,
-        mediaTypes: [TEST_MEDIA_TYPE],
-      });
+      expect((await printer.poll()).json()).toEqual(
+        await offerOfOnlyJob(reader, restaurant.tenantId, TEST_MEDIA_TYPE),
+      );
       // Der Star-Typ ist jetzt ein fremder Typ.
       expect((await printer.fetchJob(STAR_MEDIA_TYPE)).statusCode).toBe(415);
 

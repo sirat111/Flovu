@@ -990,7 +990,7 @@ process.once('SIGTERM', onSignal);
 
 try {
   const postgis = postgisImageFromDockerfile(readFileSync(join(ROOT, 'Dockerfile'), 'utf8'));
-  if (postgis === undefined) fail('Dockerfile: POSTGIS_IMAGE nicht mit Tag und Digest gepinnt');
+  if (postgis === undefined) fail('Dockerfile: Stufe backup nicht auf PostGIS mit Tag und Digest');
   await buildImages();
   const { httpsPort, secrets } = await setUp(postgis);
 

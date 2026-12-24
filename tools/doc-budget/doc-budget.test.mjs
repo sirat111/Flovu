@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUDGETS, checkBudgets, countWords } from './doc-budget.mjs';
+import { BUDGETS, checkBudgets, countWords, nearLimit } from './doc-budget.mjs';
 
 const filesWith = (texts) => (file) => texts[file];
 const words = (n) => Array.from({ length: n }, () => 'wort').join(' ');
@@ -33,5 +33,25 @@ describe('checkBudgets', () => {
     expect(checkBudgets(filesWith(texts))).toEqual([
       { file: 'docs/roadmap.md', words: null, limit: BUDGETS['docs/roadmap.md'] },
     ]);
+  });
+});
+
+describe('nearLimit', () => {
+  const limit = BUDGETS['docs/roadmap.md'];
+  const withRoadmap = (n) => {
+    const texts = Object.fromEntries(Object.keys(BUDGETS).map((file) => [file, 'kurz']));
+    return filesWith({ ...texts, 'docs/roadmap.md': words(n) });
+  };
+
+  it('warns from 90 percent of a limit up to the limit itself', () => {
+    const warning = (n) => [{ file: 'docs/roadmap.md', words: n, limit }];
+    expect(nearLimit(withRoadmap(limit * 0.9 - 1))).toEqual([]);
+    expect(nearLimit(withRoadmap(limit * 0.9))).toEqual(warning(limit * 0.9));
+    expect(nearLimit(withRoadmap(limit))).toEqual(warning(limit));
+  });
+
+  it('leaves files over the limit and missing files to the check itself', () => {
+    expect(nearLimit(withRoadmap(limit + 1))).toEqual([]);
+    expect(nearLimit(() => undefined)).toEqual([]);
   });
 });

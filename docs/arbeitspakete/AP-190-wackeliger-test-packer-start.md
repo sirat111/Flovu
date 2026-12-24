@@ -1,6 +1,6 @@
 # AP-190 · Wackeliger Test des Packers reparieren
 
-- **Status:** in Arbeit
+- **Status:** in Arbeit (wartet auf Merge und Bestätigung)
 - **Angelegt:** 2026-11-27 · **Zuletzt geändert:** 2026-11-30
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** 3

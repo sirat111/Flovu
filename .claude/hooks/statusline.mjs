@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { isOpen, readWorkPackages } from '../../tools/work-packages/work-packages.mjs';
 
 let input = {};
 try { input = JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { /* leere Eingabe */ }
@@ -15,14 +16,17 @@ const parts = [];
 parts.push(c('1;36', (input.agent?.name || 'kein Agent').replace(/^./, (x) => x.toUpperCase())));
 if (input.model?.display_name) parts.push(c('2', input.model.display_name));
 
-const rows = read('docs/arbeitspakete/README.md').split(/\r?\n/).filter((l) => /^\|\s*(?:[\d.]+\s*\|\s*)?\[?AP-\d+/.test(l));
-// Nur die Status-Zelle zählt — Begründungstexte erwähnen „blockiert" o. Ä. auch beiläufig.
-const statusOf = (l) => l.split('|').map((c) => c.trim()).find((c) => /^(vorgeschlagen|freigegeben|in Arbeit|blockiert|fertig|verworfen)/i.test(c)) || '';
-const working = rows.filter((l) => /^in Arbeit/i.test(statusOf(l))).map((l) => (l.match(/AP-\d+/) || [''])[0]);
-const open = rows.filter((l) => !/^(fertig|verworfen)/i.test(statusOf(l))).length;
-const blocked = rows.filter((l) => /^blockiert/i.test(statusOf(l))).length;
-parts.push(working.length ? c('33', `${working.join(', ')} in Arbeit`) + c('2', ` (${open} offen)`) : c('2', `${open} AP offen`));
-if (blocked) parts.push(c('31', `${blocked} blockiert`));
+try {
+  const packages = readWorkPackages(root);
+  const working = packages.filter((p) => /^in Arbeit/i.test(p.status)).map((p) => p.id);
+  const open = packages.filter(isOpen).length;
+  const blocked = packages.filter((p) => /^blockiert/i.test(p.status)).length;
+  parts.push(working.length ? c('33', `${working.join(', ')} in Arbeit`) + c('2', ` (${open} offen)`) : c('2', `${open} AP offen`));
+  if (blocked) parts.push(c('31', `${blocked} blockiert`));
+} catch {
+  // Den Grund nennt der Start-Text; hier zählt, dass die übrige Zeile stehen bleibt.
+  parts.push(c('31', 'Arbeitspakete nicht lesbar'));
+}
 
 const branch = (spawnSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout || '').trim();
 if (branch) parts.push(c('2', '⎇ ') + branch);

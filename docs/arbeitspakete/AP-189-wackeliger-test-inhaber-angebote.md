@@ -1,6 +1,6 @@
 # AP-189 · Wackeliger Test der Inhaber-Angebote reparieren
 
-- **Status:** in Arbeit
+- **Status:** in Arbeit (wartet auf Merge und Bestätigung)
 - **Angelegt:** 2026-11-22 · **Zuletzt geändert:** 2026-11-30
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** 3

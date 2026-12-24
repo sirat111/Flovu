@@ -171,7 +171,7 @@ function renderBoard(s) {
   };
   const rm = s.docs.roadmap, q = s.docs.questions.filter((x) => x.open);
   $('#tab-board').innerHTML = `
-    <h2>Arbeitspakete</h2>
+    <h2>Arbeitspakete, je Spalte nach Rang</h2>
     ${aps.length ? `<div class="board">${COLS.map(col).join('')}</div>${dropped ? `<p class="small muted">${dropped} verworfen (nicht angezeigt)</p>` : ''}` : '<div class="empty">Noch keine Arbeitspakete. Sag Jarvis, was du willst — oder frag ihn „Was steht an?".</div>'}
     <div class="grid2" style="margin-top:22px">
       <div><h2>Roadmap</h2><div class="card"><table>${rm.map((r) => `<tr><td class="mono">${esc(r.id)}</td><td>${esc(r.title)}${r.note && r.note !== '—' ? `<div class="small muted">${esc(r.note)}</div>` : ''}</td><td><span class="st ${stClass(r.status)}">${esc(r.status)}</span></td></tr>`).join('')}</table></div></div>
@@ -187,6 +187,7 @@ function openAp(id) {
   const p = state.packages.find((x) => x.id === id); if (!p) return;
   $('#drawer-body').innerHTML = `<p class="small muted">${esc(p.id)} · <span class="st ${stClass(p.status)}">${esc(p.status)}</span> · ${p.code ? 'Code entsteht' : 'kein Code'} ${p.origin ? ' · ' + esc(p.origin) : ''}</p>
     <h1 style="font-size:21px;margin:4px 0 12px">${esc(p.title)}</h1>
+    <p class="small">Rang ${esc(p.rank || '—')}${p.reason ? ' · ' + esc(p.reason) : ''}</p>
     ${p.code || p.phase ? `<h2>Arbeitszyklus</h2><div class="cycle">${PHASES.map(([n, how], i) => { const c = p.cycle.find((x) => x.n === i + 1); return `<div class="${phaseState(p, i)}"><b>${i + 1} · ${esc(n)}</b><span class="mono muted">${esc(how)}</span>${c?.note ? `<div class="small muted">${esc(c.note)}</div>` : ''}</div>`; }).join('')}</div>` : '<p class="small muted">Paket ohne Code — verkürzter Ablauf: Planen → Erarbeiten → Prüfen → Sichern.</p>'}
     <h2>Ziel</h2>${md(p.goal || '—')}
     <h2>Abnahmekriterien</h2><div class="card">${p.criteria.map((c) => `<div>${c.done ? '☑' : '☐'} ${esc(c.text)}</div>`).join('') || '<span class="muted">keine</span>'}</div>

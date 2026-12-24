@@ -80,6 +80,7 @@
 | Wird der geänderte Bon gedruckt, ist er **deutlich als „GEÄNDERT" gekennzeichnet**; bei Lieferung **zwei Exemplare**, sonst eines | [ENTSCHIEDEN Sirat] | ADR 0008; K10 |
 | **Betragsänderung** einer **Lieferung** mit **bereits gedrucktem Bon** → **nicht wegklickbarer** Pflicht-Hinweis „Betrag geändert: alt → neu. Fahrer-Bon neu drucken?" („Drucken" / „Fahrer anders informiert"); Wahl als `order.reprint_decision` protokolliert. Ohne Betragsänderung / bei Abholung/Mitnehmen: kein Pflicht-Hinweis | [ENTSCHIEDEN Sirat] | ADR 0008; FA-11 |
 | **Kein Storno-Bon** und **keine eigene Storno-Anzeige** — der Storno ist in der **Bestellübersicht / im Log** sichtbar, Küche per Zuruf (FA-11) | [ENTSCHIEDEN Sirat] | ADR 0009 (ersetzt ADR 0007) |
+| **Endet eine Bestellung vor dem Druck** (übergeben, geliefert), entfällt ihr noch wartender Bon; ein bewusst angeforderter Nachdruck druckt weiter | [ENTSCHIEDEN Sirat 2026-12-24] | — |
 | Ein fehlgeschlagener Druck / eine technische Störung (Drucker, KI, Verbindung) wird als **Push in der App** angezeigt; die Anzeige ist **Pflicht** | [ENTSCHIEDEN Sirat] | — |
 | Bon offline drucken (ohne Internet) | [OFFEN] Q8 | open-questions.md Q8 / Risikotest AP-002 |
 | Nach wie vielen Sekunden ohne Bestätigung die Warnung erscheint | [OFFEN] | Frage an Sirat / K8 |

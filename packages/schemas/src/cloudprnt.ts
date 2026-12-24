@@ -30,5 +30,11 @@ export const CloudPrntConfirmQuerySchema = z.object({
     .optional(),
 });
 
+// Auftragskennung: die ID des angebotenen Druckauftrags, vom Drucker beim Abholen und Bestaetigen in der Query
+// zurueckgegeben. Getrennt von den beiden Schemas darueber gelesen: Ob jedes Geraet sie zurueckgibt, ist nicht sicher,
+// und ein unlesbarer Wert darf weder `type` noch `code` verwerfen.
+export const CloudPrntJobTokenSchema = z.uuid();
+export const CloudPrntJobTokenQuerySchema = z.object({ token: z.unknown().optional() });
+
 // Geraete-ID aus dem Basic-Ausweis; nur eine UUID kann ein Drucker sein.
 export const CloudPrntDeviceIdSchema = z.uuid();

@@ -19,17 +19,16 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { docker } from '../image-check/docker.mjs';
 import {
-  TRAEFIK_IMAGE,
   dynamicConfigFindings,
   forwardingFindings,
   logFindings,
-  nodeImageFromDockerfile,
   operatorPathFindings,
   plaintextFindings,
   staticConfigFindings,
   throttleFindings,
   transportFindings,
 } from './proxy-check.mjs';
+import { SERVER_COMPOSE, readPins } from '../pin-check/pin-check.mjs';
 import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
@@ -91,7 +90,7 @@ async function run(args, timeoutMs) {
 
 const mount = (source, target) => ['--mount', `type=bind,source=${source},target=${target},readonly`];
 
-async function setUp(nodeImage) {
+async function setUp(nodeImage, traefikImage) {
   const edge = name('edge');
   const inner = name('inner');
   // Jeder Name wird vor dem Anlegen vorgemerkt: auch ein halb angelegter Container wird wieder entfernt.
@@ -155,7 +154,7 @@ async function setUp(nodeImage) {
       'FLOVU_OPERATOR_ALLOW=0.0.0.0/0,::/0',
       ...mount(join(PROXY_DIR, 'traefik.yml'), '/etc/traefik/traefik.yml'),
       ...mount(join(PROXY_DIR, 'dynamic'), '/etc/traefik/dynamic'),
-      TRAEFIK_IMAGE,
+      traefikImage,
     ],
     600_000,
   );
@@ -495,10 +494,14 @@ try {
   if (configFindings.length > 0) fail(`Einstellungen:\n  ${configFindings.join('\n  ')}`);
   console.log('ok     Einstellungen: nur Datei-Anbieter, nichts nach außen, Bremsen mit /64');
 
-  const nodeImage = nodeImageFromDockerfile(readFileSync(join(ROOT, 'Dockerfile'), 'utf8'));
-  if (nodeImage === undefined) fail('Dockerfile: NODE_IMAGE nicht mit Tag und Digest gepinnt.');
+  const { node, traefik } = readPins(ROOT);
+  if (node === undefined) fail('Dockerfile: Node-Image nicht mit Tag und Digest festgeschrieben.');
+  if (traefik === undefined) {
+    fail(`${SERVER_COMPOSE}: Image des Türstehers nicht mit Tag und Digest festgeschrieben.`);
+  }
+  console.log(`…      Türsteher ${traefik.split('@')[0]}`);
 
-  const { proxy } = await setUp(nodeImage);
+  const { proxy } = await setUp(node, traefik);
   const findings = await checks(proxy);
   if (findings.length === 0) {
     console.log('\ncheck:proxy bestanden.');

@@ -6,7 +6,7 @@
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17
 - **Phase:** Vorführen und Sichern
-- **Rang:** 2.995977 — Notwendigkeit: Pflicht vor echten Anrufen (AP-192, „Erster Stand für den Piloten“); V3c liest den Schalter
+- **Rang:** 2.9959775 — Notwendigkeit: Pflicht vor echten Anrufen (AP-192, „Erster Stand für den Piloten“); V3c liest den Schalter
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-17 · **Fertig am:** 2026-12-17
 

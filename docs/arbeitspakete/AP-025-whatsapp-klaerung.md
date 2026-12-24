@@ -1,6 +1,6 @@
 # AP-025 · WhatsApp als Bestellkanal: Abgleich Vault-Konzept ↔ gebauter Kern, Entscheidungsvorlage
 
-- **Status:** freigegeben
+- **Status:** freigegeben (pausiert)
 - **Angelegt:** 2026-10-12 · **Zuletzt geändert:** 2026-10-12
 - **Herkunft:** Vorschlag Jarvis (Befund 2026-10-08: Repo widerspricht Business Brain) · von Sirat gewählt am 2026-10-12
 - **Roadmap-Schritt:** — (Klärung; Ergebnis entscheidet, ob ein neuer Roadmap-Schritt entsteht)

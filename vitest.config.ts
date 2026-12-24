@@ -82,6 +82,9 @@ export default defineConfig({
             'tools/e2e/**/*.test.mjs',
             'tools/process-traces/**/*.test.mjs',
             'tools/doc-budget/**/*.test.mjs',
+            // Nächste freie Nummer mit Reservierung (Wegwerf-Repos, ohne Netz) und Übersicht der Pakete.
+            'tools/numbers/**/*.test.mjs',
+            'tools/work-packages/**/*.test.mjs',
             // Umbauten der Datenbank nur hinzufügend: liest die Migrationen als Text, ohne Datenbank.
             'tools/migration-safety/**/*.test.mjs',
             'tools/architecture-doc/**/*.test.mjs',
@@ -98,6 +101,8 @@ export default defineConfig({
             'tools/backup-demo/**/*.test.mjs',
             // Einstellungen des Türstehers und Bewertung seiner Antworten, ohne Docker.
             'tools/proxy-check/**/*.test.mjs',
+            // Fassungen der fremden Images: eine Stelle je Image, und Dependabot liest sie.
+            'tools/pin-check/**/*.test.mjs',
             // Vorab-Entscheidung und Torprüfung der Abläufe, dazu der Text der Abläufe und der Schutz-Regel.
             'tools/merge-gate/**/*.test.mjs',
             // Aufstellung des Servers (Compose-Ausgabe, pg_hba, Host-Dateien), ohne Docker.

@@ -13,6 +13,8 @@ describe('Pfade der Stufe „hoch“', () => {
     ['tools/merge-gate/cli.mjs', 'Prüfregeln'],
     ['tools/lint-limits/frozen-limits.mjs', 'Prüfregeln'],
     ['tools/doc-budget/doc-budget.mjs', 'Prüfregeln'],
+    ['tools/numbers/numbers.mjs', 'Prüfregeln'],
+    ['tools/work-packages/work-packages.mjs', 'Prüfregeln'],
     ['.claude/hooks/pre-bash-guard.mjs', 'Prüfregeln'],
     ['.claude/hooks/lib/high-risk-paths.json', 'Prüfregeln'],
     ['.claude/settings.json', 'Prüfregeln'],

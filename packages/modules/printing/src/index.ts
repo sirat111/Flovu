@@ -1,4 +1,5 @@
 import type { ModuleContext } from '@fluvo/core';
+import type { OrderEventType } from '@fluvo/schemas';
 import {
   followOrderType,
   queueAcknowledgedPrintJobs,
@@ -6,7 +7,7 @@ import {
   queueInitialPrintJobs,
   queueReprintJob,
   queueUnacknowledgedPrintJobs,
-  withdrawQueuedPrintJobs,
+  withdrawUnwantedPrintJobs,
   type FirstBonSkip,
   type PrintSkip,
 } from './handlers.js';
@@ -20,8 +21,9 @@ export const PRINTING_MODULE_KEY = 'printing';
 // Druckaufträge entstehen beim Anlegen einer quittierten Bestellung (ADR 0056 Punkt 6), beim Quittieren einer nicht
 // quittiert angelegten (ADR 0010), beim Notdruck einer nicht rechtzeitig quittierten (FA-06 2a, Takt
 // `unacknowledged-print-timer.ts`), beim ausdrücklichen Nachdruck eines Exemplars (FA-06 4d) und beim ausdrücklichen
-// Wunsch nach dem geänderten Bon (FA-06 4e); ein Artwechsel vor dem ersten Druck tauscht die Exemplare (ADR 0008), ein
-// Storno zieht die wartenden zurück (ADR 0009).
+// Wunsch nach dem geänderten Bon (FA-06 4e); ein Artwechsel vor dem ersten Druck tauscht die Exemplare (ADR 0008).
+// Endet die Bestellung, zieht das die wartenden zurück: ein Storno alle (ADR 0009), jedes andere Ende alle außer einem
+// bewusst angeforderten Nachdruck.
 // `onChangedBonSkipped`, `onReprintSkipped`, `onFirstBonSkipped` und `onUnacknowledgedBonSkipped` erfahren je Ereignis
 // einmal, dass ein geänderter Bon, ein Nachdruck, der erste Bon einer quittierten Bestellung oder der Notdruck einer
 // nicht quittierten mangels aktivem Drucker entfiel; der Server meldet es, den Notdruck unter eigener Art. `now`
@@ -35,6 +37,14 @@ export interface PrintingModuleOptions {
   readonly now?: () => Date;
   readonly listTenants?: (now: Date) => Promise<readonly string[]>;
 }
+
+// Jedes Ereignis, mit dem eine Bestellung einen Endzustand erreicht.
+const ENDING_EVENTS = [
+  'order.cancelled',
+  'order.delivered',
+  'order.handed_over',
+  'order.ended_unpaid',
+] as const satisfies readonly OrderEventType[];
 
 export function registerPrintingModule(
   ctx: ModuleContext,
@@ -71,7 +81,7 @@ export function registerPrintingModule(
       ...(now === undefined ? {} : { now }),
     }),
   );
-  ctx.events.on('order.cancelled', withdrawQueuedPrintJobs);
+  for (const type of ENDING_EVENTS) ctx.events.on(type, withdrawUnwantedPrintJobs);
   ctx.timers.every(unacknowledgedPrintTimer(listTenants === undefined ? {} : { listTenants }));
 }
 
@@ -82,6 +92,7 @@ export {
   type ReceiptInput,
   type ReceiptLine,
   type ChangedBon,
+  type HandedOut,
   type ReceiptTextSize,
   type ReprintTimes,
 } from './receipt-layout.js';
@@ -104,7 +115,7 @@ export {
   confirmPrintJob,
   fetchNextPrintJob,
   isCopyHeld,
-  hasOpenPrintJob,
+  nextOpenPrintJob,
   recordPrinterPoll,
   type OrderCopy,
   type WithdrawnJob,
