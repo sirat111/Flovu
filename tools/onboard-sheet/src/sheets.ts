@@ -58,6 +58,14 @@ export interface DataSheetSpec {
   readonly columns: readonly WriteColumn[];
   // Pflichtspalten des Imports.
   readonly required: readonly string[];
+  // Spalten, deren Zelle in keiner Zeile leer sein darf: nur, was der Import ausnahmslos ablehnt. „Von“ und „Bis“ fehlen
+  // bei einer Zeile „Feiertag“ zu Recht; an den übrigen Tagen prüft sie der Probelauf.
+  readonly neverBlank: readonly string[];
+  // Preisspalten, von denen je Zeile mindestens eine gefüllt sein muss. Welche, hängt an den Größen der Kategorie und
+  // ist Sache des Probelaufs.
+  readonly prices?: readonly string[];
+  // Erlaubte Spalten, die der Import nicht liest.
+  readonly unread: readonly string[];
   // Alle Spalten, die der Import kennt.
   readonly allowed: readonly string[];
   // Ohne Zeilen bleibt die Datei weg; der Import lässt diesen Teil dann unberührt.
@@ -91,6 +99,8 @@ export const DATA_SHEETS: readonly DataSheetSpec[] = [
       col(NOTE_COLUMN, 60),
     ],
     required: TENANT_SHEET_REQUIRED_COLUMNS,
+    neverBlank: TENANT_SHEET_REQUIRED_COLUMNS,
+    unread: TENANT_SHEET_IGNORED_COLUMNS,
     allowed: [...TenantSheetColumnNameSchema.options, ...TENANT_SHEET_IGNORED_COLUMNS],
     optional: false,
     lists: [{ column: 1, values: ['Europe/Berlin', 'Europe/Vienna', 'Europe/Zurich'] }],
@@ -105,6 +115,8 @@ export const DATA_SHEETS: readonly DataSheetSpec[] = [
       col(NOTE_COLUMN, 60),
     ],
     required: menu('kategorien.csv').columns,
+    neverBlank: ['Reihenfolge', 'Kategorie'],
+    unread: menu('kategorien.csv').ignored,
     allowed: allowedMenu('kategorien.csv'),
     optional: false,
   },
@@ -128,6 +140,9 @@ export const DATA_SHEETS: readonly DataSheetSpec[] = [
       col(NOTE_COLUMN, 50),
     ],
     required: menu('gerichte.csv').columns,
+    neverBlank: ['Kategorie', 'Name', 'Allergene', 'Steuersatz'],
+    prices: SIZES.map((s) => `Preis ${s}`),
+    unread: menu('gerichte.csv').ignored,
     allowed: allowedMenu('gerichte.csv'),
     optional: false,
     lists: [{ column: 9, values: ['7 %', '19 %'] }],
@@ -143,6 +158,8 @@ export const DATA_SHEETS: readonly DataSheetSpec[] = [
       col(NOTE_COLUMN, 50),
     ],
     required: menu('extras.csv').columns,
+    neverBlank: ['Extras-Gruppe', 'Extra'],
+    unread: menu('extras.csv').ignored,
     allowed: allowedMenu('extras.csv'),
     optional: true,
   },
@@ -157,6 +174,8 @@ export const DATA_SHEETS: readonly DataSheetSpec[] = [
       col(NOTE_COLUMN, 50),
     ],
     required: menu('pflichtauswahl.csv').columns,
+    neverBlank: ['Wahlgruppe', 'Auswahl'],
+    unread: menu('pflichtauswahl.csv').ignored,
     allowed: allowedMenu('pflichtauswahl.csv'),
     optional: true,
   },
@@ -172,6 +191,8 @@ export const DATA_SHEETS: readonly DataSheetSpec[] = [
       col(NOTE_COLUMN, 60),
     ],
     required: DELIVERY_ZONES_REQUIRED_COLUMNS,
+    neverBlank: DELIVERY_ZONES_REQUIRED_COLUMNS,
+    unread: DELIVERY_SETUP_IGNORED_COLUMNS,
     allowed: [...DeliveryZonesColumnNameSchema.options, ...DELIVERY_SETUP_IGNORED_COLUMNS],
     optional: true,
   },
@@ -180,6 +201,8 @@ export const DATA_SHEETS: readonly DataSheetSpec[] = [
     file: OPENING_HOURS_SHEET,
     columns: [col('Tag', 10), col('Von', 8), col('Bis', 8), col(NOTE_COLUMN, 70)],
     required: OPENING_HOURS_REQUIRED_COLUMNS,
+    neverBlank: ['Tag'],
+    unread: DELIVERY_SETUP_IGNORED_COLUMNS,
     allowed: [...OpeningHoursColumnNameSchema.options, ...DELIVERY_SETUP_IGNORED_COLUMNS],
     optional: true,
   },
@@ -215,7 +238,7 @@ export const TEMPLATE_EXAMPLES: SheetContent = {
       '+49 30 23125 000',
       '+49 30 23125 001',
       ex(
-        'Genau eine Zeile. Tagesgrenze = Uhrzeit, ab der eine Bestellung zum neuen Geschäftstag zählt; Adresse und Telefon stehen im Fuß des Bons und dürfen leer bleiben. Durchstellnummer = zweite Nummer, an die die KI durchstellt, wenn das Tablet nicht erreichbar ist; Pflicht, nicht das Telefon',
+        'Genau eine Zeile. Tagesgrenze = Uhrzeit, ab der eine Bestellung zum neuen Geschäftstag zählt; Adresse und Telefon stehen im Fuß des Bons und dürfen leer bleiben. Durchstellnummer = zweite Nummer, an die die KI Gäste durchstellt, etwa wenn das Tablet nicht erreichbar ist, derzeit auch außerhalb der Öffnungszeit; Pflicht, nicht das Telefon',
       ),
     ],
   ],
@@ -404,13 +427,16 @@ function guideRows(): readonly (readonly WriteCell[])[] {
       '4. Was fehlt oder unsicher ist: Zelle gelb färben und eine Frage im Blatt „Offene Fragen“ eintragen. Was flovu so nicht abbilden kann: Zelle rot färben, ebenfalls mit Frage.',
     ],
     [
-      '5. Fragen mit dem Kunden klären und Preise und Allergene schriftlich bestätigen lassen (Übergabe-Checkliste docs/onboarding-checkliste.md). Die Antwort kommt in die Spalte „Antwort“.',
+      '5. Fragen mit dem Kunden klären. Die Antwort kommt in die Spalte „Antwort“, der richtige Wert in die gelbe oder rote Zelle.',
     ],
     [
-      '6. Umwandeln: pnpm --silent onboard:convert --file "<Kunden-Ordner>\\erfassung.xlsx" --dir "<Kunden-Ordner>". Solange eine BEISPIEL-Zeile oder eine Frage ohne Antwort übrig ist, schreibt er nichts.',
+      '6. Umwandeln: pnpm --silent onboard:convert --file "<Kunden-Ordner>\\erfassung.xlsx" --dir "<Kunden-Ordner>". Solange eine BEISPIEL-Zeile, eine Frage ohne Antwort oder eine leere Pflichtangabe übrig ist, schreibt er nichts und nennt Blatt und Zelle.',
     ],
     [
       '7. Probelauf: pnpm --silent onboard --dir "<Kunden-Ordner>". Meldungen nennen die Datei (gerichte.csv = Blatt Gerichte) und dieselbe Zeilennummer wie hier in Excel.',
+    ],
+    [
+      '8. Erst jetzt schriftlich bestätigen lassen, und zwar genau die Fassung, die den Probelauf bestanden hat (Übergabe-Checkliste docs/onboarding-checkliste.md). Ändert sich danach etwas: noch einmal umwandeln, Probelauf und neu bestätigen lassen.',
     ],
     [''],
     [h('Farben')],
@@ -432,7 +458,7 @@ function guideRows(): readonly (readonly WriteCell[])[] {
     [''],
     [h('Die Blätter')],
     [
-      'Stammdaten (restaurant.csv): genau eine Zeile. Zeitzone als Gebiet/Ort (Europe/Berlin). Tagesgrenze als HH:MM, meist 04:00, nie 02:00 bis 02:59. Adresse und Telefon stehen im Fuß des Bons und dürfen leer bleiben. Durchstellnummer ist Pflicht: die zweite Nummer, an die die KI durchstellt, wenn das Tablet nicht erreichbar ist; nicht dieselbe wie das Telefon.',
+      'Stammdaten (restaurant.csv): genau eine Zeile. Zeitzone als Gebiet/Ort (Europe/Berlin). Tagesgrenze als HH:MM, meist 04:00, nie 02:00 bis 02:59. Adresse und Telefon stehen im Fuß des Bons und dürfen leer bleiben. Durchstellnummer ist Pflicht: die zweite Nummer, an die die KI Gäste durchstellt, etwa wenn das Tablet nicht erreichbar ist, derzeit auch außerhalb der Öffnungszeit; nicht dieselbe wie das Telefon. Nur die Nummer eintragen, alles andere in die Spalte „Hinweis“, dort ohne Personennamen.',
     ],
     [
       'Kategorien (kategorien.csv): Reihenfolge als ganze Zahl, je Kategorie eine andere. Größen von links ohne Lücke; ohne Größen hat ein Gericht nur einen Preis (Preis Größe 1).',
@@ -456,7 +482,7 @@ function guideRows(): readonly (readonly WriteCell[])[] {
       'Öffnungszeiten (oeffnungszeiten.csv, darf leer bleiben): Tag Mo bis So oder ein Bereich wie Mo-Fr, Zeiten als HH:MM. Ein Tag ohne Zeile ist Ruhetag. Feiertage und einzelne geschlossene Tage trägt der Inhaber im Inhaber-Bereich ein.',
     ],
     [
-      'Offene Fragen: je Lücke eine Zeile mit Blatt, Zeile und Frage. Geklärt ist sie mit einer Antwort; dazu das Datum der Bestätigung.',
+      'Offene Fragen: je Lücke eine Zeile mit Blatt, Zeile und Frage. Geklärt ist sie mit einer Antwort; dazu das Datum der Antwort.',
     ],
   ];
 }
