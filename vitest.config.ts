@@ -82,6 +82,8 @@ export default defineConfig({
             'tools/e2e/**/*.test.mjs',
             'tools/process-traces/**/*.test.mjs',
             'tools/doc-budget/**/*.test.mjs',
+            // Umbauten der Datenbank nur hinzufügend: liest die Migrationen als Text, ohne Datenbank.
+            'tools/migration-safety/**/*.test.mjs',
             'tools/architecture-doc/**/*.test.mjs',
             // Gegenprobe der Größenbremse: lässt ESLint mit der echten Konfiguration laufen.
             'tools/lint-limits/**/*.test.mjs',
