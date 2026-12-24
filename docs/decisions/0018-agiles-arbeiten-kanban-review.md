@@ -20,7 +20,7 @@ fluvo arbeitet nach **Kanban als Grundgerüst plus drei Bausteinen aus Scrum** (
 2. **Kleine Scheiben nach INVEST.** Code-Pakete sind Scheiben von wenigen Arbeitstagen, jede für sich prüfbar und vorführbar. Große Vorhaben (z. B. AP-015) werden als **Epic** geführt und in Scheiben-APs zerlegt. Jedes AP trägt einen **Story-Satz**: „Als [Rolle] will ich [Ziel], damit [Nutzen]."
 3. **Vorführung am Ende jedes Pakets mit Code** (Sprint Review). In Phase 6 sieht oder probiert Sirat das Ergebnis selbst — Testlauf, Befehl, Bildschirm, Testanruf — und bestätigt es. Alle **2–3 Scheiben** sieht auch **der Pilot** einen Stand (Kundenfeedback).
 4. **Zeitbox für Konzeptarbeit:** höchstens **3 Gesprächsrunden** je Konzeptstück. Danach wird gebaut; was offen bleibt, wird am Code geklärt oder als Frage geführt.
-5. **Priorität sichtbar:** Jedes AP hat einen **Rang** mit Halbsatz-Begründung (Nutzen · Risiko · Notwendigkeit). Die Übersicht in `docs/arbeitspakete/README.md` ist danach sortiert — das ist das Product Backlog.
+5. **Priorität sichtbar:** Jedes AP hat einen **Rang** mit Halbsatz-Begründung (Nutzen · Risiko · Notwendigkeit). Die Übersicht in `docs/arbeitspakete/README.md` ist danach sortiert — das ist das Product Backlog (Ort geändert, siehe Nachtrag 2026-12-24).
 6. **Mini-Retrospektive in jeder Übergabe** (`/handoff`): drei Zeilen — was lief gut, was hat gebremst, was ändern wir. Eine Änderung am Ablauf wird als ADR festgehalten.
 7. **Durchlaufzeit messen:** Jedes AP führt `In Arbeit seit` und `Fertig am`. Das Cockpit soll daraus die Durchlaufzeit je Paket zeigen — eigenes Paket (AP-016), Umsetzung nur auf Sirats Ansage.
 
@@ -39,3 +39,7 @@ fluvo arbeitet nach **Kanban als Grundgerüst plus drei Bausteinen aus Scrum** (
 - AP-015 wird zum Epic und in Scheiben-APs zerlegt.
 - AP-016 (Durchlaufzeit im Cockpit) angelegt, `vorgeschlagen`.
 - Ein Warnsignal aus den Notizen — „fehlendes technisches Wissen beim Product Owner" — wird durch die Vorführung (Punkt 3) und die Code-Übersicht (`docs/code-uebersicht.md`, Agent `code-erklaerer`) abgefedert.
+
+## Nachtrag 2026-12-24: Backlog ohne Tabelle im Repo (Punkt 5)
+
+**Status:** angenommen (Sirat, 2026-12-24). Die Übersicht entsteht aus den Kopfzeilen der AP-Dateien (`pnpm backlog`, Cockpit), weiter nach Rang sortiert. Die Tabelle in `docs/arbeitspakete/README.md` entfällt: Zwei Zweige mit je einem neuen Paket änderten immer dieselbe Datei. Begründung und verworfene Wege: [AP-272](../arbeitspakete/AP-272-nummern-und-uebersicht.md).

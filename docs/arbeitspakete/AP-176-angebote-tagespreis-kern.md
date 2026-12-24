@@ -1,7 +1,7 @@
 # AP-176 · Angebote S1: Tagespreis im Kern
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-17 · **Zuletzt geändert:** 2026-11-17
+- **Angelegt:** 2026-11-17 · **Zuletzt geändert:** 2026-11-18
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-17 (nach Planfreigabe)

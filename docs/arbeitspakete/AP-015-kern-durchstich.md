@@ -1,6 +1,6 @@
 # AP-015 · Kern-Durchstich: Bestellung anlegen, Zustandsmaschine, Event-Log, Mandantentrennung
 
-- **Status:** in Arbeit
+- **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
 - **Angelegt:** 2026-09-23 · **Zuletzt geändert:** 2026-10-20
 - **Herkunft:** Vorschlag Jarvis (Durchstich-Spur, ADR 0014, Stufe 1)
 - **Roadmap-Schritt:** 1

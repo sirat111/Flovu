@@ -20,6 +20,8 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 | Datenbank starten / stoppen | `pnpm db:up` · `pnpm db:down` | `.env` |
 | Datenbank löschen und neu aufbauen | `pnpm db:reset` | `.env`, laufender Container |
 | Migration erzeugen / anwenden | `pnpm db:generate` · `pnpm db:migrate` | — / DB |
+| Nächste freie Nummer | `pnpm number ap` · `adr` · `migration` | — |
+| Übersicht der Arbeitspakete | `pnpm backlog` (`--alle` samt fertigen) | — |
 | Rolle in alter Datenbank nachziehen | `pnpm db:backup-role` · `pnpm db:operator-role` | DB |
 | Vorführung auf der Konsole | `pnpm demo` | DB, setzt sie zurück |
 | Teil-Vorführung ohne `.env` | `pnpm demo:<teil>:throwaway` (Abschnitt 5) | Docker |
@@ -96,7 +98,7 @@ Was sich nicht aus dem Namen ergibt:
 - **`pnpm lint`** enthält die Größenbremse: höchstens 20 Verzweigungen und 150 Zeilen je Funktion im Quellcode. Ältere Überschreitungen sind in `tools/lint-limits/frozen-limits.mjs` eingefroren und dürfen nur sinken; nach einer Zerlegung schreibt `node tools/lint-limits/measure.mjs` die Liste neu.
 - **`pnpm check:traces`** verbietet in Code und Tests Spuren der Arbeitsweise (AP-Nummern, Fragenummern wie `F12`, Prüfrunden, Phasen, Namen). Erlaubt bleiben ADR, Qn, FA-/TU-Nummern und Migrationen. Umfang: `tools/process-traces/process-traces.mjs`.
 - **`pnpm check:migrations`** hält Umbauten der Datenbank hinzufügend (siehe „Migrationen“).
-- **`pnpm check:docs`** schlägt an, wenn eine Datei aus `tools/doc-budget/doc-budget.mjs` über ihre Wortgrenze wächst. Dann kürzen, nicht die Grenze anheben.
+- **`pnpm check:docs`** schlägt an, wenn eine Datei aus `tools/doc-budget/doc-budget.mjs` über ihre Wortgrenze wächst (dann kürzen, nicht die Grenze anheben), eine Nummer doppelt vergeben ist, eine AP-Datei falsch heißt oder ihr Kopf unvollständig ist oder wieder eine Paket-Tabelle in `docs/arbeitspakete/README.md` steht. Ab 90 % einer Wortgrenze warnt es nur.
 - **`pnpm check:architektur`** schlägt an, wenn `docs/architektur/ist.md` nicht mehr zum Repo passt (neuer Baustein, neue Paket-Abhängigkeit, verschobene Datei, umbenannte Funktion). `pnpm gen:architektur` schreibt den erzeugten Abschnitt neu, auch nach einem Merge-Konflikt darin; den Rest zieht der Agent `architektur-chronist` nach.
 - **`pnpm depcruise`** prüft Regel 2 aus `CLAUDE.md` (Modulgrenze).
 
@@ -109,6 +111,13 @@ Was sich nicht aus dem Namen ergibt:
 - In der CI läuft `.github/workflows/e2e.yml` wöchentlich, von Hand und bei Pull Requests, die Paket-Fassungen, die Specs, die Playwright-Einstellung, die Tablet- oder Betreiber-App oder die Wegwerf-Datenbank ändern. Die genaue Pfadliste steht nur in `tools/merge-gate/merge-gate.mjs` (`E2E_PATHS`); der Vorab-Job `e2e-changes` wendet sie an, der Job `e2e-gate` meldet in jedem Fall ein Ergebnis.
 
 > `pnpm test:e2e`, `pnpm demo`, `pnpm seed` und `pnpm test:db` teilen sich **dieselbe** lokale Datenbank und setzen sie zurück: nie gleichzeitig. Nach jedem Seed gilt ein vorher notierter Geräte-Code nicht mehr; ein Vorführ-Tablet neu einrichten.
+
+### Nummern und Übersicht der Arbeitspakete
+
+- **`pnpm number ap|adr|migration`** nennt die nächste freie Nummer aus allen lokalen und entfernten Zweigen und allen Arbeitsordnern und hält sie drei Tage für den Ordner frei, in dem er läuft. Ohne Angabe zeigt er nur den Stand. Die Reservierung liegt unter `.git/flovu-numbers/` auf diesem Rechner; doppelte Nummern aus der Cloud meldet erst `check:docs`.
+- Migrationen müssen lückenlos sein. Hält ein anderer Zweig eine kleinere Nummer, nennt der Befehl ihn: erst dessen Stand einmischen, dann `pnpm db:generate`.
+- **`pnpm backlog`** baut die Übersicht aus den Köpfen der AP-Dateien. Sie liegt nicht im Repo; Start-Text, Statuszeile und Cockpit lesen dieselben Dateien (`tools/work-packages/`).
+- Ältere Zweige ändern noch die Tabelle in `docs/arbeitspakete/README.md`. Beim Konflikt mit `main` gilt die Fassung von `main`: `git checkout origin/main -- docs/arbeitspakete/README.md`. Was in der eigenen Zeile stand, gehört in den Kopf der AP-Datei.
 
 ### Schutz von `main`
 

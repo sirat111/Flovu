@@ -80,6 +80,11 @@ describe('session start: hooks older than main', () => {
     expect(sessionStart(mainMovedOn(['.claude/settings.json', 'feat(os): register it']))).toContain(OUTDATED);
   });
 
+  it('also notices a change to the reader of the packages, which the hooks load', () => {
+    const output = sessionStart(mainMovedOn(['tools/work-packages/work-packages.mjs', 'fix(os): read a header']));
+    expect(output).toContain(OUTDATED);
+  });
+
   it('counts the changes it does not list', () => {
     const changes = Array.from({ length: 7 }, (_, i) => [`.claude/hooks/h${i}.mjs`, `feat(os): hook ${i}`]);
     const output = sessionStart(mainMovedOn(...changes));

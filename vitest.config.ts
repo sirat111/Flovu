@@ -82,6 +82,9 @@ export default defineConfig({
             'tools/e2e/**/*.test.mjs',
             'tools/process-traces/**/*.test.mjs',
             'tools/doc-budget/**/*.test.mjs',
+            // Nächste freie Nummer mit Reservierung (Wegwerf-Repos, ohne Netz) und Übersicht der Pakete.
+            'tools/numbers/**/*.test.mjs',
+            'tools/work-packages/**/*.test.mjs',
             // Umbauten der Datenbank nur hinzufügend: liest die Migrationen als Text, ohne Datenbank.
             'tools/migration-safety/**/*.test.mjs',
             'tools/architecture-doc/**/*.test.mjs',

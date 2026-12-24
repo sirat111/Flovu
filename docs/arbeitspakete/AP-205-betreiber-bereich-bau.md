@@ -1,6 +1,6 @@
 # AP-205 · Betreiber-Bereich bauen: Zugang, Vertrag, Rechnungsdaten (Epic)
 
-- **Status:** in Arbeit
+- **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
 - **Angelegt:** 2026-12-08 · **Zuletzt geändert:** 2026-12-10
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7

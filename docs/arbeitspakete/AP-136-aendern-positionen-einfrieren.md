@@ -47,7 +47,7 @@
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Entscheidung Sirat 2026-11-13; Wellen ohne Einzelfreigabe angesagt am 2026-11-12
-- [x] 2 · Testen zuerst — Entwurf durch `architect` ([AP-136-entwurf.md](AP-136-entwurf.md)); neue Tests in Schemas, Kern, Route und Tablet zuerst rot (Verweis unbekannt, alter Preis nicht gehalten, Änderung bei „aus“ abgelehnt)
+- [x] 2 · Testen zuerst — Entwurf durch `architect` ([entwurf-AP-136-aendern-positionen-einfrieren.md](entwurf-AP-136-aendern-positionen-einfrieren.md)); neue Tests in Schemas, Kern, Route und Tablet zuerst rot (Verweis unbekannt, alter Preis nicht gehalten, Änderung bei „aus“ abgelehnt)
 - [x] 3 · Bauen — alle neuen Tests grün; fünf Tablet-Tests an die geänderte Anforderung angepasst (Verweis statt voller Position); `pnpm demo` zeigt den Fall im neuen Abschnitt 30
 - [x] 4 · Prüfen — `code-reviewer`, `type-design-analyzer`, `react-reviewer`, `tenant-isolation-guard` ohne Vorwissen, Blocker: keine; drei Hinweise nachgezogen (Doppel-Verweis in der Vorschau, zwei Testnamen, erschöpfende Fallunterscheidung)
 - [x] 5 · Verifizieren — `pnpm check` (siehe Abnahmekriterien); Ende-zu-Ende-Test „Bestellung ändern“ 23 von 23 grün; keine neue Abhängigkeit, keine Migration

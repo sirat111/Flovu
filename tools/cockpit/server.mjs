@@ -8,6 +8,7 @@ import { join, resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { connect } from 'node:net';
+import { baseStatus, byRank, parseWorkPackage } from '../work-packages/work-packages.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
@@ -38,8 +39,6 @@ function sections(text) {
 
 const tableRows = (text) =>
   text.split(/\r?\n/).filter((l) => /^\|/.test(l) && !/^\|\s*:?-{2,}/.test(l)).map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
-
-const STATUSES = ['vorgeschlagen', 'freigegeben', 'in Arbeit', 'blockiert', 'fertig (geprüft)', 'verworfen'];
 
 function team() {
   const agents = list('.claude/agents', /\.md$/).map((f) => {
@@ -72,13 +71,12 @@ function team() {
 function workPackages() {
   return list('docs/arbeitspakete', /^AP-\d+.*\.md$/).map((f) => {
     const text = read(`docs/arbeitspakete/${f}`);
+    const p = parseWorkPackage(f, text);
     const sec = sections(text);
     const meta = {};
     // Kopfzeilen: "- **Status:** wert" und "- **Entsteht Code?** wert" (Doppelpunkt oder Fragezeichen am Ende des Namens)
     for (const [, k, v] of (sec._ || '').matchAll(/^- \*\*(.+?)[:?]\*\*\s*(.*)$/gm)) meta[k.trim()] = v.trim();
-    // "Angelegt: … · Zuletzt geändert: …" steht in einer Zeile
-    const changed = (text.match(/\*\*Zuletzt geändert:\*\*\s*([\d-]+)/) || [])[1] || (text.match(/\*\*Angelegt:\*\*\s*([\d-]+)/) || [])[1] || '';
-    const status = STATUSES.find((s) => (meta.Status || '').toLowerCase().startsWith(s.toLowerCase())) || 'vorgeschlagen';
+    const status = baseStatus(p.status) || 'vorgeschlagen';
     const criteria = [...(sec.Abnahmekriterien || '').matchAll(/^- \[( |x|X)\]\s*(.*)$/gm)].map(([, c, t]) => ({ done: c !== ' ', text: t }));
     const PHASES = ['Planen', 'Testen zuerst', 'Bauen', 'Prüfen', 'Verifizieren', 'Sichern'];
     const phase = PHASES.find((p) => (meta.Phase || '').trim().toLowerCase() === p.toLowerCase()) || null;
@@ -86,11 +84,11 @@ function workPackages() {
     const teamRows = tableRows(sec.Team || '').slice(1).filter((r) => r[1]).map((r) => ({ order: r[0], who: r[1].replace(/`/g, ''), why: r[2] || '' }));
     return {
       id: (f.match(/^AP-\d+/) || [f])[0], file: `docs/arbeitspakete/${f}`,
-      title: ((text.match(/^#\s+(.*)$/m) || [])[1] || f).replace(/^AP-\d+\s*[·:-]\s*/, ''),
-      status, changed, origin: meta.Herkunft || '', roadmap: meta['Roadmap-Schritt'] || '', code: /^ja/i.test(meta['Entsteht Code'] || ''),
+      title: p.title || f,
+      status, rank: p.rank, reason: p.reason, changed: p.changed, origin: meta.Herkunft || '', roadmap: p.roadmap, code: /^ja/i.test(p.code),
       phase, cycle, goal: sec.Ziel || '', criteria, team: teamRows, needs: sec['Braucht von Sirat'] || '', result: sec.Ergebnis || '', blockedBy: status === 'blockiert' ? (sec.Ergebnis || sec['Braucht von Sirat'] || '') : '',
     };
-  });
+  }).sort(byRank);
 }
 
 function docs() {

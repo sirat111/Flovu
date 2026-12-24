@@ -1,7 +1,7 @@
 # AP-087 · Druck-Modul: Bon über Star CloudPRNT (packages/modules/printing)
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-12-08
+- **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
+- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-12-16
 - **Herkunft:** Vorschlag Jarvis, Plan `planner` (Anlass: Auftrag Sirat zu [AP-086](AP-086-nachdruck-heute.md))
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-11 (S1, AP-116), 2026-11-12 (Kette S2–S6) und 2026-12-02 (Scheiben A und B); für die nächste Scheibe steht die Ansage aus
