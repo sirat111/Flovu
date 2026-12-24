@@ -98,9 +98,15 @@ describe('requestReprint', () => {
     ).toEqual({ status: 'rejected' });
   });
 
+  it('reads a 200 with a field this version does not know as requested', async () => {
+    const body = { ok: true, requested: true, printed: true };
+    expect(await apiWith(reply(200, body)).requestReprint(ID, BODY)).toEqual({
+      status: 'requested',
+    });
+  });
+
   it.each([
     ['a 200 of another form', 200, { ok: true, changed: true }],
-    ['a 200 with an extra field', 200, { ok: true, requested: true, printed: true }],
     ['a 200 that says no', 200, { ok: false, error: 'no_printer' }],
     ['a 409 of another form', 409, { ok: false, error: 'something_else' }],
     ['a 409 without json', 409, 'kaputt'],

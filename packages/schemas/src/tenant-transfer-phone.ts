@@ -14,7 +14,8 @@ import { CallerPhoneSchema } from './voice-call.js';
 // Ziffern mit den ueblichen Trennzeichen, international (`+49 …`, `0049 …`) oder in der Inlandsform (`030 …`, auch
 // `(030) …`). Eine Nummer ohne 0 und ohne + hinge von der Ortsvorwahl ab und waere nicht sicher waehlbar.
 // `+` nur ganz vorn, hoechstens nach einer Klammer: Ein `+` mitten in der Nummer verschoebe die Landesvorwahl.
-const TRANSFER_PHONE_FORMAT = /^\(?[+0][\d /()-]*\d[\d /()-]*$/;
+// Vor der naechsten Ziffer stehen nur Trennzeichen, damit die Pruefung nur mit der Laenge waechst (wie `PHONE_FORMAT`).
+const TRANSFER_PHONE_FORMAT = /^\(?[+0][ /()-]*\d[\d /()-]*$/;
 
 // Gespeichert wird E.164 (`+4930…`), dieselbe Form, in der der Anbieter Rufnummern liefert: der Suchschluessel
 // (`phoneKeyOf`, Inlandsform mit der Landesvorwahl) mit `+` davor. Was so keine E.164-Nummer ergibt, ist ungueltig,

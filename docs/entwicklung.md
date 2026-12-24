@@ -11,7 +11,7 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 | **Alles prüfen vor „fertig“** | `pnpm check` | DB |
 | Dasselbe im Worktree ohne `.env` | `pnpm check:throwaway` | Docker |
 | Format schreiben (vor `check`) | `pnpm format` | — |
-| Einzelne Glieder der Kette | `pnpm typecheck` · `lint` · `check:traces` · `check:docs` · `check:architektur` · `depcruise` · `format:check` · `test` | — |
+| Einzelne Glieder der Kette | `pnpm typecheck` · `lint` · `check:traces` · `check:migrations` · `check:docs` · `check:architektur` · `depcruise` · `format:check` · `test` | — |
 | DB-Tests | `pnpm test:db` | DB |
 | DB-Tests, einzelne Datei, ohne `.env` | `pnpm check:throwaway test:db <datei.db.test.ts>` | Docker |
 | Ende-zu-Ende-Tests | `pnpm test:e2e` | DB |
@@ -95,6 +95,7 @@ Was sich nicht aus dem Namen ergibt:
 
 - **`pnpm lint`** enthält die Größenbremse: höchstens 20 Verzweigungen und 150 Zeilen je Funktion im Quellcode. Ältere Überschreitungen sind in `tools/lint-limits/frozen-limits.mjs` eingefroren und dürfen nur sinken; nach einer Zerlegung schreibt `node tools/lint-limits/measure.mjs` die Liste neu.
 - **`pnpm check:traces`** verbietet in Code und Tests Spuren der Arbeitsweise (AP-Nummern, Fragenummern wie `F12`, Prüfrunden, Phasen, Namen). Erlaubt bleiben ADR, Qn, FA-/TU-Nummern und Migrationen. Umfang: `tools/process-traces/process-traces.mjs`.
+- **`pnpm check:migrations`** hält Umbauten der Datenbank hinzufügend (siehe „Migrationen“).
 - **`pnpm check:docs`** schlägt an, wenn eine Datei aus `tools/doc-budget/doc-budget.mjs` über ihre Wortgrenze wächst. Dann kürzen, nicht die Grenze anheben.
 - **`pnpm check:architektur`** schlägt an, wenn `docs/architektur/ist.md` nicht mehr zum Repo passt (neuer Baustein, neue Paket-Abhängigkeit, verschobene Datei, umbenannte Funktion). `pnpm gen:architektur` schreibt den erzeugten Abschnitt neu, auch nach einem Merge-Konflikt darin; den Rest zieht der Agent `architektur-chronist` nach.
 - **`pnpm depcruise`** prüft Regel 2 aus `CLAUDE.md` (Modulgrenze).
@@ -156,7 +157,8 @@ Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach 
 
 - **Ein Runner, ein Ledger:** Nur drizzles `migrate` mit `drizzle.__drizzle_migrations`. Auch das Test-Setup (`packages/db/test/global-setup.db.ts`) nutzt ihn.
 - **Zeilen-Sicherheit von Hand, in derselben Datei:** drizzle-kit erzeugt nur Tabellen, Indizes und Fremdschlüssel. `ENABLE`/`FORCE ROW LEVEL SECURITY`, Policies über `current_setting('app.tenant_id')` und die `GRANT`s für `fluvo_app` unten an dieselbe Migration anhängen (Muster: `0000_narrow_wolfsbane.sql`). Keine pauschalen `DEFAULT PRIVILEGES`; `order_events` nur `SELECT`/`INSERT`.
-- **Eingecheckte Migrationen nie ändern** (`.claude/rules/git.md`), auch nicht den RLS-Teil. Migrationen bauen nur hinzu (ADR 0064).
+- **Eingecheckte Migrationen nie ändern** (`.claude/rules/git.md`), auch nicht den RLS-Teil.
+- **Umbauten nur hinzufügend (ADR 0064 §2):** Ein Rückroll tauscht nur das Programm, nie die Datenbank; die vorige Fassung muss mit der umgebauten Datenbank laufen. `pnpm check:migrations` (`tools/migration-safety/`) liest jede Migration als Text und meldet Entfernen, Umbenennen, geänderte Typen, neue Pflichtspalten ohne Vorgabewert, `SET NOT NULL`, `DROP DEFAULT`, neue oder ersetzte Regeln (CHECK, UNIQUE, Fremdschlüssel, Auslöser) auf bestehenden Tabellen, entzogene Rechte, geänderte Zeilen-Regeln, ersetzte Funktionen und alles, was es nicht einordnen kann. Sicher sind zwei Auslieferungen: erst hinzufügen und beides bedienen, später entfernen. Eine Ausnahme steht als Kommentar direkt über der Anweisung, `-- rueckroll-ausnahme <regel>: <Begründung>`, und braucht Sirats Ja; alte Fälle bis 0073 stehen in `legacy-exceptions.mjs`. Nicht geprüft: geänderte Daten (`UPDATE`, `DELETE`), was eine Funktion oder Sicht fachlich tut (Umbau-Anweisungen in ihrem Rumpf liest die Prüfung mit), und ob die vorige Fassung wirklich läuft.
 - Scheitert `pnpm db:migrate` auf einer alten Entwicklungs-Datenbank ohne Meldung, liegen meist doppelte Zonennamen aus alten Testdaten vor (Migration 0028): `pnpm db:reset`, danach `pnpm seed`.
 - **Migration 0057 (Betreiber-Anmeldung, ADR 0071)** bricht mit eigener Meldung ab, wenn `operator_accounts` oder `operator_audit_log` schon Zeilen enthalten. Lokal dann `pnpm db:reset`.
 
@@ -478,10 +480,10 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
    Der Befehl fragt nach der zweiten Nummer zum Durchstellen; eintippen, Enter. Den Link gleich einlösen und nie in eine Agenten-Sitzung einfügen. Regulär richtet `pnpm onboard` ein Restaurant ein (Abschnitt oben).
 6. **Von außen prüfen:**
    - `curl.exe -4 https://<rechnername>/api/health` und mit `-6`: beide `{"ok":true}`.
-   - `curl.exe -vI https://<rechnername>/ 2>&1 | Select-String "issuer|expire"`: Let's Encrypt, nicht abgelaufen.
+   - `curl.exe -s -k -o NUL -w "%{certs}" https://<rechnername>/ | Select-String "Issuer|Expire" | Select-Object -First 2`: Let's Encrypt, nicht abgelaufen.
    - `curl.exe -sI http://<rechnername>/` leitet auf `https://` um; `/api/health` über HTTP liefert nie Daten.
    - Nur 22, 80, 443 offen, über IPv4 und IPv6 (`Test-NetConnection <rechnername> -Port 5432` schlägt fehl).
-   - Nach `ssh <kurzname> "sudo reboot"` zeigt `docker ps` alle Dienste wieder `healthy`.
+   - Nach `ssh -t <kurzname> "sudo reboot"` zeigt `docker ps` wieder fünf Dienste: `app`, `db` und `backup-probe` mit `healthy`, `proxy` und `backup` nur mit `Up` (keine eigene Prüfung).
 
 **Was `deploy.sh` tut:** Vorprüfung → Images nach Digest holen → sichern → umbauen → starten → Lebenszeichen durch den Türsteher. Bis zum Start läuft die bisherige Fassung weiter; wird die neue nicht gesund, startet die vorige wieder. Im Zustandsordner liegen `release.env` (läuft), `release.previous.env` und `deploy.log` (eine Zeile je Lauf). Frist für Start und Lebenszeichen: `FLOVU_DEPLOY_WAIT_SECONDS` (Vorgabe 180).
 

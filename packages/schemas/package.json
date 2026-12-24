@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./zod": "./src/zod.ts",
+    "./read-reply": "./src/read-reply.ts",
     "./legacy-env": "./src/legacy-env.ts",
     "./operator-session": "./src/operator-sign-in.ts",
     "./operator-customers": "./src/operator-customers.ts",

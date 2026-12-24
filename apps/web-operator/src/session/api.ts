@@ -2,6 +2,7 @@ import {
   OperatorSessionStateSchema,
   type OperatorSignInBody,
 } from '@fluvo/schemas/operator-session';
+import { readReply } from '@fluvo/schemas/read-reply';
 
 // Die drei Wege der Betreiber-Sitzung (ADR 0071 Punkt 2). Die Sitzung steckt allein im HttpOnly-Cookie; `fetch`
 // schickt es an die eigene Herkunft mit (`same-origin`). Nichts hiervon landet im Browser-Speicher, in der Adresse
@@ -65,7 +66,7 @@ export async function checkSession(signal?: AbortSignal): Promise<SessionCheck> 
   if (reply.status === 401) return 'signed-out';
   if (reply.status === 204) return 'signed-in';
   if (reply.status >= 200 && reply.status < 300) {
-    return OperatorSessionStateSchema.safeParse(reply.body).success ? 'signed-in' : 'unknown';
+    return readReply(OperatorSessionStateSchema, reply.body).success ? 'signed-in' : 'unknown';
   }
   return 'unknown';
 }

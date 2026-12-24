@@ -69,12 +69,14 @@ const openList = (orders: readonly OpenOrderListItem[], truncated: boolean): Lis
   return { status: 'ok', view: 'open', list };
 };
 
-// Die offene Liste, wie der Test sie zuletzt gesetzt hat; `hold` lässt die folgenden Abrufe offen.
+// Die offene Liste, wie der Test sie zuletzt gesetzt hat; `hold` lässt die folgenden Abrufe offen, `failNext` lässt die
+// nächsten Abrufe der Reihe nach so scheitern.
 // `truncated`: Der Server kürzt; das sagt ein Neuladen von Hand an.
 export function fakeOrders(first: readonly OpenOrderListItem[] = [], truncated = false) {
   let orders = first;
   let loads = 0;
   let held: ((result: ListOrdersResult) => void)[] | null = null;
+  const failing: ListOrdersResult[] = [];
   const acknowledge = vi.fn<() => Promise<OrderCommandResult>>(() =>
     Promise.resolve({ status: 'ok', changed: true }),
   );
@@ -88,6 +90,8 @@ export function fakeOrders(first: readonly OpenOrderListItem[] = [], truncated =
         });
       }
       loads += 1;
+      const failure = failing.shift();
+      if (failure !== undefined) return Promise.resolve(failure);
       const waiting = held;
       return waiting === null
         ? Promise.resolve(openList(orders, truncated))
@@ -108,6 +112,9 @@ export function fakeOrders(first: readonly OpenOrderListItem[] = [], truncated =
     },
     hold() {
       held = [];
+    },
+    failNext(...results: ListOrdersResult[]) {
+      failing.push(...results);
     },
     // Beantwortet die offenen Abrufe der Reihe nach, jeden mit seiner Liste.
     release(...lists: (readonly OpenOrderListItem[])[]) {

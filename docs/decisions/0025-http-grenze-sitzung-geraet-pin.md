@@ -253,6 +253,20 @@ Aus dem Qualitätsaudit (Befund E4-03), gebaut auf Sirats Ansage vom 2026-11-12;
 - Unverändert: Geräte bleiben registriert, die Sperrlogik bleibt, das Einlösen erzeugt weiterhin keine Sitzung.
 - **Offen (Frage an Sirat):** Beim Inhaber-Reset bleiben vorher registrierte Geräte und vom Angreifer angelegte Annahme-Personen bestehen; der Inhaber muss sie von Hand widerrufen bzw. deaktivieren.
 
+## Nachtrag 2026-12-24: Antworten lesen die Oberflächen nachsichtig (AP-257)
+
+- **Status:** vorgeschlagen, Sirat entscheidet mit dem Merge.
+- **Anlass:** Nach einer Auslieferung läuft auf einem Gerät noch eine Weile die alte Fassung der Oberfläche. Sie prüfte Antworten mit denselben strengen Schemas wie der Server seine Eingaben. Ein neues Feld in einer Antwort ließ deshalb die ganze Antwort scheitern, bei einer Liste schon durch einen einzigen Eintrag.
+- **Punkt 6 gilt unverändert für Eingaben:** Der Server lehnt ein Fremdfeld in einer Anfrage mit 400 ab. Die großen Lese-Antworten prüft er weiter streng, bevor er sie schickt. Einige kleine Antworten (Personen vor der Anmeldung, Kopf der Sitzung, Ergebnisse von Befehlen, Betreiber-Bereich) baut er Feld für Feld und sichert sie nur über den Typ ab.
+- **Neu für die Antwort-Seite:** Die Oberflächen (`apps/web-staff`, `apps/web-operator`) lesen jede Antwort über `readReply` (`@fluvo/schemas/read-reply`). Ein Feld, das die Oberfläche nicht kennt, wird überlesen und kommt nicht im Ergebnis an, auf jeder Tiefe. Fehlendes Pflichtfeld, falscher Typ, unbekannter Wert eines bekannten Feldes und verletzte Regel bleiben ein Fehler.
+- **Wie:** Die Schemas bleiben streng und einmal definiert. `readReply` prüft zuerst streng; meldet das Schema als einzigen Befund unbekannte Felder, fallen genau diese aus einer Kopie heraus, und das Schema prüft die Kopie noch einmal streng.
+- **Varianten:** Bei mehreren Formen an einer Stelle gilt ein Feld nur als unbekannt, wenn keine dieser Formen es kennt. Trägt eine Antwort Felder zweier Formen zugleich, bleibt sie ein Fehler. Grenze: Unterscheiden sich zwei Formen nur durch zusätzliche Felder und hat ein solches Feld den falschen Typ, liest die Oberfläche die schmalere Form; Formen mit eigenem Kennzeichen betrifft das nicht. Liest ein Aufrufer mehrere Schemas nacheinander, entscheiden weiter die bekannten Felder, welches passt.
+- **Tabelle über eine feste Liste von Schlüsseln:** Ein unbekannter Schlüssel fällt heraus wie ein unbekanntes Feld, die bekannten bleiben Pflicht.
+- **Folge:** Die Oberfläche lehnt eine Antwort mit einem fremden Feld nicht mehr ab, sie verwirft das Feld. Verhindert hat die Ablehnung ein Leck nie, denn das Feld war dann schon im Browser; sie hat es nur sichtbar gemacht. Dafür, dass nichts Fremdes hinausgeht, sorgt allein der Server. Eine Prüfung beim Senden für alle Antworten ist ein eigener Schritt.
+- **Nicht gemeldet:** Ein überlesenes Feld löst keine Fehlermeldung aus. Der Meldeweg kennt nur feste Fehlerarten (ADR 0060); eine neue Art wäre eine Änderung am Server, und die Meldung käme nach jeder Auslieferung mit neuem Feld von jedem Gerät, ohne dass etwas zu tun wäre.
+- **Unverändert:** Gespeichertes im Browser (Stand für den Internetausfall, Themenwahl) prüft die Oberfläche streng; sie schreibt es selbst, nach dem Lesen der Antwort und damit ohne fremde Felder.
+- **Absicherung:** `packages/schemas/test/surface-reply-reading.test.ts` wird rot, sobald eine Oberfläche ein Schema an `readReply` vorbei auf eine Antwort anwendet.
+
 ## Qn-Nachträge — was dieses AP beantwortet
 
 - **Q11 (Login-Details):** AP-026 beantwortet den Annahme-/Inhaber-Teil: **Gerätebindung** (Geräte-Token, Punkt 2), **Sperrschwelle/-dauer** (Punkt 4: 5 Versuche / 5 min, beide Zähler), **Gültigkeit am geteilten Tablet** (Punkt 5: eine aktive Person, 24-h-Deckel). **Offen bleibt:** QR-Token des Fahrers (ADR 0008), **Offline-Anmeldung** (FA-14/ADR 0013). Q11 wird dadurch **teilweise** beantwortet, nicht geschlossen.

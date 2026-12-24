@@ -49,7 +49,14 @@ interface ColumnsProps {
   readonly lock?: CommandLock;
   // Uhr des Servers; ohne sie steht nur die zugesagte Zeit da, keine Marke dazu.
   readonly clock?: OrderClock | undefined;
+  // Das letzte Neuladen ist gescheitert: Die Liste kann eine neue Bestellung noch nicht kennen.
+  readonly listOutdated?: boolean;
 }
+
+// Eine Liste, die nicht aktuell ist, behauptet nicht, alles sei quittiert.
+const ALL_ACKNOWLEDGED =
+  'Alles quittiert. Neue KI-Bestellungen erscheinen hier und oben in der Leiste.';
+const MAYBE_NOT_ACKNOWLEDGED = 'Liste nicht aktuell. Neue KI-Bestellungen können hier fehlen.';
 
 // ISO-Zeiten lassen sich als Zeichenkette vergleichen.
 function byDueTime(a: OpenOrderListItem, b: OpenOrderListItem): number {
@@ -57,7 +64,7 @@ function byDueTime(a: OpenOrderListItem, b: OpenOrderListItem): number {
 }
 
 export function OrderColumns(props: ColumnsProps) {
-  const { orders, businessDay } = props;
+  const { orders, businessDay, listOutdated = false } = props;
   const toAcknowledge = orders.filter(needsAcknowledgement);
   const acknowledged = orders.filter((o) => !needsAcknowledgement(o));
   const immediate = acknowledged.filter((o) => !o.is_preorder);
@@ -73,7 +80,7 @@ export function OrderColumns(props: ColumnsProps) {
         className="lane--ack"
         icon={<AiIcon />}
         title="Quittieren"
-        emptyText="Alles quittiert. Neue KI-Bestellungen erscheinen hier und oben in der Leiste."
+        emptyText={listOutdated ? MAYBE_NOT_ACKNOWLEDGED : ALL_ACKNOWLEDGED}
         orders={toAcknowledge}
       />
       <Lane

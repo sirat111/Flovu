@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -669,11 +670,22 @@ function accessPortsOf(props: AppProps): OperatorAccessPorts {
 // überstehen den Wechsel der Ansicht, Personenwechsel und neue Anmeldung.
 export function App(props: AppProps) {
   const drafts = useDraftsStore(newDraftId);
+  const transport = props.transport ?? defaultTransport;
   const connection = useConnectivity({
     health: props.healthApi ?? defaultHealthApi,
-    transport: props.transport ?? defaultTransport,
+    transport,
     ticker: props.connectivityTicker,
   });
+  // Ist der Stand der Live-Meldung länger nicht abrufbar, meldet sie das wie eine gescheiterte Anfrage: Die Prüfung der
+  // Verbindung entscheidet dann, ob auf Papier gearbeitet wird, auch wenn niemand tippt.
+  const liveGiven = props.live;
+  const live = useMemo(
+    () =>
+      liveGiven === undefined
+        ? undefined
+        : { ...liveGiven, reportOutage: () => transport.report('unreachable') },
+    [liveGiven, transport],
+  );
   const [outageMarks, setOutageMarks] = useState(NO_OUTAGE_MARKS);
   const nextMarks = nextOutageMarks(outageMarks, drafts.state.drafts, connection);
   if (nextMarks !== outageMarks) setOutageMarks(nextMarks);
@@ -713,6 +725,7 @@ export function App(props: AppProps) {
         <ErrorBoundary canReturn>
           <AppScreens
             {...props}
+            {...(live === undefined ? {} : { live })}
             accessPorts={accessPortsOf(props)}
             drafts={drafts}
             connection={connection}

@@ -157,3 +157,53 @@ describe('closures', () => {
     });
   });
 });
+
+// Ein neuerer Server darf in einer Ablehnung Felder schicken, die diese Fassung nicht kennt (ADR 0025, Nachtrag).
+// Welche Ablehnung es ist, entscheiden weiter nur die bekannten Felder.
+describe('rejections with a field this version does not know', () => {
+  const closure = { kind: 'ruhetag', date_from: '2026-12-24', date_to: '2026-12-24' } as const;
+  const windows = {
+    ok: false,
+    error: 'invalid_windows',
+    windows: [{ index: 1, problem: 'overlap' }],
+  };
+
+  it('still hands over the affected preorders', async () => {
+    const body = { ...AFFECTED, added: 1, orders: [{ ...AFFECTED.orders[0], added: 2 }] };
+    expect(await apiWith(reply(409, body)).setDay(2, { windows: [] })).toEqual({
+      status: 'preorders_affected',
+      orders: AFFECTED.orders,
+    });
+  });
+
+  it('still hands over the problem per window', async () => {
+    const body = { ...windows, added: 1, windows: [{ index: 1, problem: 'overlap', added: 2 }] };
+    expect(await apiWith(reply(409, body)).setDay(2, { windows: [] })).toEqual({
+      status: 'invalid_windows',
+      windows: windows.windows,
+    });
+  });
+
+  it('still names an overlapping closure and a day in the past', async () => {
+    const overlap = { ok: false, error: 'closure_overlap', closure_id: CLOSURE, added: 1 };
+    expect(await apiWith(reply(409, overlap)).addClosure(closure)).toEqual({
+      status: 'closure_overlap',
+      closureId: CLOSURE,
+    });
+    expect(
+      await apiWith(reply(409, { ok: false, error: 'in_past', added: 1 })).addClosure(closure),
+    ).toEqual({ status: 'in_past' });
+  });
+
+  it('does not take one rejection for another because of the fields it carries', async () => {
+    // Trägt die Fenster-Ablehnung künftig auch Bestellungen, bleibt sie die Fenster-Ablehnung.
+    const both = { ...windows, orders: AFFECTED.orders };
+    expect(await apiWith(reply(409, both)).setDay(2, { windows: [] })).toEqual({
+      status: 'invalid_windows',
+      windows: windows.windows,
+    });
+    // Eine Überschneidung ohne ihre Kennung ist keine bekannte Ablehnung, auch nicht mit fremden Feldern.
+    const noId = { ok: false, error: 'closure_overlap', orders: AFFECTED.orders, added: 1 };
+    expect(await apiWith(reply(409, noId)).addClosure(closure)).toEqual({ status: 'unclear' });
+  });
+});

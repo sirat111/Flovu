@@ -13,6 +13,7 @@ import {
   type RemoveClosureBody,
   type SetOpeningDayBody,
 } from '@fluvo/schemas';
+import { readReply } from '@fluvo/schemas/read-reply';
 import type { TransportSignal } from '../connectivity/transport-signal';
 import {
   DEFAULT_TIMEOUT_MS,
@@ -73,13 +74,13 @@ async function conflictOf(res: Response): Promise<HoursRejection> {
     // Kein JSON: offen, nie ein sicheres Nein.
     return UNCLEAR;
   }
-  const affected = PreordersAffectedResponseSchema.safeParse(body);
+  const affected = readReply(PreordersAffectedResponseSchema, body);
   if (affected.success) return { status: 'preorders_affected', orders: affected.data.orders };
-  const windows = InvalidWindowsResponseSchema.safeParse(body);
+  const windows = readReply(InvalidWindowsResponseSchema, body);
   if (windows.success) return { status: 'invalid_windows', windows: windows.data.windows };
-  const overlap = ClosureOverlapResponseSchema.safeParse(body);
+  const overlap = readReply(ClosureOverlapResponseSchema, body);
   if (overlap.success) return { status: 'closure_overlap', closureId: overlap.data.closure_id };
-  const code = ErrorCodeResponseSchema.safeParse(body);
+  const code = readReply(ErrorCodeResponseSchema, body);
   if (code.success && code.data.error === 'in_past') return { status: 'in_past' };
   return UNCLEAR;
 }

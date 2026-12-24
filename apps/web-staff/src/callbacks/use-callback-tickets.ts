@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  type Dispatch,
+} from 'react';
 import type { CallbackTicketList, CallbackTicketView } from '@fluvo/schemas';
 import type { CallbackTicketsApi } from '../api/callback-tickets';
 import {
@@ -7,7 +15,7 @@ import {
   type PollAnswer,
 } from '../connectivity/use-background-poll';
 import { reportClientError } from '../error-report/client-error-report';
-import { useReloadOnRevision } from '../live/use-reload-on-revision';
+import { useReloadOnRevision, type ReloadOutcome } from '../live/use-reload-on-revision';
 import { useServerClock } from '../orders/order-clock';
 import { useWorkHold } from '../pwa/work-holds';
 import {
@@ -16,6 +24,7 @@ import {
   hasLeftList,
   openCountOf,
   visibleTickets,
+  type CallbackAction,
   type CallbackSaid,
   type ResolveFailureKind,
 } from './callback-state';
@@ -33,9 +42,21 @@ export const CALLBACKS_POLL_MS = BACKGROUND_POLL_MS;
 const LIST_ROUTE = '/api/callback-tickets';
 const RESOLVE_ROUTE = '/api/callback-tickets/:id/resolve';
 
+const FAILED: ReloadOutcome = { status: 'failed' };
+
+function outcomeOf(
+  result: Awaited<ReturnType<CallbackTicketsApi['getCallbackTickets']>>,
+): ReloadOutcome {
+  if (result.status === 'ok') return { status: 'loaded' };
+  if (result.status === 'session_expired') return { status: 'stopped' };
+  return { status: 'failed', retryAfterSeconds: result.retryAfterSeconds };
+}
+
 export interface CallbackTicketsOptions {
   readonly onSessionExpired?: (() => void) | undefined;
   readonly offline?: boolean | undefined;
+  // Die Verbindung wird gerade geprüft: Der Takt fragt weiter, wiederholt wird ein gescheitertes Nachladen so lange nicht.
+  readonly checking?: boolean | undefined;
   // Die Übersicht ist nicht zu sehen.
   readonly paused?: boolean | undefined;
   // Kennung des Stands am Server (Live-Meldung); eine andere lädt die Liste sofort nach.
@@ -70,35 +91,100 @@ export interface CallbackTicketsView {
   readonly commit: () => void;
 }
 
-export function useCallbackTickets(
+// Die Liste der Zettel: im Takt abgefragt, dazu sofort, wenn der Server eine andere Kennung nennt (ADR 0076). Scheitert
+// dieses Nachladen, folgt von selbst ein neuer Versuch (`useReloadOnRevision`), ohne auf den Takt zu warten.
+function useTicketList(
   api: CallbackTicketsApi | undefined,
+  dispatch: Dispatch<CallbackAction>,
   {
     onSessionExpired,
     offline = false,
     paused = false,
+    checking = false,
     revision = null,
     heard,
-  }: CallbackTicketsOptions = {},
-): CallbackTicketsView {
-  const [state, dispatch] = useReducer(callbacksReducer, INITIAL_CALLBACKS);
+  }: CallbackTicketsOptions,
+) {
+  // Vor der Abfrage, damit eine Abfrage aus demselben Zug schon die neue Kennung kennt.
+  const revisionRef = useRef(revision);
+  useLayoutEffect(() => {
+    revisionRef.current = revision;
+  });
+  // Jede geglückte Abfrage, gleich aus welchem Anlass, hat die Kennung geladen, die bei ihrem Beginn bekannt war.
+  const noteLoadedRef = useRef<(loaded: string | null) => void>(() => undefined);
+  // Die laufende Abfrage: welche Kennung sie kannte und wie sie ausgeht.
+  const askingRef = useRef<{
+    readonly known: string | null;
+    readonly outcome: Promise<ReloadOutcome>;
+  } | null>(null);
   const ask = useMemo(
     () =>
       api === undefined
         ? undefined
         : async (): Promise<PollAnswer<CallbackTicketList>> => {
-            const result = await api.getCallbackTickets();
-            return result.status === 'ok' ? { status: 'ok', value: result.list } : result;
+            const known = revisionRef.current;
+            const request = api.getCallbackTickets();
+            const asking = { known, outcome: request.then(outcomeOf, () => FAILED) };
+            askingRef.current = asking;
+            try {
+              const result = await request;
+              if (result.status !== 'ok') return result;
+              noteLoadedRef.current(known);
+              return { status: 'ok', value: result.list };
+            } finally {
+              if (askingRef.current === asking) askingRef.current = null;
+            }
           },
     [api],
   );
-  const { unknownSince, refresh } = useBackgroundPoll(ask, {
+  const { unknownSince, refresh, refreshAndWait } = useBackgroundPoll(ask, {
     route: LIST_ROUTE,
     onValue: (list) => dispatch({ type: 'loaded', list, heard }),
     onSessionExpired,
     offline,
     paused,
   });
-  useReloadOnRevision(revision, refresh);
+  // Ruht die Abfrage, zählt das wie ein Fehlschlag: Der nächste Versuch kommt mit wachsendem Abstand; fragt sie
+  // inzwischen von selbst wieder, erledigt sich das Nachladen darüber.
+  const reloadOnSignal = useCallback(async (): Promise<ReloadOutcome> => {
+    // Eine laufende Abfrage, die diese Kennung schon kannte, genügt.
+    const asking = askingRef.current;
+    if (asking !== null && asking.known === revisionRef.current) return asking.outcome;
+    const outcome = await refreshAndWait();
+    if (outcome.status === 'ok') return { status: 'loaded' };
+    if (outcome.status === 'stopped') return { status: 'stopped' };
+    return outcome.status === 'failed' ? outcome : FAILED;
+  }, [refreshAndWait]);
+  const { noteLoaded } = useReloadOnRevision(revision, reloadOnSignal, {
+    blocked: api === undefined || offline || paused || checking,
+    loadedAtMount: false,
+  });
+  useEffect(() => {
+    noteLoadedRef.current = noteLoaded;
+  });
+  return { unknownSince, refresh };
+}
+
+export function useCallbackTickets(
+  api: CallbackTicketsApi | undefined,
+  {
+    onSessionExpired,
+    offline = false,
+    paused = false,
+    checking = false,
+    revision = null,
+    heard,
+  }: CallbackTicketsOptions = {},
+): CallbackTicketsView {
+  const [state, dispatch] = useReducer(callbacksReducer, INITIAL_CALLBACKS);
+  const { unknownSince, refresh } = useTicketList(api, dispatch, {
+    onSessionExpired,
+    offline,
+    paused,
+    checking,
+    revision,
+    heard,
+  });
 
   const onExpiredRef = useRef(onSessionExpired);
   const offlineRef = useRef(offline);
