@@ -22,6 +22,7 @@ import {
   type OwnerOffersResponse,
   type UpdateOfferBody,
 } from '@fluvo/schemas';
+import { readReply } from '@fluvo/schemas/read-reply';
 import type { TransportSignal } from '../connectivity/transport-signal';
 import {
   DEFAULT_TIMEOUT_MS,
@@ -194,7 +195,7 @@ async function holidayRejectionOf(
   } catch {
     return UNCLEAR;
   }
-  const parsed = OfferHolidayRejectionResponseSchema.safeParse(raw);
+  const parsed = readReply(OfferHolidayRejectionResponseSchema, raw);
   if (!parsed.success) return UNCLEAR;
   const body = parsed.data;
   if (body.error === 'request_in_progress') {
@@ -212,7 +213,7 @@ async function comboRejectionOf(res: Response): Promise<ComboSaveRejection> {
   } catch {
     return UNCLEAR;
   }
-  const parsed = ComboRejectionResponseSchema.safeParse(raw);
+  const parsed = readReply(ComboRejectionResponseSchema, raw);
   if (!parsed.success) return UNCLEAR;
   const body = parsed.data;
   if (body.error === 'request_in_progress') {
@@ -235,7 +236,7 @@ async function readConflict(res: Response): Promise<OfferRejectionResponse | und
   } catch {
     return undefined;
   }
-  const parsed = OfferRejectionResponseSchema.safeParse(raw);
+  const parsed = readReply(OfferRejectionResponseSchema, raw);
   return parsed.success ? parsed.data : undefined;
 }
 
