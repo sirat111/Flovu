@@ -141,6 +141,13 @@ describe('gesperrt nur, wenn Arbeit verloren ginge', () => {
     expect(guard(`git worktree remove --force ${WORKTREE}`).status).toBe(2);
     expect(guard('git worktree remove --force .claude/worktrees/weg').status).toBe(0);
   });
+
+  it('git worktree remove --force findet den Ordner in jeder Schreibweise', () => {
+    const full = join(project, WORKTREE).replaceAll('\\', '/');
+    expect(guard(`git worktree remove --force ${WORKTREE.replaceAll('/', '\\')}`, { tool: 'PowerShell' }).status).toBe(2);
+    // Git Bash schreibt `C:/…` als `/c/…`.
+    expect(guard(`git worktree remove --force ${full.replace(/^([a-zA-Z]):/, '/$1')}`).status).toBe(2);
+  });
 });
 
 describe('erlaubt', () => {

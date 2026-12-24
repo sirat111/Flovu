@@ -17,7 +17,8 @@ const ASSIGNMENT = /^\w+=/;
 export function resolvePath(base, path) {
   if (path === undefined || /[$%`*]/.test(path)) return null;
   const local = path.replace(/^~(?=[\\/]|$)/, () => homedir());
-  const native = process.platform === 'win32' ? local.replace(/^\/([a-zA-Z])(?=\/|$)/, '$1:/') : local;
+  // PowerShell trennt Ordner auch unter Linux mit `\`; Node kennt dort nur `/`.
+  const native = process.platform === 'win32' ? local.replace(/^\/([a-zA-Z])(?=\/|$)/, '$1:/') : local.replaceAll('\\', '/');
   if (base === null) return /^(?:[a-zA-Z]:)?[\\/]/.test(native) ? resolve(native) : null;
   return resolve(base, native);
 }

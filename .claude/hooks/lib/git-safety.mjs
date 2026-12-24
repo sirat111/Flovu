@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { resolvePath } from './shell-command.mjs';
 
 const git = (dir, ...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 
@@ -66,8 +67,7 @@ function branchFinding(args, dir) {
 
 function worktreeFinding(args, dir) {
   if (args[0] !== 'remove' || !(has(args, '--force') || shortFlag(args, 'f'))) return null;
-  const path = values(args)[1];
-  const target = dir === null || path === undefined || /[$%`]/.test(path) ? null : resolve(dir, path);
+  const target = resolvePath(dir, values(args)[1]);
   if (target !== null && !existsSync(target)) return null;
   return hasUnsavedWork(target, { untracked: 'normal' }) ? `Im Arbeitsordner liegen ungesicherte Änderungen. ${SAVE_FIRST}` : null;
 }

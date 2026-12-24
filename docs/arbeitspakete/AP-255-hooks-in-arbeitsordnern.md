@@ -34,7 +34,7 @@
 
 - [x] 1 · Planen — Freigabe durch Sirat am 2026-12-23
 - [x] 2 · Testen zuerst — 13 Fälle in `secret-guards` und `post-edit-checks` waren rot; `git-guards.test.mjs` entstand vor dem Umbau
-- [x] 3 · Bauen — 753 Hook-Tests grün; Gegenprobe mit 1.600 echten Befehlen ohne Absturz und ohne neue Fehlalarme
+- [x] 3 · Bauen — 754 Hook-Tests grün, auch unter Linux; Gegenprobe mit 1.600 echten Befehlen ohne Absturz und ohne neue Fehlalarme
 - [x] 4 · Prüfen — Prüfer ohne Vorwissen, kein Blocker; seine Lücke (`eval`) behoben
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün; verbotener Import im Arbeitsordner vorher erlaubt, jetzt gesperrt
 - [ ] 6 · Vorführen und Sichern
