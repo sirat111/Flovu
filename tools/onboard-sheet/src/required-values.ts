@@ -49,7 +49,7 @@ const TENANT_RULES: Readonly<Record<TenantColumn, ValueRule>> = {
   Tagesgrenze: (value) =>
     tenant.business_day_cutoff.safeParse(value).success ? null : 'cutoff_invalid',
   Durchstellnummer: (value, valueOf) => {
-    // Die Regeln für Rufnummern rechnen bei sehr langem Text im Quadrat der Länge, und eine Zelle fasst 32.767 Zeichen.
+    // Eine Zelle fasst 32.767 Zeichen, eine Rufnummer höchstens so viele wie das Telefon des Restaurants.
     // Ein zu langes Telefon lehnt der Probelauf ab; zu vergleichen gibt es dann nichts.
     if (value.length > MAX_CONTACT_PHONE_LENGTH) return 'transfer_phone_invalid';
     const phone = valueOf('Telefon');

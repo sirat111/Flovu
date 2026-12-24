@@ -83,8 +83,7 @@ describe('mandatory values of the master data', () => {
   ])(
     'answers at once when %s is as long as a cell can be, in many rows',
     (header, value, count) => {
-      // Die Regeln für Rufnummern rechnen bei sehr langen Werten im Quadrat der Länge; ohne Grenze liefe dieser Test in
-      // seine Frist.
+      // Eine Zelle fasst höchstens 32.767 Zeichen; auch dann steht je Zeile höchstens ein Fund da.
       const row = withCell(MASTER, columnIndex('Stammdaten', header), value);
       const issues = issuesOf(sample({ Stammdaten: Array.from({ length: 60 }, () => row) }));
       expect(issues).toHaveLength(count);
