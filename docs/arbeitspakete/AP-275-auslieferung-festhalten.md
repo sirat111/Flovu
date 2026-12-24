@@ -29,7 +29,7 @@ Bisher stand der Stand nur verstreut in `deploy.log`, und `deploy.sh` löschte n
 1. **Stand-Zeile:** `Stand: Auslieferung <Zeit in UTC> app=… ops=… backup=…` bzw. `Stand: Rückweg …`, ohne Uhrzeit davor, immer die letzte Zeile nach Erfolg. Zeit und Images sind genau die der eigenen Zeile in `deploy.log`.
 2. **Abfrage:** `deploy/server/status.sh`, nur `FLOVU_DEPLOY_STATE_DIR`: zeigt `release.env`, `release.previous.env`, die letzte erfolgreiche Zeile aus `deploy.log`, einen Fehlschlag danach und zuletzt die Stand-Zeile. „Noch keine Auslieferung …“, wenn es keine gibt; Ende 1 und WARNUNG, wenn die Dateien nicht zusammenpassen.
 3. **Reihenfolge der Fassungen:** `deploy.log` von unten nach oben. Erfolgreiche Zeilen (Auslieferung und Rückweg) zählen als Fassung, bis drei verschiedene beisammen sind. Was erst in älteren Zeilen steht, auch aus gescheiterten Läufen, ist alt. Ein Fehlschlag, der jünger ist als die dritte behaltene Fassung, bleibt vorerst.
-4. **Sicherungen:** nur Images aus `deploy.log`, nie die der neuen oder vorigen Fassung, nie eines, das ein Container nach Kennung oder Name benutzt, nie mit Zwang. Eine Zeile in fremder Form, ein Image ohne Digest, eine vorige Fassung außerhalb der drei jüngsten: nichts gelöscht, WARNUNG mit Grund, „Fertig mit Warnung … Aufräumen prüfen“.
+4. **Sicherungen:** nur Images aus `deploy.log`, nie die der neuen oder vorigen Fassung, nie eines, das ein Container nach Kennung oder Name benutzt, nie mit Zwang. Eine Zeile in fremder Form, ein Image in fremder Form (etwa ohne Digest), eine vorige Fassung außerhalb der drei jüngsten: nichts gelöscht, WARNUNG mit Grund, „Fertig mit Warnung … Aufräumen prüfen“.
 
 ## Abnahmekriterien
 

@@ -24,8 +24,9 @@ COMPOSE_FILE_PATH="$DEPLOY_DIR/compose.yml"
 LEGACY_LIST="$DEPLOY_DIR/legacy-env-names.txt"
 
 RELEASE_KEYS=(FLOVU_APP_IMAGE FLOVU_OPS_IMAGE FLOVU_BACKUP_IMAGE)
-# `<repo>@sha256:<64 hex>`, wahlweise mit Registry samt Port davor; kein Tag, kein anderes Verfahren.
-IMAGE_PATTERN='^([a-z0-9.-]+(:[0-9]+)?/)?[a-z0-9]+([._/-][a-z0-9]+)*@sha256:[0-9a-f]{64}$'
+# `<repo>@sha256:<64 hex>`, wahlweise mit Registry samt Port davor; kein Tag, kein anderes Verfahren. Beginnt nie mit
+# einem Strich, den Docker für einen Schalter hielte.
+IMAGE_PATTERN='^([a-z0-9][a-z0-9.-]*(:[0-9]+)?/)?[a-z0-9]+([._/-][a-z0-9]+)*@sha256:[0-9a-f]{64}$'
 
 # Uhrzeit nach NOW, ohne Unterprozess (eine Befehlsersetzung `$(…)` kostete je Zeile einen).
 now() {
@@ -589,10 +590,11 @@ cleanup_skipped() {
 # Entfernt die Images älterer Fassungen: Argumente sind die drei Images der neuen Fassung, dahinter die der vorigen, falls
 # es eine gibt. Die Reihenfolge kommt nur aus deploy.log, jüngste Zeile zuerst: Erfolgreiche Läufe (auch Rückwege) zählen
 # als Fassung, bis drei verschiedene beisammen sind; was erst in älteren Zeilen steht (auch gescheiterte Läufe), ist alt.
-# Ist eine Zeile nicht in der Form von log_line, nennt sie ein Image ohne Digest, ist die neue Fassung nicht die jüngste
-# oder die vorige nicht unter den drei, wird nichts gelöscht. Nur Images aus deploy.log kommen in Frage, also nie fremde
-# (Datenbank, Türsteher); nie eines, das ein Container benutzt (nach Kennung oder Name), und nie mit Zwang — Docker lehnt
-# dann selbst ab. Endet immer mit 0: Ein Fehler hier ändert nichts an der Auslieferung, er steht als Warnung da
+# Ist eine Zeile nicht in der Form von log_line, nennt sie ein Image in fremder Form (etwa ohne Digest), ist die neue
+# Fassung nicht die jüngste oder die vorige nicht unter den drei, wird nichts gelöscht. Nur Images aus deploy.log kommen
+# in Frage, also nie fremde (Datenbank, Türsteher); nie eines, das ein Container benutzt (nach Name; mit dem
+# containerd-Bildspeicher auch nach Kennung, dort ist sie der Digest), und nie mit Zwang — Docker lehnt dann selbst ab.
+# Endet immer mit 0: Ein Fehler hier ändert nichts an der Auslieferung, er steht als Warnung da
 # (CLEANUP_WARNED=1). Die Ausgabe von Docker bleibt ungezeigt; ausgewertet wird nur, ob ein Container im Weg ist.
 clean_old_images() {
   local log="$STATE_DIR/deploy.log" line ref status release id name out reason found i count=0 removed=0
@@ -614,7 +616,7 @@ clean_old_images() {
     images=("${BASH_REMATCH[4]}" "${BASH_REMATCH[5]}" "${BASH_REMATCH[6]}")
     for ref in "${images[@]}"; do
       if [[ ! "$ref" =~ $IMAGE_PATTERN ]]; then
-        cleanup_skipped "deploy.log, Zeile $((i + 1)) nennt ein Image ohne Digest"
+        cleanup_skipped "deploy.log, Zeile $((i + 1)) nennt ein Image in fremder Form"
         return 0
       fi
     done
@@ -696,7 +698,7 @@ clean_old_images() {
       say "Aufräumen: $ref bleibt, ein Container benutzt es."
       continue
     fi
-    if out="$(dk image rm "$ref" 2>&1)"; then
+    if out="$(dk image rm -- "$ref" 2>&1)"; then
       say "Aufräumen: entfernt $ref"
       removed=$((removed + 1))
       continue

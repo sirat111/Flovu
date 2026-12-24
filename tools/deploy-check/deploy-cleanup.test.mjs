@@ -180,6 +180,8 @@ describe('deploy.sh deletes nothing when it should not', SUITE, () => {
   it.for([
     { label: 'a line of unknown form', append: 'kaputt\n' },
     { label: 'a line with an image without digest', append: `2026-12-24T10:00:00Z deploy ok app=fluvo/app:latest ops=x backup=y migrations=0\n` },
+    // Docker nähme den Namen sonst für einen Schalter.
+    { label: 'an image name that starts with a dash', append: `2026-12-24T10:00:00Z deploy ok app=-f/app@${digest('7')} ops=-f/ops@${digest('7')} backup=-f/backup@${digest('7')} migrations=0\n` },
   ])(
     'when deploy.log has $label: warns with the reason, deletes nothing, the deploy still counts',
     async ({ append }, { server, w }) => {

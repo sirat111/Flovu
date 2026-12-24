@@ -42,6 +42,10 @@ describe('deploy.sh refuses before any step', SUITE, () => {
       label: 'another algorithm',
       pairs: { ...good, FLOVU_BACKUP_IMAGE: `registry.flovu.test/fluvo/backup@sha512:${hex}` },
     },
+    {
+      label: 'a name that starts with a dash',
+      pairs: { ...good, FLOVU_APP_IMAGE: `-f/app@sha256:${hex}` },
+    },
     { label: 'an empty value', pairs: { ...good, FLOVU_BACKUP_IMAGE: '' } },
   ])('refuses a release file with $label', async ({ pairs }, { server, w }) => {
     const before = await running(server, w);
