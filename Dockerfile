@@ -18,14 +18,16 @@
 # Ohne `# syntax=`-Zeile: Der in Docker eingebaute Auswerter kann `RUN --mount=type=cache`, und ein
 # nachgeladener Auswerter wäre ein weiteres, nicht gepinntes Teil im Bau.
 
-# Tag plus Digest, damit jeder Bau dieselbe Basis bekommt. Erneuern über den normalen Deploy-Weg.
-ARG NODE_IMAGE=node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
+# Fremde Images nur hier, mit Tag und Digest: So bekommt jeder Bau dieselbe Basis. Wörtlich in `FROM` statt hinter
+# einem `ARG`, weil Dependabot nur diese Form liest und sonst keine neue Fassung vorschlägt. Node mit voller
+# Fassung, damit der Vorschlag sie nennt.
+FROM node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS node-base
 # Dasselbe Datenbank-Image wie in docker-compose.yml: pg_dump und pg_restore des Sicherungs-Containers
-# passen so genau zur Version des Servers (tools/image-check/backup-target.test.mjs gleicht ab).
-ARG POSTGIS_IMAGE=postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
+# passen so genau zur Version des Servers (tools/pin-check gleicht ab).
+FROM postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6 AS postgis-base
 
 # --- pnpm in der Version aus `packageManager` und alle Workspace-Manifeste --------------------------
-FROM ${NODE_IMAGE} AS manifests
+FROM node-base AS manifests
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable pnpm
 WORKDIR /app
@@ -150,20 +152,18 @@ RUN --network=none rm -rf packages tools apps/api apps/web-staff apps/web-operat
         -prune -exec rm -rf {} + \
     && chmod -R a-x,a+rX,u+w,go-w /app
 
-FROM ${NODE_IMAGE} AS node-runtime
-
 # --- Ziel backup ------------------------------------------------------------------------------------
 # Basis ist das Datenbank-Image (Werkzeuge in Server-Version), Node kommt aus dem gepinnten Node-Image.
 # `age` aus den Debian-Paketquellen der Basis mit festgeschriebener Version; die Paketquelle von
 # PostgreSQL für diese Debian-Fassung gibt es nicht mehr, sie bleibt beim Bau außen vor. Im Image
 # stehen keine Schlüssel und keine Zugangsdaten, auch nicht der öffentliche Schlüssel.
-FROM ${POSTGIS_IMAGE} AS backup
+FROM postgis-base AS backup
 RUN rm -f /etc/apt/sources.list.d/pgdg.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends age=1.0.0~rc1-2+b3 \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o postgres -g postgres -m 700 /backups
-COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-base /usr/local/bin/node /usr/local/bin/node
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=backup-files /app /app
@@ -175,14 +175,14 @@ ENTRYPOINT ["node", "apps/backup/src/main.ts"]
 CMD ["serve"]
 
 # --- Ziel ops ---------------------------------------------------------------------------------------
-FROM ${NODE_IMAGE} AS ops
+FROM node-base AS ops
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=ops-files /app /app
 USER node
 
 # --- Ziel app (Standard, deshalb zuletzt) -----------------------------------------------------------
-FROM ${NODE_IMAGE} AS app
+FROM node-base AS app
 ENV NODE_ENV=production
 # Der Server braucht keinen Paketmanager; im Betrieb lüde er nur fremden Code nach.
 RUN --network=none rm -rf \

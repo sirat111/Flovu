@@ -19,7 +19,7 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 | Abdeckung messen | `pnpm test:coverage` | DB, gut 10 min |
 | Datenbank starten / stoppen | `pnpm db:up` · `pnpm db:down` | `.env` |
 | Datenbank löschen und neu aufbauen | `pnpm db:reset` | `.env`, laufender Container |
-| Migration erzeugen / anwenden | `pnpm db:generate` · `pnpm db:migrate` | DB |
+| Migration erzeugen / anwenden | `pnpm db:generate` · `pnpm db:migrate` | — / DB |
 | Rolle in alter Datenbank nachziehen | `pnpm db:backup-role` · `pnpm db:operator-role` | DB |
 | Vorführung auf der Konsole | `pnpm demo` | DB, setzt sie zurück |
 | Teil-Vorführung ohne `.env` | `pnpm demo:<teil>:throwaway` (Abschnitt 5) | Docker |
@@ -153,7 +153,7 @@ Ein leeres Volume bekommt alle Rollen beim ersten Start. Eine ältere Datenbank 
 
 ### Migrationen (drizzle-kit)
 
-Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach einer Schema-Änderung `pnpm db:generate`, dann `pnpm db:migrate`; nach jedem `git pull` ebenfalls `pnpm db:migrate` (der Server startet nur, wenn alle Migrationen gelaufen sind).
+Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach einer Schema-Änderung `pnpm db:generate` (vergleicht nur Dateien, ohne Datenbank und ohne `.env`), dann `pnpm db:migrate`; nach jedem `git pull` ebenfalls `pnpm db:migrate` (der Server startet nur, wenn alle Migrationen gelaufen sind).
 
 - **Ein Runner, ein Ledger:** Nur drizzles `migrate` mit `drizzle.__drizzle_migrations`. Auch das Test-Setup (`packages/db/test/global-setup.db.ts`) nutzt ihn.
 - **Zeilen-Sicherheit von Hand, in derselben Datei:** drizzle-kit erzeugt nur Tabellen, Indizes und Fremdschlüssel. `ENABLE`/`FORCE ROW LEVEL SECURITY`, Policies über `current_setting('app.tenant_id')` und die `GRANT`s für `fluvo_app` unten an dieselbe Migration anhängen (Muster: `0000_narrow_wolfsbane.sql`). Keine pauschalen `DEFAULT PRIVILEGES`; `order_events` nur `SELECT`/`INSERT`.
@@ -338,6 +338,20 @@ Erste Zeile holt die Straßen ([README](../tools/osm-streets/README.md)), zweite
 - Geschrieben wird als `FLOVU_MIGRATOR_USER`; eine andere Rolle lehnt die Datenbank ab (42501).
 - Höchstens 20 MB je Datei, UTF-8. Nie zwei Läufe gleichzeitig.
 - Auf dem Server per stdin: `<dc> run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/streets-import.ts --file - --apply --tenant <Tenant-ID> < strassen.csv`
+
+### Fremde Images erneuern
+
+Node, PostGIS und Traefik (der Türsteher) stehen mit Tag und Digest fest. Dependabot schlägt montags neue Fassungen als Pull Request vor, frühestens sieben Tage nach ihrem Erscheinen (`.github/dependabot.yml`). Dafür müssen sie wörtlich in `FROM` oder `image:` stehen, nicht hinter einer Variablen; `tools/pin-check` prüft das in `pnpm check`.
+
+| Image | Wo es steht | Der Vorschlag |
+|---|---|---|
+| Node | `Dockerfile`, Stufe `node-base` | ist vollständig. Eine neue Hauptfassung kommt nicht: Sie folgt `engines` und `.nvmrc` |
+| Traefik | `deploy/server/compose.yml` | ist vollständig; `proxy.yml` und `server.yml` prüfen die vorgeschlagene Fassung |
+| PostGIS | `docker-compose.yml`, `deploy/server/compose.yml`, `Dockerfile`, `ci.yml`, `image-build.yml` | ändert nur die zwei Compose-Dateien und ist rot, bis die übrigen nachgezogen sind; die Meldung nennt jede Zeile |
+
+- **Ausgeliefert** werden Türsteher und Datenbank mit der neuen `compose.yml`: Der nächste Deploy startet beide mit dem neuen Image. Deshalb nur im Wartungsfenster.
+- **Ein neues PostGIS-Image kann ein anderes Betriebssystem mitbringen,** mit neuem Tag fast immer, aber auch unter demselben. Unter dem Bestand ändert sich dann die Sortierung von Text, und Indizes darauf können falsch werden. Vor dem Merge klären: `REINDEX` samt `ALTER DATABASE … REFRESH COLLATION VERSION`, die Fassung von `age` im `Dockerfile` und ein Rückspielen der Sicherung (`pnpm check:restore`). Das ist ein eigenes Arbeitspaket; bis dahin den Vorschlag offen lassen.
+- **Neues PostgreSQL** schlägt Dependabot nicht vor: Der Bestand zieht dabei mit Abzug und Rückspielen um.
 
 ### Paket bauen und lokal starten
 

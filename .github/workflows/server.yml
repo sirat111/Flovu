@@ -16,6 +16,7 @@ on:
       - 'tools/server-check/**'
       - 'tools/deploy-check/**'
       - 'tools/proxy-check/proxy-check.mjs'
+      - 'tools/pin-check/**'
       - 'tools/image-check/docker.mjs'
       - Dockerfile
       - docker-compose.yml

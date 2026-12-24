@@ -9,6 +9,8 @@
 // Symbol-PNG) erkennt eine Prüfung nach Ort und Dateiart nicht. Die Schlüssel-Suche fängt nur bekannte
 // Schlüsselformen; alles andere fängt nur das Review.
 
+import { dockerfileImage } from '../pin-check/pin-check.mjs';
+
 export const TARGETS = ['app', 'ops', 'backup'];
 
 // Die Workspace-Pakete, die das Server-Image installiert (ein Einheitstest gleicht sie mit
@@ -462,16 +464,16 @@ export function outsideAppChanges(base, image, expected) {
   return findings;
 }
 
-// Das Basis-Image je Ziel: `backup` baut auf dem Datenbank-Image auf, `app` und `ops` auf Node.
-const BASE_IMAGE_ARG = { app: 'NODE_IMAGE', ops: 'NODE_IMAGE', backup: 'POSTGIS_IMAGE' };
-
-/** Das gepinnte Basis-Image des Ziels aus `ARG NODE_IMAGE=…` bzw. `ARG POSTGIS_IMAGE=…`; ohne Digest wirft es. */
+/** Das fremde Image, auf dem das Ziel aufbaut; ohne Tag und Digest wirft es. */
 export function baseImageFromDockerfile(text, target = 'app') {
-  const arg = BASE_IMAGE_ARG[target];
-  if (arg === undefined) throw new Error(`Unbekanntes Ziel. Erlaubt: ${TARGETS.join(', ')}.`);
-  const match = new RegExp(`^ARG ${arg}=(\\S+@sha256:[0-9a-f]+)\\s*$`, 'm').exec(text);
-  if (match === null) throw new Error(`Dockerfile: ARG ${arg} mit Digest fehlt.`);
-  return match[1];
+  if (!TARGETS.includes(target)) {
+    throw new Error(`Unbekanntes Ziel. Erlaubt: ${TARGETS.join(', ')}.`);
+  }
+  const image = dockerfileImage(text, target);
+  if (image === undefined) {
+    throw new Error(`Dockerfile: Basis-Image von ${target} nicht mit Tag und Digest festgeschrieben.`);
+  }
+  return image;
 }
 
 /** Ersetzt Werte und ihre URL-kodierte Form durch `***`; zu kurze Werte bleiben, sie wären kein Schutz. */

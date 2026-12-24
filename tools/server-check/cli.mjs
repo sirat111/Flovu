@@ -10,7 +10,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { docker, withoutDockerOverrides } from '../image-check/docker.mjs';
-import { TRAEFIK_IMAGE } from '../proxy-check/proxy-check.mjs';
+import { databaseImageFindings, readImageFiles } from '../pin-check/pin-check.mjs';
 import {
   composeFindings,
   daemonJsonFindings,
@@ -82,14 +82,12 @@ async function resolvedCompose() {
 }
 
 function pins() {
-  const findings = [];
+  const findings = databaseImageFindings(readImageFiles(ROOT));
   const postgis = postgisImageFromDockerfile(read('Dockerfile'));
-  if (postgis === undefined)
-    findings.push('Dockerfile: POSTGIS_IMAGE nicht mit Tag und Digest gepinnt');
-  else if (!read('docker-compose.yml').includes(`image: ${postgis}`)) {
-    findings.push('docker-compose.yml: anderes PostGIS-Image als im Dockerfile');
+  if (postgis === undefined) {
+    findings.push('Dockerfile: Stufe backup nicht auf PostGIS mit Tag und Digest');
   }
-  return { pins: { postgis, traefik: TRAEFIK_IMAGE }, findings };
+  return { pins: { postgis }, findings };
 }
 
 function secretExamples() {
@@ -125,7 +123,7 @@ try {
   const config = await resolvedCompose();
   const pinned = pins();
   let count = 0;
-  count += report('Image-Pins wie Dockerfile, docker-compose.yml und Türsteher', pinned.findings);
+  count += report('Datenbank-Image: überall dasselbe wie in docker-compose.yml', pinned.findings);
   count += report(
     'Compose: Netzplan, Härtung, Programm hinter dem Türsteher, Datenbank, Probe',
     composeFindings(config, pinned.pins),

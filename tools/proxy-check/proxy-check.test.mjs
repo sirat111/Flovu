@@ -3,11 +3,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  TRAEFIK_IMAGE,
   dynamicConfigFindings,
   forwardingFindings,
   logFindings,
-  nodeImageFromDockerfile,
   operatorPathFindings,
   plaintextFindings,
   staticConfigFindings,
@@ -35,11 +33,6 @@ describe('Einstellungen des Türstehers im Repo', () => {
 
   it('dynamische Einstellungen: drei Bremsen mit /64, HSTS ohne Unter-Adressen und Vorladeliste', () => {
     expect(dynamicConfigFindings(read('deploy', 'proxy', 'dynamic', 'fluvo.yml'))).toEqual([]);
-  });
-
-  it('Traefik- und Node-Image sind mit Tag und Digest festgeschrieben', () => {
-    expect(TRAEFIK_IMAGE).toMatch(/^traefik:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/);
-    expect(nodeImageFromDockerfile(read('Dockerfile'))).toMatch(/@sha256:[0-9a-f]{64}$/);
   });
 });
 

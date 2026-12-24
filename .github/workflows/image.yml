@@ -27,6 +27,7 @@ on:
       - 'apps/backup/**'
       - 'docker/postgres/init/**'
       - 'tools/image-check/**'
+      - 'tools/pin-check/**'
   push:
     branches: [main]
     paths:
