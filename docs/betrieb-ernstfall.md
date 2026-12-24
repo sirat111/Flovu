@@ -24,7 +24,13 @@ Für Sirat als Betreiber, wenn der Produktions-Server (`flovu-prod`, `app.flovu.
 | flovu starten (Schritt 7) | gleich nach Schritt 6 | erst nach der Start-Regel unten |
 | Nach einem Einbruch | — | neuer SSH-Schlüssel, neue Zugänge, Sicherung von **vor** dem Einbruch (Notfallplan Fall E) |
 
-**Start-Regel nach dem Rückspielen.** Die festen Schritte für Lücke und Bestellnummern ([AP-165](arbeitspakete/AP-165-nach-dem-rueckspielen.md)) sind nicht gebaut. Bis dahin gilt im Ernstfall, wie am Live-Tag festgelegt: **Vor Schritt 7 anhalten.** flovu startet erst, wenn die Lücke (letzte Sicherung bis Ausfall) im Vorfall-Protokoll steht und mit Jarvis geklärt ist, wie Lücke und Nummern behandelt werden. Bis dahin arbeitet das Restaurant auf Papier (Notfallplan Fall A). In der Übung gibt es keine Lücke; dort läuft Schritt 7 direkt.
+**Start-Regel nach dem Rückspielen.** **Vor Schritt 7 anhalten.** flovu startet erst, wenn diese drei Punkte in deinem Vorfall-Protokoll stehen:
+
+1. **Lücke:** von der zurückgespielten Sicherung bis zum Ausfall. Meist ist das die letzte (Schritt 0), nach einem Einbruch die gewählte ältere.
+2. **Letzte Bestellnummer** aus der Lücke, abgelesen vom letzten Bon im Restaurant. flovu zählt nach dem Start ab der letzten Nummer der Sicherung weiter, vergibt die Nummern aus der Lücke also ein zweites Mal.
+3. **Das Restaurant weiß Bescheid:** Nummern kommen doppelt vor; die Bons und Zettel aus der Lücke aufheben, nichts nachtragen.
+
+Dann entscheidest du über den Start. Bis dahin arbeitet das Restaurant auf Papier (Notfallplan Fall A). In der Übung gibt es keine Lücke; dort läuft Schritt 7 direkt.
 
 ## Fragen an Sirat
 
@@ -35,7 +41,7 @@ Was das Repo nicht belegt; die Anleitung schreibt dafür Platzhalter in spitzen 
 3. > **Frage an Sirat:** Die Übung spielt echte Kundendaten auf einen zweiten Server. Ist das mit AVV und Verarbeitungsverzeichnis abgedeckt?
 4. > **Frage an Sirat:** Wie kommt die Zeile `AGE-SECRET-KEY-1…` (Schritte 5 und 6.3) in die Zwischenablage, ohne dass Windows sie im Verlauf behält? Felder kopiert KeePassXC geschützt, einen Anhang nicht. Vorschlag: die Zeile zusätzlich als Passwort-Feld eines eigenen Eintrags ablegen.
 5. > **Frage an Sirat:** Schritt 7a (Zugänge vor dem Umstellen sperren) braucht ein schon angemeldetes Gerät, und dessen Browser hat sich HSTS gemerkt (Vorgabe 1 Tag): Er lässt die Warnung zum Wegwerf-Zertifikat nicht wegklicken. Mit welchem Gerät und Browser machst du diesen Schritt — oder sperrst du erst nach dem Umstellen, mit dem Risiko, dass widerrufene Geräte kurz wieder verbinden?
-6. > **Frage an Sirat:** Was genau heißt im Ernstfall „Lücke und Nummern geklärt“, solange AP-165 fehlt? Ohne Antwort ist die Dauer bis zum Start nicht planbar.
+6. > **Frage an Sirat:** Reichen dir die drei Punkte der Start-Regel, oder soll der Start zusätzlich warten, bis die Steuerberaterin gesagt hat, was mit den Belegen aus der Lücke geschieht (Q87)? Vorschlag: nicht warten, sonst ist die Dauer bis zum Start nicht planbar.
 
 ## 0 · Stoppuhr und Zeitpunkt
 
@@ -238,7 +244,7 @@ curl.exe -k --resolve app.flovu.de:443:<IPv4 des neuen Servers> https://app.flov
 ```
 
   Erwartet: `{"ok":true}`.
-- **Ernstfall:** beim Domain-Anbieter A- und AAAA-Eintrag für `app.flovu.de` auf die neuen Adressen umstellen. Erst danach prüfen, und nur mit `Resolve-DnsName app.flovu.de -Server 1.1.1.1` (nicht bei `root-dns.netcup.net`; eine Abfrage vor dem Eintrag merken sich Router und Anbieter über Stunden). Zeigt es beide Adressen: **Pflicht** — in einer Sitzung (Schritt 2.5 wiederholen) das Wegwerf-Zertifikat entfernen, damit der Türsteher ein echtes holt:
+- **Ernstfall:** beim Domain-Anbieter A- und AAAA-Eintrag für `app.flovu.de` auf die neuen Adressen umstellen. Erst danach prüfen, und nur mit `Resolve-DnsName app.flovu.de -Server 9.9.9.9` (nicht bei `root-dns.netcup.net`; eine Abfrage vor dem Eintrag merken sich Router und Anbieter über Stunden). Zeigt es beide Adressen: **Pflicht** — in einer Sitzung (Schritt 2.5 wiederholen) das Wegwerf-Zertifikat entfernen, damit der Türsteher ein echtes holt:
 
 ```bash
 rm $d/throwaway-*; FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env bash /srv/flovu/app/deploy/server/recreate-proxy.sh

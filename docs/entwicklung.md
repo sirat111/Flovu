@@ -478,10 +478,10 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
    Der Befehl fragt nach der zweiten Nummer zum Durchstellen; eintippen, Enter. Den Link gleich einlösen und nie in eine Agenten-Sitzung einfügen. Regulär richtet `pnpm onboard` ein Restaurant ein (Abschnitt oben).
 6. **Von außen prüfen:**
    - `curl.exe -4 https://<rechnername>/api/health` und mit `-6`: beide `{"ok":true}`.
-   - `curl.exe -vI https://<rechnername>/ 2>&1 | Select-String "issuer|expire"`: Let's Encrypt, nicht abgelaufen.
+   - `curl.exe -s -k -o NUL -w "%{certs}" https://<rechnername>/ | Select-String "Issuer|Expire" | Select-Object -First 2`: Let's Encrypt, nicht abgelaufen.
    - `curl.exe -sI http://<rechnername>/` leitet auf `https://` um; `/api/health` über HTTP liefert nie Daten.
    - Nur 22, 80, 443 offen, über IPv4 und IPv6 (`Test-NetConnection <rechnername> -Port 5432` schlägt fehl).
-   - Nach `ssh <kurzname> "sudo reboot"` zeigt `docker ps` alle Dienste wieder `healthy`.
+   - Nach `ssh -t <kurzname> "sudo reboot"` zeigt `docker ps` wieder fünf Dienste: `app`, `db` und `backup-probe` mit `healthy`, `proxy` und `backup` nur mit `Up` (keine eigene Prüfung).
 
 **Was `deploy.sh` tut:** Vorprüfung → Images nach Digest holen → sichern → umbauen → starten → Lebenszeichen durch den Türsteher. Bis zum Start läuft die bisherige Fassung weiter; wird die neue nicht gesund, startet die vorige wieder. Im Zustandsordner liegen `release.env` (läuft), `release.previous.env` und `deploy.log` (eine Zeile je Lauf). Frist für Start und Lebenszeichen: `FLOVU_DEPLOY_WAIT_SECONDS` (Vorgabe 180).
 
