@@ -1327,6 +1327,8 @@ export {
   CloudPrntFetchQuerySchema,
   CloudPrntConfirmQuerySchema,
   CloudPrntDeviceIdSchema,
+  CloudPrntJobTokenSchema,
+  CloudPrntJobTokenQuerySchema,
   CloudPrntPollBodySchema,
 } from './cloudprnt.js';
 // Zustand eines Druckers aus seiner Abfrage (ADR 0058)

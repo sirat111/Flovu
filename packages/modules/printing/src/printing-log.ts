@@ -1,6 +1,6 @@
 import type { PrintCopyLabel, RecordUnacknowledgedPrintError } from '@fluvo/schemas';
 
-// Warnzeilen des Druck-Moduls: nur ein fester Code und Kennungen, nie Name, Rufnummer, Adresse oder Bon-Inhalt
+// Logzeilen des Druck-Moduls: nur ein fester Code und Kennungen, nie Name, Rufnummer, Adresse oder Bon-Inhalt
 // (Regel 8). Das Modul kennt den Logger des Servers nicht; die Zeile geht wie die Meldungen des Datenbank-Pools als
 // JSON auf stderr.
 
@@ -112,6 +112,31 @@ export function logFirstBonSkipped(
     tenant_id: ids.tenant_id,
     order_id: ids.order_id,
     event_id: ids.event_id,
+  };
+  process.stderr.write(`${JSON.stringify(entry)}\n`);
+}
+
+// Das Ende einer Bestellung zog wartende Bons zurück: Nichts ist kaputt, aber „Warum kam kein Bon?“ findet hier die
+// Antwort.
+export interface PrintJobsWithdrawnLogEntry {
+  readonly level: 'info';
+  readonly event: 'print_jobs_withdrawn';
+  readonly tenant_id: string;
+  readonly order_id: string;
+  readonly event_id: string;
+  readonly job_ids: readonly string[];
+}
+
+export function logPrintJobsWithdrawn(
+  ids: Pick<PrintJobsWithdrawnLogEntry, 'tenant_id' | 'order_id' | 'event_id' | 'job_ids'>,
+): void {
+  const entry: PrintJobsWithdrawnLogEntry = {
+    level: 'info',
+    event: 'print_jobs_withdrawn',
+    tenant_id: ids.tenant_id,
+    order_id: ids.order_id,
+    event_id: ids.event_id,
+    job_ids: ids.job_ids,
   };
   process.stderr.write(`${JSON.stringify(entry)}\n`);
 }

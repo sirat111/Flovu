@@ -14,6 +14,7 @@ import { buildApp } from '../src/app.js';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
 import { movableClock } from './helpers/clock.js';
 import {
+  offerOfOnlyJob,
   placePrintedOrder,
   printJobStates,
   seedPrinterWithKey,
@@ -191,7 +192,9 @@ describe('CloudPRNT: every rejected credential gets the same answer', () => {
   it('the valid credential is accepted (control)', async () => {
     const res = await testPrinter(app, f.printer).poll();
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ jobReady: true, mediaTypes: [STAR_MEDIA_TYPE] });
+    expect(res.json()).toEqual(
+      await offerOfOnlyJob(reader, f.restaurant.tenantId, STAR_MEDIA_TYPE),
+    );
   });
 
   for (const method of METHODS) {

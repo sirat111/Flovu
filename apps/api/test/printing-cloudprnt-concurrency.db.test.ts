@@ -17,8 +17,8 @@ import {
 import { testPrinter } from './helpers/test-printer.js';
 
 // Zwei gleichzeitige Abholungen desselben Druckers (z. B. ein wiederholter Abruf nach einer Zeitueberschreitung):
-// Die Zeilensperre reiht sie hintereinander. Beide bekommen denselben Auftrag; danach gibt es genau einen
-// abgeholten, und der zweite Auftrag wartet unberuehrt.
+// Die Zeilensperre reiht sie hintereinander. Beide bekommen denselben Auftrag, die zweite mit dem Kennzeichen, dass er
+// vielleicht schon gedruckt ist; danach gibt es genau einen abgeholten, und der zweite Auftrag wartet unberuehrt.
 //
 // Ein Storno, dessen Transaktion noch offen ist, hält die Bestellzeile: Das Abholen sperrt zuerst den Auftrag und
 // wartet dann an der Bestellzeile, statt den Bon einer Bestellung herauszugeben, die gleich storniert ist.
@@ -54,9 +54,16 @@ describe('CloudPRNT: concurrent fetches of one printer', () => {
     const [a, b] = await Promise.all([printer.fetchJob(), printer.fetchJob()]);
 
     expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
-    const expected = Array.from(await currentReceiptBytes(restaurant.tenantId, first, 'single'));
-    expect(Array.from(a.rawPayload)).toEqual(expected);
-    expect(Array.from(b.rawPayload)).toEqual(expected);
+    const { tenantId } = restaurant;
+    const handedOut = { at: T0.toISOString(), changed: null };
+    const unmarked = await currentReceiptBytes(tenantId, first, 'single');
+    const marked = await currentReceiptBytes(tenantId, first, 'single', undefined, handedOut);
+    // Wer zuerst drankommt, ist offen; der unmarkierte Bon ist der kuerzere.
+    const byLength = [a.rawPayload, b.rawPayload].sort((x, y) => x.length - y.length);
+    expect(byLength.map((bytes) => Array.from(bytes))).toEqual([
+      Array.from(unmarked),
+      Array.from(marked),
+    ]);
     const states = await printJobStates(reader, restaurant.tenantId);
     expect(states.map((job) => job.status).sort()).toEqual(['fetched', 'queued']);
     expect(states.find((job) => job.status === 'fetched')?.order_id).toBe(first);

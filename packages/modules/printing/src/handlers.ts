@@ -11,10 +11,11 @@ import {
   type PrintCopyLabel,
   type PrintJobTrigger,
 } from '@fluvo/schemas';
-import { holdsCopy, onActivePrinter, onPaper } from './paper-rule.js';
+import { holdsCopy, onActivePrinter, onPaper, wantedByOrder } from './paper-rule.js';
 import type { OrderCopy } from './print-queue.js';
 import {
   logFirstBonSkipped,
+  logPrintJobsWithdrawn,
   warnChangedBonSkipped,
   warnReprintSkipped,
   type ChangedBonSkipReason,
@@ -79,12 +80,10 @@ interface FirstPrintCause {
   readonly hooks?: FirstBonHooks;
 }
 
-// Fuer alle Ausloeser gilt dieselbe Ende-Regel: Eine erst nach dem Anlegen quittierte Bestellung, die beim Zustellen
-// schon storniert oder beendet ist, druckt nicht mehr, der Bon ginge an eine Kueche, die nichts mehr zu tun hat
-// (ADR 0009); eine Info-Zeile nennt die Bestellung. Sonst entschiede die Reihenfolge der Zustellung, ob sie doch noch
-// einen Bon bekommt: Wird vor der Zustellung von `order.created` quittiert, findet schon dieser Handler sie quittiert.
-// Eine quittiert angelegte Bestellung (von Hand) druckt beim Anlegen wie bisher; ein Storno zieht ihren wartenden
-// Auftrag zurueck. Der Notdruck gilt nur offenen Bestellungen, dort endet jede beendete hier.
+// Fuer alle Ausloeser gilt dieselbe Ende-Regel: Eine Bestellung, die beim Zustellen schon storniert oder beendet ist,
+// bekommt keinen Erstdruck mehr, der Bon ginge an eine Kueche, die nichts mehr zu tun hat (ADR 0009); eine Info-Zeile
+// nennt die Bestellung. Das gilt auch der erneuten Zustellung, nachdem das Ende den wartenden Auftrag zurueckgezogen hat:
+// Sonst entstuende er noch einmal.
 // Gibt es schon einen Erstdruck, der lebt oder auf Papier ist, entsteht kein zweiter Satz, gleich fuer welches Exemplar:
 // Wird eine notgedruckte Abholung zur Lieferung und danach quittiert, kaemen sonst beide. Nach einem Artwechsel wird der
 // geaenderte Bon nur angeboten (FA-11). Ein Auftrag, der an einem widerrufenen Drucker wartet, druckt nie: Sobald ein
@@ -164,32 +163,24 @@ async function placeFirstPrints(
   const order = orders.rows[0];
   // Das Ereignis verweist per Fremdschluessel auf die Bestellung; fehlt sie, ist eine Invariante verletzt.
   if (order === undefined) throw new Error('printing: order of a first print not found');
-  const unacknowledgedPrint = trigger === TIMEOUT;
-  if (!order.acknowledged && !unacknowledgedPrint) return null;
+  if (!order.acknowledged && trigger !== TIMEOUT) return null;
   const { exists, strandedCopies } = await readFirstPrints(tx, tenantId, orderId);
   if (exists && strandedCopies.length === 0) return null;
-  if (
-    isTerminalStatus(OrderStatusSchema.parse(order.status)) &&
-    (unacknowledgedPrint || (await acknowledgedAfterCreation(tx, tenantId, orderId)))
-  ) {
-    return 'order_ended';
-  }
+  if (isTerminalStatus(OrderStatusSchema.parse(order.status))) return 'order_ended';
 
   const printer = await oldestActivePrinter(tx, tenantId);
   // Ohne Drucker gibt es nichts zu drucken; die Zustellung gilt trotzdem als erledigt.
   if (printer === undefined) return 'no_printer';
 
   await withdrawStrandedFirstPrints(tx, tenantId, orderId);
-  const cancelled = OrderStatusSchema.parse(order.status) === 'cancelled';
   const orderType = OrderTypeSchema.parse(order.order_type);
   for (const copy of receiptCopies(orderType)) {
     if (exists && !strandedCopies.includes(copy)) continue;
     // Der Schluessel haengt bewusst nicht vom Ausloeser ab: Ein spaeterer Druck nach Quittierung findet denselben
     // Schluessel vor und erzeugt keinen zweiten Erstdruck. Gehoert er einem zurueckgezogenen Auftrag, der nie druckte
-    // (Drucker getauscht), haengt der Ersatz am neuen Drucker, je Tausch einer; ein Storno bekommt keinen.
+    // (Drucker getauscht), haengt der Ersatz am neuen Drucker, je Tausch einer.
     const orderKey = `${BON_TYPE}:${orderId}:${copy}`;
     const replaces = await hasJobWithKey(tx, tenantId, orderKey);
-    if (replaces && cancelled) continue;
     const idempotencyKey = replaces ? `${orderKey}:${printer}` : orderKey;
     await tx.execute(sql`
       insert into print_jobs
@@ -249,21 +240,6 @@ async function withdrawStrandedFirstPrints(
             for update skip locked
        )
   `);
-}
-
-// Eine quittiert angelegte Bestellung hat kein `order.acknowledged`: Ein weiteres Quittieren schreibt nichts.
-async function acknowledgedAfterCreation(
-  tx: Tx,
-  tenantId: string,
-  orderId: string,
-): Promise<boolean> {
-  const res = await tx.execute<{ found: boolean }>(sql`
-    select exists (
-      select 1 from order_events
-       where tenant_id = ${tenantId} and order_id = ${orderId} and type = 'order.acknowledged'
-    ) as found
-  `);
-  return res.rows[0]?.found === true;
 }
 
 // Nachdruck eines Exemplars (FA-06 4d): Das Personal hat ihn ausdruecklich gewuenscht, der Kern hat den Wunsch als
@@ -421,7 +397,8 @@ export async function followOrderType(tx: Tx, event: DispatchedEvent): Promise<v
   `);
   const order = orders.rows[0];
   if (order === undefined) throw new Error('printing: order of order.amended not found');
-  if (OrderStatusSchema.parse(order.status) === 'cancelled') return;
+  // Storniert oder beendet: Es gibt nichts mehr zu drucken, das Ende zieht zurück, was noch wartet.
+  if (isTerminalStatus(OrderStatusSchema.parse(order.status))) return;
   const copies = receiptCopies(OrderTypeSchema.parse(order.order_type));
 
   const state = await tx.execute<{ first_print: boolean; on_paper: boolean }>(sql`
@@ -607,23 +584,32 @@ async function withdrawStaleCopyJob(tx: Tx, copy: OrderCopy, now: Date): Promise
   return withdrawn === open.rows.length;
 }
 
-// Storno (ADR 0009): Ein Storno bekommt keinen Bon. Was noch wartet, wird zurückgezogen; was der Drucker schon abgeholt
-// oder gedruckt hat, bleibt, wie es ist — das Papier ist schon unterwegs. Die Bestellzeile wird nicht gesperrt. Einen
-// Auftrag, den gerade ein Abholen hält, überspringt der Handler (`skip locked`): Das Abholen sperrt Aufträge
-// nacheinander und hält sie bis zum Ende, ein Warten hier könnte sich mit ihm verklemmen. Es fragt vor dem Rendern die
-// Bestellung, sieht den Storno und zieht den Auftrag selbst zurück. Eine erneute Zustellung findet nichts Wartendes
-// mehr. Kein Ereignis: Der Storno selbst ist das Protokoll.
-export async function withdrawQueuedPrintJobs(tx: Tx, event: DispatchedEvent): Promise<void> {
+// Ende der Bestellung, ob storniert (ADR 0009), übergeben, geliefert oder nicht abgeholt: Was noch wartet und die
+// Bestellung nicht mehr will (`wantedByOrder`), wird zurückgezogen; was der Drucker schon abgeholt oder gedruckt hat,
+// bleibt, wie es ist — das Papier ist schon unterwegs. Die Bestellzeile wird nicht gesperrt. Einen Auftrag, den gerade
+// ein Abholen hält, überspringt der Handler (`skip locked`): Das Abholen sperrt Aufträge nacheinander und hält sie bis
+// zum Ende, ein Warten hier könnte sich mit ihm verklemmen. Es fragt vor dem Rendern die Bestellung, sieht das Ende und
+// zieht den Auftrag selbst zurück. Eine erneute Zustellung findet nichts Wartendes mehr. Kein Ereignis, nur eine
+// Logzeile: Das Ende selbst ist das Protokoll.
+export async function withdrawUnwantedPrintJobs(tx: Tx, event: DispatchedEvent): Promise<void> {
   if (event.order_id === null) return;
-  await tx.execute(sql`
+  const withdrawn = await tx.execute<{ id: string }>(sql`
     update print_jobs
        set status = 'withdrawn'
      where tenant_id = ${event.tenant_id}
        and id in (
-         select id from print_jobs
-          where tenant_id = ${event.tenant_id} and order_id = ${event.order_id}
-            and status = 'queued'
+         select w.id from print_jobs w
+          where w.tenant_id = ${event.tenant_id} and w.order_id = ${event.order_id}
+            and w.status = 'queued' and not ${wantedByOrder(sql`w`)}
             for update skip locked
        )
+    returning id
   `);
+  if (withdrawn.rows.length === 0) return;
+  logPrintJobsWithdrawn({
+    tenant_id: event.tenant_id,
+    order_id: event.order_id,
+    event_id: event.id,
+    job_ids: withdrawn.rows.map((job) => job.id),
+  });
 }

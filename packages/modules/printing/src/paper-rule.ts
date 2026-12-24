@@ -1,4 +1,5 @@
 import { sql } from '@fluvo/db';
+import { TERMINAL_STATES, isTerminalStatus, type OrderStatus } from '@fluvo/schemas';
 import { JOB_WAITING_AFTER_MS } from './printer-health.js';
 
 type SqlFragment = ReturnType<typeof sql>;
@@ -36,8 +37,27 @@ export function waitingOnActivePrinter(job: SqlFragment): SqlFragment {
   return sql`(${job}.status = 'queued' and ${onActivePrinter(job)})`;
 }
 
-// Der Auftrag hält sein Exemplar: Er wartet an einem aktiven Drucker oder ist dort frisch abgeholt. Ein zweiter Bon
-// desselben Exemplars käme dann doppelt; jeder andere offene Auftrag weicht.
+// Ob die Bestellung einen Bon dieser Art noch will: Ein Storno bekommt keinen (ADR 0009). Ist sie beendet, kommt nur
+// noch ein bewusst angeforderter Nachdruck; jeder andere Bon ließe die Küche kochen, was schon übergeben oder geliefert
+// ist. Rückzug, Abfrage und Abholen messen daran, das Abholen an der gesperrten Bestellung (`orderWantsBon`), die
+// anderen in der Abfrage (`wantedByOrder`). Beide sagen dasselbe und ändern sich nur zusammen.
+export function orderWantsBon(status: OrderStatus, bonType: string): boolean {
+  if (status === 'cancelled') return false;
+  return bonType === 'reprint' || !isTerminalStatus(status);
+}
+
+export function wantedByOrder(job: SqlFragment): SqlFragment {
+  return sql`not exists (
+    select 1 from orders ord
+     where ord.tenant_id = ${job}.tenant_id and ord.id = ${job}.order_id
+       and (ord.status = 'cancelled'
+         or (ord.status in ${[...TERMINAL_STATES]} and ${job}.bon_type <> 'reprint'))
+  )`;
+}
+
+// Der Auftrag hält sein Exemplar: Er wartet an einem aktiven Drucker und die Bestellung will ihn noch, oder er ist dort
+// frisch abgeholt. Ein zweiter Bon desselben Exemplars käme dann doppelt; jeder andere offene Auftrag weicht.
 export function holdsCopy(job: SqlFragment, now: Date): SqlFragment {
-  return sql`((${job}.status = 'queued' or ${freshlyFetched(job, now)}) and ${onActivePrinter(job)})`;
+  return sql`(((${job}.status = 'queued' and ${wantedByOrder(job)}) or ${freshlyFetched(job, now)})
+    and ${onActivePrinter(job)})`;
 }

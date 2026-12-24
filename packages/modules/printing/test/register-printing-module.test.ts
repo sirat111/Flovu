@@ -8,9 +8,9 @@ import { PRINTING_MODULE_KEY, registerPrintingModule } from '../src/index.js';
 // angelegten Bestellung, sobald sie quittiert ist, ADR 0010), `order.printed_unacknowledged` (Druckaufträge, wenn niemand
 // rechtzeitig quittiert, FA-06 2a), `order.reprinted` (Nachdruck eines Exemplars, FA-06 4d),
 // `order.amended` (Artwechsel vor dem ersten Druck, ADR 0008), `order.changed_bon_requested` (geänderter Bon auf
-// Wunsch, FA-06 4e) und `order.cancelled` (Rückzug wartender Aufträge, ADR 0009). Dazu kommt ein Takt, der alle fünf
-// Sekunden nach unquittierten Bestellungen sieht. Was Handler und Takt tun, prüfen die Datenbank-Tests in
-// `apps/api/test/printing-*.db.test.ts`.
+// Wunsch, FA-06 4e) und auf jedes Ende einer Bestellung — storniert, geliefert, übergeben, nicht abgeholt (Rückzug
+// wartender Aufträge, ADR 0009). Dazu kommt ein Takt, der alle fünf Sekunden nach unquittierten Bestellungen sieht. Was
+// Handler und Takt tun, prüfen die Datenbank-Tests in `apps/api/test/printing-*.db.test.ts`.
 
 const TENANT = '7e57e57e-0000-4000-8000-0000000002f9';
 
@@ -26,7 +26,7 @@ describe('printing module', () => {
     expect(registry.modules().map((module) => module.key)).toEqual(['printing']);
   });
 
-  it('listens to order.created, order.acknowledged, order.printed_unacknowledged, order.reprinted, order.amended, order.changed_bon_requested and order.cancelled with one handler each, and to nothing else', () => {
+  it('listens to order.created, order.acknowledged, order.printed_unacknowledged, order.reprinted, order.amended, order.changed_bon_requested and every end of an order with one handler each, and to nothing else', () => {
     const registry = createEventRegistry();
     registry.module(PRINTING_MODULE_KEY, registerPrintingModule);
 
@@ -39,6 +39,9 @@ describe('printing module', () => {
       'order.amended',
       'order.changed_bon_requested',
       'order.cancelled',
+      'order.delivered',
+      'order.handed_over',
+      'order.ended_unpaid',
     ]);
   });
 
