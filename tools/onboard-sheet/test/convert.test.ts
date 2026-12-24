@@ -89,6 +89,7 @@ describe('convertWorkbook', () => {
             '',
             '',
             '',
+            '+49 30 23125 119',
             'Hof; "hinten"\nlinks',
           ],
         ],
@@ -96,7 +97,7 @@ describe('convertWorkbook', () => {
     );
     const file = result.ok ? fileOf(result.files, 'restaurant.csv') : undefined;
     const read = file === undefined ? undefined : readImportCsv(file.bytes);
-    expect(read?.ok && read.records[1]?.cells[7]).toBe('Hof; "hinten"\nlinks');
+    expect(read?.ok && read.records[1]?.cells[8]).toBe('Hof; "hinten"\nlinks');
   });
 
   it('leaves out an optional sheet without rows, so the import leaves that part untouched', () => {
@@ -197,6 +198,7 @@ describe('convertWorkbook', () => {
             '',
             '',
             '',
+            '+49 30 23125 119',
             'zum Beispiel',
           ],
         ],

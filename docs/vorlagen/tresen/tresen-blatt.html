@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Blatt für den Tresen</title>
+    <style>
+      /* Ein Blatt A4, schwarz auf weiß, ohne fremde Schriften oder Bilder: soll auf jedem Drucker gleich aussehen. */
+      @page {
+        size: A4 portrait;
+        margin: 12mm 14mm;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        max-width: 182mm;
+        margin: 0 auto;
+        padding: 8mm 0;
+        background: #fff;
+        color: #000;
+        font:
+          12pt/1.35 'Segoe UI',
+          Arial,
+          sans-serif;
+      }
+      h1 {
+        margin: 0 0 1mm;
+        font-size: 23pt;
+        line-height: 1.15;
+      }
+      h2 {
+        margin: 0 0 2mm;
+        font-size: 15pt;
+      }
+      p {
+        margin: 0 0 2mm;
+      }
+      section {
+        margin-top: 5mm;
+        padding: 4mm 5mm;
+        border: 1.5pt solid #000;
+        border-radius: 2mm;
+        break-inside: avoid;
+      }
+      ol,
+      ul {
+        margin: 0;
+        padding-left: 7mm;
+      }
+      li + li {
+        margin-top: 1.5mm;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        padding: 2.5mm 2mm;
+        border-bottom: 0.75pt solid #000;
+        text-align: left;
+        vertical-align: bottom;
+      }
+      thead th {
+        padding-top: 0;
+        font-size: 10.5pt;
+      }
+      tbody th {
+        width: 44%;
+        font-weight: 600;
+      }
+      tbody td {
+        height: 12mm;
+      }
+      tbody tr:last-child > * {
+        border-bottom: 0;
+      }
+      blockquote {
+        margin: 0 0 2mm;
+        padding-left: 4mm;
+        border-left: 3pt solid #000;
+        font-size: 13pt;
+      }
+      footer {
+        margin-top: 4mm;
+        font-size: 10.5pt;
+      }
+      .note {
+        margin-bottom: 6mm;
+        padding: 4mm 5mm;
+        border: 1.5pt dashed #000;
+        font-size: 11pt;
+      }
+      @media print {
+        body {
+          max-width: none;
+          padding: 0;
+        }
+        .note {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <aside class="note" aria-label="Hinweis für den Betreiber">
+      <h2>Vor dem Drucken (dieser Kasten wird nicht gedruckt)</h2>
+      <ul>
+        <li>
+          Leer drucken und die Nummern <strong>von Hand</strong> eintragen. In dieser Datei steht nie eine echte
+          Nummer: Sie liegt in einem öffentlichen Verzeichnis.
+        </li>
+        <li>Die zweite Nummer zum Durchstellen nicht aufschreiben, sie kann ein privates Handy sein.</li>
+        <li>
+          Die drei Sätze zu den Daten sind ein Vorschlag, der Anwalt hat sie noch nicht geprüft (offene Frage Q10).
+        </li>
+        <li>Der Ablauf bei einem Ausfall kommt aus <code>docs/betrieb-notfallplan.md</code>, Fall A und F.</li>
+      </ul>
+    </aside>
+
+    <main>
+      <h1>Wenn etwas nicht geht</h1>
+      <p>Für das Team. Nicht dort aufhängen, wo Gäste es lesen können.</p>
+
+      <section>
+        <h2>1 · Wen rufe ich an?</h2>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Was ist los?</th>
+              <th scope="col">Name</th>
+              <th scope="col">Nummer</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Tablet, Bon oder Telefon-KI geht nicht: flovu</th>
+              <td></td>
+              <td></td>
+            </tr>
+            <tr>
+              <th scope="row">Alles andere: Inhaber oder Vertretung</th>
+              <td></td>
+              <td></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>2 · Das Tablet geht nicht: sofort auf Papier</h2>
+        <ol>
+          <li>Bestellungen auf Papier aufnehmen. Die Küche bekommt einen handgeschriebenen Zettel.</li>
+          <li>flovu anrufen, Nummer oben.</li>
+          <li>
+            Geht es wieder: Papier-Bestellungen <strong>nicht</strong> ins Tablet nachtragen, auch kein Bargeld. Die
+            Zettel bekommt der Inhaber.
+          </li>
+          <li>
+            Fehlende Bons druckt flovu von selbst nach. Mit den Zetteln vergleichen, damit nichts doppelt gekocht
+            wird.
+          </li>
+        </ol>
+        <p style="margin-top: 3mm">
+          <strong>Das Tablet geht, nur der Bon fehlt?</strong> Bestellung am Tablet ablesen und der Küche einen Zettel
+          schreiben. Am Drucker nachsehen: Papier drin, Klappe zu, Licht an?
+        </p>
+        <p>
+          <strong>Die zweite Nummer klingelt?</strong> Die Telefon-KI stellt einen Gast durch: abnehmen und die
+          Bestellung ins Tablet eingeben, bei einem Ausfall auf Papier.
+        </p>
+      </section>
+
+      <section>
+        <h2>3 · Ein Gast fragt am Telefon nach seinen Daten</h2>
+        <blockquote>„Ich schreibe Ihre Frage auf und gebe sie an den Inhaber weiter.“</blockquote>
+        <blockquote>
+          „Am Telefon lese ich keine gespeicherten Daten vor, weil ich nicht prüfen kann, wer anruft.“
+        </blockquote>
+        <blockquote>„Unter welcher Nummer haben Sie bestellt? Nur dort ruft der Inhaber Sie zurück.“</blockquote>
+        <p>
+          Rufnummer der Bestellung (keine andere), Name, Datum und Frage auf einen Zettel, noch am selben Tag dem
+          Inhaber geben. Selbst nichts löschen und nichts versprechen.
+        </p>
+      </section>
+    </main>
+
+    <footer>Ausgefüllt am: ____________________ &nbsp; von: ____________________</footer>
+  </body>
+</html>
