@@ -423,3 +423,59 @@ describe('ruleset for main', () => {
     for (const { text, gate } of FLOWS) expect(jobKeys(text)).toContain(gate);
   });
 });
+
+// Was sonst niemand regelmäßig ausführt. Rot heißt hier: ansehen; gesperrt wird damit nichts.
+describe('weekly.yml', () => {
+  const weekly = existsSync(join(WORKFLOWS, 'weekly.yml')) ? read('weekly.yml') : '';
+
+  it('runs weekly and by hand', () => {
+    expect(triggers(weekly)).toMatch(/^ {4}- cron: '\d+ \d+ \* \* [0-6]'$/m);
+    expect(triggers(weekly)).toMatch(/^ {2}workflow_dispatch:/m);
+  });
+
+  // Die Prüfkette läuft an jedem Pull Request schon; hier käme sie mit der Messung ein zweites Mal dazu.
+  it('runs at a pull request only when the run itself changes', () => {
+    expect(block(weekly, '  pull_request:')).toMatch(/^ {4}paths:/m);
+  });
+
+  it('reads the code and nothing else', () => {
+    expect(rights(block(weekly, 'permissions:'))).toEqual(['contents:read']);
+    for (const key of jobKeys(weekly)) {
+      expect(block(job(weekly, key), '    permissions:')).toBeUndefined();
+    }
+    expect(weekly).not.toMatch(/secrets\./);
+  });
+
+  it('pins every action to a commit', () => {
+    const uses = [...weekly.matchAll(/uses:\s*(\S+)/g)].map((m) => m[1]);
+    expect(uses.length).toBeGreaterThan(0);
+    for (const action of uses) expect(action).toMatch(/^[\w-]+\/[\w-]+@[0-9a-f]{40}$/);
+  });
+
+  it('measures the coverage against its thresholds', () => {
+    expect(runScripts(job(weekly, 'coverage'))).toContain('pnpm check:throwaway test:coverage');
+  });
+
+  it('runs the selected flows in WebKit', () => {
+    const body = job(weekly, 'webkit');
+    expect(runScripts(body)).toContain('pnpm test:e2e:throwaway');
+    expect(body).toMatch(/^ {10}E2E_BROWSER: webkit$/m);
+    expect(runScripts(body).join('\n')).toMatch(/playwright install --with-deps webkit/);
+  });
+
+  // Einen Job, der seine Grenze erreicht, meldet GitHub als abgebrochen; ein Hänger soll rot enden.
+  it('ends a hanging run as failed before the job limit', () => {
+    const limit = (key) => Number(field(job(weekly, key), 'timeout-minutes'));
+    const step = jobSteps(job(weekly, 'coverage')).at(-1) ?? '';
+    const stepLimit = Number(/^ {8}timeout-minutes: (\d+)$/m.exec(step)?.[1]);
+    expect(stepLimit).toBeLessThan(limit('coverage'));
+    const config = readFileSync(fileURLToPath(new URL('../../playwright.config.ts', import.meta.url)), 'utf8');
+    const playwright = Number(/globalTimeout: process\.env\.CI \? (\d+) \* 60_000/.exec(config)?.[1]);
+    expect(playwright).toBeLessThan(limit('webkit'));
+  });
+
+  it('swallows no failure', () => {
+    expect(jobKeys(weekly)).toEqual(['coverage', 'webkit']);
+    for (const key of jobKeys(weekly)) expectSwallowsNothing(job(weekly, key));
+  });
+});

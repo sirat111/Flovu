@@ -156,9 +156,10 @@ describe('assignWishedCombos', () => {
     const positions = Array.from({ length: 50 }, (_, i) =>
       position({ ...salami, price_cents: 900 + i }, 99),
     );
-    const started = performance.now();
+    // Rechenzeit in Mikrosekunden, nicht die Uhr: Ein ausgelasteter Rechner lässt den Test nur warten.
+    const before = process.threadCpuUsage();
     expect(assign([offer(1000, parts)], positions).ok).toBe(true);
-    expect(performance.now() - started).toBeLessThan(1500);
+    expect(process.threadCpuUsage(before).user).toBeLessThan(1_500_000);
   });
 });
 

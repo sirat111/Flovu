@@ -17,7 +17,8 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 | DB-Tests, einzelne Datei, ohne `.env` | `pnpm check:throwaway test:db <datei.db.test.ts>` | Docker |
 | Ende-zu-Ende-Tests | `pnpm test:e2e` | DB |
 | Ende-zu-Ende ohne `.env` | `pnpm test:e2e:throwaway [e2e/<datei>.spec.ts[:Zeile]]` | Docker |
-| Abdeckung messen | `pnpm test:coverage` | DB, gut 10 min |
+| Abdeckung messen | `pnpm test:coverage` · ohne `.env`: `pnpm check:throwaway test:coverage` | DB bzw. Docker, gut 10 min |
+| Wackeltests aus den GitHub-Läufen | `pnpm flaky [--tage=30]` | angemeldete `gh`-CLI |
 | Datenbank starten / stoppen | `pnpm db:up` · `pnpm db:down` | `.env` |
 | Datenbank löschen und neu aufbauen | `pnpm db:reset` | `.env`, laufender Container |
 | Migration erzeugen / anwenden | `pnpm db:generate` · `pnpm db:migrate` | — / DB |
@@ -98,6 +99,7 @@ Reihenfolge: erst `pnpm format`, dann `pnpm check`. `pnpm check` ist die ganze K
 Was sich nicht aus dem Namen ergibt:
 
 - **`pnpm lint`** enthält die Größenbremse: höchstens 20 Verzweigungen und 150 Zeilen je Funktion im Quellcode. Ältere Überschreitungen sind in `tools/lint-limits/frozen-limits.mjs` eingefroren und dürfen nur sinken; nach einer Zerlegung schreibt `node tools/lint-limits/measure.mjs` die Liste neu.
+- **`pnpm lint`** hält außerdem Tests von der Auslastung des Rechners frei (`tools/lint-limits/test-clocks.mjs`), siehe „Rot, obwohl nichts kaputt ist“.
 - Werkzeuge und Hooks (`tools/`, `.claude/`, JavaScript) haben keine Typ- und keine Formatprüfung; ESLint fängt dort nur grobe Fehler wie unbekannte Namen.
 - **`pnpm check:traces`** verbietet in Code und Tests Spuren der Arbeitsweise (AP-Nummern, Fragenummern wie `F12`, Prüfrunden, Phasen, Namen). Erlaubt bleiben ADR, Qn, FA-/TU-Nummern und Migrationen. Umfang: `tools/process-traces/process-traces.mjs`.
 - **`pnpm check:migrations`** hält Umbauten der Datenbank hinzufügend (siehe „Migrationen“).
@@ -119,6 +121,7 @@ Was sich nicht aus dem Namen ergibt:
 - Anderer Port: `FLOVU_E2E_PORT=4179 pnpm test:e2e` (Git Bash) bzw. `$env:FLOVU_E2E_PORT='4179'; pnpm test:e2e` (PowerShell); gilt auch für `test:e2e:throwaway`.
 - Bricht der Lauf nach Sekunden mit einem Hinweis auf den Browser ab, fehlt der Browser zur neuen Playwright-Fassung: `pnpm exec playwright install chromium`.
 - In der CI läuft `.github/workflows/e2e.yml` wöchentlich, von Hand und bei Pull Requests, die Paket-Fassungen, die Specs, die Playwright-Einstellung, die Tablet- oder Betreiber-App oder die Wegwerf-Datenbank ändern. Die genaue Pfadliste steht nur in `tools/merge-gate/merge-gate.mjs` (`E2E_PATHS`); der Vorab-Job `e2e-changes` wendet sie an, der Job `e2e-gate` meldet in jedem Fall ein Ergebnis.
+- WebKit, die Grundlage von Safari: `E2E_BROWSER=webkit` fährt nur die Auswahl aus `tools/e2e/e2e-browser.mjs`; vorher `pnpm exec playwright install webkit`. WebKit nimmt die Sitzungs-Cookies nur über https an, deshalb steht dort ein TLS-Vorsatz mit Wegwerf-Zertifikat vor dem Server (`tools/e2e/tls-front.mjs`); er belegt den Port über dem des Servers und braucht `openssl`, unter Windows also die Git-Bash. In der CI läuft das wöchentlich (`weekly.yml`).
 
 > `pnpm test:e2e`, `pnpm demo`, `pnpm seed` und `pnpm test:db` teilen sich **dieselbe** lokale Datenbank und setzen sie zurück: nie gleichzeitig. Nach jedem Seed gilt ein vorher notierter Geräte-Code nicht mehr; ein Vorführ-Tablet neu einrichten.
 
@@ -146,7 +149,20 @@ Die Befehle gelten aus dem Wurzelordner des Repos:
 
 ### Abdeckung (Coverage)
 
-`pnpm test:coverage` misst alle drei Testprojekte (`unit`, `db`, `web-staff`) und endet rot unter den Schwellen aus `vitest.config.ts` (`coverage`). Nicht Teil von `pnpm check`.
+`pnpm test:coverage` misst alle drei Testprojekte (`unit`, `db`, `web-staff`) und endet rot unter den Schwellen aus `vitest.config.ts` (`coverage`). Nicht Teil von `pnpm check`: In der CI misst `.github/workflows/weekly.yml` jeden Sonntag auf `main`, von Hand über Actions → Weekly und bei Pull Requests, die die Schwellen ändern. Der Lauf ist keine Pflicht für den Merge; rot heißt ansehen.
+
+### Rot, obwohl nichts kaputt ist
+
+Ein Test hat genau eine Uhr: seine Zeitgrenze in Vitest oder Playwright. Sie soll nur einen Hänger melden. Eine zweite, knappere Uhr macht den Test auf einem vollen Rechner rot. ESLint verbietet deshalb in Tests:
+
+- **eine eigene Frist am Kindprozess** (`spawnSync(…, { timeout })`, `AbortSignal.timeout(…)`, `setTimeout(() => child.kill())`). Stattdessen `spawn` mit dem `signal` des Tests: `it('…', async ({ signal }) => …)`; Vorlagen sind `apps/api/test/helpers/run-script.ts` und `tools/deploy-check/bash-runner.test-support.mjs`. `spawnSync` hält auch die Zeitgrenze des Tests an und taugt nur für kurze Befehle.
+- **eine gemessene Dauer** (`Date.now() - start`). Rechenaufwand misst `process.threadCpuUsage()` (`cpuUsage()` zählt fremde Testdateien im selben Prozess mit); eine Frist prüft man über die Reihenfolge der Ereignisse oder eine hereingereichte Uhr (`manual-deadline.ts`, `call-lock-race.ts` in `apps/api/test/helpers/`, für einen eigenen Prozess `.claude/hooks/test/slow-clock.mjs`).
+
+Umwege über Variablen und Hüllen (`promisify(execFile)`) sieht die Regel nicht. Dauert ein Test wirklich lange, bekommt er selbst eine höhere Grenze.
+
+**`pnpm flaky`** nennt Tests, die in den GitHub-Läufen erst rot und auf demselben Commit dann grün waren, mit Tag und Lauf. Fehlt ein Protokoll, sagt die Liste, dass sie unvollständig ist, und der Befehl endet rot. Ein Eintrag ist ein Fehler im Test oder in der App: Ursache suchen, nicht wiederholen lassen.
+
+**Absturz unter Windows.** „Worker exited unexpectedly“ mit Code 3221226505 und ohne weitere Meldung heißt: Die genannte Testdatei ist abgestürzt und nicht geprüft. Neu laufen lassen; andere rote Tests im selben Lauf bleiben rot. Node 24.0 bis 24.15 stürzt unter Windows selten ab, wenn ein Programm eine Verbindung zum eigenen Rechner öffnet, zum Beispiel zur Testdatenbank; behoben ab 24.16 ([nodejs/node#62561](https://github.com/nodejs/node/pull/62561)). Abhilfe ist eine neuere Fassung derselben Linie: `winget show --id OpenJS.NodeJS.LTS --versions` nennt sie, `winget install --id OpenJS.NodeJS.LTS --version <24.x>` holt sie. CI und Server laufen unter Linux und sind nicht betroffen.
 
 ---
 

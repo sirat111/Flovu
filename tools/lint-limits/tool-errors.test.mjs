@@ -1,8 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const eslint = new ESLint({ cwd: fileURLToPath(new URL('../..', import.meta.url)) });
+
+// Das Laden der Konfiguration samt Plugins dauert unter Last viele Sekunden; es gehört zu keinem einzelnen Fall.
+beforeAll(async () => {
+  await eslint.calculateConfigForFile('tools/x/cli.mjs');
+}, 60_000);
 
 async function rulesHit(filePath, text) {
   const [result] = await eslint.lintText(text, { filePath });

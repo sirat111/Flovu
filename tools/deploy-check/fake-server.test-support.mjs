@@ -41,13 +41,12 @@
 // `--env-file` (die letzte Zeile gewinnt; fehlt sie, die Vorgabe der Aufstellung). Einen echten Parser hat der Nachbau
 // nicht; was Compose anders liest, steuert ctl/compose-allow (Inhalt roh zwischen die Anführungszeichen des
 // JSON-Werts), ctl/compose-allow-absent lässt die Zeile weg. ctl/out-hba enthält anfangs die ausgelieferte pg_hba.conf.
-import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findBash, posix, scriptSearchPath } from './bash.mjs';
+import { bashRunner } from './bash-runner.test-support.mjs';
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const DEPLOY = join(ROOT, 'deploy', 'server', 'deploy.sh');
@@ -357,6 +356,7 @@ export function createServer() {
     FLOVU_DEPLOY_WAIT_SECONDS: '1',
   };
 
+  const scripts = bashRunner(BASH);
   const server = {
     dir,
     ctl,
@@ -397,18 +397,7 @@ export function createServer() {
       for (const name of unset) delete childEnv[name];
       // Asynchron, damit die Tests einer Datei nebeneinander laufen können: Unter Git-Bash kostet jeder
       // Prozess spürbar Zeit.
-      return new Promise((resolvePromise, reject) => {
-        const child = spawn(BASH, [posix(script), ...args], { cwd: dir, env: childEnv });
-        let output = '';
-        child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
-        child.stderr.setEncoding('utf8').on('data', (chunk) => (output += chunk));
-        const timer = setTimeout(() => child.kill(), 60_000);
-        child.on('error', reject);
-        child.on('close', (code) => {
-          clearTimeout(timer);
-          resolvePromise({ code, output });
-        });
-      });
+      return scripts.run([posix(script), ...args], { cwd: dir, env: childEnv });
     },
     deploy(args, options) {
       return server.run(DEPLOY, args, options);
@@ -472,11 +461,7 @@ export function createServer() {
     logLines() {
       return (server.stateFile('deploy.log') ?? '').split('\n').filter((line) => line !== '');
     },
-    // Nach einem Signal hält Windows den Arbeitsordner des beendeten Prozesses noch einen Moment; `rmSync` wiederholt bei
-    // dieser Meldung nicht.
-    async cleanUp() {
-      await rm(dir, { recursive: true, force: true, maxRetries: 10 });
-    },
+    cleanUp: () => scripts.cleanUp(dir),
   };
   return server;
 }

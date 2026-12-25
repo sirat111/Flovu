@@ -1,7 +1,10 @@
 // Die allgemeine Sperrfrist bleibt hier auf dem Standard des Pools, BEVOR das erste withTenant ihn (lazy) erzeugt: Eine
 // andere Datei, die sie fuer sich verkuerzt, darf diesen Test nicht gruen machen. Das Ende eines Anrufs wartet mit
 // eigener, kurzer Frist, unabhaengig von dieser Einstellung.
-process.env['FLOVU_LOCK_TIMEOUT_MS'] = '5000';
+const GENERAL_LOCK_WAIT_MS = 5_000;
+process.env['FLOVU_LOCK_TIMEOUT_MS'] = String(GENERAL_LOCK_WAIT_MS);
+// Zwischen der eigenen Frist des Anruf-Endes (2 s) und der allgemeinen.
+const LOCK_WAIT_LIMIT_MS = 2_500;
 
 import {
   closeQuietly,
@@ -18,9 +21,9 @@ import {
 } from '@fluvo/db/testing';
 import type { ErrorReport } from '@fluvo/schemas';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { performance } from 'node:perf_hooks';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, type BuildAppOptions } from '../src/app.js';
+import { answerBeforeLockWaitOf } from './helpers/call-lock-race.js';
 import { movableClock } from './helpers/clock.js';
 import {
   RETELL_EVENTS_URL,
@@ -43,10 +46,6 @@ const T0 = new Date('2026-12-01T10:00:00.000Z');
 const TS = T0.getTime();
 const START_MS = Date.parse('2026-12-01T09:58:00.000Z');
 const END_MS = START_MS + 120_000;
-
-// Frist, in der Retell die Antwort auf ein Ereignis erwartet, und die Grenze, unter der das 503 hier bleiben muss.
-const RETELL_EVENT_TIMEOUT_MS = 10_000;
-const BUSY_ANSWER_LIMIT_MS = 4_000;
 
 let migrator: DbClient;
 let tenantA: string;
@@ -125,7 +124,7 @@ async function callIdOf(callId: string, tenantId: string = tenantA): Promise<str
 async function hold(
   callId: string,
   tenantId: string = tenantA,
-): Promise<{ release: () => Promise<void> }> {
+): Promise<{ holder: DbClient; release: () => Promise<void> }> {
   const row = await callIdOf(callId, tenantId);
   const holder = await connectMigrator();
   await holder.query('begin');
@@ -137,6 +136,7 @@ async function hold(
     [row],
   );
   return {
+    holder,
     release: async () => {
       await holder.query('rollback').catch(() => undefined);
       await closeQuietly(holder);
@@ -171,20 +171,20 @@ afterAll(async () => {
 });
 
 describe('POST /api/voice/retell/events — call_ended on a held conversation answers in time', () => {
-  it('answers 503 busy well within the event timeout of Retell, with its own short lock wait', async () => {
+  it('answers 503 busy with its own short lock wait, before the general one runs out', async () => {
     const app = buildVoiceApp();
     const call = fakeProviderId('call_busy_fast');
     await quoted(app, call);
     const held = await hold(call);
     try {
-      const startedAt = performance.now();
-      const res = await ended(app, call);
-      const elapsed = performance.now() - startedAt;
+      const res = await answerBeforeLockWaitOf(
+        LOCK_WAIT_LIMIT_MS,
+        { migrator, holder: held.holder, tenantId: tenantA, providerCallId: call },
+        () => ended(app, call),
+      );
 
       expect(res.statusCode).toBe(503);
       expect(res.json()).toEqual({ error: 'busy' });
-      expect(elapsed).toBeLessThan(BUSY_ANSWER_LIMIT_MS);
-      expect(elapsed).toBeLessThan(RETELL_EVENT_TIMEOUT_MS);
     } finally {
       await held.release();
       await app.close();

@@ -45,6 +45,11 @@ describe('scriptFromArgs', () => {
     expect(scriptFromArgs(['test:db'])).toBe('test:db');
   });
 
+  it('measures the coverage when named, without further arguments', () => {
+    expect(scriptFromArgs(['test:coverage'])).toBe('test:coverage');
+    expect(invocationFromArgs(['test:coverage', 'apps/api/test/x.db.test.ts'])).toBeNull();
+  });
+
   it('serves the app with test data for a demo when named', () => {
     expect(scriptFromArgs(['serve:e2e:env'])).toBe('serve:e2e:env');
   });

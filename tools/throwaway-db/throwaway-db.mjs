@@ -26,6 +26,7 @@ export const THROWAWAY_SCRIPTS = [
   'demo:voice-intake',
   'test:e2e',
   'test:db',
+  'test:coverage',
   'serve:e2e:env',
   'serve:printer:env',
   'serve:callbacks:env',

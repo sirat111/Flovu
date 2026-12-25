@@ -20,7 +20,7 @@ const it = base.extend({
   host: async ({}, use) => {
     const host = createSecretsHost();
     await use(host);
-    host.cleanUp();
+    await host.cleanUp();
   },
 });
 

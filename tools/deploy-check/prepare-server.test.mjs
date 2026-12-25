@@ -41,7 +41,7 @@ const it = base.extend({
   host: async ({}, use) => {
     const host = createPrepareHost();
     await use(host);
-    host.cleanUp();
+    await host.cleanUp();
   },
 });
 

@@ -1,6 +1,5 @@
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
-import { performance } from 'node:perf_hooks';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it } from 'vitest';
 import {
@@ -33,32 +32,38 @@ const FROZEN_DEEP_PHONE = '+49 30 23125 406';
 
 const BINARY = /^\[binary \d+\]$/;
 
+const cpuMsSince = (before: NodeJS.CpuUsage): number => {
+  const { user, system } = process.threadCpuUsage(before);
+  return (user + system) / 1_000;
+};
+
 interface LoggedValue {
   readonly line: string;
   readonly value: unknown;
-  // Dauer nur des Logaufrufs, ohne Aufbau und Abbau der App.
-  readonly elapsedMs: number;
+  // Rechenzeit nur des Logaufrufs, ohne Aufbau und Abbau der App. Nicht die Uhr: Ein ausgelasteter Rechner laesst den
+  // Test warten, aber nicht laenger rechnen.
+  readonly cpuMs: number;
 }
 
 // Schreibt `value` unter dem Schluessel `value` und liefert die eine Zeile; ein Wurf des Loggers wird
 // festgehalten statt den Test vorzeitig zu beenden, damit die Meldung den Grund nennt.
 async function logValue(value: unknown): Promise<LoggedValue> {
   let thrown: unknown;
-  let elapsedMs = 0;
+  let cpuMs = 0;
   const lines = await appLogLines((app) => {
-    const started = performance.now();
+    const before = process.threadCpuUsage();
     try {
       app.log.info({ event: PROBE_EVENT, order_id: 'order-ref-probe', value }, 'probe');
     } catch (error) {
       thrown = error;
     }
-    elapsedMs = performance.now() - started;
+    cpuMs = cpuMsSince(before);
   });
   expect(thrown, 'der Logger hat geworfen').toBeUndefined();
   const line = probeLine(lines);
   expect(byteLength(line)).toBeLessThan(MAX_LINE_BYTES);
   expect(line).toContain('order-ref-probe');
-  return { line, value: valueAt(parseLine(line), 'value'), elapsedMs };
+  return { line, value: valueAt(parseLine(line), 'value'), cpuMs };
 }
 
 class CallerCard {
@@ -209,11 +214,11 @@ describe('apps/api logger keeps cycles and shared references small', () => {
     }
     leaf['back'] = root;
 
-    const { line, elapsedMs } = await logValue(root);
+    const { line, cpuMs } = await logValue(root);
 
     expect(byteLength(line)).toBeLessThan(MAX_LINE_BYTES);
     // Grosszuegig: gemessen wird ein Aufblaehen um Groessenordnungen, nicht die Laufzeit einer Zeile.
-    expect(elapsedMs).toBeLessThan(2_000);
+    expect(cpuMs).toBeLessThan(2_000);
   });
 });
 
@@ -366,17 +371,17 @@ describe('apps/api logger stays cheap for a typical line', () => {
         { item_id: 'item-ref-b', quantity: 1 },
       ],
     };
-    let elapsedMs = 0;
+    let cpuMs = 0;
     const lines = await appLogLines((app) => {
-      const started = performance.now();
+      const before = process.threadCpuUsage();
       for (let call = 0; call < calls; call += 1) app.log.info(typical, 'probe typical');
-      elapsedMs = performance.now() - started;
+      cpuMs = cpuMsSince(before);
     });
 
     expect(lines.filter((line) => line.includes('probe typical'))).toHaveLength(calls);
     // Ziel ist im Mittel unter 1 ms je Zeile; die Grenze von 5 ms laesst Raum fuer Schwankungen der Maschine,
     // auch in der CI. Geprueft wird der Mittelwert, nicht ein einzelner Aufruf.
-    expect(elapsedMs / calls).toBeLessThan(5);
+    expect(cpuMs / calls).toBeLessThan(5);
   });
 });
 

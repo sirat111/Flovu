@@ -55,8 +55,8 @@ describe('runAgeBytes', () => {
     ).toBeUndefined();
   });
 
+  // Das Werkzeug endet nie von selbst: Hielte die Frist es nicht an, liefe der Test in seine Zeitgrenze.
   it('stops a tool that hangs', async () => {
-    const started = Date.now();
     expect(
       await runAgeBytes({
         command: node(HANGS),
@@ -65,7 +65,6 @@ describe('runAgeBytes', () => {
         timeoutMs: 300,
       }),
     ).toBeUndefined();
-    expect(Date.now() - started).toBeLessThan(8_000);
   });
 
   it('stops a tool that writes more than allowed', async () => {

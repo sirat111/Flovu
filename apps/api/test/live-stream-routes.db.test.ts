@@ -421,11 +421,10 @@ describe('GET /api/live/stream', () => {
       const { port } = await serveListening();
       const opened = [await line(port), await line(port, other)];
       await Promise.all(opened.map((one) => one.received(1)));
-      const started = performance.now();
+      // Die Uhr der Leitungen steht. Beendete der Server sie nicht selbst, wartete er auf den Client oder auf seine
+      // Keep-Alive-Frist (72 s): Der Test liefe in seine Zeitgrenze.
       await apps[0]?.close();
       await Promise.all(opened.map((one) => one.ended));
-      // Weit unter den 10 s, nach denen der Server sich hart beendet, und unter jeder Keep-Alive-Frist.
-      expect(performance.now() - started).toBeLessThan(3_000);
     });
   });
 

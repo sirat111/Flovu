@@ -1,0 +1,87 @@
+# Was sonst niemand regelmäßig ausführt: die Abdeckungs-Schwellen und die wichtigsten Abläufe in WebKit, der
+# Browser-Grundlage von Safari auf iPad und iPhone.
+#
+#   wöchentlich   auf main;
+#   von Hand      jederzeit über Actions → Weekly → Run workflow;
+#   Pull Request  nur, wenn er diesen Lauf, die Schwellen oder den Weg zu WebKit ändert.
+#
+# Keine Pflicht für den Merge. Rot heißt: ansehen; GitHub schickt bei einem roten Zeitplan-Lauf eine E-Mail.
+#
+# Die Datenbank startet das Wegwerf-Werkzeug selbst (Image samt Digest aus docker-compose.yml, Zugangsdaten frisch
+# je Lauf). Keine Geheimnisse nötig. Actions sind auf Commit-SHA gepinnt (Kommentar = Release-Tag).
+name: Weekly
+
+on:
+  schedule:
+    # Sonntag 04:23 UTC, nach dem vollen Browser-Lauf (e2e.yml) und nicht zur vollen Stunde.
+    - cron: '23 4 * * 0'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - .github/workflows/weekly.yml
+      - vitest.config.ts
+      - playwright.config.ts
+      - tools/e2e/e2e-browser.mjs
+      - tools/e2e/tls-front*.mjs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  # Alle Tests ein zweites Mal, mit Messung. Rot bei einem roten Test und unter den Schwellen aus vitest.config.ts.
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Liest die pnpm-Version aus `packageManager` in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Eigene Grenze unter der des Jobs: Ein Hänger endet so als roter Schritt, nicht als abgebrochener Job.
+      - name: Tests with coverage thresholds
+        timeout-minutes: 50
+        run: pnpm check:throwaway test:coverage
+
+  webkit:
+    runs-on: ubuntu-24.04
+    # Über der Grenze von Playwright (globalTimeout, 40 Minuten), damit ein Hänger dort rot endet.
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Aus der installierten Playwright-Fassung, nie aus einem Cache (wie in e2e.yml).
+      - name: Install test browser
+        run: pnpm exec playwright install --with-deps webkit
+
+      - name: Selected end-to-end tests in WebKit
+        env:
+          E2E_BROWSER: webkit
+        run: pnpm test:e2e:throwaway

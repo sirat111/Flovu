@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, type SpawnOptions } from 'node:child_process';
 import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +33,30 @@ function snapshot(): Map<string, string> {
   );
 }
 
+interface Run {
+  readonly status: number | null;
+  readonly output: string;
+}
+
+// Ohne eigene Frist: `signal` kommt vom Test, der Prozess endet also mit dessen Zeitgrenze und nie davor.
+function run(command: string, args: readonly string[], options: SpawnOptions): Promise<Run> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      env: withoutDatabaseSettings,
+      ...options,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    const collect = (chunk: Buffer): void => {
+      output += chunk.toString('utf8');
+    };
+    child.stdout?.on('data', collect);
+    child.stderr?.on('data', collect);
+    child.on('error', reject);
+    child.on('close', (status) => resolve({ status, output }));
+  });
+}
+
 // Schema und Migrationen können beim Entwickeln auseinanderlaufen; dann schreibt der Lauf wirklich etwas. Der Test
 // meldet das und lässt den Ordner zurück, wie er war.
 function restore(before: ReadonlyMap<string, string>): string[] {
@@ -50,18 +74,16 @@ function restore(before: ReadonlyMap<string, string>): string[] {
 describe('pnpm db:generate', () => {
   it(
     'ends with 0 without any database setting and writes nothing for an unchanged schema',
-    () => {
+    async ({ signal }) => {
       const before = snapshot();
-      const result = spawnSync(scripts['db:generate'], {
-        cwd: ROOT,
-        env: withoutDatabaseSettings,
-        shell: true,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: TIMEOUT_MS,
-      });
-      const written = restore(before);
-      expect(result.status, `${result.stdout}${result.stderr}`).toBe(0);
+      let result: Run;
+      let written: string[] = [];
+      try {
+        result = await run(scripts['db:generate'], [], { cwd: ROOT, shell: true, signal });
+      } finally {
+        written = restore(before);
+      }
+      expect(result.status, result.output).toBe(0);
       expect(written).toEqual([]);
     },
     TIMEOUT_MS,
@@ -71,20 +93,14 @@ describe('pnpm db:generate', () => {
 describe('drizzle-kit migrate', () => {
   it(
     'refuses to run without the database settings and names them',
-    () => {
-      const result = spawnSync(
+    async ({ signal }) => {
+      const result = await run(
         process.execPath,
         [join(ROOT, 'node_modules', 'drizzle-kit', 'bin.cjs'), 'migrate'],
-        {
-          cwd: DB_PACKAGE,
-          env: withoutDatabaseSettings,
-          encoding: 'utf8',
-          stdio: ['ignore', 'pipe', 'pipe'],
-          timeout: TIMEOUT_MS,
-        },
+        { cwd: DB_PACKAGE, signal },
       );
       expect(result.status).toBeGreaterThan(0);
-      expect(`${result.stdout}${result.stderr}`).toContain('FLOVU_MIGRATOR_PASSWORD');
+      expect(result.output).toContain('FLOVU_MIGRATOR_PASSWORD');
     },
     TIMEOUT_MS,
   );
