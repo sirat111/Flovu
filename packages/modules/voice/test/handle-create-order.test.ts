@@ -49,6 +49,7 @@ function recorder(createOrder?: OrderCheckPort['createOrder']): Recorder {
   };
   const checks: OrderCheckPort = {
     checkMenuItem: refuse('checkMenuItem'),
+    isRestaurantPhone: refuse('isRestaurantPhone'),
     expectsContactName: refuse('expectsContactName'),
     checkDeliveryAddress: refuse('checkDeliveryAddress'),
     checkOpeningState: refuse('checkOpeningState'),

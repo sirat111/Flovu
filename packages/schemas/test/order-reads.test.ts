@@ -112,6 +112,23 @@ describe('OpenOrderListItemSchema', () => {
   });
 });
 
+describe('OpenOrderListItemSchema: marks for the intake', () => {
+  const fits = (marks: Record<string, unknown>): boolean =>
+    OpenOrderListItemSchema.safeParse({ ...OPEN_ITEM, ...marks }).success;
+
+  it('takes a delivery without a phone number and the number of the earlier order', () => {
+    expect(fits({ without_phone: true })).toBe(true);
+    expect(fits({ possible_duplicate_of: '0417' })).toBe(true);
+  });
+
+  it('knows no other values, so that absence is the only way to say no', () => {
+    for (const value of [false, null, 'true']) expect(fits({ without_phone: value })).toBe(false);
+    for (const value of ['', null, 417]) {
+      expect(fits({ possible_duplicate_of: value })).toBe(false);
+    }
+  });
+});
+
 describe('DoneOrderListItemSchema', () => {
   const DONE_ITEM = {
     ...OPEN_ITEM,

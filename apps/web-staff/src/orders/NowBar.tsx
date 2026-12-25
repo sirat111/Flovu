@@ -10,6 +10,7 @@ import {
   type OrderTarget,
 } from './end-actions';
 import type { AcknowledgeHandler, AdvanceHandler, OpenOrderHandler } from './OrderColumns';
+import { callMarksOf } from './call-marks';
 import { ORDER_TYPE_LABEL, formatClock, formatListAddress } from './format';
 import { needsAcknowledgement } from './needs-ack';
 import { useRingingNow } from '../live/SheetLiveNote';
@@ -200,11 +201,13 @@ export function NowBar({
 }
 
 function AcknowledgeLabel({ order }: { readonly order: OpenOrderListItem }) {
+  // Quittiert wird oft gleich hier, ohne Blick in die Zeile: Was dort steht, steht deshalb auch hier.
+  const label = (what: string) => [what, ...callMarksOf(order)].join(' · ');
   if (order.printed_unacknowledged !== true)
-    return <p className="now__label">Neue KI-Bestellung</p>;
+    return <p className="now__label">{label('Neue KI-Bestellung')}</p>;
   return (
     <p className="now__label">
-      <PrinterIcon /> Unquittiert gedruckt
+      <PrinterIcon /> {label('Unquittiert gedruckt')}
     </p>
   );
 }

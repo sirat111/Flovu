@@ -62,6 +62,7 @@ async function escalate(
   const answer = await handleFunctionCall({ name: 'escalate_to_human', args }, CTX, {
     checks: {
       checkMenuItem: refuse,
+      isRestaurantPhone: refuse,
       expectsContactName: refuse,
       checkDeliveryAddress: refuse,
       checkOpeningState: refuse,

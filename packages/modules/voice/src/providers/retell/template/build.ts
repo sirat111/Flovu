@@ -13,6 +13,7 @@ import {
   RETELL_MENU_DISH_PREFIX,
   RETELL_MENU_NAMES_PROMPT_MAX_CHARS,
   RETELL_MENU_SIZE_PREFIX,
+  RETELL_ORDER_REJECTED_TEXT,
   RETELL_ORDER_REQUOTE_TEXT,
   RETELL_ORDER_RESPONSE_VARIABLES,
   RETELL_ORDER_SUMMARY_TEXT,
@@ -21,9 +22,13 @@ import {
   RETELL_PATIENT_RECOGNITION_NODE_IDS,
   RETELL_PRIVACY_TEXT,
   RETELL_QUOTE_OUTCOME_FIELDS,
+  RETELL_QUOTE_PART_FIELDS,
+  RETELL_QUOTE_START_VARIABLE,
   RETELL_QUOTE_VARIABLE_FIELDS,
   RETELL_QUOTE_VARIABLES,
   RETELL_SETUP_LIMITS,
+  retellOrderPartText,
+  SUMMARY_PART_NUMBERS,
   type AgentSpec,
   type NextStep,
   type RetellDisplayPosition,
@@ -33,18 +38,19 @@ import {
   type RetellFlow,
   type RetellNode,
   type RetellSetup,
+  type SummaryPartNumber,
+  type SummaryStart,
 } from '@fluvo/schemas';
 import { hearingWordsOf } from './hearing-words.js';
 import {
   CONDITIONS,
   DELIVERY_PROMPT,
+  END_CLOSED,
   END_NOT_COMPLETED,
   END_WITHOUT_ORDER,
+  GLOBAL_ENDS,
   GLOBAL_PROMPT,
-  HUMAN_CONDITION,
-  HUMAN_EXAMPLES,
   MENU_NAMES_INTRO,
-  NOT_HUMAN_EXAMPLES,
   QUOTE_AGAIN,
   SERVER_HINT,
   TAKE_PROMPT,
@@ -62,7 +68,7 @@ import { RETELL_MODEL, TEMPLATE_VERSION } from './version.js';
 // Angebot mit Name und Adresse, die Zusammenfassung des Servers, auf das ausdrückliche Ja `create_order` mit der
 // Nummer des Angebots, danach genau ein freigegebener Endsatz. Kombis (ADR 0065): Die KI nennt nur die Kennung eines
 // Angebots, das der Gast will; den Hinweis auf eine günstigere Kombi gibt der Server. Rückruf-Zettel und Durchstellen an die zweite Nummer gibt
-// es noch nicht. Auf jedem Weg zum Menschen und über den globalen Ausweg endet das Gespräch deshalb in einem Endknoten
+// es noch nicht. Auf jedem Weg zum Menschen und über die globalen Auswege endet das Gespräch deshalb in einem Endknoten
 // mit einem festen Satz, der kein Verbinden ankündigt. Will der Server übergeben, wird sein Satz nicht gesprochen, denn
 // er kündigt ein Verbinden an.
 //
@@ -112,6 +118,7 @@ const QUOTE_RESPONSE_VARIABLES = {
   [QUOTE.error]: 'error',
   [QUOTE.say]: 'say',
   ...RETELL_QUOTE_VARIABLE_FIELDS,
+  ...RETELL_QUOTE_PART_FIELDS,
 };
 const RESPONSE_VARIABLE_NAMES = [
   ...new Set([
@@ -130,16 +137,17 @@ const QUOTE_ID_VARIABLE: keyof typeof RETELL_QUOTE_VARIABLE_FIELDS = 'quote_id';
 // Der Server gibt statt des Angebots einen Kombi-Hinweis.
 const COMBO_HINT_STEP: NextStep = 'offer_combo';
 
-// Rückfragen des Angebots nach Name oder Straße: Die KI spricht den Satz des Servers und legt das Angebot gleich nach
-// der Antwort des Gastes neu an.
-const ASK_STEPS = ['ask_name', 'ask_street'] as const satisfies readonly NextStep[];
+// Rückfragen des Angebots nach Name, Straße oder Rufnummer: Die KI spricht den Satz des Servers und legt das Angebot
+// gleich nach der Antwort des Gastes neu an.
+const ASK_STEPS = ['ask_name', 'ask_street', 'ask_phone'] as const satisfies readonly NextStep[];
 
 // Nächste Schritte des Angebots, nach denen die KI den Satz des Servers spricht und in die Aufnahme zurückgeht: alle,
 // die diese Vorlagen-Version kennt, außer der Zusammenfassung (`proceed`), dem Kombi-Hinweis (`offer_combo`), den
-// Rückfragen nach Name und Straße (`ASK_STEPS`), der Übergabe (`hand_to_human`) und dem neuen Angebot nach einer Preisänderung (`requote`, nur bei
-// `create_order`). Fest aufgezählt statt aus dem Schema gelesen: Ein neuer Schritt des Servers ändert die Vorlage erst
-// mit einer neuen Version (ADR 0068), sonst schriebe der Abgleich-Takt die Einrichtung bei Retell still um. Einen
-// Schritt, den sie nicht kennt, beendet die Vorlage ohne Satz des Servers.
+// Rückfragen nach einer Angabe (`ASK_STEPS`), „geschlossen“ (`inform_closed`), der Übergabe (`hand_to_human`) und dem
+// neuen Angebot nach einer Preisänderung (`requote`, nur bei `create_order`). Fest aufgezählt statt aus dem Schema
+// gelesen: Ein neuer Schritt des Servers ändert die Vorlage erst mit einer neuen Version (ADR 0068), sonst schriebe der
+// Abgleich-Takt die Einrichtung bei Retell still um. Einen Schritt, den sie nicht kennt, beendet die Vorlage ohne Satz
+// des Servers.
 const HINT_STEPS = [
   'retry_call',
   'ask_size',
@@ -148,8 +156,10 @@ const HINT_STEPS = [
   'ask_postal_code',
   'ask_district',
   'offer_alternative',
-  'inform_closed',
 ] as const satisfies readonly NextStep[];
+
+// Das Restaurant hat während des Gesprächs geschlossen: Der Gast hört das, und das Gespräch endet.
+const CLOSED_STEP: NextStep = 'inform_closed';
 
 const TOOL_IDS = {
   checkMenuItem: 't_check_menu_item',
@@ -252,8 +262,8 @@ function toolsOf(spec: AgentSpec): RetellCustomTool[] {
       statusVariable: 'check_status',
       speakAfter: true,
     }),
-    // Name und bei Lieferung die volle Adresse gehören zum Angebot (ADR 0070); nie die Rufnummer, die setzt der Server,
-    // und nie ein Betrag oder eine Kennung des Servers.
+    // Name, Notiz und bei Lieferung die volle Adresse gehören zum Angebot (ADR 0070), dazu eine genannte Rufnummer;
+    // welche gilt, entscheidet der Server. Nie ein Betrag oder eine Kennung des Servers.
     tool(spec, {
       toolId: TOOL_IDS.quoteOrder,
       name: 'quote_order',
@@ -291,6 +301,8 @@ function toolsOf(spec: AgentSpec): RetellCustomTool[] {
           const: `{{${RETELL_COMBO_ANSWER_VARIABLE}}}`,
         },
         contact_name: text(TOOL_TEXT.contactName),
+        contact_phone: text(TOOL_TEXT.contactPhone),
+        note: text(TOOL_TEXT.note),
         delivery_address: {
           type: 'object',
           description: TOOL_TEXT.deliveryAddress,
@@ -344,8 +356,15 @@ const NODE = {
   quoteAgain: 'quote_again',
   quoteAsk: 'quote_ask',
   hintBack: 'hint_back',
+  quoteRejected: 'quote_rejected',
   comboHint: 'combo_hint',
   comboAnswer: 'combo_answer',
+  part1: 'part_1',
+  part2: 'part_2',
+  part3: 'part_3',
+  part4: 'part_4',
+  part5: 'part_5',
+  part6: 'part_6',
   summary: 'summary',
   order: 'order',
   requote: 'requote',
@@ -353,8 +372,20 @@ const NODE = {
   endAlreadyOrdered: 'end_already_ordered',
   endUnclear: 'end_unclear',
   endCancel: 'end_cancel',
+  endClosed: 'end_closed',
   endNotCompleted: 'end_not_completed',
+  endHuman: 'end_human',
+  endExistingOrder: 'end_existing_order',
+  endComplaint: 'end_complaint',
+  endNotUnderstood: 'end_not_understood',
 } as const;
+
+const partNodeId = (part: SummaryPartNumber) => `part_${part}` as const;
+// Wohin das Ja auf einen Teil führt: Die Nummern zählen herunter, nach Teil 1 kommt die Zusammenfassung.
+const afterPart = (part: SummaryPartNumber): string => {
+  const next = SUMMARY_PART_NUMBERS.find((number) => number === part - 1);
+  return next === undefined ? NODE.summary : partNodeId(next);
+};
 
 type Equation = readonly [variable: string, value: string];
 
@@ -412,9 +443,13 @@ const toEnd = (prefix: string): RetellEdge[] => [
 
 // Auf die Zusammenfassung und auf die neue Zusammenfassung nach einer Preisänderung antwortet der Gast gleich: Nur das
 // ausdrückliche Ja legt an, Ändern geht zurück in die Aufnahme, Nein endet ohne Bestellung. Will der Gast nur das
-// Angebot nicht mehr, gilt das wie ein Nein auf den Hinweis, und der Server rechnet neu.
-const yesChangeNo = (prefix: string): RetellEdge[] => [
-  byPrompt(`e_${prefix}_yes`, CONDITIONS.yes, NODE.order),
+// Angebot nicht mehr, gilt das wie ein Nein auf den Hinweis, und der Server rechnet neu. Auf einen Teil einer großen
+// Bestellung antwortet er ebenso; dort führt sein Ja nur zum nächsten Teil.
+const yesChangeNo = (
+  prefix: string,
+  yes: { readonly when: string; readonly to: string } = { when: CONDITIONS.yes, to: NODE.order },
+): RetellEdge[] => [
+  byPrompt(`e_${prefix}_yes`, yes.when, yes.to),
   byPrompt(`e_${prefix}_combo_off`, CONDITIONS.comboOff, NODE.comboAnswer),
   byPrompt(`e_${prefix}_change`, CONDITIONS.change, NODE.take),
   byPrompt(`e_${prefix}_no`, CONDITIONS.no, NODE.endCancel),
@@ -453,6 +488,16 @@ const ORDER_EDGES: readonly RetellEdge[] = [
     ],
     NODE.requote,
   ),
+  // Der Kern hat die Bestellung abgelehnt, etwa weil ein Gericht seit dem Vorlesen ausverkauft ist. Angelegt ist nichts,
+  // und das hört der Gast zuerst; dann wird das Angebot neu gerechnet, und dessen Antwort nennt den Grund.
+  byValues(
+    'e_order_rejected',
+    [
+      [ORDER.ok, 'true'],
+      [ORDER.outcome, 'order_rejected'],
+    ],
+    NODE.quoteRejected,
+  ),
   byValues(
     'e_order_human',
     [
@@ -485,15 +530,32 @@ const endNode = (id: string, name: string, sentence: string): RetellNode => ({
   instruction: fixed(sentence),
 });
 
+// Ein Ende, das der Gast von jedem Knoten aus erreicht, sobald seine Bedingung zutrifft.
+const globalEnd = (
+  id: string,
+  name: string,
+  end: (typeof GLOBAL_ENDS)[keyof typeof GLOBAL_ENDS],
+): RetellNode => ({
+  ...endNode(id, name, end.sentence),
+  global_node_setting: {
+    condition: end.condition,
+    positive_finetune_examples: end.examples.map(transcript),
+    negative_finetune_examples: end.counterExamples.map(transcript),
+  },
+});
+
 // Das Angebot beim Server anlegen, ohne Wort an den Gast: Der Server antwortet schnell, ein Wartesatz hielte nur auf.
-const quoteNode = (id: string, name: string, next: string): RetellNode => ({
+// `says`: ein fester Satz, den der Gast ganz hört, bevor es mit der Antwort weitergeht.
+const quoteNode = (id: string, name: string, next: string, says?: string): RetellNode => ({
   id,
   name,
   type: 'function',
   tool_id: TOOL_IDS.quoteOrder,
   tool_type: 'local',
   wait_for_result: true,
-  speak_during_execution: false,
+  ...(says === undefined
+    ? { speak_during_execution: false }
+    : { speak_during_execution: true, interruption_sensitivity: 0, instruction: fixed(says) }),
   // Nach dem Ausführungsstatus, nicht erst über die Sonst-Kante: Vor ihr wägt Retell die Bedingungen globaler Knoten
   // ab, und „Mensch“ beendete das Gespräch, obwohl der Server geantwortet hat.
   edges: [
@@ -501,6 +563,38 @@ const quoteNode = (id: string, name: string, next: string): RetellNode => ({
     byValues(`e_${id}_failure`, [[QUOTE.status, 'failure']], next),
   ],
   else_edge: otherwise(`e_${id}`, next),
+});
+
+// Nach einem gelungenen Angebot: gleich die Zusammenfassung, oder bei einer großen Bestellung zuerst der Teil, mit dem
+// der Server beginnt.
+const quoteReads = (prefix: string): RetellEdge[] => {
+  const reads = (id: string, start: SummaryStart, to: string): RetellEdge =>
+    byValues(
+      id,
+      [
+        [QUOTE.ok, 'true'],
+        [QUOTE.next, 'proceed'],
+        [RETELL_QUOTE_START_VARIABLE, start],
+      ],
+      to,
+    );
+  return [
+    reads(`e_${prefix}_ok`, 'summary', NODE.summary),
+    ...SUMMARY_PART_NUMBERS.map((part) =>
+      reads(`e_${prefix}_part_${part}`, `part_${part}`, partNodeId(part)),
+    ),
+  ];
+};
+
+// Ein Teil einer großen Bestellung. Nicht unterbrechbar wie die Zusammenfassung: Der Gast hört jedes Gericht, bevor er
+// Ja sagt. Ein Teil führt fest zum nächsten, der letzte zur Zusammenfassung.
+const partNode = (part: SummaryPartNumber): RetellNode => ({
+  id: partNodeId(part),
+  name: `Bestellung in Teilen (noch ${part})`,
+  type: 'conversation',
+  instruction: fixed(retellOrderPartText(part)),
+  interruption_sensitivity: 0,
+  edges: yesChangeNo(`part_${part}`, { when: CONDITIONS.partYes, to: afterPart(part) }),
 });
 
 // Wohin die Antwort des Servers führt. Erst die Fehler und die Übergabe, dann die Zusammenfassung; Retell prüft die
@@ -533,14 +627,7 @@ const quoteCheckNode = (
       ],
       NODE.endNotCompleted,
     ),
-    byValues(
-      `e_${prefix}_ok`,
-      [
-        [QUOTE.ok, 'true'],
-        [QUOTE.next, 'proceed'],
-      ],
-      NODE.summary,
-    ),
+    ...quoteReads(prefix),
     byValues(
       `e_${prefix}_combo`,
       [
@@ -558,6 +645,14 @@ const quoteCheckNode = (
         ],
         NODE.quoteAsk,
       ),
+    ),
+    byValues(
+      `e_${prefix}_${CLOSED_STEP}`,
+      [
+        [QUOTE.ok, 'true'],
+        [QUOTE.next, CLOSED_STEP],
+      ],
+      NODE.endClosed,
     ),
     // Der Satz des Servers nur bei einem bekannten nächsten Schritt, der keine Übergabe ist.
     ...HINT_STEPS.map((step) =>
@@ -698,15 +793,19 @@ function takingNodes(spec: AgentSpec): RetellNode[] {
       else_edge: otherwise('e_quote_again_else', NODE.take),
     },
     {
-      // Die Rückfrage nach Name oder Straße ist der Satz des Servers. Auf die Antwort des Gastes legt die KI das Angebot
-      // neu an; die Argumente erzeugt sie dort aus dem ganzen Gespräch. Keine Kante „immer“: Sie überginge auch einen
-      // Gast, der doch nichts bestellen will oder einen Menschen verlangt (globaler Knoten).
+      // Die Rückfrage nach Name, Straße oder Rufnummer ist der Satz des Servers. Auf die Antwort des Gastes legt die KI
+      // das Angebot neu an; die Argumente erzeugt sie dort aus dem ganzen Gespräch. Sagt er mehr als die Angabe, geht es
+      // zurück in die Aufnahme: Nur dort prüft die KI Gerichte und sagt, was nicht geht. Keine Kante „immer“: Sie
+      // überginge auch einen Gast, der doch nichts bestellen will oder einen Menschen verlangt (globaler Knoten).
       id: NODE.quoteAsk,
       name: 'Angabe für das Angebot S5',
       type: 'conversation',
       instruction: fixed(SERVER_HINT),
       responsiveness: LISTENING_RESPONSIVENESS,
-      edges: [byPrompt('e_quote_ask_cancel', CONDITIONS.cancel, NODE.endCancel)],
+      edges: [
+        byPrompt('e_quote_ask_cancel', CONDITIONS.cancel, NODE.endCancel),
+        byPrompt('e_quote_ask_change', CONDITIONS.askChange, NODE.take),
+      ],
       else_edge: otherwise('e_quote_ask_else', NODE.quote),
     },
     {
@@ -717,6 +816,7 @@ function takingNodes(spec: AgentSpec): RetellNode[] {
       always_edge: always('e_hint_back', NODE.take),
     },
     ...comboNodes(),
+    ...SUMMARY_PART_NUMBERS.map(partNode),
     {
       // Nicht unterbrechbar: Ein „ja, ja“ mitten im Vorlesen legte sonst an, bevor der Gast die Summe gehört hat.
       id: NODE.summary,
@@ -727,16 +827,14 @@ function takingNodes(spec: AgentSpec): RetellNode[] {
       edges: yesChangeNo('summary'),
     },
     endNode(NODE.endCancel, 'Ende ohne Bestellung S10', END_WITHOUT_ORDER),
-    {
-      // Zugleich der globale Ausweg (Studio-Knoten `ticket`): Will der Gast einen Menschen oder beschwert er sich,
-      // endet das Gespräch von überall hier. Auch die Übergabe nach `create_order` endet hier; angelegt ist dann nichts.
-      ...endNode(NODE.endNotCompleted, 'Ende, nicht abgeschlossen', END_NOT_COMPLETED),
-      global_node_setting: {
-        condition: HUMAN_CONDITION,
-        positive_finetune_examples: HUMAN_EXAMPLES.map(transcript),
-        negative_finetune_examples: NOT_HUMAN_EXAMPLES.map(transcript),
-      },
-    },
+    endNode(NODE.endClosed, 'Ende, geschlossen', END_CLOSED),
+    // Auch die Übergabe nach `create_order` endet hier; angelegt ist dann nichts.
+    endNode(NODE.endNotCompleted, 'Ende, nicht abgeschlossen', END_NOT_COMPLETED),
+    // Von überall erreichbar, je Lage mit eigenem Satz.
+    globalEnd(NODE.endHuman, 'Ende, Mensch gewünscht', GLOBAL_ENDS.human),
+    globalEnd(NODE.endExistingOrder, 'Ende, laufende Bestellung', GLOBAL_ENDS.existingOrder),
+    globalEnd(NODE.endComplaint, 'Ende, Beschwerde', GLOBAL_ENDS.complaint),
+    globalEnd(NODE.endNotUnderstood, 'Ende, nicht verstanden', GLOBAL_ENDS.notUnderstood),
   ];
 }
 
@@ -758,6 +856,12 @@ function orderingNodes(): RetellNode[] {
       edges: [...ORDER_EDGES],
       else_edge: otherwise('e_order_else', NODE.endUnclear),
     },
+    quoteNode(
+      NODE.quoteRejected,
+      'Angebot nach Ablehnung',
+      NODE.quoteCheck,
+      RETELL_ORDER_REJECTED_TEXT,
+    ),
     {
       // Der Preis hat sich geändert, der Server hat ein neues Angebot abgelegt: der Satz des Servers, die neue
       // Zusammenfassung und wieder die Frage nach dem Ja.
@@ -790,14 +894,26 @@ const PLACES: Readonly<Record<(typeof NODE)[keyof typeof NODE], readonly [number
   hint_back: [4, -1],
   combo_hint: [6, 1],
   combo_answer: [7, 1],
+  part_6: [5, -2],
+  part_5: [6, -2],
+  part_4: [7, -2],
+  part_3: [8, -2],
+  part_2: [9, -2],
+  part_1: [10, -2],
   summary: [5, 0],
   order: [6, 0],
   requote: [7, -1],
+  quote_rejected: [6, -1],
   end_ordered: [8, 0],
   end_already_ordered: [8, -1],
   end_unclear: [8, 1],
   end_cancel: [9, 0],
+  end_closed: [9, -1],
   end_not_completed: [9, 1],
+  end_human: [10, 0],
+  end_existing_order: [10, 1],
+  end_complaint: [11, 0],
+  end_not_understood: [11, 1],
 };
 const COLUMN_WIDTH = 640;
 // Hoch genug für den längsten Knoten, die Verzweigung nach dem Angebot.

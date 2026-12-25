@@ -53,6 +53,7 @@ function portWith(createOrder: OrderCheckPort['createOrder']): OrderCheckPort {
     checkOpeningState: unused,
     findKnownCustomer: unused,
     expectsContactName: unused,
+    isRestaurantPhone: unused,
     saveQuote: unused,
     supersedeQuotes: unused,
     openCallbackTicket: unused,

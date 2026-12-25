@@ -6,6 +6,7 @@ import {
   checkOrderQuote,
   createOrderFromQuote,
   findKnownCustomer,
+  isRestaurantPhone,
   openCallbackTicket,
   orderForQuote,
   readQuoteDraft,
@@ -95,7 +96,8 @@ type ComboHint = Extract<SavedOrderQuoteCheck, { readonly outcome: 'combo_hint' 
 // zurueckgerollt (bei `saveQuote` nur sein Savepoint); ein Angebot, das die KI nie vorlesen kann, bleibt so nicht bis
 // zum Gespraechsende liegen. Das Ungueltigmachen der aelteren Angebote davor wird trotzdem festgeschrieben, denn die
 // Bestellung hat sich geaendert, ob ein neues Angebot entsteht oder nicht. Ebenso ein Kombi-Hinweis: Kann die KI ihn nicht
-// sagen, ist er nicht gemerkt. `draft`: der abgelegte Entwurf, fuer Name und Adresse der Zusammenfassung.
+// sagen, ist er nicht gemerkt. `draft`: der abgelegte Entwurf, aus dem die Zusammenfassung Name, Adresse, Rufnummer
+// und Notiz nennt.
 export type QuoteSeal = (saved: SavedQuoteOk | ComboHint, draft: SavedQuoteDraft) => boolean;
 
 // Was `create_order` festschreiben will: eine neue Bestellung (mit dem Ergebnis `ordered`) oder nach einer
@@ -126,14 +128,22 @@ export interface OrderCheckPort {
     args: CheckMenuItemArgs,
     ctx: OrderCheckContext,
   ) => Promise<MenuItemCheck>;
-  readonly checkDeliveryAddress: (args: ValidateAddressArgs) => Promise<AddressCheck>;
+  // `postalCodeConfirmed`: Der Gast wurde schon gefragt, ob seine Postleitzahl zur Strasse passt; jetzt gilt sein Wort.
+  readonly checkDeliveryAddress: (
+    args: ValidateAddressArgs,
+    options: { readonly postalCodeConfirmed: boolean },
+  ) => Promise<AddressCheck>;
   readonly checkOpeningState: (ctx: OrderCheckContext) => Promise<OpeningCheck>;
   readonly findKnownCustomer: (ctx: OrderCheckContext) => Promise<KnownCustomerCheck>;
   // Ob das Restaurant fuer diese Bestellart einen Namen erwartet (`expectsContactName` des Kerns mit seiner Einstellung).
   readonly expectsContactName: (orderType: OrderType) => Promise<boolean>;
+  // Ob die uebermittelte Nummer die des Restaurants selbst ist, etwa ueber eine Rufumleitung. Sie gehoert keinem Gast und
+  // zaehlt fuer ein Angebot als „keine Nummer".
+  readonly isRestaurantPhone: (phone: string) => Promise<boolean>;
   // Legt ein Angebot unter dem Gespraech des Anrufs ab und macht in derselben Transaktion die aelteren ungueltig, auch
-  // wenn das Siegel ablehnt oder wirft. Name und Adresse kommen aus den Argumenten, die Rufnummer nur aus `ctx`; mit
-  // `use_remembered_address` schlaegt der Port die Adresse zu dieser Rufnummer nach.
+  // wenn das Siegel ablehnt oder wirft. Name und Adresse kommen aus den Argumenten, die Rufnummer aus `ctx`; nur wenn dort
+  // keine steht, zaehlt die aus den Argumenten. Mit `use_remembered_address` schlaegt der Port die
+  // Adresse zur Rufnummer aus `ctx` nach.
   readonly saveQuote: (
     args: QuoteOrderArgs,
     ctx: CheckCallContext,
@@ -270,9 +280,11 @@ export function tenantCheckPort(
   const provider = options.provider ?? 'retell';
   return {
     checkMenuItem: (args, ctx) => withTenant(tenantId, (tx) => checkMenuItem(tx, args, ctx)),
-    checkDeliveryAddress: (args) => withTenant(tenantId, (tx) => checkDeliveryAddress(tx, args)),
+    checkDeliveryAddress: (args, options) =>
+      withTenant(tenantId, (tx) => checkDeliveryAddress(tx, args, options)),
     checkOpeningState: (ctx) => withTenant(tenantId, (tx) => checkOpeningState(tx, ctx)),
     findKnownCustomer: (ctx) => withTenant(tenantId, (tx) => findKnownCustomer(tx, ctx)),
+    isRestaurantPhone: (phone) => withTenant(tenantId, (tx) => isRestaurantPhone(tx, phone)),
     expectsContactName: (orderType) =>
       withTenant(tenantId, (tx) => tenantExpectsContactName(tx, orderType)),
     saveQuote: (args, ctx, seal) => saveQuote(tenantId, provider, args, ctx, seal),
@@ -425,13 +437,15 @@ async function addressedOf(
   return { args: { ...args, delivery_address: address }, remembered: true };
 }
 
-// Der Entwurf des Angebots: Positionen, Name und Adresse aus den Argumenten, die Rufnummer nur vom Server. Eine genannte
-// Adresse ohne Strasse oder Hausnummer kommt hier nicht an; der Handler fragt vorher nach. Gewuenschte Kombis stehen
-// nicht darin, der Kern ordnet sie zu.
+// Der Entwurf des Angebots: Positionen, Name, Notiz und Adresse aus den Argumenten, die Rufnummer vom Server; nur ohne
+// uebermittelte zaehlt die genannte. Eine genannte Adresse ohne Strasse oder Hausnummer kommt hier
+// nicht an; der Handler fragt vorher nach. Gewuenschte Kombis stehen nicht darin, der Kern ordnet sie zu.
 function draftOf({ args, remembered }: Addressed, callerPhone: string | null): ConversationDraft {
+  const phone = callerPhone ?? args.contact_phone;
   const contact = {
     ...(args.contact_name === undefined ? {} : { contact_name: args.contact_name }),
-    ...(callerPhone === null ? {} : { contact_phone: callerPhone }),
+    ...(phone === undefined ? {} : { contact_phone: phone }),
+    ...(args.note === undefined ? {} : { note: args.note }),
   };
   if (args.order_type !== 'delivery') {
     return { order_type: args.order_type, items: args.items, ...contact };

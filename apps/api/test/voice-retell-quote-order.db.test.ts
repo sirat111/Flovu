@@ -57,6 +57,7 @@ const POSTAL = '99941';
 // Die Nummer, wie Retell sie im Anruf schickt (E.164), und wie sie im Log nie stehen darf.
 const CALLER = '+493023125402';
 const CALLER_SPOKEN = '+49 30 23125 402';
+const NOTE = 'bitte leise klopfen (erfunden)';
 
 // Pizza 990, zwei Stueck; Lieferung in die Zone mit Gebuehr 250 und 35 Minuten.
 const PICKUP_TOTAL = 1980;
@@ -370,7 +371,7 @@ describe('POST /api/voice/retell/functions — only the latest quote of a call c
 
   it.each([
     ['a missing name', { contact_name: '.' }],
-    ['invalid arguments', { contact_phone: CALLER_SPOKEN }],
+    ['invalid arguments', { phone: CALLER_SPOKEN }],
   ])('%s after a valid quote makes it invalid', async (_label, change) => {
     const callId = fakeProviderId('call_after');
     const first = quoteIdOf(await ask(app, callId, pickupArgs()));
@@ -450,7 +451,7 @@ describe('POST /api/voice/retell/functions — quote_order on a call it may not 
   });
 
   it.each([
-    ['invalid arguments', { contact_phone: CALLER_SPOKEN }],
+    ['invalid arguments', { phone: CALLER_SPOKEN }],
     ['a missing name', { contact_name: '.' }],
   ])(
     'two restaurants: %s from the agent of A on a call of B is handed over and leaves the quote of B valid',
@@ -510,7 +511,7 @@ describe('POST /api/voice/retell/functions — quote_order on a call it may not 
 });
 
 describe('POST /api/voice/retell/functions — quote_order leaves no personal data in the log', () => {
-  it('neither name, street, number nor a summary reaches the log', async () => {
+  it('neither name, street, number, note nor a summary reaches the log', async () => {
     const lines: string[] = [];
     const app = buildVoiceApp({ log: collectingLog(lines) });
     const summaries: string[] = [];
@@ -520,21 +521,26 @@ describe('POST /api/voice/retell/functions — quote_order leaves no personal da
         pickupArgs(),
         deliveryArgs(),
         { ...pickupArgs(), contact_name: '.' },
-        { ...pickupArgs(), contact_phone: CALLER_SPOKEN },
+        { ...pickupArgs(), phone: CALLER_SPOKEN },
       ]) {
         const res = await ask(app, callId, args);
         const summary = bodyOf(res)['summary'];
         if (typeof summary === 'string') summaries.push(summary);
       }
+      const spoken = { ...deliveryArgs(), contact_phone: CALLER_SPOKEN, note: NOTE };
+      const res = await ask(app, fakeProviderId('call_log_spoken'), spoken, { phone: null });
+      expect(bodyOf(res)['summary']).toContain(NOTE);
+      summaries.push(String(bodyOf(res)['summary']));
     } finally {
       await app.close();
     }
-    expect(summaries).toHaveLength(2);
+    expect(summaries).toHaveLength(3);
     const log = withoutClock(lines.join('\n'));
     expect(log).toContain('quote_order');
     for (const secret of [
       NAME,
       STREET,
+      NOTE,
       ...phoneForms(CALLER_SPOKEN),
       CALLER.slice(3),
       ...summaries,
@@ -770,7 +776,7 @@ describe('POST /api/voice/retell/functions — a held call on the way without a 
         callId,
       ]);
 
-      const res = await ask(app, callId, { ...pickupArgs(), contact_phone: CALLER_SPOKEN });
+      const res = await ask(app, callId, { ...pickupArgs(), phone: CALLER_SPOKEN });
 
       expectHandOver(res);
       const checks = logEntries(lines).filter(

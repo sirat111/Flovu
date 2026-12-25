@@ -187,11 +187,70 @@ describe('checkDeliveryAddress with a postal code', () => {
     });
   });
 
-  it('decides by postal code alone when a street is given as well', async () => {
+  // Die Strassenliste kann Luecken haben: Eine unbekannte Strasse lehnt nichts ab.
+  it('decides by postal code alone when the own area does not know the street', async () => {
     expect(await check({ street: 'Fremdweg (erfunden)', postal_code: POSTAL.centre })).toEqual({
       ...IN_CENTRE,
       zone_id: centreZone,
     });
+  });
+});
+
+// Eine falsch verstandene PLZ schickt den Fahrer in den falschen Ort. Die Strassenliste des eigenen Gebiets zeigt sie.
+describe('checkDeliveryAddress with a street that does not belong to the postal code', () => {
+  const ELSEWHERE = { outcome: 'street_elsewhere', next_step: 'ask_postal_code' } as const;
+
+  it('asks about the postal code when the own area knows the street only under another one', async () => {
+    expect(
+      await check({
+        street: 'Prüfgasse (erfunden)',
+        postal_code: POSTAL.shared,
+        city_district: NORTH,
+      }),
+    ).toEqual({ ...ELSEWHERE, postal_codes: [POSTAL.centre] });
+  });
+
+  it.each([
+    ['asks for a district', POSTAL.shared],
+    ['refuses the address', POSTAL.outside],
+    ['hands over to a person', POSTAL.noFee],
+  ])('asks about it before it %s', async (_label, postalCode) => {
+    expect(await check({ street: 'Prüfgasse (erfunden)', postal_code: postalCode })).toEqual({
+      ...ELSEWHERE,
+      postal_codes: [POSTAL.centre],
+    });
+  });
+
+  it('names every other postal code of the street once', async () => {
+    expect(
+      await check({ street: 'doppelweg (ERFUNDEN)', postal_code: TWINS.lonely.postal }),
+    ).toEqual({ ...ELSEWHERE, postal_codes: [POSTAL.centre, POSTAL.shared] });
+  });
+
+  it('is content when the street lies under this postal code, too', async () => {
+    expect(
+      await check({ street: 'Doppelweg (erfunden)', postal_code: ` ${POSTAL.centre} ` }),
+    ).toEqual({ ...IN_CENTRE, zone_id: centreZone });
+  });
+
+  // Bleibt der Gast dabei, gilt sein Wort; die Liste entscheidet nie allein.
+  it('takes the postal code the caller has confirmed', async () => {
+    const args = {
+      street: 'Doppelweg (erfunden)',
+      postal_code: POSTAL.outside,
+    };
+    const confirmed = await withTenant(tenantId, (tx) =>
+      checkDeliveryAddress(tx, args, { postalCodeConfirmed: true }),
+    );
+    expect(confirmed).toEqual({ outcome: 'outside_area', next_step: 'offer_alternative' });
+  });
+
+  it('never learns from the area of another restaurant', async () => {
+    const other = await seedTenant(migrator, { name: 'Pizzeria Nachbar-Adresse (erfunden)' });
+    await seedDeliveryZone(migrator, other.id, { name: NORTH, postalCode: POSTAL.shared });
+    const args = { street: 'Prüfgasse (erfunden)', postal_code: POSTAL.shared };
+    const answer = await withTenant(other.id, (tx) => checkDeliveryAddress(tx, args));
+    expect(answer.outcome).toBe('in_area');
   });
 });
 

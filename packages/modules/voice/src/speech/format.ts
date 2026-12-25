@@ -13,6 +13,11 @@ export function euro(cents: number): string {
 // Statt „0,00 € Liefergebühr“, was die KI als „null Euro“ vorliest.
 export const FREE_DELIVERY = 'Die Lieferung ist kostenlos.';
 
+// „99901“ als „9 9 9 0 1“: Sonst liest die KI eine Zahl vor, die der Gast nicht mit seiner Postleitzahl vergleichen kann.
+export function digitByDigit(code: string): string {
+  return [...code.replace(/\s+/gu, '')].join(' ');
+}
+
 // Eine Uhrzeit des Restaurants („22:00" oder „22:00:00") ohne Sekunden.
 export function clock(timeOfDay: string): string {
   return timeOfDay.slice(0, 5);

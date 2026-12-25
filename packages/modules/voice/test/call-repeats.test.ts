@@ -13,6 +13,7 @@ import {
   type MenuItemCheck,
   type OrderCheckAnswer,
   type OrderCheckReport,
+  type SavedOrderQuoteCheck,
 } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 
@@ -55,6 +56,11 @@ const askChoice = (group: string): MenuItemCheck => ({
   groups: [{ group_id: GROUP, name: group, choices: [{ choice_id: CHOICE, name: 'Joghurt' }] }],
 });
 
+const PICKUP = {
+  order_type: 'pickup',
+  items: [{ item_id: ITEM, variant_id: VARIANT, quantity: 1, option_ids: [] }],
+};
+
 function unused(): never {
   throw new Error('not expected here');
 }
@@ -64,15 +70,23 @@ function conversation(repeats: CallRepeats = createCallRepeats().of('tenant', 'c
   const reports: OrderCheckReport[] = [];
   const ask = async (
     call: CheckCall,
-    core: { readonly dish?: MenuItemCheck; readonly address?: AddressCheck },
+    core: {
+      readonly dish?: MenuItemCheck;
+      readonly address?: AddressCheck;
+      readonly confirmed?: AddressCheck;
+      readonly quote?: SavedOrderQuoteCheck;
+      readonly nameExpected?: boolean;
+    },
   ): Promise<OrderCheckAnswer> => {
     const checks: OrderCheckPort = {
       checkMenuItem: async () => core.dish ?? unused(),
-      checkDeliveryAddress: async () => core.address ?? unused(),
-      expectsContactName: async () => unused(),
+      checkDeliveryAddress: async (_args, { postalCodeConfirmed }) =>
+        (postalCodeConfirmed ? core.confirmed : core.address) ?? unused(),
+      isRestaurantPhone: async () => false,
+      expectsContactName: async () => core.nameExpected ?? unused(),
       checkOpeningState: async () => unused(),
       findKnownCustomer: async () => unused(),
-      saveQuote: async () => unused(),
+      saveQuote: async () => core.quote ?? unused(),
       openCallbackTicket: async () => unused(),
       supersedeQuotes: async () => undefined,
       createOrder: async () => unused(),
@@ -98,8 +112,23 @@ function conversation(repeats: CallRepeats = createCallRepeats().of('tenant', 'c
     reports,
     dish: (dish: MenuItemCheck) =>
       ask({ name: 'check_menu_item', args: { query: 'Vesuvio' } }, { dish }),
-    address: (address: AddressCheck) =>
-      ask({ name: 'validate_address', args: { postal_code: '99901' } }, { address }),
+    address: (address: AddressCheck, confirmed?: AddressCheck) =>
+      ask(
+        { name: 'validate_address', args: { postal_code: '99901' } },
+        { address, ...(confirmed === undefined ? {} : { confirmed }) },
+      ),
+    quoteOf: (quote: SavedOrderQuoteCheck, args: object) =>
+      ask({ name: 'quote_order', args: { ...PICKUP, ...args } }, { quote, nameExpected: false }),
+    quote: (quote: SavedOrderQuoteCheck, dishes = 1) =>
+      ask(
+        {
+          name: 'quote_order',
+          args: { ...PICKUP, items: Array.from({ length: dishes }, () => PICKUP.items[0]) },
+        },
+        { quote, nameExpected: false },
+      ),
+    namelessQuote: (args: object = {}) =>
+      ask({ name: 'quote_order', args: { ...PICKUP, ...args } }, { nameExpected: true }),
     invalidDish: () => ask({ name: 'check_menu_item', args: { note: 'x' } }, {}),
     invalidAddress: () => ask({ name: 'validate_address', args: {} }, {}),
     invalidQuote: () => ask({ name: 'quote_order', args: {} }, {}),
@@ -153,10 +182,24 @@ describe('invalid calls in a row', () => {
     expect(answer.say).not.toBe('');
   });
 
-  // Den Weg nach ungültigen Argumenten führt dort der Ablauf der Vorlage.
-  it('leaves quote_order as it is', async () => {
+  // Den Weg nach ungültigen Argumenten führt dort der Ablauf der Vorlage: einmal still, dann die Bitte, die Bestellung
+  // noch einmal zu sagen. Der Server sagt nur, wann Schluss ist.
+  it('leaves quote_order as it is until it was wrong five times in a row', async () => {
     const call = conversation();
-    for (let i = 0; i < 6; i += 1) expect(await call.invalidQuote()).toMatchObject(SILENT);
+    for (let i = 0; i < 4; i += 1) expect(await call.invalidQuote()).toMatchObject(SILENT);
+    expect(await call.invalidQuote()).toMatchObject({
+      ok: false,
+      error: 'check_failed',
+      next_step: 'hand_to_human',
+    });
+    expect(call.reports.at(-1)?.error_class).toBe('invalid_repeatedly');
+  });
+
+  it('starts over for quote_order after a valid call', async () => {
+    const call = conversation();
+    for (let i = 0; i < 4; i += 1) await call.invalidQuote();
+    await call.namelessQuote();
+    for (let i = 0; i < 4; i += 1) expect(await call.invalidQuote()).toMatchObject(SILENT);
   });
 });
 
@@ -235,12 +278,159 @@ describe('the same question again and again', () => {
     expect(third.say).toMatch(/abholen\?$/);
   });
 
+  // Ein Ortsteil, den die KI nie versteht: Der Gast hört die Frage einige Male, dann ist Schluss.
+  it('ends when the same question about the address comes a fifth time', async () => {
+    const district: AddressCheck = {
+      outcome: 'ambiguous',
+      next_step: 'ask_district',
+      candidates: [
+        { postal_code: '99901', city_district: 'Nord (erfunden)' },
+        { postal_code: '99901', city_district: 'Süd (erfunden)' },
+      ],
+    };
+    const call = conversation();
+    for (let i = 0; i < 4; i += 1) {
+      expect(await call.address(district)).toMatchObject({ ok: true });
+    }
+    expect(await call.address(district)).toMatchObject({
+      ok: false,
+      error: 'check_failed',
+      next_step: 'hand_to_human',
+    });
+    expect(call.reports.at(-1)?.error_class).toBe('asked_too_often');
+  });
+
+  // Bei `quote_order` spricht die Vorlage genau den Satz des Servers; ein Ausweg-Satz käme dort nicht an die richtige
+  // Stelle, darum endet das Gespräch dort früher.
+  it.each<[string, SavedOrderQuoteCheck]>([
+    [
+      'the district',
+      {
+        outcome: 'ambiguous',
+        next_step: 'ask_district',
+        candidates: [
+          { postal_code: '99901', city_district: 'Nord (erfunden)' },
+          { postal_code: '99901', city_district: 'Süd (erfunden)' },
+        ],
+      },
+    ],
+    [
+      'a dish that is not available',
+      {
+        outcome: 'item_rejected',
+        next_step: 'offer_alternative',
+        error: 'item_unavailable',
+        item_index: 0,
+      },
+    ],
+  ])('ends when a quote fails on %s for the third time', async (_label, quote) => {
+    const call = conversation();
+    const first = await call.quote(quote);
+    expect(await call.quote(quote)).toEqual(first);
+    expect(await call.quote(quote)).toMatchObject({
+      ok: false,
+      tool: 'quote_order',
+      error: 'check_failed',
+      next_step: 'hand_to_human',
+    });
+    expect(call.reports.at(-1)?.error_class).toBe('asked_too_often');
+  });
+
+  // Zu einem Angebot mit vielen Gerichten fehlt nach jedem genannten noch eins, immer mit demselben Satz.
+  it('goes on as long as the guest adds the dishes of a combo, and ends when none comes', async () => {
+    const call = conversation();
+    const incomplete = { outcome: 'combo_incomplete', next_step: 'ask_choice' } as const;
+    for (let dishes = 1; dishes <= 6; dishes += 1) {
+      expect(await call.quote(incomplete, dishes)).toMatchObject({ result: incomplete });
+    }
+    expect(await call.quote(incomplete, 6)).toMatchObject({ result: incomplete });
+    expect(await call.quote(incomplete, 6)).toMatchObject({ next_step: 'hand_to_human' });
+  });
+
+  // Ein anderes Gericht oder ein anderes Angebot ist Fortschritt, auch wenn der Satz derselbe bleibt.
+  it('goes on as long as the guest changes the dishes or the offer', async () => {
+    const call = conversation();
+    const incomplete = { outcome: 'combo_incomplete', next_step: 'ask_choice' } as const;
+    const unavailable = {
+      outcome: 'combo_unavailable',
+      next_step: 'offer_alternative',
+      combo_index: 0,
+    } as const;
+    for (const id of [ITEM, VARIANT, GROUP, CHOICE]) {
+      const items = [{ ...PICKUP.items[0], item_id: id }];
+      expect(await call.quoteOf(incomplete, { items })).toMatchObject({ result: incomplete });
+      const combos = [{ offer_id: id }];
+      expect(await call.quoteOf(unavailable, { combos })).toMatchObject({ result: unavailable });
+    }
+    const same = { combos: [{ offer_id: ITEM }] };
+    expect(await call.quoteOf(unavailable, same)).toMatchObject({ result: unavailable });
+    expect(await call.quoteOf(unavailable, same)).toMatchObject({ next_step: 'hand_to_human' });
+  });
+
+  it('counts the question for the name, whatever the guest adds in between', async () => {
+    const call = conversation();
+    for (const id of [ITEM, VARIANT]) {
+      const items = [{ ...PICKUP.items[0], item_id: id }];
+      expect(await call.namelessQuote({ items })).toMatchObject({
+        result: { next_step: 'ask_name' },
+      });
+    }
+    expect(await call.namelessQuote()).toMatchObject({ next_step: 'hand_to_human' });
+  });
+
+  it('ends when the name is missing for the third time', async () => {
+    const call = conversation();
+    for (let i = 0; i < 2; i += 1) {
+      expect(await call.namelessQuote()).toMatchObject({ result: { next_step: 'ask_name' } });
+    }
+    expect(await call.namelessQuote()).toMatchObject({ next_step: 'hand_to_human' });
+  });
+
   it('keeps to the length of a spoken sentence', async () => {
     const call = conversation();
     const long = askSize('V'.repeat(MAX_SPOKEN_LENGTH));
     for (let i = 0; i < 3; i += 1) {
       expect((await call.dish(long)).say.length).toBeLessThanOrEqual(MAX_SPOKEN_LENGTH);
     }
+  });
+});
+
+// Die Liste der Straßen hat Lücken: Bleibt der Gast bei seiner Postleitzahl, gilt sie.
+describe('a street that does not belong to the postal code', () => {
+  const ELSEWHERE: AddressCheck = {
+    outcome: 'street_elsewhere',
+    next_step: 'ask_postal_code',
+    postal_codes: ['99902'],
+  };
+  const OUTSIDE: AddressCheck = { outcome: 'outside_area', next_step: 'offer_alternative' };
+
+  it('asks once and then takes the word of the caller', async () => {
+    const call = conversation();
+    expect(await call.address(ELSEWHERE, OUTSIDE)).toMatchObject({ result: ELSEWHERE });
+    expect(await call.address(ELSEWHERE, OUTSIDE)).toMatchObject({ result: OUTSIDE });
+  });
+
+  it('asks again when the caller moves to a street of another postal code', async () => {
+    const call = conversation();
+    const other: AddressCheck = { ...ELSEWHERE, postal_codes: ['99903'] };
+    expect(await call.address(ELSEWHERE, OUTSIDE)).toMatchObject({ result: ELSEWHERE });
+    expect(await call.address(other, OUTSIDE)).toMatchObject({ result: other });
+    expect(await call.address(other, OUTSIDE)).toMatchObject({ result: OUTSIDE });
+  });
+
+  it('names the postal code it knows, digit by digit', async () => {
+    const { say } = await conversation().address(ELSEWHERE);
+    expect(say).toContain('9 9 9 0 2');
+    expect(say).toMatch(/\?$/);
+  });
+
+  it('names none when there are several', async () => {
+    const { say } = await conversation().address({
+      ...ELSEWHERE,
+      postal_codes: ['99902', '99903'],
+    });
+    expect(say).not.toMatch(/\d/);
+    expect(say).toMatch(/Postleitzahl.*\?$/);
   });
 });
 

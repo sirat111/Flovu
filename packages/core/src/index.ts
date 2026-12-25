@@ -523,6 +523,7 @@ export { checkDeliveryZone, type DeliveryZoneCheck } from './delivery-zone-check
 export { checkDeliveryAddress } from './check-delivery-address.js';
 export { checkOpeningState } from './check-opening-state.js';
 export { findKnownCustomer, rememberedAddressOf } from './find-known-customer.js';
+export { isRestaurantPhone } from './phone-key-rule.js';
 export { setTenantAreaCode } from './tenant-area-code.js';
 // Zweite Nummer zum Durchstellen (Nachtrag ADR 0013)
 export { readTenantTransferPhone, setTenantTransferPhone } from './tenant-transfer-phone.js';

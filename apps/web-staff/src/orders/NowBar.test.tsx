@@ -85,6 +85,30 @@ describe('NowBar: unquittierte KI-Bestellung', () => {
     expect(onAcknowledge).toHaveBeenCalledTimes(1);
   });
 
+  it('sagt, wenn der Gast nicht zurückzurufen ist und wenn er womöglich doppelt bestellt hat', () => {
+    const { bar } = renderBar([order({ without_phone: true, possible_duplicate_of: '0411' })]);
+
+    expect(bar.textContent).toContain(
+      'Neue KI-Bestellung · ohne Rufnummer · vielleicht doppelt, wie 0411',
+    );
+  });
+
+  it('sagt beides auch nach dem Druck ohne Quittieren', () => {
+    const { bar } = renderBar([
+      order({ printed_unacknowledged: true, without_phone: true, possible_duplicate_of: '0411' }),
+    ]);
+
+    expect(bar.textContent).toContain(
+      'Unquittiert gedruckt · ohne Rufnummer · vielleicht doppelt, wie 0411',
+    );
+  });
+
+  it('sagt nichts davon, wenn der Server nichts meldet', () => {
+    const { bar } = renderBar([order()]);
+
+    expect(bar.textContent).not.toMatch(/ohne Rufnummer|vielleicht doppelt/);
+  });
+
   it('hebt die Eingangszeit als eigenes Element hervor', () => {
     const { bar } = renderBar([order()]);
     const time = within(bar).getByText('18:05');

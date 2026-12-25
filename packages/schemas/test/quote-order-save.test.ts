@@ -51,6 +51,18 @@ const SAVED_OK = {
 const SAY = 'Das macht zusammen 24,00 €.';
 const SUMMARY = '2 Pizza Testfall groß mit Salami, auf den Namen Testkund, zusammen 24,00 €.';
 
+const ONE_PIECE = {
+  start: 'summary',
+  part_1: '',
+  part_2: '',
+  part_3: '',
+  part_4: '',
+  part_5: '',
+  part_6: '',
+};
+const savedAnswer = (extra: Record<string, unknown>): Record<string, unknown> =>
+  quoteAnswer({ summary_parts: ONE_PIECE, ...extra });
+
 function quoteAnswer(extra: Record<string, unknown>): Record<string, unknown> {
   return { ok: true, tool: 'quote_order', result: SAVED_OK, say: SAY, ...extra };
 }
@@ -106,7 +118,7 @@ describe('quote_order arguments with name and address', () => {
         items: [ITEM],
         delivery_address: { ...FULL_ADDRESS, note: 'Hinterhaus (erfunden)' },
       },
-      { order_type: 'pickup', items: [ITEM], contact_name: 'Testkund', note: 'bitte schnell' },
+      { order_type: 'pickup', items: [ITEM], contact_name: 'Testkund', remark: 'bitte schnell' },
       {
         order_type: 'pickup',
         items: [ITEM],
@@ -118,9 +130,23 @@ describe('quote_order arguments with name and address', () => {
     }
   });
 
-  it('never takes a number, an amount or an ID of the server', () => {
+  // Für einen Gast mit unterdrückter Nummer; bei Abholung fragt niemand danach.
+  it('takes a phone number only with a delivery, of limited length', () => {
+    const withPhone = (contact_phone: string) =>
+      QuoteOrderArgsSchema.safeParse({
+        order_type: 'delivery',
+        items: [ITEM],
+        contact_name: 'Testkund',
+        delivery_address: FULL_ADDRESS,
+        contact_phone,
+      }).success;
+    expect(withPhone('030 23125 411')).toBe(true);
+    expect(withPhone('1'.repeat(51))).toBe(false);
+    expect(withPhone('030\u0000 23125 411')).toBe(false);
+  });
+
+  it('never takes an amount or an ID of the server', () => {
     for (const extra of [
-      { contact_phone: '+49 30 23125 411' },
       { total_cents: 2400 },
       { expected_total_cents: 2400 },
       { quote_id: QUOTE_ID },
@@ -141,36 +167,40 @@ describe('quote_order arguments with name and address', () => {
 
 describe('answer of quote_order with a saved quote', () => {
   it('carries the number of the quote and the summary', () => {
-    expect(OrderCheckAnswerSchema.safeParse(quoteAnswer({ summary: SUMMARY })).success).toBe(true);
+    expect(OrderCheckAnswerSchema.safeParse(savedAnswer({ summary: SUMMARY })).success).toBe(true);
+  });
+
+  it('always says where reading aloud begins', () => {
+    expect(OrderCheckAnswerSchema.safeParse(quoteAnswer({ summary: SUMMARY })).success).toBe(false);
   });
 
   it('a saved quote without a summary is no valid answer', () => {
-    expect(OrderCheckAnswerSchema.safeParse(quoteAnswer({})).success).toBe(false);
+    expect(OrderCheckAnswerSchema.safeParse(savedAnswer({})).success).toBe(false);
   });
 
-  it('allows a summary of at most about 600 characters', () => {
-    expect(MAX_SUMMARY_LENGTH).toBeGreaterThanOrEqual(500);
-    expect(MAX_SUMMARY_LENGTH).toBeLessThanOrEqual(600);
+  // Name, Rufnummer, Adresse und Notiz in voller Länge passen hinein; länger soll niemand zuhören müssen.
+  it('allows a summary of at most 900 characters', () => {
+    expect(MAX_SUMMARY_LENGTH).toBe(900);
     expect(
-      OrderCheckAnswerSchema.safeParse(quoteAnswer({ summary: 'x'.repeat(MAX_SUMMARY_LENGTH) }))
+      OrderCheckAnswerSchema.safeParse(savedAnswer({ summary: 'x'.repeat(MAX_SUMMARY_LENGTH) }))
         .success,
     ).toBe(true);
     expect(
-      OrderCheckAnswerSchema.safeParse(quoteAnswer({ summary: 'x'.repeat(MAX_SUMMARY_LENGTH + 1) }))
+      OrderCheckAnswerSchema.safeParse(savedAnswer({ summary: 'x'.repeat(MAX_SUMMARY_LENGTH + 1) }))
         .success,
     ).toBe(false);
-    expect(OrderCheckAnswerSchema.safeParse(quoteAnswer({ summary: '' })).success).toBe(false);
+    expect(OrderCheckAnswerSchema.safeParse(savedAnswer({ summary: '' })).success).toBe(false);
   });
 
   it('keeps the limit of the sentence at 200 characters', () => {
     expect(
       OrderCheckAnswerSchema.safeParse(
-        quoteAnswer({ summary: SUMMARY, say: 'x'.repeat(MAX_SPOKEN_LENGTH) }),
+        savedAnswer({ summary: SUMMARY, say: 'x'.repeat(MAX_SPOKEN_LENGTH) }),
       ).success,
     ).toBe(true);
     expect(
       OrderCheckAnswerSchema.safeParse(
-        quoteAnswer({ summary: SUMMARY, say: 'x'.repeat(MAX_SPOKEN_LENGTH + 1) }),
+        savedAnswer({ summary: SUMMARY, say: 'x'.repeat(MAX_SPOKEN_LENGTH + 1) }),
       ).success,
     ).toBe(false);
   });
@@ -178,7 +208,7 @@ describe('answer of quote_order with a saved quote', () => {
   it('a result without the number of the quote is no saved quote', () => {
     const { quote_id: _dropped, ...withoutId } = SAVED_OK;
     expect(
-      OrderCheckAnswerSchema.safeParse(quoteAnswer({ result: withoutId, summary: SUMMARY }))
+      OrderCheckAnswerSchema.safeParse(savedAnswer({ result: withoutId, summary: SUMMARY }))
         .success,
     ).toBe(false);
   });
@@ -193,10 +223,31 @@ describe('answer of quote_order with a saved quote', () => {
     const limit = { outcome: 'quote_limit_reached', next_step: 'hand_to_human' };
     for (const result of [closed, limit]) {
       expect(
-        OrderCheckAnswerSchema.safeParse(quoteAnswer({ result, summary: SUMMARY })).success,
+        OrderCheckAnswerSchema.safeParse(savedAnswer({ result, summary: SUMMARY })).success,
         result.outcome,
       ).toBe(false);
     }
+  });
+});
+
+// Fehlte ein Teil, hörte der Gast an seiner Stelle nichts und sagte Ja zu Gerichten, die er nicht kennt.
+describe('the parts of a large order', () => {
+  const twoParts = { ...ONE_PIECE, start: 'part_2', part_2: 'Erst dies.', part_1: 'Dann das.' };
+  const accepted = (summary_parts: Record<string, unknown>) =>
+    OrderCheckAnswerSchema.safeParse(savedAnswer({ summary: SUMMARY, summary_parts })).success;
+
+  it('begin at the highest part and count down', () => {
+    expect(accepted(twoParts)).toBe(true);
+  });
+
+  it.each([
+    ['a part missing on the way', { ...twoParts, part_1: '' }],
+    ['the first part missing', { ...twoParts, part_2: '' }],
+    ['a part nobody would hear', { ...twoParts, part_3: 'Übersehen.' }],
+    ['an unknown beginning', { ...twoParts, start: 'part_7' }],
+    ['a part too long to listen to', { ...twoParts, part_1: 'x'.repeat(601) }],
+  ])('are no valid answer with %s', (_label, parts) => {
+    expect(accepted(parts)).toBe(false);
   });
 });
 
@@ -214,6 +265,7 @@ describe('answer of quote_order without a saved quote', () => {
     for (const result of [
       { outcome: 'name_missing', next_step: 'ask_name' },
       { outcome: 'street_missing', next_step: 'ask_street' },
+      { outcome: 'phone_missing', next_step: 'ask_phone' },
     ]) {
       expect(OrderCheckAnswerSchema.safeParse(notSaved(result)).success, result.outcome).toBe(true);
     }

@@ -425,6 +425,7 @@ describe('POST /api/voice/retell/functions — deadline, latency and throttle', 
         return never;
       },
       expectsContactName: () => never,
+      isRestaurantPhone: () => never,
       checkDeliveryAddress: () => never,
       checkOpeningState: () => never,
       findKnownCustomer: () => never,
@@ -686,6 +687,7 @@ describe('POST /api/voice/retell/functions — the report path', () => {
       checkMenuItem: async () => {
         throw new TypeError(`Zeile mit ${FAKE_PHONE} (erfunden)`);
       },
+      isRestaurantPhone: async () => false,
       expectsContactName: async () => {
         throw new TypeError('nicht gebraucht');
       },

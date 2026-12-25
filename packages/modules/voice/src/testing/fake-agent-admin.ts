@@ -131,8 +131,10 @@ const passesChecklist = (spec: AgentSpec): boolean =>
   checkRetellSetup(buildRetellSetup(spec)).length === 0;
 
 const passesFallbackChecklist = (spec: FallbackAgentSpec): boolean =>
-  checkFallbackSetup(buildFallbackSetup(spec), { transferNumber: spec.transfer_number }).length ===
-  0;
+  checkFallbackSetup(buildFallbackSetup(spec), {
+    restaurantName: spec.restaurant_name,
+    transferNumber: spec.transfer_number,
+  }).length === 0;
 
 // Gegenprobe gegen den geschriebenen Stand: Agent und Ablauf müssen beide dem Soll entsprechen.
 function compare<S>(

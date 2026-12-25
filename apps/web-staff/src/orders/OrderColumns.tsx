@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { Fragment, useId, type ReactNode } from 'react';
 import type { Channel, OpenOrderListItem } from '@fluvo/schemas';
 import { AiIcon, CalendarIcon, ClockIcon, OrderTypeIcon } from '../icons';
 import { shortDay, todayIn } from '../new-order/time-text';
@@ -13,6 +13,7 @@ import {
 import { ORDER_TYPE_LABEL, formatCents, formatClock, formatDue, formatListAddress } from './format';
 import { needsAcknowledgement } from './needs-ack';
 import { ManualTotalMark } from './ManualTotalMark';
+import { callMarksOf } from './call-marks';
 import { REPRINT_NOTICE_MARK, ReprintNoticeMark } from './ReprintNoticeMark';
 import { dueSoonText, timeMarksOf, type OrderClock } from './order-clock';
 
@@ -288,7 +289,8 @@ function isPrintedUnacknowledged(order: OpenOrderListItem): boolean {
   return order.printed_unacknowledged === true && needsAcknowledgement(order);
 }
 
-// Aufforderungen in der Zeile, als Wort: unquittiert gedruckt, Adresse nachtragen, Fahrer-Bon prüfen.
+// Aufforderungen in der Zeile, als Wort: unquittiert gedruckt, ohne Rufnummer, vielleicht doppelt, Adresse nachtragen,
+// Fahrer-Bon prüfen.
 function RowFlags({ order }: { readonly order: OpenOrderListItem }) {
   return (
     <>
@@ -300,6 +302,12 @@ function RowFlags({ order }: { readonly order: OpenOrderListItem }) {
           </span>
         </>
       ) : null}
+      {callMarksOf(order).map((mark) => (
+        <Fragment key={mark}>
+          {' · '}
+          <span className="warn-note">{mark}</span>
+        </Fragment>
+      ))}
       {order.delivery_address_pending ? (
         <>
           {' · '}

@@ -33,8 +33,9 @@ import { generated } from './helpers/retell-setup.js';
 
 type Mutation = (setup: RetellSetup) => void;
 
-const EXPECTED = { transferNumber: TRANSFER_NUMBER };
-const findings = (mutate: Mutation) => checkFallbackSetup(brokenFallback(mutate), EXPECTED);
+const EXPECTED = { restaurantName: RESTAURANT_NAME, transferNumber: TRANSFER_NUMBER };
+const findings = (mutate: Mutation, restaurantName = RESTAURANT_NAME) =>
+  checkFallbackSetup(brokenFallback(mutate), { ...EXPECTED, restaurantName });
 
 const setGreeting =
   (text: string): Mutation =>
@@ -68,7 +69,7 @@ describe('checkFallbackSetup', () => {
     it.each(['Pizzeria 1 (erfunden)', 'Euro-Döner (erfunden)', 'Notfall'])(
       'for a restaurant named %s',
       (name) => {
-        expect(findings(setGreeting(fallbackGreeting(name)))).toEqual([]);
+        expect(findings(setGreeting(fallbackGreeting(name)), name)).toEqual([]);
       },
     );
 
@@ -197,7 +198,7 @@ describe('checkFallbackSetup', () => {
     it.each(['Pizzeria Testa', 'Pizzeria Testa (erfunden)'])(
       'test_value — the studio name %s instead of the real one',
       (name) => {
-        expect(findings(setGreeting(fallbackGreeting(name)))).toEqual(['test_value']);
+        expect(findings(setGreeting(fallbackGreeting(name)), name)).toEqual(['test_value']);
       },
     );
 
@@ -452,7 +453,9 @@ describe('both agents of one restaurant, built from the templates', () => {
       }),
     );
     expect(checkRetellSetup(order)).toEqual([]);
-    expect(checkFallbackSetup(fallback, { transferNumber: TRANSFER_NUMBER })).toEqual([]);
+    expect(
+      checkFallbackSetup(fallback, { restaurantName: restaurant, transferNumber: TRANSFER_NUMBER }),
+    ).toEqual([]);
   });
 
   it('the fallback setup fails the check against another second number', () => {
@@ -465,9 +468,11 @@ describe('both agents of one restaurant, built from the templates', () => {
         serverBaseUrl: BASE_URL,
       }),
     );
-    expect(checkFallbackSetup(fallback, { transferNumber: TRANSFER_NUMBER })).toEqual([]);
-    expect(checkFallbackSetup(fallback, { transferNumber: OTHER_NUMBER })).toEqual([
-      'transfer_number_fixed',
-    ]);
+    expect(
+      checkFallbackSetup(fallback, { restaurantName: restaurant, transferNumber: TRANSFER_NUMBER }),
+    ).toEqual([]);
+    expect(
+      checkFallbackSetup(fallback, { restaurantName: restaurant, transferNumber: OTHER_NUMBER }),
+    ).toEqual(['transfer_number_fixed']);
   });
 });

@@ -1,5 +1,6 @@
 import {
   speakAddressCheck,
+  speakCreateOrderCheck,
   speakCustomerCheck,
   speakMenuItemCheck,
   speakOpeningCheck,
@@ -32,7 +33,8 @@ type ByOutcome<T extends { readonly outcome: string }> = {
 };
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-const PHONE_LIKE = /\+?\d[\d ]{7,}\d/;
+// Mindestens sieben Ziffern am Stück; eine Ziffer für Ziffer gesprochene Postleitzahl ist keine Rufnummer.
+const PHONE_LIKE = /\d(?: ?\d){6,}/;
 
 function expectSpeakable(text: string, label: string): void {
   expect(text.trim().length, label).toBeGreaterThan(0);
@@ -263,6 +265,11 @@ const ADDRESS = {
     ],
   },
   street_not_found: { outcome: 'street_not_found', next_step: 'ask_postal_code' },
+  street_elsewhere: {
+    outcome: 'street_elsewhere',
+    next_step: 'ask_postal_code',
+    postal_codes: ['99902'],
+  },
 } satisfies ByOutcome<AddressCheck>;
 
 const OPENING = {
@@ -556,6 +563,46 @@ describe('check_menu_item sentences for extras and removed ingredients', () => {
     expect(text).not.toContain('Ihren Wünschen');
   });
 
+  it('says that an extra goes once and asks for it', () => {
+    const once = (...names: readonly string[]) =>
+      speakMenuItemCheck(
+        {
+          ...MENU.extra_unknown,
+          once_only: true,
+          candidates: names.map((name) => ({ option_id: OTHER_VARIANT, name })),
+        },
+        FIRST_ASK_ORDER_TYPE_KNOWN,
+      );
+    expect(once('Salami')).toBe('Ein Extra geht am Telefon nur einmal. Einmal extra Salami?');
+    expect(once('extra Käse')).toBe('Ein Extra geht am Telefon nur einmal. Einmal extra Käse?');
+    expect(once('Schinken roh', 'Schinken gekocht')).toBe(
+      'Ein Extra geht am Telefon nur einmal. Einmal extra Schinken roh oder extra Schinken gekocht?',
+    );
+    expectSpeakable(once('Langname'.repeat(25)), 'long extra');
+  });
+
+  it('says that an extra the guest already has stays at one, with and without a price', () => {
+    const dish = { ...found, once_only: true, option_names: ['Salami'] } as const;
+    const once = 'Ein Extra geht am Telefon nur einmal. ';
+    const priced = speakMenuItemCheck(dish, FIRST_ASK_ORDER_TYPE_KNOWN);
+    expect(priced.startsWith(once), priced).toBe(true);
+    expect(priced).toContain('extra Salami');
+    const noted = speakMenuItemCheck(dish, {
+      ...FIRST_ASK_ORDER_TYPE_KNOWN,
+      orderTypeKnown: false,
+    });
+    expect(noted.startsWith(once), noted).toBe(true);
+    expect(noted).toContain('notiert');
+    for (const orderTypeKnown of [true, false]) {
+      const long = speakMenuItemCheck(
+        { ...dish, option_names: ['Langname'.repeat(12), 'Kurz'], option_ids: found.option_ids },
+        { ...FIRST_ASK_ORDER_TYPE_KNOWN, orderTypeKnown },
+      );
+      expectSpeakable(long, 'long extra');
+      expect(long.startsWith(once), long).toBe(true);
+    }
+  });
+
   it('names the candidates of an unclear extra or ingredient', () => {
     const extra = speakMenuItemCheck(MENU.extra_unknown, FIRST_ASK_ORDER_TYPE_KNOWN);
     expect(extra).toContain('Schinken roh');
@@ -639,6 +686,41 @@ describe('quote_order sentences', () => {
   it('names the shortfall to the minimum order in euro', () => {
     expect(speakOrderQuoteCheck(QUOTE.below_minimum_order)).toMatch(/7,05\s?€/);
   });
+
+  // Nach dem Satz wartet die KI auf den Gast. Ohne Frage wüsste er nicht, dass er am Zug ist.
+  it('ends with a question where the guest has to choose something else', () => {
+    for (const result of [
+      QUOTE.outside_area,
+      QUOTE.below_minimum_order,
+      ...(['not_found', 'item_unavailable'] as const).map(
+        (error) =>
+          ({
+            outcome: 'item_rejected',
+            next_step: 'offer_alternative',
+            error,
+            item_index: 0,
+          }) as const,
+      ),
+    ]) {
+      expect(speakOrderQuoteCheck(result), result.outcome).toMatch(/\?$/);
+    }
+  });
+
+  it('still asks when the open choices are too long to name', () => {
+    const text = speakOrderQuoteCheck({
+      outcome: 'item_rejected',
+      next_step: 'ask_choice',
+      error: 'choice_missing',
+      item_index: 1,
+      groups: MENU.choice_needed.groups.map((group) => ({
+        ...group,
+        name: 'Beilage nach Wahl '.repeat(12).trim(),
+      })),
+    });
+    expectSpeakable(text, 'ask_choice');
+    expect(text).toMatch(/^Für die 2\. Position .*\?$/);
+  });
+
   it('asks for the district when the postal code has several zones', () => {
     const text = speakOrderQuoteCheck(QUOTE.ambiguous);
     expect(text).toContain('Testviertel-Nord');
@@ -660,12 +742,34 @@ describe('sentences for a place that cannot be assigned', () => {
   });
 });
 
+describe('the sentence when the price changed after the yes', () => {
+  // Danach kommt die ganze neue Zusammenfassung. Wer vorher auflegt, darf nicht glauben, es sei bestellt.
+  it('says that nothing is ordered yet', () => {
+    const text = speakCreateOrderCheck({
+      outcome: 'total_changed',
+      next_step: 'requote',
+      quote_id: '0b0b0b0b-0b0b-4b0b-8b0b-0000000000f1',
+      total_cents: 2180,
+    });
+    expect(text).toContain('Preis');
+    expect(text).toContain('bestellt ist noch nichts');
+  });
+});
+
 describe('validate_address sentences', () => {
   it('names fee, minimum order and delivery time as stored', () => {
     const text = speakAddressCheck(ADDRESS.in_area);
     expect(text).toMatch(/2,50\s?€/);
     expect(text).toMatch(/15,00\s?€/);
     expect(text).toContain('35');
+  });
+
+  // Nur so merkt der Gast, wenn die KI sie falsch verstanden hat.
+  it('reads the postal code back digit by digit, also when the zone name is too long', () => {
+    expect(speakAddressCheck(ADDRESS.in_area)).toContain('Postleitzahl 9 9 9 0 1');
+    const long = speakAddressCheck({ ...ADDRESS.in_area, zone_name: 'Langeck'.repeat(25) });
+    expectSpeakable(long, 'long zone name');
+    expect(long).toContain('Postleitzahl 9 9 9 0 1');
   });
 
   it('leaves out a delivery time that is not maintained', () => {
@@ -732,7 +836,7 @@ describe('amounts of zero are said in words', () => {
       delivery_time_minutes: null,
     });
     expect(free).toBe(
-      'Wir liefern nach Testviertel-Mitte (erfunden). Die Lieferung ist kostenlos.',
+      'Wir liefern nach Testviertel-Mitte (erfunden), Postleitzahl 9 9 9 0 1. Die Lieferung ist kostenlos.',
     );
   });
 

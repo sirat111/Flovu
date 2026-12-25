@@ -15,6 +15,7 @@ import { checkChoices, hasForeignPart, orderableItem } from './choice-check.js';
 import { checkDeliveryZone, type DeliveryZoneCheck } from './delivery-zone-check.js';
 import type { OrderCheckContext } from './order-check-context.js';
 import { previewOrder, type OrderPreview } from './preview-order.js';
+import { readSpokenItemNames } from './spoken-item-names.js';
 import { readTenantClock } from './tenant-clock.js';
 
 // Angebot rechnen: dieselbe Rechnung und dasselbe Urteil wie die Vorschau (`previewOrder`) mit dem Akteur `voice`.
@@ -107,9 +108,17 @@ async function rejectedLineOf(
       // Die Rechnung prueft „aus“ vor den Wahlen; eine fremde Teil-ID hat aber Vorrang, wie in der Artikelpruefung.
       const position = positionAt(args, item_index);
       const item = await orderableItem(tx, position.item_id);
-      return item !== null && hasForeignPart(item, position)
-        ? { outcome: 'part_not_on_item', next_step: 'hand_to_human', item_index }
-        : { outcome, next_step: 'offer_alternative', error, item_index };
+      if (item !== null && hasForeignPart(item, position)) {
+        return { outcome: 'part_not_on_item', next_step: 'hand_to_human', item_index };
+      }
+      const item_name = (await readSpokenItemNames(tx, [position.item_id])).get(position.item_id);
+      return {
+        outcome,
+        next_step: 'offer_alternative',
+        error,
+        item_index,
+        ...(item_name === undefined ? {} : { item_name }),
+      };
     }
     case 'choice_missing':
     case 'choice_conflict': {
