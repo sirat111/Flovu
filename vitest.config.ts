@@ -105,6 +105,8 @@ export default defineConfig({
             'tools/pin-check/**/*.test.mjs',
             // Vorab-Entscheidung und Torprüfung der Abläufe, dazu der Text der Abläufe und der Schutz-Regel.
             'tools/merge-gate/**/*.test.mjs',
+            // Kurzprüfung vor dem Hochladen und die Reihenfolge der Prüfkette, in Wegwerf-Repos.
+            'tools/quick-check/**/*.test.mjs',
             // Aufstellung des Servers (Compose-Ausgabe, pg_hba, Host-Dateien), ohne Docker.
             'tools/server-check/**/*.test.mjs',
             // Deploy- und Rückroll-Befehl mit falschem docker, swapon und flock, ohne Docker.

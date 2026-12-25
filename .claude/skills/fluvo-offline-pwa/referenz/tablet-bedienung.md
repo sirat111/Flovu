@@ -32,6 +32,16 @@ Am Android-Tablet schließt Zurück zuerst das Blatt, erst das nächste Zurück 
 - **Bekannte Grenzen** stehen im Kopfkommentar des Hooks (Ansichtswechsel wenige Millisekunden nach einem Knopf-Schließen; Chrome kann Einträge ohne Nutzeraktivierung überspringen). Vor Änderungen dort lesen.
 - Andere Mechanik für Detailblätter mit `?order=<uuid>`: `heute-und-suche.md`.
 
+## Blätter im Inhaber-Bereich (`owner/use-unsaved-guard.tsx`)
+
+Jedes Blatt unter `owner/` schließt über **`useUnsavedGuard({ dirty, onClose })`**. Ist etwas geändert, fragen Tipp daneben, Escape, „Zurück“ und die Zurück-Taste „Eingabe verwerfen?“; sonst schließt es sofort.
+
+- **`dirty`** vergleicht mit dem Stand beim Öffnen, nicht mit „wurde berührt“. Während gespeichert wird, ist es `false`.
+- **Escape und Zurück-Taste gehen einen Schritt zurück:** erst das innere Formular (`step`, in Abschnitten `useInnerForm`), dann das Blatt. Schleier und „Zurück“ schließen alles.
+- **Im Blatt einbauen:** `inert={unsaved.asking}` am Dialog, `{unsaved.question}` daneben, `unsaved.close` an Schleier und „Zurück“; führt ein Knopf aus dem Blatt hinaus, dann über `unsaved.leave`. Kein eigener `keydown`-Hörer für Escape.
+- **Ein Verlaufseintrag für den ganzen Bereich**, nicht je Blatt (`owner/owner-sheet-history.ts`): Er bleibt beim Wechsel von Blatt zu Blatt stehen. Blätter ohne Hook melden sich mit `useOwnerSheetEntry`.
+- `apps/web-staff/test/owner-sheets-guarded.test.ts` wird rot, wenn ein Blatt fehlt. „Adresse nachtragen“ (`orders/`) verwirft bewusst ohne Frage.
+
 ## Bildschirmtastatur öffnen
 
 Chrome auf Android öffnet die Tastatur nur, wenn `focus()` noch synchron in der Nutzeraktion läuft: im Klick-Handler erst die neue Seite per `flushSync` zeichnen, dann gleich `focus()` aufs Feld (Vorbild `startNewOrder` in `Shell.tsx`). Fokus in einem Effekt reicht nur, wenn die Seite schon steht. Kein verstecktes Ersatzfeld, um die Tastatur vorab zu öffnen.
@@ -40,5 +50,5 @@ Chrome auf Android öffnet die Tastatur nur, wenn `focus()` noch synchron in der
 
 - **jsdom** setzt `isPrimary` standardmäßig `false` und `pointerId` 0 — Zeiger-Ereignisse ausdrücklich mit Werten senden, Produktivcode nicht um jsdom biegen. Doppeltipp als `click` mit `detail 2`; Bedienhilfe als `click` mit `detail 1`, `pointerId -1` ohne vorheriges `pointerdown`; `pointerId 0` ohne Berührung muss verworfen werden.
 - **Verlauf:** jsdom führt `back()` in eingereihten Aufgaben aus. Mit gefälschter Uhr liefert erst ein Uhrschritt von mindestens 1 ms (`vi.advanceTimersByTimeAsync(1)`) sie aus, 0 ms nicht. Mit echter Uhr `historySettled()` aus `apps/web-staff/test/history-settle.ts` abwarten. `test/setup.ts` meldet einen offenen Verlaufsschritt nach einem Test als Fehler — im Test abwarten, nie still heilen.
-- **Ende-zu-Ende:** `e2e/tipp-schutz.spec.ts`, `e2e/zurueck-blaetter.spec.ts`, `e2e/fokus-suchfeld.spec.ts`.
+- **Ende-zu-Ende:** `e2e/tipp-schutz.spec.ts`, `e2e/zurueck-blaetter.spec.ts`, `e2e/inhaber-eingabe-behalten.spec.ts`, `e2e/fokus-suchfeld.spec.ts`.
 - **Nur am Gerät belegbar:** TalkBack, Schaltersteuerung, Voice Access, echtes Tipp-Timing. Ein verworfener Tipp ist still; schnelles Nachtippen auf einen nachrückenden Knopf verpufft (hingenommen).

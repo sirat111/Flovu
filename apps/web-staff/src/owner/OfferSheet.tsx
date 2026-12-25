@@ -6,16 +6,20 @@ import { KEYS } from './offer-sheet-text';
 import type { Said } from './offers-page-hooks';
 import { BlockedLine, SheetReasonScope } from '../operator/write-lock';
 import { SheetHeadRow } from '../SheetHead';
+import { useUnsavedGuard } from './use-unsaved-guard';
 
 // Blatt der Seite „Angebote“ als modaler Dialog mit den Bausteinen der App: Fokus kreist im Blatt, der Rest ist inert
-// (die Seite setzt `inert`), Escape und „Zurück“ gehen einen Schritt zurück, der Tipp-Schutz gilt für Knöpfe und
-// Schleier. Ansagen stehen in einer eigenen Live-Region im Dialog, weil `aria-modal` die der Seite abschirmt.
+// (die Seite setzt `inert`), Escape und „Zurück“ gehen einen Schritt zurück und fragen nach, wenn dabei Getipptes
+// verloren ginge (`useUnsavedGuard`), der Tipp-Schutz gilt für Knöpfe und Schleier. Ansagen stehen in einer eigenen
+// Live-Region im Dialog, weil `aria-modal` die der Seite abschirmt.
 
 export function OfferSheet({
   ids,
   title,
   describedBy,
   said,
+  changed,
+  asks,
   onBack,
   children,
 }: {
@@ -24,11 +28,20 @@ export function OfferSheet({
   // Was der Dialog beim Öffnen mit vorliest (etwa die Folgen in der Rückfrage); `null`: nichts.
   readonly describedBy: string | null;
   readonly said: Said | null;
+  // Im Formular ist etwas geändert und noch nicht gespeichert; gilt auch, solange die Rückfrage darüber steht.
+  readonly changed: boolean;
+  // Die Rückfrage beim Entfernen steht da: „Zurück“ führt ins Formular, die Eingaben bleiben.
+  readonly asks: boolean;
   // Escape, „Zurück“ und Schleier: aus der Rückfrage ins Formular, sonst aus dem Blatt.
   readonly onBack: () => void;
-  readonly children: (counts: ReturnType<typeof useSheetTapGuard>['counts']) => ReactNode;
+  // `leave`: für Knöpfe, die das Blatt samt Formular verlassen.
+  readonly children: (
+    counts: ReturnType<typeof useSheetTapGuard>['counts'],
+    leave: (run: () => void) => void,
+  ) => ReactNode;
 }) {
   const guard = useSheetTapGuard();
+  const unsaved = useUnsavedGuard({ dirty: changed && !asks, onClose: onBack });
   return (
     <>
       <div
@@ -36,25 +49,19 @@ export function OfferSheet({
         aria-hidden="true"
         onPointerDown={guard.onPointerDown}
         onClick={(event) => {
-          if (guard.counts(event)) onBack();
+          if (guard.counts(event)) unsaved.close();
         }}
       />
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- nur der Fokus-Einschluss des modalen Dialogs (Tab, Escape) und das Merken einer Berührung für den Tipp-Schutz, keine eigene Bedienung */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- nur der Fokus-Einschluss des modalen Dialogs (Tab) und das Merken einer Berührung für den Tipp-Schutz, keine eigene Bedienung */}
       <div
         className="sheet sheet--line owner-sheet offer-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${ids}-sheet-title`}
         aria-describedby={describedBy ?? undefined}
+        inert={unsaved.asking}
         onPointerDown={guard.onPointerDown}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            onBack();
-            return;
-          }
-          keepFocusInside(event);
-        }}
+        onKeyDown={keepFocusInside}
       >
         <SheetReasonScope>
           <SheetHeadRow>
@@ -66,18 +73,19 @@ export function OfferSheet({
               className="btn sheet__close"
               data-focus-key={KEYS.close}
               onClick={(event) => {
-                if (guard.counts(event)) onBack();
+                if (guard.counts(event)) unsaved.close();
               }}
             >
               Zurück
             </button>
           </SheetHeadRow>
-          {children(guard.counts)}
+          {children(guard.counts, (run) => unsaved.leave(changed, run))}
           <p className="visually-hidden" role="status">
             {said === null ? null : <span key={said.id}>{said.text}</span>}
           </p>
         </SheetReasonScope>
       </div>
+      {unsaved.question}
     </>
   );
 }

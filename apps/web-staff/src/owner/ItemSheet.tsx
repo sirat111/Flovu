@@ -122,7 +122,7 @@ export type SaveFailure =
       readonly dropped: readonly string[];
     };
 
-export interface ItemSheetProps extends IngredientsSheetProps {
+export interface ItemSheetProps extends Omit<IngredientsSheetProps, 'dirty'> {
   readonly categories: readonly MaintenanceCategory[];
   readonly categoryId: string | null;
   readonly facts: MaintenanceItem | null;
@@ -219,6 +219,21 @@ export function ItemSheet(props: ItemSheetProps) {
   );
 }
 
+// Etwas im Blatt ist geändert und wird nicht gerade gespeichert. `opened`: der Entwurf beim Öffnen; hat ihn seitdem
+// niemand angefasst, gibt es nichts zu verlieren, auch wenn ein anderes Gerät das Gericht inzwischen geändert hat.
+// `others`: was das Blatt schon selbst berechnet hat.
+function isUnsaved(
+  saving: boolean,
+  opened: { readonly draft: ItemDraft; readonly untouched: boolean },
+  draft: ItemDraft,
+  item: ItemSheetProps['item'],
+  others: readonly boolean[],
+): boolean {
+  if (saving || (opened.untouched && draft === opened.draft)) return false;
+  const numberChanged = draft.number !== (item.item_number ?? '');
+  return draft.name !== item.name || numberChanged || others.includes(true);
+}
+
 function ItemSheetBody({
   categories,
   categoryId,
@@ -260,6 +275,7 @@ function ItemSheetBody({
         legal: stored,
       },
   );
+  const [opened] = useState({ draft, untouched: kept === null });
   const [priceErrors, setPriceErrors] = useState<ReadonlySet<string>>(new Set());
   const [freshErrors, setFreshErrors] = useState<ReadonlySet<string>>(new Set());
   const [extraErrors, setExtraErrors] = useState<ReadonlySet<string>>(new Set());
@@ -267,10 +283,8 @@ function ItemSheetBody({
   // Ein Formular der Extras oder eine Zutat ist offen: Dann gibt es kein eigenes „Speichern“ des Blatts.
   const [extraFormOpen, setExtraFormOpen] = useState(false);
   const [ingredientOpen, setIngredientOpen] = useState(false);
-  const extraEscapeRef = useRef<() => boolean>(() => false);
   const [choicesOpen, setChoicesOpen] = useState(false);
   const [choiceFormOpen, setChoiceFormOpen] = useState(false);
-  const choiceEscapeRef = useRef<() => boolean>(() => false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [failure, setFailure] = useState<SaveFailure | null>(initialFailure);
   // Kamen Allergene und Steuersatz erst nach dem Öffnen, gilt der gespeicherte Stand.
@@ -910,7 +924,6 @@ function ItemSheetBody({
       onBlocked={onBlocked}
       onExtra={onExtra}
       onFormChange={setExtraFormOpen}
-      escapeRef={extraEscapeRef}
       onFieldKey={onFieldKey}
       fieldIdOf={extraId}
       otherFormWhy={ingredientOpen ? DRAFT_WHY : choiceFormOpen ? CHOICE_FORM_WHY : null}
@@ -930,7 +943,6 @@ function ItemSheetBody({
       onBlocked={onBlocked}
       onChoice={onChoice}
       onFormChange={setChoiceFormOpen}
-      escapeRef={choiceEscapeRef}
       otherFormWhy={ingredientOpen ? DRAFT_WHY : extraFormOpen ? EXTRA_FORM_WHY : null}
     />
   );
@@ -992,7 +1004,7 @@ function ItemSheetBody({
     <IngredientsSheet
       {...sheet}
       onDraftChange={setIngredientOpen}
-      onEscape={() => extraEscapeRef.current() || choiceEscapeRef.current()}
+      dirty={isUnsaved(saving, opened, draft, item, [moving, pricesDirty, legalChanged])}
       otherFormWhy={extraFormOpen ? EXTRA_FORM_WHY : choiceFormOpen ? CHOICE_FORM_WHY : null}
       guard={guard}
       before={

@@ -196,6 +196,10 @@ const NO_GUARD_NEEDED = new Set([
   // Lesen nur Dateinamen, Kopfzeilen der Arbeitspakete und Git: keine Einstellung, keine Datenbank.
   'tools/numbers/cli.mjs',
   'tools/work-packages/cli.mjs',
+  // Liest nur Dateien und Git: keine Einstellung, keine Datenbank, keine Umgebungsdatei.
+  'tools/quick-check/cli.mjs',
+  // Startet nur die pnpm-Skripte `test` und `test:db` nacheinander und liest selbst keine Einstellung.
+  'tools/quick-check/run-all.mjs',
   'tools/env-rename/cli.mjs',
   // Packt nur den Kunden-Ordner in eine Zeile: keine Einstellung, keine Datenbank, keine Umgebungsdatei.
   'apps/api/ops/onboard-pack.ts',

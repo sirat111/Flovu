@@ -10,6 +10,7 @@ import {
   chosenOf,
   cleanName,
   emptyForm,
+  isStarted,
   NO_ERRORS,
   priceOf,
   sameSet,
@@ -311,6 +312,21 @@ export function comboPatchOf(
     ...(sameSet(head.orderTypes, base.order_types) ? {} : { order_types: [...head.orderTypes] }),
     ...(components === null || same ? {} : { components }),
   };
+}
+
+// Neue Kombi: Ist schon etwas eingetragen oder anders gewählt als im leeren Blatt?
+export function isComboStarted(form: ComboForm): boolean {
+  return (
+    isStarted(form.head) ||
+    form.parts.length !== 1 ||
+    form.parts.some(
+      (part) =>
+        part.quantity !== 1 ||
+        part.included !== 0 ||
+        part.toppings.length > 0 ||
+        isStarted(part.pick),
+    )
+  );
 }
 
 export function isComboDirty(

@@ -6,6 +6,7 @@ import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import type { Found } from './CustomerDataPanels';
 import { CALLBACKS_KEPT_TEXT, countText, ordersWithData, ticketsOf } from './customer-data-text';
 import { SheetButton, SheetFrame, type StaffSheetCommon } from './StaffSheets';
+import { useUnsavedGuard } from './use-unsaved-guard';
 
 // Bestätigungsblätter der Seite „Kundendaten“ (Prototyp inhaber-kundendaten): Erst wird gegengelesen, was gelöscht
 // wird (Rufnummer bzw. Bestellnummer und die Zahl der Treffer), dann gelöscht. Ob es geklappt hat, sagt der Server; das
@@ -68,6 +69,7 @@ function EraseSheet({
   const staysId = useId();
   const finalId = useId();
   const [error, setError] = useState<string | null>(null);
+  const unsaved = useUnsavedGuard({ dirty: false, onClose: common.onClose });
 
   const confirm = async () => {
     setError(null);
@@ -82,6 +84,7 @@ function EraseSheet({
       initialFocus={CLOSE_KEY}
       common={common}
       guard={guard}
+      unsaved={unsaved}
       error={error}
       // Nummer, Folgen und Warnung werden beim Öffnen zusammen vorgelesen.
       describedBy={`${checkId} ${erasedId} ${staysId} ${finalId}`}

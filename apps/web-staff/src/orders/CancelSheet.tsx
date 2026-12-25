@@ -79,6 +79,25 @@ export interface CancelSheetProps {
   readonly onBlockedTap: () => void;
   readonly onBack: () => void;
   readonly onConfirm: (choice: EndChoice) => void;
+  // Nur im Inhaber-Bereich: Der Aufrufer fragt nach, bevor ein gewählter Grund verloren geht, und behandelt Escape
+  // selbst. `asking`: Seine Rückfrage steht gerade darüber.
+  readonly asking?: boolean;
+  readonly onChosen?: () => void;
+}
+
+function useEscape(active: boolean, onEscape: () => void): void {
+  const onEscapeRef = useRef(onEscape);
+  useEffect(() => {
+    onEscapeRef.current = onEscape;
+  }, [onEscape]);
+  useEffect(() => {
+    if (!active) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onEscapeRef.current();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [active]);
 }
 
 export function CancelSheet({
@@ -92,6 +111,8 @@ export function CancelSheet({
   onBlockedTap,
   onBack,
   onConfirm,
+  asking,
+  onChosen,
 }: CancelSheetProps) {
   const titleId = useId();
   const reasonTitleId = useId();
@@ -120,17 +141,7 @@ export function CancelSheet({
     headingRef.current?.focus();
   }, []);
 
-  const onBackRef = useRef(onBack);
-  useEffect(() => {
-    onBackRef.current = onBack;
-  }, [onBack]);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onBackRef.current();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
+  useEscape(asking === undefined, onBack);
 
   const confirm = () => {
     if (busy) return;
@@ -157,7 +168,10 @@ export function CancelSheet({
             type="button"
             className="btn"
             aria-pressed={cancelReason === code}
-            onClick={() => setCancelReason(code)}
+            onClick={() => {
+              setCancelReason(code);
+              onChosen?.();
+            }}
           >
             {REASON_LABEL[code]}
           </button>
@@ -168,7 +182,10 @@ export function CancelSheet({
             type="button"
             className="btn"
             aria-pressed={unpaidReason === code}
-            onClick={() => setUnpaidReason(code)}
+            onClick={() => {
+              setUnpaidReason(code);
+              onChosen?.();
+            }}
           >
             {REASON_LABEL[code]}
           </button>
@@ -178,13 +195,14 @@ export function CancelSheet({
     <>
       {/* Tipp neben das Grund-Blatt führt zurück zum Detail-Blatt (Prototyp); Tastatur hat Escape
           und „Zurück“, deshalb bleibt der Schleier aus Fokus und Zugänglichkeitsbaum. */}
-      <div className="scrim" aria-hidden="true" onClick={() => onBackRef.current()} />
+      <div className="scrim" aria-hidden="true" onClick={onBack} />
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- nur der Fokus-Einschluss */}
       <aside
         className="sheet sheet--line"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        inert={asking}
         onKeyDown={keepFocusInside}
       >
         <SheetHead titleId={titleId} title={text.title} headingRef={headingRef} onBack={onBack} />

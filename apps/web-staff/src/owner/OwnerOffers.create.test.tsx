@@ -28,6 +28,7 @@ import {
   type,
   asInput,
 } from './owner-offers.test-support';
+import { answer, QUESTION } from './unsaved-question.test-support';
 
 // Neues Angebot anlegen (Prototyp inhaber-angebote, Zustände „Neues Angebot“, „Neu: ganze Kategorie“, „Neu: einzelne
 // Gerichte“, „Angaben fehlen“): ganze Kategorie in einer Größe mit Ausnahmen oder einzelne Gerichte mit jeder oder
@@ -406,7 +407,7 @@ describe('OwnerOffers: Anlegen „einzelne Gerichte“', () => {
     expect(within(sheet).getByText('Nichts gefunden.')).toBeTruthy();
   });
 
-  it('leert mit Escape im Suchfeld zuerst die Suche und lässt das Blatt offen', async () => {
+  it('leert mit Escape im Suchfeld zuerst die Suche und fragt erst beim nächsten nach der Eingabe', async () => {
     renderOffers(fakeApi());
     const sheet = await openNewWithMenu();
     pick(sheet, /^Einzelne Gerichte/);
@@ -415,7 +416,9 @@ describe('OwnerOffers: Anlegen „einzelne Gerichte“', () => {
     expect(screen.getByRole('dialog')).toBe(sheet);
     expect(asInput(box).value).toBe('');
     await waitFor(() => expect(sheetSaid()).toBe('Suche geleert.'));
+    expect(screen.queryByRole('dialog', { name: QUESTION })).toBeNull();
     fireEvent.keyDown(box, { key: 'Escape' });
+    answer('Verwerfen');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

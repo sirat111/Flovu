@@ -26,6 +26,7 @@ import type { OrdersApi } from '../api/orders';
 import type { OwnerStaffApi } from '../api/owner-staff';
 import type { OwnerZonesApi } from '../api/owner-zones';
 import type { ConnectionStatus } from '../connectivity/connectivity';
+import { isOwnStepBack } from '../new-order/use-sheet-history';
 import { BrandButton, NoteIcon } from '../icons';
 import { formatBusinessDay, formatClock } from '../orders/format';
 import { displayNameOf, isOperatorSession, sessionStartOf } from '../operator/session';
@@ -43,6 +44,7 @@ import {
 } from '../view-url';
 import type { OwnerLeave } from './owner-leave';
 import type { OwnerLogAreaChoice } from './OwnerLog';
+import { OwnerSheetsProvider, useOwnerSheetHistory } from './owner-sheet-history';
 import { OwnerNavBar } from './OwnerNavBar';
 import type { OwnerPagesProps } from './OwnerPages';
 
@@ -53,7 +55,8 @@ import type { OwnerPagesProps } from './OwnerPages';
 // Jede Seite hat ihre Adresse unter `/inhaber` (ADR 0034: kein Router, nur der Pfad). Ein Seitenwechsel ist ein
 // eigener Verlaufseintrag mit der Marke dieser Sitzung; Zurück wechselt so zwischen den Seiten. Erst ein Zurück
 // hinter die erste Seite wirkt wie der Tipp aufs Logo: Bis der Server die Sitzung beendet hat, gilt die Adresse der
-// gezeigten Seite, damit Adresse und Ansicht nie auseinanderlaufen.
+// gezeigten Seite, damit Adresse und Ansicht nie auseinanderlaufen. Ist ein Blatt offen, gilt Zurück zuerst ihm
+// (`owner-sheet-history.ts`).
 //
 // Im Betreiber-Zugriff (ADR 0075) steht derselbe Bereich ohne PIN da, mit Balken darüber und ohne Abmelden: Logo und
 // Zurück hinter die erste Seite führen in die Annahme, beendet wird der Zugriff im Balken.
@@ -202,20 +205,23 @@ export function OwnerArea({
   // Ein Blatt des Inhalts ist offen: Kopf, Hinweise und Leiste dahinter sind inert (Dialog-Muster).
   const [covered, setCovered] = useState(false);
 
+  const { sheets, stepBack, showPage } = useOwnerSheetHistory(
+    signedInAt,
+    useCallback(() => pathOf(viewRef.current, closingDayRef.current, orderIdRef.current), []),
+  );
+
   const go = useCallback(
     (wanted: OwnerView, day: string | null, order: string | null) => {
       // Ohne Bestellung gibt es keine Lese-Ansicht; dann die Übersicht.
       const next = wanted === 'order' && order === null ? 'overview' : wanted;
       const path = pathOf(next, day, order);
-      if (window.location.pathname !== path) {
-        window.history.pushState(ownerAreaEntry(signedInAt), '', path);
-      }
+      if (window.location.pathname !== path) showPage(path);
       setCovered(false);
       setView(next);
       setClosingDay(next === 'closing' ? day : null);
       setOrderId(next === 'order' ? order : null);
     },
-    [signedInAt],
+    [showPage],
   );
   // Ein Seitenwechsel über Leiste, Kachel oder Link beginnt das Protokoll neu: alle Bereiche, kein Rückweg.
   const navigate = useCallback(
@@ -246,6 +252,8 @@ export function OwnerArea({
   // Geprüft wird der Eintrag, zu dem es zurückgeht (`event.state`), nicht der aktuelle.
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
+      // Ein geschlossenes Blatt nimmt seinen Eintrag zurück: Die Seite darunter steht schon da.
+      if (isOwnStepBack(event) || stepBack()) return;
       if (isOwnerPath(window.location.pathname) && isOwnerAreaEntryOf(event.state, signedInAt)) {
         setCovered(false);
         setView(ownerViewFromPath(window.location.pathname));
@@ -262,7 +270,7 @@ export function OwnerArea({
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [signedInAt]);
+  }, [signedInAt, stepBack]);
 
   useEffect(() => {
     document.title = `${PAGE_TITLE[view]} · Inhaber · flovu`;
@@ -314,28 +322,30 @@ export function OwnerArea({
             </main>
           }
         >
-          <Shell
-            view={view}
-            session={session}
-            {...pageApis}
-            menuApi={api}
-            closingDay={closingDay}
-            orderId={orderId}
-            orderBackTo={orderFrom ?? 'log'}
-            onOrderBack={leaveOrder}
-            logArea={logArea}
-            onLogAreaChange={setLogArea}
-            returnToOrderId={returnToOrderId}
-            onReturnFocusDone={clearReturn}
-            connection={connection}
-            leave={leave}
-            onLeave={onLeave}
-            onNavigate={navigate}
-            onShowClosing={showClosing}
-            onShowOrder={showOrder}
-            onSessionExpired={onSessionExpired}
-            onSheetChange={setCovered}
-          />
+          <OwnerSheetsProvider value={sheets}>
+            <Shell
+              view={view}
+              session={session}
+              {...pageApis}
+              menuApi={api}
+              closingDay={closingDay}
+              orderId={orderId}
+              orderBackTo={orderFrom ?? 'log'}
+              onOrderBack={leaveOrder}
+              logArea={logArea}
+              onLogAreaChange={setLogArea}
+              returnToOrderId={returnToOrderId}
+              onReturnFocusDone={clearReturn}
+              connection={connection}
+              leave={leave}
+              onLeave={onLeave}
+              onNavigate={navigate}
+              onShowClosing={showClosing}
+              onShowOrder={showOrder}
+              onSessionExpired={onSessionExpired}
+              onSheetChange={setCovered}
+            />
+          </OwnerSheetsProvider>
         </Suspense>
       </ChunkBoundary>
       <OwnerNavBar

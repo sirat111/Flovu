@@ -324,7 +324,9 @@ test.describe('Inhaberbereich: Angebote', () => {
       const save = sheet(page).getByRole('button', { name: 'Anlegen' });
       const box = await save.boundingBox();
       expect(box?.height ?? 0, 'Höhe „Anlegen“').toBeGreaterThanOrEqual(52);
+      // Das angefangene Angebot geht nur nach der Rückfrage verloren.
       await sheet(page).getByRole('button', { name: 'Zurück' }).click();
+      await page.getByRole('button', { name: 'Verwerfen', exact: true }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
     });
   }

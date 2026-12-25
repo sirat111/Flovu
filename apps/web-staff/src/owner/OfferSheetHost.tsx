@@ -1,5 +1,5 @@
 import type { OwnerOffer, OwnerOffersResponse } from '@fluvo/schemas';
-import { isDirty } from './offer-form';
+import { isDirty, isStarted } from './offer-form';
 import type { PickMenu } from './offer-menu';
 import { dishFinder, type SheetControls } from './offer-sheet-controls';
 import { editKey, KEYS, MENU_MISSING_WHY, UNCHANGED_WHY } from './offer-sheet-text';
@@ -48,6 +48,10 @@ function saveWhy(sheet: FormSheet, menu: PickMenu | null, blocked: string | null
   return isDirty(sheet.form, sheet.base) ? null : UNCHANGED_WHY;
 }
 
+function isChanged(sheet: FormSheet): boolean {
+  return sheet.base === null ? isStarted(sheet.form) : isDirty(sheet.form, sheet.base);
+}
+
 export function OfferSheetHost(props: SheetHostProps) {
   const { sheets, actions, data, changeWhy } = props;
   const { sheet } = sheets;
@@ -65,9 +69,12 @@ export function OfferSheetHost(props: SheetHostProps) {
       title={titleOf(sheets)}
       describedBy={asking ? consequencesId : null}
       said={props.said}
+      // Solange gesendet wird, bleibt das Blatt offen und sagt warum.
+      changed={busyWhy === null && sheet.kind === 'form' && isChanged(sheet)}
+      asks={asking}
       onBack={sheets.back}
     >
-      {(counts) => {
+      {(counts, leave) => {
         if (sheet.kind === 'unreadable' || sheet.ask) {
           return (
             <RemoveAsk
@@ -80,9 +87,11 @@ export function OfferSheetHost(props: SheetHostProps) {
               onRemove={() => void actions.remove(removeWhy)}
               onOffInstead={() => {
                 if (current === null) return;
-                sheets.drop(sheet.token);
-                // Der Knopf verschwindet mit dem Blatt; der Fokus geht danach auf „Bearbeiten“ des Angebots.
-                void props.toggle(current, { always: editKey(current.id) });
+                leave(() => {
+                  sheets.drop(sheet.token);
+                  // Der Knopf verschwindet mit dem Blatt; der Fokus geht danach auf „Bearbeiten“ des Angebots.
+                  void props.toggle(current, { always: editKey(current.id) });
+                });
               }}
             />
           );

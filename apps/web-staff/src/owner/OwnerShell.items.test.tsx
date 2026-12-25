@@ -17,6 +17,7 @@ import type {
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { createWorkHolds, WorkHoldsProvider } from '../pwa/work-holds';
 import { OwnerShell } from './OwnerShell';
+import { answer } from './unsaved-question.test-support';
 
 // Speisekarte im Inhaberbereich (Prototyp inhaber-speisekarte, FA-12): „momentan aus“ je Zeile, Preis je Größe im
 // Blatt des Gerichts, neues Gericht, von der Karte nehmen und wiederherstellen. Die Euro-Eingabe wird nur zum
@@ -984,6 +985,7 @@ describe('Speisekarte: von der Karte nehmen und wiederherstellen', () => {
     await openEdit(FUNGHI_NAME);
     type('Groß in €', '12,90');
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Zurück' }));
+    answer('Verwerfen');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await openEdit(FUNGHI_NAME);
     expect((within(sheet()).getByLabelText('Groß in €') as HTMLInputElement).value).toBe('11,50');

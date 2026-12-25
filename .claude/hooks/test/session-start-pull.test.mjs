@@ -4,8 +4,9 @@ import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { createServer } from 'node:net';
 import { delimiter, join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { firstError } from '../lib/main-folder.mjs';
+import { firstError, report } from '../lib/main-folder.mjs';
 import {
+  GIT_ENV,
   HOOK_TIMEOUT_MS,
   clonedRepo,
   commit,
@@ -24,6 +25,7 @@ import {
 const WARNING = 'ACHTUNG: Hauptordner';
 
 afterEach(removeFolders);
+afterEach(() => void vi.unstubAllEnvs());
 afterAll(removeTemplate);
 
 const head = (repo, ref = 'HEAD') => git(repo, 'rev-parse', ref);
@@ -33,6 +35,13 @@ function start(project, options) {
   expect(result.stderr).toBe('');
   expect(result.status).toBe(0);
   return result;
+}
+
+/** Was über den Hauptordner im Start-Text steht, wenn von der Frist nur noch die Zeit zum Melden übrig ist. */
+async function reportInAHurry(main) {
+  for (const [name, value] of Object.entries({ ...GIT_ENV, ...temporary(newFolder()) })) vi.stubEnv(name, value);
+  const lines = await report({ root: main, source: 'startup', limitMs: 3_000 });
+  return lines.join('\n');
 }
 
 /** Nach dem Start ist alles wie vorher, und der Start-Text warnt mit diesem Grund. */
@@ -141,14 +150,24 @@ describe('session start: a pull whose result cannot be read', () => {
 });
 
 describe('session start: a pull that takes too long', () => {
-  it('does not hold up the start, and is never cut off half way', async () => {
+  /** Git braucht zum Nachziehen länger, als der Hook wartet. */
+  function slowPull(seconds) {
     const { github, main } = clonedRepo();
     write(github, '.gitattributes', '*.slow filter=slow\n');
     write(github, 'big.slow', 'big\n');
     write(github, 'zz-last.md', 'last\n');
     git(github, 'add', '.');
     git(github, 'commit', '-q', '-m', 'docs: a slow file');
-    git(main, 'config', 'filter.slow.smudge', 'sleep 7; cat');
+    git(main, 'config', 'filter.slow.smudge', `sleep ${seconds}; cat`);
+    return { github, main };
+  }
+
+  // Der Hook wartet nicht mehr; Git muss trotzdem bis zum Ende kommen.
+  const pulled = (main, github) =>
+    vi.waitFor(() => expect(head(main)).toBe(head(github)), { timeout: 15_000, interval: 250 });
+
+  it('does not hold up the start, and is never cut off half way', async () => {
+    const { github, main } = slowPull(7);
     const temp = newFolder();
 
     const { output, ms } = start(main, { env: temporary(temp) });
@@ -156,10 +175,17 @@ describe('session start: a pull that takes too long', () => {
     expect(ms).toBeLessThan(HOOK_TIMEOUT_MS);
     expect(output).toContain('noch nicht fertig');
     expect(readdirSync(temp)).toEqual([]);
-    // Der Hook ist beendet; Git muss trotzdem bis zum Ende kommen.
-    await vi.waitFor(() => expect(head(main)).toBe(head(github)), { timeout: 15_000, interval: 250 });
+    await pulled(main, github);
     expect(git(main, 'status', '--porcelain')).toBe('');
     expect(readFileSync(join(main, 'zz-last.md'), 'utf8').trim()).toBe('last');
+  }, 40_000);
+
+  it('waits only as long as there is time left to name the reason', async () => {
+    const { github, main } = slowPull(4);
+
+    expect(await reportInAHurry(main)).toContain('noch nicht fertig');
+
+    await pulled(main, github);
   }, 40_000);
 });
 
@@ -291,6 +317,14 @@ describe('session start: the main folder stays as it is', () => {
     expect(output).toContain(WARNING);
     expect(existsSync(lock)).toBe(true);
     expect(ms).toBeLessThan(HOOK_TIMEOUT_MS);
+  });
+
+  it('and names the lock even when there is hardly any time left', async () => {
+    const { github, main } = clonedRepo();
+    commit(github, 'docs/a.md', 'docs: a');
+    writeFileSync(join(main, '.git/index.lock'), '');
+
+    expect(await reportInAHurry(main)).toContain('index.lock');
   });
 
   // Nur Windows kennt diese Art der Sperre. Git merkt sie erst, wenn es andere Dateien schon ersetzt hat.

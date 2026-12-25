@@ -132,7 +132,8 @@ export async function openSizes(): Promise<HTMLElement> {
 }
 
 export async function openArchive(): Promise<void> {
-  fireEvent.click(await screen.findByRole('button', { name: /^Ansehen \(/ }));
+  const toggle = await screen.findByRole('button', { name: /^(Ansehen \(|Zuklappen$)/ });
+  if (toggle.textContent !== 'Zuklappen') fireEvent.click(toggle);
 }
 
 export async function openNewItem(): Promise<HTMLElement> {

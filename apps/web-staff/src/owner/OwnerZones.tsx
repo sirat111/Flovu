@@ -40,6 +40,7 @@ import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { formatCents, formatClock } from '../orders/format';
 import { Toast } from '../orders/Toast';
 import { useWorkHold } from '../pwa/work-holds';
+import { useUnsavedGuard } from './use-unsaved-guard';
 import { pathForOwnerView } from '../view-url';
 import { useChangeLock } from './change-lock';
 import { NO_STREETS_CARD, noStreetsDetail, noStreetsTitle } from './zones-text';
@@ -154,6 +155,21 @@ interface ZoneSheet {
   readonly min: string;
   readonly errors: SheetErrors;
   readonly ask: boolean;
+  // Die Eingaben beim Öffnen: Woran sich zeigt, ob etwas geändert ist.
+  readonly before: ZoneFields;
+}
+
+type ZoneFields = Pick<ZoneSheet, 'name' | 'plz' | 'minutes' | 'fee' | 'min'>;
+
+function isChanged(sheet: ZoneSheet): boolean {
+  const { before } = sheet;
+  return (
+    sheet.name !== before.name ||
+    sheet.plz !== before.plz ||
+    sheet.minutes !== before.minutes ||
+    sheet.fee !== before.fee ||
+    sheet.min !== before.min
+  );
 }
 
 interface Said {
@@ -512,26 +528,20 @@ function OwnerZonesPage({
     });
   }, []);
 
-  const sheetRefState = useRef(sheet);
-  useEffect(() => {
-    sheetRefState.current = sheet;
-  });
-  useEffect(() => {
-    // Escape verlässt zuerst die Rückfrage, dann das Blatt.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      const current = sheetRefState.current;
-      if (current === null) return;
-      if (current.ask) {
-        setSheet({ ...current, ask: false });
+  const unsaved = useUnsavedGuard({
+    open: sheetOpen,
+    dirty: !busy && sheet !== null && isChanged(sheet),
+    onClose: closeSheet,
+    // „Zone entfernen?“ führt zurück ins Formular; die Eingaben bleiben.
+    step: {
+      open: sheet?.ask === true,
+      dirty: false,
+      cancel: () => {
+        setSheet((current) => (current === null ? null : { ...current, ask: false }));
         pendingFocusRef.current = 'remove-zone';
-        return;
-      }
-      closeSheet();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [closeSheet]);
+      },
+    },
+  });
 
   const data = load.kind === 'ready' ? load.data : null;
   const zones = data?.zones ?? [];
@@ -541,15 +551,19 @@ function OwnerZonesPage({
       : (zones.find((zone) => zone.id === sheet.zoneId) ?? null);
 
   const openSheet = (zone: OwnerDeliveryZone | null) => {
-    pendingFocusRef.current = SHEET_CLOSE_KEY;
-    setSheet({
-      zoneId: zone?.id ?? null,
-      title: zone === null ? 'Neue Zone' : zoneName(zone),
+    const before: ZoneFields = {
       name: zone?.name ?? '',
       plz: zone?.postal_code ?? '',
       minutes: zone?.delivery_time_minutes ?? null,
       fee: amountText(zone?.delivery_fee_cents ?? null),
       min: amountText(zone?.min_order_cents ?? null),
+    };
+    pendingFocusRef.current = SHEET_CLOSE_KEY;
+    setSheet({
+      zoneId: zone?.id ?? null,
+      title: zone === null ? 'Neue Zone' : zoneName(zone),
+      ...before,
+      before,
       errors: {},
       ask: false,
     });
@@ -861,7 +875,7 @@ function OwnerZonesPage({
             aria-hidden="true"
             onPointerDown={guard.onPointerDown}
             onClick={(event) => {
-              if (guard.counts(event)) closeSheet();
+              if (guard.counts(event)) unsaved.close();
             }}
           />
           {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- nur der Fokus-Einschluss des modalen Dialogs (Tab) und das Merken einer Berührung für den Tipp-Schutz, keine eigene Bedienung */}
@@ -871,6 +885,7 @@ function OwnerZonesPage({
             role="dialog"
             aria-modal="true"
             aria-labelledby={`${ids}-sheet-title`}
+            inert={unsaved.asking}
             onKeyDown={keepFocusInside}
             onPointerDown={guard.onPointerDown}
           >
@@ -884,7 +899,7 @@ function OwnerZonesPage({
                   className="btn sheet__close"
                   data-focus-key={SHEET_CLOSE_KEY}
                   onClick={(event) => {
-                    if (guard.counts(event)) closeSheet();
+                    if (guard.counts(event)) unsaved.close();
                   }}
                 >
                   Zurück
@@ -961,6 +976,7 @@ function OwnerZonesPage({
               </p>
             </SheetReasonScope>
           </div>
+          {unsaved.question}
         </>
       )}
       {/* Außerhalb des Dialogs spricht sie nur, solange keiner offen ist: `aria-modal` schirmt sie sonst ab. */}
