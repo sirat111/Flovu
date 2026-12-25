@@ -13,6 +13,9 @@
 // auch am längst ruhenden Tablet, und `reloadSoon` sagt es. Ein Vorleser im Lesemodus schickt keine
 // Tastenereignisse; ohne Ankündigung träfe ihn das Neuladen unvorbereitet (WCAG 2.2.1).
 //
+// Eine Ausnahme von der Ruhefrist: Fehlt ein Teil dieser Fassung auf dem Server, steht jemand vor einer Seite, die erst
+// die neue Fassung zeigt (`needNewVersion`). Dann fragt die App sofort und wartet nur noch auf offene Arbeit.
+//
 // `stuck` macht sichtbar, was sonst nur in der Konsole stünde, die am Tablet niemand liest.
 
 export const UPDATE_CHECK_MS = 5 * 60 * 1000;
@@ -58,7 +61,7 @@ export type QuietTimer = (onElapsed: () => void, ms: number) => () => void;
 export interface AppUpdateOptions {
   readonly container: UpdateContainer;
   // `null`: der Browser hat keine Registrierung (gemeldet wird das beim Registrieren).
-  readonly registration: Promise<UpdateRegistration | null>;
+  readonly registration: Promise<UpdateRegistration | null | undefined>;
   readonly isBusy: () => boolean;
   readonly subscribeBusy: (listener: () => void) => () => void;
   readonly reload: () => void;
@@ -77,6 +80,8 @@ export interface UpdateStatus {
   readonly announcesReload: () => boolean;
   // Die Übernahme hängt, unabhängig von offener Arbeit.
   readonly stuck: () => boolean;
+  // Eine Seite geht nur mit einer neuen Fassung: sofort fragen, ohne Ruhefrist übernehmen, bis die Seite weg ist.
+  readonly needNewVersion: () => () => void;
 }
 
 export interface AppUpdate extends UpdateStatus {
@@ -93,6 +98,100 @@ const defaultSchedule: QuietTimer = (onElapsed, ms) => {
   const timer = setTimeout(onElapsed, ms);
   return () => clearTimeout(timer);
 };
+
+// Ruhefrist nach der letzten Berührung. `skip` hebt sie auf, bis die zurückgegebene Funktion gerufen wird (doppelt
+// zählt einmal).
+function createQuietPeriod(schedule: QuietTimer, onQuiet: () => void) {
+  let quiet = false;
+  let skippedBy = 0;
+  let ended = false;
+  let cancel: (() => void) | null = null;
+  const restart = () => {
+    if (ended) return;
+    cancel?.();
+    cancel = null;
+    quiet = skippedBy > 0;
+    if (quiet) return;
+    cancel = schedule(() => {
+      cancel = null;
+      quiet = true;
+      onQuiet();
+    }, QUIET_BEFORE_UPDATE_MS);
+  };
+  return {
+    isQuiet: () => quiet,
+    isSkipped: () => skippedBy > 0,
+    restart,
+    skip: () => {
+      skippedBy += 1;
+      restart();
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        skippedBy -= 1;
+        if (skippedBy === 0) restart();
+      };
+    },
+    end: () => {
+      ended = true;
+      cancel?.();
+      cancel = null;
+    },
+  };
+}
+
+interface EventSourceOf<T extends string> {
+  addEventListener(type: T, listener: () => void, options?: AddEventListenerOptions): void;
+  removeEventListener(type: T, listener: () => void, options?: AddEventListenerOptions): void;
+}
+
+// Zuhörer, die mit der App-Fassung enden.
+function createListeners() {
+  const removals: (() => void)[] = [];
+  return {
+    listen: <T extends string>(
+      source: EventSourceOf<T>,
+      type: T,
+      listener: () => void,
+      options?: AddEventListenerOptions,
+    ) => {
+      source.addEventListener(type, listener, options);
+      removals.push(() => source.removeEventListener(type, listener, options));
+    },
+    end: () => {
+      for (const remove of removals.splice(0)) remove();
+    },
+  };
+}
+
+// Was mehrfach nacheinander scheitert, klemmt; ein Gelingen setzt zurück. Was gleichzeitig läuft, zählt einmal: Die
+// Rückkehr ans Tablet löst Fokus und Sichtbarkeit zugleich aus.
+function createFailureCount(onChange: () => void) {
+  let failures = 0;
+  let started = 0;
+  let counted = 0;
+  return {
+    tooMany: () => failures >= UPDATE_FAILURES_BEFORE_STUCK,
+    begin: () => {
+      started += 1;
+      const attempt = started;
+      return {
+        succeeded: () => {
+          if (failures === 0) return;
+          failures = 0;
+          onChange();
+        },
+        failed: () => {
+          if (attempt <= counted) return;
+          counted = started;
+          failures += 1;
+          onChange();
+        },
+      };
+    },
+  };
+}
 
 type Phase = 'current' | 'waiting' | 'activating' | 'due' | 'reloading';
 
@@ -111,20 +210,14 @@ export function startAppUpdate(options: AppUpdateOptions): AppUpdate {
   let stopped = false;
   let registration: UpdateRegistration | null = null;
   let candidate: UpdateWorker | null = null;
-  let quiet = false;
-  let cancelQuiet: (() => void) | null = null;
   // Eine Seite ohne Controller (erster Lauf nach der Installation) bekommt ihren ersten Controller, ohne
   // dass sich an der Fassung etwas ändert.
   let hadController = container.controller !== null;
   const listeners = new Set<() => void>();
-  const cleanups: (() => void)[] = [];
+  const { listen, end: endListening } = createListeners();
   const watched = new WeakSet<UpdateWorker>();
 
   let noRegistration = false;
-  let failures = 0;
-  // Die Rückkehr ans Tablet löst Fokus und Sichtbarkeit zugleich aus; was gleichzeitig läuft, zählt einmal.
-  let checksStarted = 0;
-  let checksCounted = 0;
   let activationStuck = false;
   let called: UpdateWorker | null = null;
   let cancelActivationLimit: (() => void) | null = null;
@@ -136,6 +229,7 @@ export function startAppUpdate(options: AppUpdateOptions): AppUpdate {
   const reloadSoon = () => (pendingUpdate() || phase === 'reloading') && !isBusy();
 
   const notify = () => {
+    if (stopped) return;
     if (!reloadSoon()) {
       announcing = false;
     } else if (!announcing && cancelAnnounceGap === null) {
@@ -147,6 +241,10 @@ export function startAppUpdate(options: AppUpdateOptions): AppUpdate {
     }
     for (const listener of [...listeners]) listener();
   };
+
+  const checks = createFailureCount(notify);
+  // Eigene Zählung: Die Frage nach einer neuen Fassung gelingt, auch wenn deren Installation danach scheitert.
+  const installs = createFailureCount(notify);
 
   const endActivationLimit = () => {
     cancelActivationLimit?.();
@@ -166,7 +264,7 @@ export function startAppUpdate(options: AppUpdateOptions): AppUpdate {
   };
 
   const advance = () => {
-    if (stopped || !quiet || isBusy()) return;
+    if (stopped || !quietPeriod.isQuiet() || isBusy()) return;
     if (phase === 'waiting' && candidate !== null) {
       phase = 'activating';
       called = candidate;
@@ -188,15 +286,8 @@ export function startAppUpdate(options: AppUpdateOptions): AppUpdate {
     }
   };
 
-  const restartQuiet = () => {
-    quiet = false;
-    cancelQuiet?.();
-    cancelQuiet = schedule(() => {
-      cancelQuiet = null;
-      quiet = true;
-      advance();
-    }, QUIET_BEFORE_UPDATE_MS);
-  };
+  const quietPeriod = createQuietPeriod(schedule, advance);
+  const restartQuiet = quietPeriod.restart;
 
   const markDue = () => {
     if (phase === 'due' || phase === 'reloading') return;
@@ -208,6 +299,13 @@ export function startAppUpdate(options: AppUpdateOptions): AppUpdate {
     phase = 'due';
     notify();
     advance();
+  };
+
+  // Erster Lauf: Die Seite gehört noch keinem Service Worker, der aktive hat aber schon alle Teile. Neu geladen gehört sie
+  // ihm; ein zweites Mal trifft das deshalb nicht zu.
+  const reloadIntoFirstWorker = () => {
+    if (!quietPeriod.isSkipped() || container.controller !== null) return;
+    if (registration !== null && registration.active !== null) markDue();
   };
 
   const adopt = (worker: UpdateWorker) => {
@@ -226,9 +324,14 @@ export function startAppUpdate(options: AppUpdateOptions): AppUpdate {
   const watch = (worker: UpdateWorker, isUpdate: boolean) => {
     if (watched.has(worker)) return;
     watched.add(worker);
+    let install = worker.state === 'installing' && isUpdate ? installs.begin() : null;
     const onStateChange = () => {
       if (worker.state === 'installed' && isUpdate) {
+        install?.succeeded();
+        install = null;
         adopt(worker);
+      } else if (worker.state === 'activated' && !isUpdate) {
+        reloadIntoFirstWorker();
       } else if (worker.state === 'activated' && (worker === candidate || worker === called)) {
         // Auch ohne Wechsel des Controllers: im ersten Lauf nach der Installation gehört die Seite noch
         // keinem Service Worker, und `clientsClaim` ist bewusst aus. Auch nach dem Zeitlimit: spät ist
@@ -246,10 +349,12 @@ export function startAppUpdate(options: AppUpdateOptions): AppUpdate {
         }
         notify();
         adoptWaiting();
+      } else if (worker.state === 'redundant' && install !== null) {
+        reportError(new Error('Neue App-Fassung ließ sich nicht installieren'));
+        install.failed();
       }
     };
-    worker.addEventListener('statechange', onStateChange);
-    cleanups.push(() => worker.removeEventListener('statechange', onStateChange));
+    listen(worker, 'statechange', onStateChange);
   };
 
   // `waiting` ohne `active` ist nur der Moment der allerersten Installation, keine neue Fassung.
@@ -260,25 +365,15 @@ export function startAppUpdate(options: AppUpdateOptions): AppUpdate {
     adopt(worker);
   };
 
-  const check = () => {
-    if (registration === null || phase === 'reloading') return;
+  // Eine Frage außer der Reihe zählt beim Scheitern nicht: Drei Versuche kurz hintereinander sind kein langer Ausfall.
+  const check = (counts = true) => {
+    if (stopped || registration === null || phase === 'reloading') return;
     adoptWaiting();
-    checksStarted += 1;
-    const check = checksStarted;
-    registration.update().then(
-      () => {
-        if (stopped || failures === 0) return;
-        failures = 0;
-        notify();
-      },
-      (error: unknown) => {
-        reportError(error);
-        if (stopped || check <= checksCounted) return;
-        checksCounted = checksStarted;
-        failures += 1;
-        notify();
-      },
-    );
+    const question = checks.begin();
+    registration.update().then(question.succeeded, (error: unknown) => {
+      reportError(error);
+      if (counts) question.failed();
+    });
   };
 
   const onBack = () => {
@@ -304,31 +399,43 @@ export function startAppUpdate(options: AppUpdateOptions): AppUpdate {
     notify();
   };
 
-  const attach = (found: UpdateRegistration | null) => {
+  const attach = (found: UpdateRegistration | null | undefined) => {
     if (stopped) return;
-    if (found === null) {
+    if (found === null || found === undefined) {
       markNoRegistration();
       return;
     }
     registration = found;
-    found.addEventListener('updatefound', onUpdateFound);
-    cleanups.push(() => found.removeEventListener('updatefound', onUpdateFound));
+    listen(found, 'updatefound', onUpdateFound);
     onUpdateFound();
     adoptWaiting();
+    if (!quietPeriod.isSkipped()) return;
+    reloadIntoFirstWorker();
+    check(false);
+  };
+
+  const needNewVersion = () => {
+    if (stopped) return () => undefined;
+    const release = quietPeriod.skip();
+    reloadIntoFirstWorker();
+    check(false);
+    advance();
+    return release;
   };
 
   // Berührung und Taste schon vor dem Ziel: was ein Handgriff gleich öffnet, ist dann noch nicht gezeichnet.
   const CAPTURE = { capture: true, passive: true };
-  window.addEventListener('pointerdown', restartQuiet, CAPTURE);
-  window.addEventListener('keydown', restartQuiet, CAPTURE);
-  window.addEventListener('focus', onBack);
-  document.addEventListener('visibilitychange', onVisibilityChange);
-  container.addEventListener('controllerchange', onControllerChange);
+  listen(window, 'pointerdown', restartQuiet, CAPTURE);
+  listen(window, 'keydown', restartQuiet, CAPTURE);
+  listen(window, 'focus', onBack);
+  listen(document, 'visibilitychange', onVisibilityChange);
+  listen(container, 'controllerchange', onControllerChange);
   const stopBusy = subscribeBusy(() => {
     restartQuiet();
     notify();
+    advance();
   });
-  const stopTicker = ticker(check);
+  const stopTicker = ticker(() => check());
   restartQuiet();
   options.registration.then(attach).catch((error: unknown) => {
     reportError(error);
@@ -346,22 +453,17 @@ export function startAppUpdate(options: AppUpdateOptions): AppUpdate {
     // Schließt „lädt gleich neu“ aus: das Neuladen steht an, also klemmt in diesem Moment nichts.
     stuck: () =>
       !reloadSoon() &&
-      (noRegistration || activationStuck || failures >= UPDATE_FAILURES_BEFORE_STUCK),
+      (noRegistration || activationStuck || checks.tooMany() || installs.tooMany()),
+    needNewVersion,
     stop: () => {
       stopped = true;
-      cancelQuiet?.();
-      cancelQuiet = null;
+      quietPeriod.end();
       endActivationLimit();
       cancelAnnounceGap?.();
       cancelAnnounceGap = null;
-      window.removeEventListener('pointerdown', restartQuiet, CAPTURE);
-      window.removeEventListener('keydown', restartQuiet, CAPTURE);
-      window.removeEventListener('focus', onBack);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      container.removeEventListener('controllerchange', onControllerChange);
       stopBusy();
       stopTicker();
-      for (const cleanup of cleanups.splice(0)) cleanup();
+      endListening();
     },
   };
 }

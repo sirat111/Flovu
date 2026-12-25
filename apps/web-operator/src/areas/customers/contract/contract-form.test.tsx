@@ -874,6 +874,7 @@ describe('two customers', () => {
     type(price('Küchenmanager'), '30,00');
 
     act(() => navigate(`/kunden/${BETA}/vertrag/neu`));
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }));
     expect(await screen.findByText('Formular wird geladen …')).toBeTruthy();
     expect(screen.queryByRole('form')).toBeNull();
     await act(async () => later.resolve(contractReply(BETA, [])));

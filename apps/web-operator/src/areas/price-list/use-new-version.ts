@@ -2,6 +2,7 @@ import type { OperatorPriceListResponse } from '@fluvo/schemas/operator-price-li
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { usePageHooks } from '../../page-hooks';
 import { replacePath } from '../../router';
+import { refusedFate, runSave, useAttempts } from '../../unsaved-input';
 import { createVersion, type CreateResult } from './api';
 import {
   DATE_IN_PAST,
@@ -13,7 +14,7 @@ import {
   type FieldErrors,
   type FieldId,
 } from './form-values';
-import { versionPath } from './paths';
+import { PRICE_LIST_PATH, versionPath } from './paths';
 
 export const FAILURES = {
   rejected: {
@@ -27,13 +28,16 @@ export const FAILURES = {
 } as const;
 export type FailureKind = keyof typeof FAILURES;
 
+export const ALL_VERSIONS = 'Alle Fassungen ansehen';
+
 // Ein unerwarteter Fehler beim Senden sagt so wenig über den Ausgang wie ein Netzfehler.
 const UNCLEAR: () => CreateResult = () => ({ kind: 'unclear' });
 
 export function useNewVersion(list: OperatorPriceListResponse) {
-  const { shout, sessionLost } = usePageHooks();
+  const { say, shout, sessionLost, lateFailure, newAttempt } = usePageHooks();
   const formId = useId();
-  const [values, setValues] = useState(() => initialValues(list));
+  const [start] = useState(() => initialValues(list));
+  const [values, setValues] = useState(start);
   const [errors, setErrors] = useState<FieldErrors>(NO_ERRORS);
   const [failure, setFailure] = useState<FailureKind | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,8 +45,8 @@ export function useNewVersion(list: OperatorPriceListResponse) {
   const [focus, setFocus] = useState<{ readonly id: FieldId } | null>(null);
   // Der Zustand kommt erst nach dem Zeichnen an; ein zweiter Klick davor darf keine zweite Fassung anlegen.
   const busyRef = useRef(false);
-  // Wer das Formular verlassen hat, wird von einer späten Antwort nicht zurückgeholt.
   const shown = useRef(false);
+  const attempts = useAttempts();
 
   const domId = (id: FieldId): string => `${formId}-${id}`;
 
@@ -72,23 +76,47 @@ export function useNewVersion(list: OperatorPriceListResponse) {
     shout(`${count} prüfen. ${FIELD_LABELS[first]}.`);
   };
 
+  const fail = (kind: FailureKind): void => {
+    if (shown.current) {
+      setFailure(kind);
+      shout(`${FAILURES[kind].title} ${FAILURES[kind].text}`);
+      return;
+    }
+    // Das Formular steht nicht mehr da; die Hülle trägt die Meldung. Blieb ein früherer Versuch unklar, kann trotz der
+    // Ablehnung etwas angelegt sein.
+    const input = refusedFate(attempts);
+    const told = input === 'unclear' ? 'unclear' : kind;
+    lateFailure({
+      tone: told === 'rejected' ? 'error' : 'warning',
+      input,
+      title: `Preisliste: ${FAILURES[told].title}`,
+      text: FAILURES[told].text,
+      link: { to: PRICE_LIST_PATH, text: ALL_VERSIONS },
+    });
+  };
+
   const settle = (result: CreateResult): void => {
     switch (result.kind) {
       case 'created':
+        // Wer das Formular schon verlassen hat, wird nicht zurückgeholt und hört höflich, worum es ging.
+        if (!shown.current) {
+          say('Preisliste: Fassung angelegt.');
+          return;
+        }
         // Ersetzt die Adresse des Formulars: „Zurück“ führt nicht in die abgeschickte Eingabe.
         replacePath(versionPath(result.version.id));
         shout('Fassung angelegt.');
         return;
       case 'signed-out':
-        sessionLost();
+        sessionLost(refusedFate(attempts));
         return;
       case 'valid-from-in-past':
-        showErrors({ ...NO_ERRORS, valid_from: DATE_IN_PAST });
+        if (shown.current) showErrors({ ...NO_ERRORS, valid_from: DATE_IN_PAST });
+        else fail('rejected');
         return;
       case 'rejected':
       case 'unclear':
-        setFailure(result.kind);
-        shout(`${FAILURES[result.kind].title} ${FAILURES[result.kind].text}`);
+        fail(result.kind);
     }
   };
 
@@ -103,12 +131,14 @@ export function useNewVersion(list: OperatorPriceListResponse) {
     busyRef.current = true;
     setBusy(true);
     setFailure(null);
-    const result = await createVersion(read.body).catch(UNCLEAR);
+    const settleNotes = newAttempt(PRICE_LIST_PATH);
+    const result = await runSave(attempts, () => createVersion(read.body)).catch(UNCLEAR);
     busyRef.current = false;
-    if (!shown.current) return;
     setBusy(false);
+    if (result.kind === 'created') settleNotes();
     settle(result);
   };
 
-  return { values, errors, failure, busy, domId, change, submit };
+  const changed = FIELD_ORDER.some((id) => values[id] !== start[id]);
+  return { values, changed, errors, failure, attempts, busy, domId, change, submit };
 }
