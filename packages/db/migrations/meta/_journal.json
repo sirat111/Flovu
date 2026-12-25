@@ -526,6 +526,13 @@
       "when": 1798205375086,
       "tag": "0074_voice_agent_publications",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798226746995,
+      "tag": "0075_operator_access_requested_and_owner_log",
+      "breakpoints": true
     }
   ]
 }
