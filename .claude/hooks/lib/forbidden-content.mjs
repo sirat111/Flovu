@@ -6,6 +6,7 @@ import { findSecrets, isEnvFile } from '../lib.mjs';
 export function forbiddenFile(file) {
   if (isEnvFile(file)) return '.env-Dateien gehören nicht ins Repo.';
   if (/\.(wav|mp3|ogg|m4a|flac|webm)$/i.test(file)) return 'Audiodateien gehören nicht ins Repo (kein Audio speichern).';
+  if (/\.(p12|pfx|jks|keystore|kdbx)$/i.test(file)) return 'Schlüsselspeicher gehören nicht ins Repo.';
   return null;
 }
 
@@ -64,7 +65,7 @@ export function forbiddenContent(file, text, { wholeFile = false } = {}) {
     for (const [, rawName, body] of text.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?([\w."]+)\s*\(([\s\S]*?)\)\s*;/gi)) {
       const name = rawName.replace(/"/g, '').split('.').pop();
       if (exempt.has(name) || name.startsWith('pgboss')) continue;
-      if (!/\btenant_id\b/i.test(body)) findings.push(`Tabelle "${name}" hat keine Spalte tenant_id.`);
+      if (!/\btenant_id\b/i.test(body)) findings.push(`Tabelle "${name}" hat keine Spalte tenant_id. Ausnahme nur mit ADR, dann den Namen in \`exempt\` (.claude/hooks/lib/forbidden-content.mjs) eintragen.`);
       const rls = new RegExp(`alter\\s+table\\s+[\\w."]*"?${name}"?\\s+enable\\s+row\\s+level\\s+security`, 'i');
       const policy = new RegExp(`create\\s+policy\\s+[\\w"]+\\s+on\\s+[\\w."]*"?${name}"?\\b`, 'i');
       if (!rls.test(text)) findings.push(`Tabelle "${name}": ENABLE (und FORCE) ROW LEVEL SECURITY fehlt in dieser Migration.`);

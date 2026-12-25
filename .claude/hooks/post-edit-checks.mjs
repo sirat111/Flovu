@@ -13,7 +13,7 @@ if (!filePath) process.exit(0);
 const abs = resolve(projectDir(input), filePath);
 const { root, file } = checkoutFile(input, filePath);
 // Typen und Modulgrenzen kosten je Änderung 5 bis 35 Sekunden. In Arbeitsordnern arbeiten mehrere Sitzungen
-// gleichzeitig; dort prüfen das `pnpm check` und die CI.
+// gleichzeitig; dort prüfen das die Kurzprüfung vor dem Hochladen, `pnpm check` und die CI.
 const inWorktree = root !== projectDir(input);
 const outside = isAbsolute(file);
 if (outside || !existsSync(abs) || file.startsWith('.claude/') || file.includes('node_modules/')) process.exit(0);

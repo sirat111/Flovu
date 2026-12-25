@@ -25,12 +25,8 @@ export default defineConfig(
       '**/dist/**',
       '**/coverage/**',
       '**/__fixtures__/**',
-      'tools/*',
-      // Das OSM-Werkzeug ist echter TypeScript-Code und laeuft durch dieselben Regeln.
-      '!tools/osm-streets/',
-      // Ebenso die Erfassungsvorlage fuer `pnpm onboard`.
-      '!tools/onboard-sheet/',
-      '.claude/**',
+      // Arbeitsordner anderer Sitzungen: ganze Kopien des Repos.
+      '.claude/worktrees/**',
       'docs/**',
       'packages/db/migrations/meta/**',
     ],
@@ -57,6 +53,26 @@ export default defineConfig(
         'error',
         { assertionStyle: 'as', objectLiteralTypeAssertions: 'never' },
       ],
+    },
+  },
+  // Werkzeuge und Hooks sind JavaScript ohne Typpruefung: Einen vertippten Namen faende sonst niemand vor dem Lauf.
+  {
+    files: ['tools/**/*.mjs', '.claude/**/*.mjs'],
+    languageOptions: {
+      globals: Object.fromEntries(
+        Object.getOwnPropertyNames(globalThis).map((name) => [name, 'readonly']),
+      ),
+    },
+    rules: {
+      'no-undef': 'error',
+      'no-const-assign': 'error',
+      'no-dupe-keys': 'error',
+      'no-unreachable': 'error',
+      'no-self-assign': 'error',
+      'no-empty': 'error',
+      'no-empty-pattern': 'error',
+      'no-unsafe-finally': 'error',
+      'no-async-promise-executor': 'error',
     },
   },
   // React, Hooks und Barrierefreiheit nur fuer die Oberflaechen-App.
