@@ -23,7 +23,7 @@ const stateLine = (kind, time, tag) => {
   const images = release(tag);
   return `Stand: ${kind} ${time} app=${images.FLOVU_APP_IMAGE} ops=${images.FLOVU_OPS_IMAGE} backup=${images.FLOVU_BACKUP_IMAGE}`;
 };
-// Warnungen gehen auf stderr; in der gemischten Ausgabe zählt die Reihenfolge nur unter den übrigen Zeilen.
+// Eine Warnung darf an jeder Stelle stehen; die Reihenfolge zählt unter den übrigen Zeilen.
 const withoutWarnings = (output) => lines(output).filter((line) => !/ WARNUNG: /.test(line));
 
 describe('deploy.sh and rollback.sh end with the state line', SUITE, () => {

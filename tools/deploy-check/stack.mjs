@@ -64,6 +64,7 @@ import { findBash, posix, scriptSearchPath } from './bash.mjs';
 assertNoLegacyEnv(process.env);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const ONE_OUTPUT = posix(join(ROOT, 'tools', 'deploy-check', 'one-output.sh'));
 // Was ein Server vom Repo braucht; relativ zur Kopie wie im Repo.
 const SERVER_FILES = ['deploy', join('docker', 'postgres', 'init')];
 const BASH = findBash();
@@ -355,12 +356,12 @@ function freePort() {
 
 // --- Skripte ---------------------------------------------------------------------------------------
 
-/** Startet deploy.sh oder rollback.sh; liefert { code, output } mit stdout und stderr zusammen. */
+/** Startet deploy.sh oder rollback.sh; liefert { code, output } mit stdout und stderr in der Reihenfolge des Skripts. */
 function script(path, args = [], env = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(BASH, [path, ...args], {
       cwd: state.tmp,
-      env: { ...state.scriptEnv, ...env },
+      env: { ...state.scriptEnv, ...env, BASH_ENV: ONE_OUTPUT },
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });

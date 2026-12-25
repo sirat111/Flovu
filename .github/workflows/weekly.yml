@@ -23,6 +23,7 @@ on:
       - playwright.config.ts
       - tools/e2e/e2e-browser.mjs
       - tools/e2e/tls-front*.mjs
+      - e2e/webkit-konsole.ts
   workflow_dispatch:
 
 permissions:
