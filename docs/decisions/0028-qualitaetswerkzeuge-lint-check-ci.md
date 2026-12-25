@@ -48,3 +48,14 @@ Der Audit vom 2026-10-19 fand die Prozess-Prosa, die AP-029 entfernt hatte, in n
 ## Nachtrag 2026-11-16 — Prüfung nach dem Merge läuft über den Lauf „Image“
 
 Abweichend von Punkt 4 läuft `ci.yml` (`pnpm check`, `pnpm audit --prod`) nur noch bei Pull Requests und von Hand, nicht mehr von allein bei Push auf `main`. Nach jedem Merge mit Code auf `main` ruft der Lauf „Image“ (`.github/workflows/image.yml`) zuerst `ci.yml` auf und baut, prüft und lädt erst danach die Images hoch (ADR 0059 Frage 3); Merges nur mit Doku lösen nichts aus.
+
+## Nachtrag 2026-12-25 — Billiges zuerst, beide Testgruppen, Kurzprüfung vor dem Hochladen
+
+- **Status:** vorgeschlagen (Sirat entscheidet mit dem Merge)
+
+Eine rote Kette zeigte bisher nur ihren ersten Fund, Billiges kam nach Teurem, und verbotene Inhalte prüften nur die Schreib-Sperren der Agenten, nicht was über die Befehlszeile entstand. Punkt 3 ändert sich so:
+
+1. **Reihenfolge** von `pnpm check`: `check:docs → check:migrations → check:architektur → check:traces → depcruise → format:check → typecheck → lint → check:tests`. Keine Prüfung entfällt. `check:tests` fährt `test` und `test:db` nacheinander, beide bis zum Ende; rot, wenn eines rot ist. CI und `check:throwaway` rufen weiter dieselbe Kette auf.
+2. **`pnpm check:quick`** prüft nur, was sich gegenüber `origin/main` geändert hat, ohne Tests, mit allen Funden auf einmal. Ein Hook startet ihn vor jedem `git push` eines Agenten. Das Tor vor „fertig“ und vor dem Commit bleibt `pnpm check`.
+3. **Im Zweifel:** Stürzt die Kurzprüfung selbst ab, wird angehalten: Die Inhalte prüft danach niemand mehr, und das Repo ist öffentlich. Stürzt nur ein Werkzeug ab oder läuft die Zeit ab, wird gemeldet und durchgelassen: Diesen Teil prüft die CI, ohne die kein Merge geht.
+4. **ESLint** prüft auch `tools/` und `.claude/` auf grobe Fehler. Typen und Format bleiben dort außen vor: Es wäre ein Umbau fast aller Dateien.

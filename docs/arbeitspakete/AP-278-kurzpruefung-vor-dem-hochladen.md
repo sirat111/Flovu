@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm, freigegeben 2026-12-23)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (ganzes Verbesserungsprogramm)
-- **Phase:** Testen zuerst
+- **Phase:** Sichern
 - **Rang:** 2.954196 — Risiko: Fehler und verbotene Inhalte fallen erst nach dem Hochladen in ein öffentliches Repo auf, rund 20 Minuten zu spät
 - **Epic:** —
 - **In Arbeit seit:** 2026-12-25 · **Fertig am:** —
@@ -27,12 +27,12 @@ Ein Befehl, `pnpm check:quick`, prüft nur, was sich gegenüber `origin/main` ge
 
 ## Abnahmekriterien
 
-- [ ] Ein per Befehlszeile geschriebener Import eines fremden Moduls wird vor dem Hochladen gemeldet
-- [ ] Dauer an fünf echten früheren Änderungen gemessen, alle unter zwei Minuten; die Zeitgrenze steht im Befehl
-- [ ] Ein Test prüft, dass der Hook in `.claude/settings.json` eingetragen ist
-- [ ] Windows und Linux laufen beide
-- [ ] `pnpm check`: Billiges zuerst, beide Testgruppen laufen, Gesamtergebnis bleibt rot, keine Prüfung fehlt
-- [ ] Alle Funde kommen auf einmal; Absturz und Zeitgrenze der Prüfung sind sichtbar
+- [x] Ein per Befehlszeile geschriebener Import eines fremden Moduls wird vor dem Hochladen gemeldet — geprüft: Test und Probe mit dem echten Hook in einer Wegwerf-Kopie (angehalten nach 20 s, nach der Korrektur durchgelassen)
+- [x] Dauer an fünf echten früheren Änderungen gemessen, alle unter zwei Minuten; die Zeitgrenze steht im Befehl — geprüft: sechs Änderungen, höchstens 36 s (Tabelle unten); Grenze 110 s
+- [x] Ein Test prüft, dass der Hook in `.claude/settings.json` eingetragen ist — geprüft, samt Reihenfolge der Zeitgrenzen
+- [x] Windows und Linux laufen beide — geprüft: Hook- und Werkzeugtests unter Windows und im Linux-Container (1.142 grün). In der echten CI ungeprüft, weil noch nichts hochgeladen ist
+- [x] `pnpm check`: Billiges zuerst, beide Testgruppen laufen, Gesamtergebnis bleibt rot, keine Prüfung fehlt — geprüft: Test, dazu zwei echte Läufe mit einem roten Unit-Test; die DB-Tests liefen zu Ende, Ergebnis rot
+- [x] Alle Funde kommen auf einmal; Absturz und Zeitgrenze der Prüfung sind sichtbar — geprüft
 
 ## Team
 
@@ -52,10 +52,10 @@ Ein Befehl, `pnpm check:quick`, prüft nur, was sich gegenüber `origin/main` ge
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Freigabe durch Sirat am 2026-12-23 (ganzes Programm)
-- [ ] 2 · Testen zuerst
-- [ ] 3 · Bauen
-- [ ] 4 · Prüfen
-- [ ] 5 · Verifizieren
+- [x] 2 · Testen zuerst — sieben neue Testdateien waren rot, weil die Bausteine fehlten
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `silent-failure-hunter` ohne Vorwissen, Blocker: keine; Lücken bei Nachrichten von Commits und Tags, älteren Zweigen und unlesbaren Ordnern geschlossen und nachgeprüft
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-25 auf dem Stand mit `main`: 23.096 Unit- und Oberflächen-Tests, 8.601 DB-Tests, 801 s; `pnpm audit --prod` ohne Fund. Abweichung: Abdeckung nicht gemessen, weil sie nur `apps/` und `packages/` zählt und dort nichts geändert ist
 - [ ] 6 · Vorführen und Sichern
 
 ## Braucht von Sirat
@@ -65,4 +65,35 @@ Ein Befehl, `pnpm check:quick`, prüft nur, was sich gegenüber `origin/main` ge
 
 ## Ergebnis
 
-Offen.
+- **`pnpm check:quick`** (`tools/quick-check/`) prüft, was sich gegenüber `origin/main` geändert hat, und nennt alle Funde auf einmal. **Hook** `.claude/hooks/pre-push-check.mjs` startet ihn vor `git push`. Beschreibung: `docs/entwicklung.md` Abschnitt 3.
+- **Regeln an einer Stelle:** `.claude/hooks/lib/forbidden-content.mjs` und `code-patterns.mjs`, benutzt von Schreib-Sperren und Kurzprüfung.
+- **`pnpm check`:** Billiges zuerst, Unit- und DB-Tests laufen beide zu Ende. CI und `check:throwaway` rufen dieselbe Kette auf.
+
+**Dauer** (Sirats Rechner, daneben liefen Prüfer):
+
+| Frühere Änderung | Dateien | Dauer |
+|---|---|---|
+| Flovu#391 (nur Doku) | 8 | 2 s |
+| Flovu#392 | 5 | 8 s |
+| Flovu#393 | 15 | 17 s |
+| Flovu#404 | 110 | 23 s |
+| Flovu#403 | 169 | 34 s |
+| Flovu#389 | 13 | 36 s |
+
+**Entscheidungen**
+
+- **Eigener Hook** statt Teil von `pre-bash-guard.mjs`: Der beurteilt jeden Befehl in Sekunden. Liefe ihm die Zeit ab, ließe Claude Code den Befehl ohne Meldung durch, und alle Sperren fielen mit aus.
+- **Kurzprüfung abgestürzt oder hängt: anhalten.** Die Inhalte prüft danach niemand mehr, und das Repo ist öffentlich.
+- **Einzelnes Werkzeug abgestürzt oder Zeit abgelaufen: durchlassen und melden.** Diesen Teil prüft die CI noch einmal, ohne sie kein Merge.
+- **Älterer Zweig ohne den Befehl:** Die Fassung des Hauptordners sucht nur verbotene Inhalte, dann geht der Push mit Hinweis durch.
+- **Einchecken und Hochladen in einem Befehl: anhalten.** Der Hook läuft vor der ganzen Zeile und sähe nur den Stand davor.
+- **Logs, `console` und Geld** zählen nur in `apps/` und `packages/` ohne Tests: Sonst hätten 11 von 60 früheren Änderungen gestoppt. So sind es 7 von 120. Vier davon löst ein begründender Kommentar im Aufruf; drei (Betreiber-Tabellen ohne `tenant_id`, Code und Test, die eine verbotene Einstellung selbst prüfen) hätten eine eingetragene Ausnahme oder Sirat gebraucht.
+- **Stilprüfung für `tools/` und `.claude/`:** aufgenommen sind ESLint-Regeln für grobe Fehler (heute null Funde).
+
+## Reste
+
+- Format und Typen für `tools/` und `.claude/`: 138 von 186 Dateien weichen vom Format ab, die Typprüfung meldet 1.202 Fehler ohne und 4.420 mit strengen Einstellungen. Eigenes Paket, falls gewünscht. Dazu 34 ungenutzte Namen (`no-unused-vars`).
+- Nicht erkannt wird ein Push aus einem Skript, über einen Git-Alias oder `cmd /c`; diese Grenze haben die übrigen Befehls-Sperren auch. Ebenso wenig sieht der Hook Git-Einstellungen, die still mehr hochladen (`push.followTags`: Nachrichten von Tags); auf diesem Rechner ist keine gesetzt.
+- `session-start-pull.test.mjs` („does not hold up the start …“) war in einem von drei Kettenläufen rot, einzeln dreimal grün: Er braucht schon ohne Last 8 der erlaubten 9 Sekunden. Test und Start-Hook sind hier unverändert; die neuen Hook-Tests erhöhen aber die Last daneben. Eigene kleine Korrektur nötig, sonst wird die CI gelegentlich grundlos rot.
+- Zwei langsame Pushes aus verschiedenen Ordnern in einem Befehl teilen sich 125 Sekunden; reicht das nicht, wird angehalten.
+- Der Hook wirkt erst, wenn er im Hauptordner auf `main` liegt.

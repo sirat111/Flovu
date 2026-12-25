@@ -10,6 +10,7 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 |---|---|---|
 | **Alles prüfen vor „fertig“** | `pnpm check` | DB |
 | Dasselbe im Worktree ohne `.env` | `pnpm check:throwaway` | Docker |
+| Eigene Änderung kurz prüfen, ohne Tests | `pnpm check:quick` | `origin/main` geholt |
 | Format schreiben (vor `check`) | `pnpm format` | — |
 | Einzelne Glieder der Kette | `pnpm typecheck` · `lint` · `check:traces` · `check:migrations` · `check:docs` · `check:architektur` · `depcruise` · `format:check` · `test` | — |
 | DB-Tests | `pnpm test:db` | DB |
@@ -91,16 +92,24 @@ Jede eigene Einstellung beginnt mit `FLOVU_` ([ADR 0063](decisions/0063-produktn
 
 ## 3. Die Prüfkette — was jeder Befehl macht
 
-Reihenfolge: erst `pnpm format`, dann `pnpm check`. `pnpm check` ist die ganze Kette (Glieder: Skript `check` in `package.json`, am Ende Unit- und DB-Tests) und läuft genauso in der CI (`.github/workflows/ci.yml`) bei jedem Pull Request gegen `main` (auch Entwürfen), der nicht nur Doku ändert; Pull Requests gegen andere Zweige laufen immer voll. Ob sie laufen muss, entscheidet dort der Vorab-Job `ci-changes`; der Job `merge-gate` meldet danach in jedem Fall ein Ergebnis (siehe „Schutz von `main`“).
+Reihenfolge: erst `pnpm format`, dann `pnpm check`. `pnpm check` ist die ganze Kette (Glieder: Skript `check` in `package.json`, Billiges zuerst). Bis zu den Tests hört sie beim ersten Rot auf; Unit- und DB-Tests (`check:tests`) laufen beide zu Ende, auch wenn einer rot ist. Sie läuft genauso in der CI (`.github/workflows/ci.yml`) bei jedem Pull Request gegen `main` (auch Entwürfen), der nicht nur Doku ändert; Pull Requests gegen andere Zweige laufen immer voll. Ob sie laufen muss, entscheidet dort der Vorab-Job `ci-changes`; der Job `merge-gate` meldet danach in jedem Fall ein Ergebnis (siehe „Schutz von `main`“).
 
 Was sich nicht aus dem Namen ergibt:
 
 - **`pnpm lint`** enthält die Größenbremse: höchstens 20 Verzweigungen und 150 Zeilen je Funktion im Quellcode. Ältere Überschreitungen sind in `tools/lint-limits/frozen-limits.mjs` eingefroren und dürfen nur sinken; nach einer Zerlegung schreibt `node tools/lint-limits/measure.mjs` die Liste neu.
+- Werkzeuge und Hooks (`tools/`, `.claude/`, JavaScript) haben keine Typ- und keine Formatprüfung; ESLint fängt dort nur grobe Fehler wie unbekannte Namen.
 - **`pnpm check:traces`** verbietet in Code und Tests Spuren der Arbeitsweise (AP-Nummern, Fragenummern wie `F12`, Prüfrunden, Phasen, Namen). Erlaubt bleiben ADR, Qn, FA-/TU-Nummern und Migrationen. Umfang: `tools/process-traces/process-traces.mjs`.
 - **`pnpm check:migrations`** hält Umbauten der Datenbank hinzufügend (siehe „Migrationen“).
 - **`pnpm check:docs`** schlägt an, wenn eine Datei aus `tools/doc-budget/doc-budget.mjs` über ihre Wortgrenze wächst (dann kürzen, nicht die Grenze anheben), eine Nummer doppelt vergeben ist, eine AP-Datei falsch heißt oder ihr Kopf unvollständig ist oder wieder eine Paket-Tabelle in `docs/arbeitspakete/README.md` steht. Ab 90 % einer Wortgrenze warnt es nur.
 - **`pnpm check:architektur`** schlägt an, wenn `docs/architektur/ist.md` nicht mehr zum Repo passt (neuer Baustein, neue Paket-Abhängigkeit, verschobene Datei, umbenannte Funktion). `pnpm gen:architektur` schreibt den erzeugten Abschnitt neu, auch nach einem Merge-Konflikt darin; den Rest zieht der Agent `architektur-chronist` nach.
 - **`pnpm depcruise`** prüft Regel 2 aus `CLAUDE.md` (Modulgrenze).
+
+**`pnpm check:quick`** prüft in unter zwei Minuten nur, was sich gegenüber `origin/main` geändert hat, auch Uneingechecktes und gleich womit geschrieben: Typen der betroffenen Teile, Lint und Format der geänderten Dateien, die Prüfungen über das ganze Repo außer den Tests und verbotene Inhalte (Schlüssel und Schlüsselspeicher, `.env`- und Tondateien, abgeschalteter Zeilen-Schutz, fremdes Modul; in `apps/` und `packages/` auch Personendaten in Logs). Alle Funde kommen auf einmal. Er ersetzt `pnpm check` nicht.
+
+- Vor jedem `git push` eines Agenten startet ihn der Hook `.claude/hooks/pre-push-check.mjs`, im Ordner des Push und nur bei neuen Commits. Er sucht Schlüssel dann auch in jedem einzelnen Commit und in den Nachrichten von Commits und Tags: Hochgeladen wird die ganze Geschichte. Nicht erkannt wird ein Push aus einem Skript oder über einen Git-Alias; wer selbst im Terminal hochlädt, wird nicht geprüft.
+- Angehalten wird bei einem Fund und wenn die Kurzprüfung selbst abstürzt oder hängt. Stürzt nur ein Werkzeug ab oder reicht die Zeit nicht, geht der Push mit einer Meldung durch; die CI prüft denselben Teil noch einmal. Hat ein älterer Zweig die Kurzprüfung noch nicht, werden nur seine Inhalte geprüft, mit Hinweis.
+- Steht im Befehl vor dem Push etwas, das den Stand ändert (`git commit … && git push`), hält der Hook an: Er sähe nur den Stand davor.
+- Dauer, gemessen an sechs früheren Änderungen: 2 bis 36 Sekunden, bei 169 geänderten Dateien 34. Nach 110 Sekunden bricht die Kurzprüfung ab, nach 125 beendet sie der Hook, nach 150 griffe die Grenze in `.claude/settings.json`; diese Reihenfolge hält ein Test fest.
 
 **`pnpm check:throwaway`** startet eine Wegwerf-Datenbank (ohne Volume, Port nur auf `127.0.0.1`, Zugangsdaten frisch je Lauf), lässt `pnpm check` dagegen laufen und entfernt den Container danach immer. Zwei Läufe stören sich nicht. Die Zugangsdaten sind während des Laufs für jeden mit Docker-Zugriff auf dem Rechner sichtbar. Ohne `.env` nicht abgedeckt: `pnpm demo` als Ganzes und alles gegen die gemeinsame Datenbank.
 
@@ -560,6 +569,7 @@ Struktur von `apps/` und `packages/`: Briefing §5.1 und [code-uebersicht.md](co
 | „Virtualization support not detected“ | WSL 2 fehlt: PowerShell als Administrator, `wsl --install --no-distribution`, neu starten |
 | Datei zeigt nur Zeilenenden als Änderung | `.gitattributes` erzwingt LF; `pnpm format` |
 | Start bricht mit Namen `FLUVO_…` ab | `pnpm env:rename .env` (Abschnitt 2) |
+| „Hochladen angehalten“ | Fundliste abarbeiten, einchecken, erneut hochladen. „Vergleichsstand origin/main nicht gefunden“: `git fetch origin main`. Fehlalarm: nicht umgehen, Sirat melden |
 | `pnpm test:e2e` bricht nach Sekunden ab | `pnpm exec playwright install chromium` |
 | Start-Text: „ACHTUNG: Hauptordner“ | Der Start-Hook konnte den Hauptordner nicht nachziehen, der Grund steht dabei. Datei im Weg: dort sichern oder entfernen (Sirat entscheidet), offene Programme schließen; die nächste Sitzung zieht nach. Bleibt `index.lock` liegen, obwohl kein Git mehr läuft: die Datei löschen |
 | Start-Text: „ACHTUNG: Hooks ausgefallen“ | Ein eingetragener Hook fehlt oder ist kaputt, seine Sperre wirkt nicht. Nichts einchecken, bis er wieder lädt |
