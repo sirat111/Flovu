@@ -13,9 +13,15 @@ import { PILOT_NAME } from '../lib.mjs';
 import { GIT_ENV, readGit } from './git.mjs';
 
 const REMOTE_MAIN = 'refs/remotes/origin/main';
-// Zusammen unter der Frist dieses Teils in session-start.mjs, damit der genauere Grund ankommt.
+// Jede für sich passt unter die Frist dieses Teils in session-start.mjs. Dass auch alles zusammen passt und der Grund
+// noch ankommt, stellt `mergeMain` sicher und kürzt das Warten.
 const FETCH_LIMIT_MS = 3_000;
 const MERGE_LIMIT_MS = 5_000;
+// Genug, damit Git eine Sperre oder eine Datei im Weg noch selbst nennt.
+const MERGE_MINIMUM_MS = 1_000;
+// Zeit, um nach dem Nachziehen Stand und Grund zu melden: Auf einem ausgelasteten Rechner dauert jeder Git-Aufruf ein
+// Vielfaches. Deshalb wartet der Hook auf das Nachziehen nur, was davor übrig ist.
+const REPORT_RESERVE_MS = 3_000;
 // So lange darf ein anderer Git-Befehl (etwa eine zweite startende Sitzung) den Ordner belegen.
 const BUSY_WAIT_MS = 2_000;
 const BUSY_RETRY_MS = 100;
@@ -92,9 +98,11 @@ function gitWithin(limitMs, folder, args) {
 /** Wiederholt einen Befehl kurz, solange `again` sagt, dass ihm nur ein anderer dazwischenkam; alles in `limitMs`. */
 async function gitRepeated(limitMs, folder, args, again) {
   const begin = Date.now();
+  // Der letzte Versuch braucht noch Zeit: Liefe er in die Frist, ginge die Meldung verloren, was im Weg ist.
+  const lastRetry = begin + Math.min(BUSY_WAIT_MS, limitMs / 2);
   for (;;) {
     const result = await gitWithin(begin + limitMs - Date.now(), folder, args);
-    if (result.ok || result.timedOut || !again(result.stderr) || Date.now() >= begin + BUSY_WAIT_MS) return result;
+    if (result.ok || result.timedOut || !again(result.stderr) || Date.now() >= lastRetry) return result;
     await sleep(BUSY_RETRY_MS);
   }
 }
@@ -115,7 +123,7 @@ function fetchFailure({ timedOut, stderr }) {
 const listed = (files) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` und ${files.length - 5} weitere` : ''}`;
 
 function mergeFailure({ timedOut, stderr }) {
-  if (timedOut) return `Git ist nach ${MERGE_LIMIT_MS / 1000} Sekunden noch nicht fertig und arbeitet dort weiter`;
+  if (timedOut) return 'Git ist noch nicht fertig und arbeitet dort weiter';
   if (IN_THE_WAY.test(stderr)) {
     const files = stderr.split(/\r?\n/).filter((line) => line.startsWith('\t')).map((line) => line.trim());
     return `dort liegen ungesicherte Dateien im Weg: ${listed(files)}`;
@@ -166,11 +174,13 @@ async function heldFiles(folder) {
   return files.filter((_, index) => held[index]);
 }
 
-async function mergeMain(folder) {
+async function mergeMain(folder, deadline) {
   const held = await heldFiles(folder);
   if (held === null) return 'welche Dateien sich ändern, ließ sich nicht feststellen';
   if (held.length > 0) return `ein Programm hält dort Dateien offen: ${listed(held)}`;
-  const result = await gitRepeated(MERGE_LIMIT_MS, folder, MERGE, (stderr) => BUSY.test(stderr));
+  const left = deadline - REPORT_RESERVE_MS - Date.now();
+  const limitMs = Math.min(MERGE_LIMIT_MS, Math.max(MERGE_MINIMUM_MS, left));
+  const result = await gitRepeated(limitMs, folder, MERGE, (stderr) => BUSY.test(stderr));
   return result.ok ? null : mergeFailure(result);
 }
 
@@ -252,7 +262,7 @@ async function mainFolderOf(dir) {
   return /^worktree (.+)$/m.exec(list ?? '')?.[1]?.trim() ?? null;
 }
 
-async function mainFolderLines(folder, source) {
+async function mainFolderLines(folder, source, deadline) {
   let reason = noPullReason(folder, source) ?? (await fetchMain(folder));
   const before = await standOf(folder);
   if (before === null) {
@@ -260,7 +270,7 @@ async function mainFolderLines(folder, source) {
   }
   let now = before;
   if (reason === null && before.branch === 'main' && before.behind > 0) {
-    reason = await mergeMain(folder);
+    reason = await mergeMain(folder, deadline);
     const after = await standOf(folder);
     if (after === null) reason ??= 'der Stand nach dem Nachziehen ließ sich nicht lesen';
     now = after ?? before;
@@ -272,8 +282,10 @@ async function mainFolderLines(folder, source) {
   return ['Hauptordner: auf dem Stand von main.'];
 }
 
-export async function report({ root, source }) {
+/** `limitMs`: So lange wartet der Start-Hook auf diesen Teil. */
+export async function report({ root, source, limitMs }) {
+  const deadline = Date.now() + limitMs;
   const folder = await mainFolderOf(root);
   if (folder === null) return [`Hauptordner nicht prüfbar: ${root} ist kein Git-Ordner, oder Git fehlt.`];
-  return [...(await mainFolderLines(folder, source)), ...(await ownFolderWarning(root, folder))];
+  return [...(await mainFolderLines(folder, source, deadline)), ...(await ownFolderWarning(root, folder))];
 }

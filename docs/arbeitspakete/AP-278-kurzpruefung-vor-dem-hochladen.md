@@ -55,7 +55,7 @@ Ein Befehl, `pnpm check:quick`, prüft nur, was sich gegenüber `origin/main` ge
 - [x] 2 · Testen zuerst — sieben neue Testdateien waren rot, weil die Bausteine fehlten
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `silent-failure-hunter` ohne Vorwissen, Blocker: keine; Lücken bei Nachrichten von Commits und Tags, älteren Zweigen und unlesbaren Ordnern geschlossen und nachgeprüft
-- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-25 auf dem Stand mit `main`: 23.096 Unit- und Oberflächen-Tests, 8.601 DB-Tests, 801 s; `pnpm audit --prod` ohne Fund. Abweichung: Abdeckung nicht gemessen, weil sie nur `apps/` und `packages/` zählt und dort nichts geändert ist
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-25 auf dem Stand mit `main`: 23.098 Unit- und Oberflächen-Tests, 8.601 DB-Tests, 805 s; `pnpm audit --prod` ohne Fund. Abweichung: Abdeckung nicht gemessen, weil sie nur `apps/` und `packages/` zählt und dort nichts geändert ist
 - [ ] 6 · Vorführen und Sichern
 
 ## Braucht von Sirat
@@ -68,6 +68,7 @@ Ein Befehl, `pnpm check:quick`, prüft nur, was sich gegenüber `origin/main` ge
 - **`pnpm check:quick`** (`tools/quick-check/`) prüft, was sich gegenüber `origin/main` geändert hat, und nennt alle Funde auf einmal. **Hook** `.claude/hooks/pre-push-check.mjs` startet ihn vor `git push`. Beschreibung: `docs/entwicklung.md` Abschnitt 3.
 - **Regeln an einer Stelle:** `.claude/hooks/lib/forbidden-content.mjs` und `code-patterns.mjs`, benutzt von Schreib-Sperren und Kurzprüfung.
 - **`pnpm check`:** Billiges zuerst, Unit- und DB-Tests laufen beide zu Ende. CI und `check:throwaway` rufen dieselbe Kette auf.
+- **Start-Hook unter Last (AP-276):** Er wartete fest 5 Sekunden auf Git und verpasste auf einem ausgelasteten Rechner die eigene Frist von 9; der Start-Text nannte dann keinen Grund, und ein Test wurde gelegentlich rot. Er wartet jetzt nur, solange Zeit für die Meldung bleibt. Nachgestellt mit künstlicher Last: vorher 2 von 2 ohne Grund, jetzt 6 von 6 mit dem richtigen, auch bei liegen gebliebener Sperre.
 
 **Dauer** (Sirats Rechner, daneben liefen Prüfer):
 
@@ -94,6 +95,5 @@ Ein Befehl, `pnpm check:quick`, prüft nur, was sich gegenüber `origin/main` ge
 
 - Format und Typen für `tools/` und `.claude/`: 138 von 186 Dateien weichen vom Format ab, die Typprüfung meldet 1.202 Fehler ohne und 4.420 mit strengen Einstellungen. Eigenes Paket, falls gewünscht. Dazu 34 ungenutzte Namen (`no-unused-vars`).
 - Nicht erkannt wird ein Push aus einem Skript, über einen Git-Alias oder `cmd /c`; diese Grenze haben die übrigen Befehls-Sperren auch. Ebenso wenig sieht der Hook Git-Einstellungen, die still mehr hochladen (`push.followTags`: Nachrichten von Tags); auf diesem Rechner ist keine gesetzt.
-- `session-start-pull.test.mjs` („does not hold up the start …“) war in einem von drei Kettenläufen rot, einzeln dreimal grün: Er braucht schon ohne Last 8 der erlaubten 9 Sekunden. Test und Start-Hook sind hier unverändert; die neuen Hook-Tests erhöhen aber die Last daneben. Eigene kleine Korrektur nötig, sonst wird die CI gelegentlich grundlos rot.
 - Zwei langsame Pushes aus verschiedenen Ordnern in einem Befehl teilen sich 125 Sekunden; reicht das nicht, wird angehalten.
 - Der Hook wirkt erst, wenn er im Hauptordner auf `main` liegt.
