@@ -8,6 +8,7 @@ import {
 import type { OperatorCustomer } from '@fluvo/schemas/operator-customers';
 import { useId } from 'react';
 import { CheckIcon, ChevronIcon, ErrorIcon, WarningIcon } from '../../../icons';
+import { InputForm } from '../../../InputForm';
 import { Link } from '../../../router';
 import { Field } from '../../price-list/Field';
 import { MODULE_NAMES } from '../../price-list/words';
@@ -226,11 +227,11 @@ export function ContractForm({
   );
 
   return (
-    // `post`: Auch ohne laufendes Skript gerieten Beträge nicht in die Adresse.
-    <form
+    <InputForm
       className="form"
-      method="post"
-      noValidate
+      changed={state.changed}
+      saving={busy}
+      attempts={state.attempts}
       aria-labelledby={`${id}-title`}
       onSubmit={(event) => void state.submit(event)}
     >
@@ -295,6 +296,6 @@ export function ContractForm({
       >
         {busy ? 'Wird angelegt …' : 'Fassung anlegen'}
       </button>
-    </form>
+    </InputForm>
   );
 }

@@ -8,10 +8,12 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { usePageHooks } from '../../../page-hooks';
 import { replacePath } from '../../../router';
+import { refusedFate, runSave, useAttempts, type Attempts } from '../../../unsaved-input';
 import { loadVersionOn, type VersionOnResult } from '../../price-list/api';
 import { appendContract, type AppendResult, type TodayList } from './api';
 import {
   changeDay,
+  differs,
   FIELD_ORDER,
   fieldName,
   NO_ERRORS,
@@ -57,6 +59,31 @@ function useLatest<T>(value: T): { readonly current: T } {
   return latest;
 }
 
+// Eine Meldung nach dem Senden steht im Formular. Hat es die Person inzwischen verlassen, trägt sie die Hülle, ohne den
+// Kunden zu nennen.
+function useFailure(tenantId: string, shown: { readonly current: boolean }, attempts: Attempts) {
+  const { shout, lateFailure } = usePageHooks();
+  const [failure, setFailure] = useState<FailureKind | null>(null);
+  const fail = (kind: FailureKind): void => {
+    if (shown.current) {
+      setFailure(kind);
+      shout(`${FAILURES[kind].title} ${FAILURES[kind].text}`);
+      return;
+    }
+    // Blieb ein früherer Versuch unklar, kann trotz der Ablehnung etwas angelegt sein.
+    const input = refusedFate(attempts);
+    const told = input === 'unclear' ? 'unclear' : kind;
+    lateFailure({
+      tone: told === 'rejected' ? 'error' : 'warning',
+      input,
+      title: `Vertrag: ${FAILURES[told].title}`,
+      text: FAILURES[told].text,
+      link: { to: customerPagePath(tenantId), text: 'Zum Kunden' },
+    });
+  };
+  return { failure, setFailure, fail };
+}
+
 export function useContractForm({
   tenantId,
   contract,
@@ -66,10 +93,9 @@ export function useContractForm({
   readonly contract: OperatorContractResponse;
   readonly todayList: TodayList;
 }) {
-  const { say, shout, sessionLost } = usePageHooks();
+  const { say, shout, sessionLost, newAttempt } = usePageHooks();
   const formId = useId();
-  const { today } = contract;
-  const { versions } = contract;
+  const { today, versions } = contract;
   // Ausweichliste für einen Tag ohne eigene Preisliste: die heutige.
   const todayTerms: PriceListTerms | null = todayList.kind === 'ok' ? todayList.version : null;
 
@@ -82,14 +108,14 @@ export function useContractForm({
     todayList.kind === 'unavailable' ? today : null,
   );
   const [errors, setErrors] = useState<FieldErrors>(NO_ERRORS);
-  const [failure, setFailure] = useState<FailureKind | null>(null);
   const [busy, setBusy] = useState(false);
   // Jede Bitte ist ein neues Objekt, damit auch dieselbe zweimal wirkt.
   const [focus, setFocus] = useState<{ readonly id: FieldId } | null>(null);
   // Der Zustand kommt erst nach dem Zeichnen an; ein zweiter Klick davor darf keine zweite Fassung anlegen.
   const busyRef = useRef(false);
-  // Wer das Formular verlassen hat, wird von einer späten Antwort nicht zurückgeholt.
   const shown = useRef(false);
+  const attempts = useAttempts();
+  const { failure, setFailure, fail } = useFailure(tenantId, shown, attempts);
   // Die laufende Frage nach der Preisliste eines Tages; eine neue bricht sie ab.
   const listRequest = useRef<AbortController | null>(null);
 
@@ -172,21 +198,21 @@ export function useContractForm({
     return true;
   };
 
-  const fail = (kind: FailureKind): void => {
-    setFailure(kind);
-    shout(`${FAILURES[kind].title} ${FAILURES[kind].text}`);
-  };
-
   const settle = (result: AppendResult): void => {
     switch (result.kind) {
       case 'created':
+        // Wer das Formular schon verlassen hat, wird nicht zurückgeholt und hört, worum es ging.
+        if (!shown.current) {
+          say('Vertrag: Fassung angelegt.');
+          return;
+        }
         // Ersetzt die Adresse des Formulars: „Zurück“ führt nicht in die abgeschickte Eingabe.
         replacePath(customerPagePath(tenantId));
         // Höflich: Der Fokus auf der Überschrift der Kundenseite wird zuerst gelesen, die Ansage danach.
         say('Fassung angelegt.');
         return;
       case 'signed-out':
-        sessionLost();
+        sessionLost(refusedFate(attempts));
         return;
       case 'conflict':
       case 'rejected':
@@ -211,19 +237,22 @@ export function useContractForm({
     busyRef.current = true;
     setBusy(true);
     setFailure(null);
-    const result = await appendContract(read.body).catch(UNCLEAR);
+    const settleNotes = newAttempt(customerPagePath(tenantId));
+    const result = await runSave(attempts, () => appendContract(read.body)).catch(UNCLEAR);
     busyRef.current = false;
-    if (!shown.current) return;
     setBusy(false);
+    if (result.kind === 'created') settleNotes();
     settle(result);
   };
 
   return {
     form,
+    changed: differs(form, start.form),
     source,
     failedDay,
     errors,
     failure,
+    attempts,
     busy,
     domId,
     change,
