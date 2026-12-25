@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
-- **Phase:** Prüfen
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.95431 — Risiko: Mit zwei offenen Fenstern könnte eine Änderung im falschen Restaurant landen; vor dem Einschalten des Betreiber-Bereichs nötig
 - **Epic:** —
 - **In Arbeit seit:** 2026-12-25 · **Fertig am:** —
@@ -26,12 +26,12 @@ Erste Hälfte von „Vor dem Einschalten des Betreiber-Bereichs“. Der Bereich 
 
 ## Abnahmekriterien
 
-- [ ] Zwei Fenster: Eine Anfrage aus dem Fenster von Restaurant A wird abgelehnt, bevor etwas geschrieben wird, sobald der Browser im Zugriff von B ist; die App sagt es auf einer eigenen Seite. Auch als Browser-Test.
-- [ ] Der Server nimmt das Restaurant weiter nur aus der Sitzung; die Angabe der App ist allein Gegenprobe.
-- [ ] Jede Handlung des Betreibers steht im Protokoll des Inhabers und ist über „Betreiber“ zu finden; ein Test wird rot, wenn eine neue Handlung fehlt.
-- [ ] Meldet sich im selben Browser eine Person an, endet der Zugriff auch am Server und steht als „verlassen“ im Protokoll; was mit der Sitzung einer Person beim Hineingehen passiert, ist festgehalten.
-- [ ] Unter dem Betreiber-Namen antwortet kein Restaurant-Weg und umgekehrt, gleich wie die Adresse geschrieben ist.
-- [ ] Jeder angefragte Zugriff steht mit Konto und Restaurant im Betreiber-Protokoll, auch wenn er nie benutzt wird.
+- [x] Zwei Fenster: Eine Anfrage aus dem Fenster von Restaurant A wird abgelehnt, bevor etwas geschrieben wird, sobald der Browser im Zugriff von B ist; die App sagt es auf einer eigenen Seite. Auch als Browser-Test.
+- [x] Der Server nimmt das Restaurant weiter nur aus der Sitzung; die Angabe der App ist allein Gegenprobe.
+- [x] Jede Handlung des Betreibers steht im Protokoll des Inhabers und ist über „Betreiber“ zu finden; ein Test wird rot, wenn eine neue Handlung fehlt.
+- [x] Meldet sich im selben Browser eine Person an, endet der Zugriff auch am Server und steht als „verlassen“ im Protokoll; was mit der Sitzung einer Person beim Hineingehen passiert, ist festgehalten.
+- [x] Unter dem Betreiber-Namen antwortet kein Restaurant-Weg und umgekehrt, gleich wie die Adresse geschrieben ist.
+- [x] Jeder angefragte Zugriff steht mit Konto und Restaurant im Betreiber-Protokoll, auch wenn er nie benutzt wird.
 
 ## Team
 
@@ -52,10 +52,10 @@ Erste Hälfte von „Vor dem Einschalten des Betreiber-Bereichs“. Der Bereich 
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Auftrag aus dem Verbesserungsprogramm, **Sirat hat freigegeben** am 2026-12-23
-- [ ] 2 · Testen zuerst — …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — …
-- [ ] 5 · Verifizieren — …
+- [x] 2 · Testen zuerst — je Punkt zuerst rot, ebenso die Korrekturen aus der Prüfung
+- [x] 3 · Bauen — gezielte Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — fünf Prüfer ohne Vorwissen, danach zwei am Endstand (Mandantentrennung, Code); offene Blocker: keine
+- [x] 5 · Verifizieren — auf dem gemeinsamen Stand mit AP-283 und `main` 42ff60aa: `pnpm check:throwaway` grün am 2026-12-25 (23.642 Unit- und Oberflächen-Tests, 8.726 DB-Tests), 19 Browser-Tests zum Betreiber-Zugriff grün, `pnpm audit --prod` ohne Fund. Abdeckung nicht gemessen; voller Browser-Lauf nur in der CI
 - [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus
 
 ## Braucht von Sirat
