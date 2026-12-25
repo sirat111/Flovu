@@ -1,7 +1,8 @@
 // Wegwerf-Repos für die Tests des Start-Hooks: ein Ordner in der Rolle von GitHub, ein Klon als Hauptordner. Der Hook
 // läuft wie unter Claude Code als eigener Node-Prozess.
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,10 +23,11 @@ export function newFolder(prefix = 'flovu-session-start-') {
   return folder;
 }
 
-export function removeFolders() {
-  for (const folder of created.splice(0)) {
-    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  }
+// Ein endendes Git hält seinen Ordner unter Windows noch kurz fest. `rmSync` wiederholt dann trotz `maxRetries` nicht.
+const remove = (folder) => rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+
+export async function removeFolders() {
+  await Promise.all(created.splice(0).map(remove));
 }
 
 export function git(repo, ...args) {
@@ -52,8 +54,8 @@ export function commit(repo, file, subject, text = `${subject}\n`) {
 
 let template;
 
-export function removeTemplate() {
-  if (template !== undefined) rmSync(template, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+export async function removeTemplate() {
+  if (template !== undefined) await remove(template);
   template = undefined;
 }
 
