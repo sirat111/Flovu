@@ -62,7 +62,7 @@ Eine rote Kette zeigte bisher nur ihren ersten Fund, Billiges kam nach Teurem, u
 
 ## Nachtrag 2026-12-25 — Prüf-Nachweis und offene Fragen vor dem Merge
 
-- **Status:** vorgeschlagen
+- **Status:** angenommen (Sirat, 2026-12-25)
 
 Grüne CI sagt nichts darüber, ob ein Prüfer die Änderung gesehen hat und ob eine festgehaltene Entscheidung wirklich von Sirat stammt. Der Merge-Wächter prüft deshalb zusätzlich:
 

@@ -248,7 +248,7 @@ Höchste vergebene Nummer in `open-questions.md` ist Q99, die Kandidaten beginne
 
 ## Nachtrag 2026-12-25: Angaben vor dem Abheben, abgeschlossener Tag (zu §4a, AP-283)
 
-**Status: vorgeschlagen.**
+**Status: angenommen (Sirat, 2026-12-25).**
 
 - **Nur, was die Vorlage benutzt.** Die Antwort trägt als Variable nur noch `quote_id` (leer), sonst nichts. `caller_number_known` entfällt: Keine Vorlage las es. Eine neue Angabe kommt erst dazu, wenn die Vorlage sie braucht.
 - **Agent und Version.** Zu `override_agent_id` gehört immer `override_agent_version` (ADR 0068, Nachtrag 2026-12-25). Neuer Grund für den Notfall-Agenten nach Schritt 5: Der Bestell-Agent hat keine veröffentlichte Fassung.

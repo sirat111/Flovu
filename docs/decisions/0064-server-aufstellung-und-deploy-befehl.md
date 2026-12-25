@@ -202,4 +202,4 @@ Die Auslagerungsdatei (swap) auf dem Server ist **aus oder verschlüsselt**, wei
 
 ## Nachtrag 2026-12-25 — Dritter Befehl der Telefon-KI im Programm-Container (zum Nachtrag 2026-12-14)
 
-**Status: vorgeschlagen.** `restore-voice-agent` (ADR 0068, Nachtrag 2026-12-25) fragt Retell und läuft deshalb wie `sync-voice-agent` und `publish-voice-agent` im laufenden Programm-Container, mit denselben Grenzen. `VOICE_AGENT_COMMAND_FILES` ist um genau seine Dateien erweitert.
+**Status: angenommen (Sirat, 2026-12-25).** `restore-voice-agent` (ADR 0068, Nachtrag 2026-12-25) fragt Retell und läuft deshalb wie `sync-voice-agent` und `publish-voice-agent` im laufenden Programm-Container, mit denselben Grenzen. `VOICE_AGENT_COMMAND_FILES` ist um genau seine Dateien erweitert.

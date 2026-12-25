@@ -252,7 +252,7 @@ Gilt ab `TEMPLATE_VERSION = 11` (AP-253); der Notfall-Agent ändert sich nicht. 
 
 ## Nachtrag 2026-12-25: Feste Fassung je Anruf, Rückweg, strengere Gegenprobe (AP-283)
 
-**Status: vorgeschlagen.** Gebaut und an der Attrappe geprüft, nie am echten Retell. Vorlage und Prüfliste ändern sich nicht.
+**Status: angenommen (Sirat, 2026-12-25).** Gebaut und an der Attrappe geprüft, nie am echten Retell. Vorlage und Prüfliste ändern sich nicht.
 
 - **Feste Fassung.** Vor dem Abheben nennt der Server Agent **und** Version (`override_agent_version`): die zuletzt geprüfte und veröffentlichte, gebucht in `voice_agent_syncs.published_version`. Ein neuerer Entwurf oder ein abgebrochener Abgleich ändert daran nichts. Gilt für beide Rollen.
 - **Ohne veröffentlichte Fassung** wird ein Agent nie genannt. Beim Bestell-Agenten nimmt der Notfall-Agent an; hat auch er keine oder fehlt ein Agent ganz, bleibt die Antwort leer (dann entscheidet die Nummer bei Retell). Alles wird gemeldet (`agent_unpublished`, `agent_missing`, bei einem unbekannten Agenten `server.voice_agent_unknown`; ADR 0060). Die Logzeile `voice.call_inbound` nennt die Version. Folge: Ein von Hand eingetragener Agent ohne Abgleich-Stand nimmt keine Bestellungen mehr an.
