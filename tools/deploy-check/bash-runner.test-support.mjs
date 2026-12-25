@@ -4,14 +4,25 @@
 // `cleanUp` beendet, was dann noch läuft.
 import { spawn } from 'node:child_process';
 import { rm } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { posix } from './bash.mjs';
+
+const ONE_OUTPUT = posix(fileURLToPath(new URL('one-output.sh', import.meta.url)));
 
 export function bashRunner(bash) {
   const running = new Set();
   return {
-    /** Liefert { code, output } mit stdout und stderr zusammen; `stdin` fehlt: die Eingabe ist leer. */
+    /**
+     * Liefert { code, output } mit stdout und stderr in der Reihenfolge, in der das Skript sie schreibt; `stdin` fehlt:
+     * die Eingabe ist leer.
+     */
     run(args, { cwd, env, stdin = '' }) {
       return new Promise((resolve, reject) => {
-        const child = spawn(bash, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+        const child = spawn(bash, args, {
+          cwd,
+          env: { ...env, BASH_ENV: ONE_OUTPUT },
+          stdio: ['pipe', 'pipe', 'pipe'],
+        });
         running.add(child);
         let output = '';
         child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
