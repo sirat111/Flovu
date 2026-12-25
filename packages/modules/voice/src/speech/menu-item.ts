@@ -1,6 +1,6 @@
 import { SINGLE_PRICE_VARIANT_NAME, type MenuItemCheck } from '@fluvo/schemas';
 import { choiceGroupsText } from './choice-groups.js';
-import { either, euro, fitting, partsText } from './format.js';
+import { either, euro, fitting, partsText, withLead } from './format.js';
 
 type Found = Extract<MenuItemCheck, { readonly outcome: 'found' }>;
 type ComboCheck = Extract<
@@ -31,6 +31,7 @@ function whichPartText(
 ): string {
   switch (result.outcome) {
     case 'extra_unknown': {
+      if (result.once_only === true) return onceText(result.candidates.map((c) => c.name));
       const [only, second] = result.candidates;
       if (only !== undefined && second === undefined) return yesOrNo(only.name);
       const names = either(result.candidates.map((c) => c.name));
@@ -161,6 +162,18 @@ function sizeText(
   );
 }
 
+const ONCE = 'Ein Extra geht am Telefon nur einmal.';
+
+function onceText(names: readonly string[]): string {
+  return fitting(
+    `${ONCE} Einmal ${either(names.map((name) => withLead('extra', name)))}?`,
+    `${ONCE} Möchten Sie es einmal?`,
+  );
+}
+
+// Steht vor der Bestaetigung, wenn der Gast mehr von einem Extra wollte, das er schon hat.
+const onceLead = (result: Found): string => (result.once_only === true ? `${ONCE} ` : '');
+
 // Bei genau einem Kandidaten eine Ja/Nein-Frage statt einer Auswahl aus einem.
 function yesOrNo(name: string): string {
   return fitting(`Meinen Sie ${name}?`, 'Meinen Sie das?');
@@ -176,17 +189,18 @@ function foundText(result: Found): string {
         : `${result.item_name}, ${result.variant_name},`;
     return fitting(`${what} kostet ${price}.`, `Das kostet ${price}.`);
   }
+  const once = onceLead(result);
   const what =
     result.variant_name === null
       ? `${result.item_name} ${parts}`
       : `${result.item_name}, ${result.variant_name}, ${parts}`;
   return fitting(
-    `${what} kostet ${price}.`,
-    `${result.item_name} ${parts} kostet ${price}.`,
-    `Das kostet ${parts} ${price}.`,
+    `${once}${what} kostet ${price}.`,
+    `${once}${result.item_name} ${parts} kostet ${price}.`,
+    `${once}Das kostet ${parts} ${price}.`,
     // Was der Gast selbst gewaehlt hat, bleibt hoerbar; eher faellt der Preis weg, den die Zusammenfassung nennt.
-    `In Ordnung, ${parts}.`,
-    `Das kostet mit Ihren Wünschen ${price}.`,
+    `${once}In Ordnung, ${parts}.`,
+    `${once}Das kostet mit Ihren Wünschen ${price}.`,
   );
 }
 
@@ -196,10 +210,11 @@ function notedText(result: Found): string {
   const what =
     result.variant_name === null ? result.item_name : `${result.item_name}, ${result.variant_name}`;
   if (parts === '') return fitting(`${what}, notiert.`, 'Notiert.');
+  const once = onceLead(result);
   return fitting(
-    `${what}, ${parts}, notiert.`,
-    `${result.item_name} ${parts}, notiert.`,
-    `Notiert, ${parts}.`,
-    'Notiert.',
+    `${once}${what}, ${parts}, notiert.`,
+    `${once}${result.item_name} ${parts}, notiert.`,
+    `${once}Notiert, ${parts}.`,
+    `${once}Notiert.`,
   );
 }

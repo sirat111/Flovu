@@ -1,15 +1,19 @@
-import type { OrderCheckAnswer } from '@fluvo/schemas';
+import type { NextStep, OrderCheckAnswer } from '@fluvo/schemas';
 import type { CallRepeats } from './call-repeats.js';
 import { fitting } from './speech/format.js';
 
 // Ein Gespraech soll sich nicht im Kreis drehen: Nach einem still berichtigten Aufruf spricht die KI wieder mit dem Gast,
-// und dieselbe Rueckfrage bietet irgendwann einen Ausweg. Nur fuer die Pruefungen, die der Gast beantworten kann; die
-// uebrigen Funktionen begrenzt der Ablauf der Vorlage.
+// und dieselbe Rueckfrage bietet irgendwann einen Ausweg oder beendet das Gespraech ehrlich. Nur, was der Gast
+// beantworten kann; das uebrige begrenzt der Ablauf der Vorlage.
 
 // Der wievielte ungueltige Aufruf in Folge an einen Menschen uebergibt.
 const HAND_OVER_AT = 5;
 // Ab dem wievielten Mal dieselbe Rueckfrage einen Ausweg nennt.
 const WAY_OUT_AT = 3;
+// Beim wievielten Mal dieselbe Rueckfrage das Gespraech beendet. Zur Adresse erst nach dem Angebot, abzuholen. Nach einem
+// Gericht darf dieselbe Frage in einer grossen Bestellung oefter kommen. Beim Angebot spricht die Vorlage den Satz des
+// Servers, ohne Ausweg; dort ist frueher Schluss.
+const END_AT = { validate_address: 5, quote_order: 3 } as const;
 
 const LEAVE_OUT = 'lassen wir das Gericht weg?';
 const BY_NUMBER = `Haben Sie die Nummer von der Karte, oder ${LEAVE_OUT}`;
@@ -26,38 +30,75 @@ const NOT_UNDERSTOOD = {
 
 export type LoopCheck =
   | { readonly answer: OrderCheckAnswer; readonly repeated: boolean }
-  | { readonly failedAs: 'invalid_repeatedly' };
+  | { readonly failedAs: 'invalid_repeatedly' | 'asked_too_often' };
 
-// `repeated`: Die Antwort weicht ab, weil sich das Gespraech wiederholt.
-export function breakLoop(answer: OrderCheckAnswer, repeats: CallRepeats): LoopCheck {
+// `repeated`: Die Antwort weicht ab, weil sich das Gespraech wiederholt. `dishes`: Kennzeichen der Gerichte und Angebote,
+// die der Aufruf trug; aendert der Gast sie, geht es voran, auch wenn der Satz derselbe bleibt.
+export function breakLoop(
+  answer: OrderCheckAnswer,
+  repeats: CallRepeats,
+  dishes: string,
+): LoopCheck {
   if (answer.ok) {
+    if (answer.tool === 'quote_order') {
+      repeats.forget(invalidKey(answer.tool));
+      const key = ABOUT_DISHES.has(answer.result.next_step)
+        ? `${sentenceKey(answer)}|${dishes}`
+        : sentenceKey(answer);
+      return isQuestion(answer) && repeats.count(key) >= END_AT.quote_order
+        ? { failedAs: 'asked_too_often' }
+        : { answer, repeated: false };
+    }
     if (!isAnswerable(answer.tool)) return { answer, repeated: false };
     repeats.forget(invalidKey(answer.tool));
     const say = wayOut(answer);
     if (say === undefined) return { answer, repeated: false };
     // Der Satz gehoert zur Frage: „Vesuvio, welche Größe?“ zaehlt getrennt von der nach einem anderen Gericht.
-    const times = repeats.count(`${answer.result.outcome}|${answer.say}`);
+    const times = repeats.count(sentenceKey(answer));
+    if (answer.tool === 'validate_address' && times >= END_AT.validate_address) {
+      return { failedAs: 'asked_too_often' };
+    }
     return times < WAY_OUT_AT
       ? { answer, repeated: false }
       : { answer: { ...answer, say }, repeated: true };
   }
-  if (answer.error !== 'invalid_arguments' || !isAnswerable(answer.tool)) {
+  if (answer.error !== 'invalid_arguments') return { answer, repeated: false };
+  if (answer.tool !== 'quote_order' && !isAnswerable(answer.tool)) {
     return { answer, repeated: false };
   }
   const times = repeats.count(invalidKey(answer.tool));
   if (times >= HAND_OVER_AT) return { failedAs: 'invalid_repeatedly' };
-  if (times === 1) return { answer, repeated: false };
+  // Nach einem ungueltigen Angebot bittet die Vorlage selbst, die Bestellung noch einmal zu sagen.
+  if (times === 1 || answer.tool === 'quote_order') return { answer, repeated: false };
   return { answer: { ...answer, ...NOT_UNDERSTOOD[answer.tool] }, repeated: true };
 }
 
 const invalidKey = (tool: string): string => `invalid|${tool}`;
+
+type Answered = Extract<OrderCheckAnswer, { readonly ok: true }>;
+
+const sentenceKey = (answer: Answered): string =>
+  `${answer.tool}|${answer.result.outcome}|${answer.say}`;
+
+// Der Gast ist am Zug: kein neues Angebot, keine Uebergabe, kein Kombi-Hinweis (den gibt es ohnehin nur einmal) und
+// nicht „geschlossen“, womit die Vorlage das Gespraech beendet.
+const NO_QUESTION: ReadonlySet<NextStep> = new Set([
+  'proceed',
+  'hand_to_human',
+  'offer_combo',
+  'inform_closed',
+]);
+// Fragen zu Gerichten und Angeboten; die uebrigen gelten Name, Rufnummer und Adresse. `offer_alternative` traegt auch eine
+// Adresse ausserhalb des Liefergebiets: Mit denselben Gerichten ist dort bei der dritten Schluss.
+const ABOUT_DISHES: ReadonlySet<NextStep> = new Set(['ask_choice', 'offer_alternative']);
+const isQuestion = (answer: Answered): boolean => !NO_QUESTION.has(answer.result.next_step);
 
 function isAnswerable(tool: string): tool is keyof typeof NOT_UNDERSTOOD {
   return Object.hasOwn(NOT_UNDERSTOOD, tool);
 }
 
 // Dieselbe Rueckfrage mit einem Ausweg, oder `undefined`, wenn die Antwort keine Rueckfrage ist.
-function wayOut(answer: Extract<OrderCheckAnswer, { readonly ok: true }>): string | undefined {
+function wayOut(answer: Answered): string | undefined {
   switch (answer.result.next_step) {
     case 'ask_size':
     case 'ask_choice':

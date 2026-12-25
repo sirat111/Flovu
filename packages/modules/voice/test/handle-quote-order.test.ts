@@ -106,6 +106,7 @@ function recorder(saved: SavedOrderQuoteCheck = SAVED_PICKUP, sealing = true): R
   const checks: OrderCheckPort = {
     checkMenuItem: async () => unused(),
     // Die Namensregel des Kerns mit einem Restaurant, das beim Mitnehmen keinen Namen erwartet.
+    isRestaurantPhone: async () => false,
     expectsContactName: async (orderType) => expectsContactName(orderType, false),
     checkDeliveryAddress: async () => unused(),
     checkOpeningState: async () => unused(),
@@ -686,7 +687,6 @@ describe('quote_order drops an address sent with a pickup', () => {
 
 describe('quote_order rejects what the server sets', () => {
   it.each([
-    ['contact_phone', '+49 30 23125 411'],
     ['total_cents', 2399],
     ['expected_total_cents', 2398],
     ['quote_id', OTHER_ID],

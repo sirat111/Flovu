@@ -65,6 +65,10 @@ const RULE_LABELS: Readonly<Record<RetellSetupRule, string>> = {
   agent_name: 'Agent-Name ohne Restaurantnamen',
   order_after_yes: 'Bestellung erst nach dem Ja auf die Zusammenfassung',
   order_summary_after_quote: 'Zusammenfassung nur direkt nach einem gelungenen Angebot',
+  order_read_in_full: 'große Bestellung in Teilen vollständig vorgelesen',
+  way_out_honest:
+    'Wer einen Menschen will, sich beschwert oder nach seinem Essen fragt, hört ehrlich, dass nichts bestellt ist',
+  desired_time_refused: 'Wunschzeit mit festem Satz abgelehnt, solange es sie nicht gibt',
   order_args_fixed: 'Bestellung nur mit der festen Nummer des Angebots',
   order_outcome_honest: 'nach dem Anlegen nur freigegebene Sätze, dann Ende',
   order_sentences_after_order: 'Sätze nach dem Anlegen nur hinter dem Anlegen',

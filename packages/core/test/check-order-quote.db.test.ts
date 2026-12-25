@@ -4,6 +4,8 @@ import {
   closeQuietly,
   connectMigrator,
   seedChoice,
+  runAsTenant,
+  seedCategory,
   seedChoiceGroup,
   seedDeliveryZone,
   seedIngredient,
@@ -245,7 +247,31 @@ describe('checkOrderQuote: same verdict as the preview', () => {
       next_step: 'offer_alternative',
       error: 'item_unavailable',
       item_index: 1,
+      item_name: 'Ausverkauft (erfunden)',
     });
+  });
+
+  // Der Gast hat das Gericht mit der Kategorie bestaetigt; ohne sie wuesste er nicht, welches fehlt.
+  it('names a sold-out dish with its category when another one has the same name', async () => {
+    const dish = 'Rustica (erfunden)';
+    const menuId = await runAsTenant(migrator, f.tenantId, async () => {
+      const res = await migrator.query<{ id: string }>('select id from menus');
+      return res.rows[0]?.id ?? '';
+    });
+    const [trays, salads] = [
+      await seedCategory(migrator, f.tenantId, menuId, { name: 'Bleche', sortOrder: 8 }),
+      await seedCategory(migrator, f.tenantId, menuId, { name: 'Salate', sortOrder: 9 }),
+    ];
+    const gone = await seedOrderableItem(migrator, f.tenantId, trays, {
+      name: dish,
+      available: false,
+    });
+    await seedOrderableItem(migrator, f.tenantId, salads, { name: dish });
+
+    const { check } = await both({ order_type: 'pickup', items: [one(gone)] });
+
+    expect(check).toMatchObject({ outcome: 'item_rejected', error: 'item_unavailable' });
+    expect(check).toMatchObject({ item_name: expect.stringMatching(/Blech.*Rustica/) });
   });
 
   it('hands over to a person for a district that fits twins or no zone at all', async () => {

@@ -469,3 +469,51 @@ describe('Zeile: ohne Quittieren gedruckt', () => {
     expect(screen.queryByText(/unquittiert gedruckt/)).toBeNull();
   });
 });
+
+describe('OrderColumns: Hinweise zu einer Bestellung am Telefon', () => {
+  function show(overrides: Partial<OpenOrderListItem>): void {
+    render(
+      <OrderColumns
+        orders={[order({ channel: 'voice', ...overrides })]}
+        timezone="Europe/Berlin"
+        businessDay={BUSINESS_DAY}
+        onOpen={vi.fn()}
+        onAdvance={vi.fn()}
+        onAcknowledge={vi.fn()}
+      />,
+    );
+  }
+
+  it.each([false, true])(
+    'sagt in der Zeile, dass niemand den Gast zurückrufen kann (quittiert: %s)',
+    (acknowledged) => {
+      show({ acknowledged, without_phone: true });
+
+      expect(screen.getByText('ohne Rufnummer').closest('.row__sub')).not.toBeNull();
+    },
+  );
+
+  it('lässt eine Lieferung von Hand ohne Rufnummer, wie sie ist', () => {
+    show({ channel: 'manual', without_phone: true });
+
+    expect(screen.queryByText('ohne Rufnummer')).toBeNull();
+  });
+
+  it.each([false, true])(
+    'nennt die Bestellung, der diese womöglich gleicht (quittiert: %s)',
+    (acknowledged) => {
+      show({ acknowledged, possible_duplicate_of: '0598' });
+
+      const mark = screen.getByText('vielleicht doppelt, wie 0598');
+      expect(mark.closest('.row__sub')).not.toBeNull();
+      expect(mark.closest('[aria-hidden="true"]')).toBeNull();
+    },
+  );
+
+  // Den zweiten Anruf nimmt oft ein Mensch an, während die erste Bestellung von der KI kommt.
+  it('nennt sie auch, wenn die zweite von Hand aufgenommen wurde', () => {
+    show({ channel: 'manual', possible_duplicate_of: '0598' });
+
+    expect(screen.getByText('vielleicht doppelt, wie 0598')).not.toBeNull();
+  });
+});

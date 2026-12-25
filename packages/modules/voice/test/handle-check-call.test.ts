@@ -59,7 +59,7 @@ const INVALID_ARGS: Record<OrderCheckName, unknown> = {
     order_type: 'delivery',
     items: [{ item_id: ITEM, variant_id: VARIANT, quantity: 1 }],
     contact_name: NAME,
-    contact_phone: PHONE,
+    phone: PHONE,
     delivery_address: { postal_code: '99901', street: STREET, house_number: '42Z' },
   },
   validate_address: { street: STREET, house_number: 42, name: NAME },
@@ -99,6 +99,7 @@ function recorder(mode: 'answer' | 'throw'): Recorder {
       };
     },
     // Die Namensregel des Kerns mit einem Restaurant, das beim Mitnehmen keinen Namen erwartet.
+    isRestaurantPhone: async () => false,
     expectsContactName: async (orderType) => expectsContactName(orderType, false),
     checkDeliveryAddress: async (...args) => {
       calls.push({ fn: 'checkDeliveryAddress', args });

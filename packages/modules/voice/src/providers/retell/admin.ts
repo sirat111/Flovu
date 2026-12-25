@@ -298,7 +298,11 @@ const ORDER_VARIANT: RetellAgentVariant<AgentSpec> = {
 const FALLBACK_VARIANT: RetellAgentVariant<FallbackAgentSpec> = {
   templateVersion: FALLBACK_TEMPLATE_VERSION,
   build: buildFallbackSetup,
-  check: (spec, setup) => checkFallbackSetup(setup, { transferNumber: spec.transfer_number }),
+  check: (spec, setup) =>
+    checkFallbackSetup(setup, {
+      restaurantName: spec.restaurant_name,
+      transferNumber: spec.transfer_number,
+    }),
   // Der Notfall-Agent kennt keine Karte.
   menuNamesLeftOut: () => false,
 };

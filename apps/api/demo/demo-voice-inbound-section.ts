@@ -410,7 +410,9 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
   tally.note(
     'Prüfliste des Notfall-Agenten grün',
     '(keine Verletzung)',
-    checkFallbackSetup(setup, { transferNumber: ZWEITE_NUMMER }).join(', ') || '(keine Verletzung)',
+    checkFallbackSetup(setup, { restaurantName: nameA, transferNumber: ZWEITE_NUMMER }).join(
+      ', ',
+    ) || '(keine Verletzung)',
   );
   // Kontaktgedächtnis einschalten: Die Prüfliste muss genau das bemängeln.
   const withMemory: RetellSetup = {
@@ -420,8 +422,9 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
   tally.note(
     'Kontaktgedächtnis an → Prüfliste meldet',
     'contact_memory',
-    checkFallbackSetup(withMemory, { transferNumber: ZWEITE_NUMMER }).join(', ') ||
-      '(keine Verletzung)',
+    checkFallbackSetup(withMemory, { restaurantName: nameA, transferNumber: ZWEITE_NUMMER }).join(
+      ', ',
+    ) || '(keine Verletzung)',
   );
 
   // Eine App bei 11:00 (geöffnet) für die Schritte 2, 4, 6, 7, 8.

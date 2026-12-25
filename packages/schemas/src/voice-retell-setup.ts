@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ComboAnswerSchema } from './order-checks.js';
+import { ComboAnswerSchema, type SummaryPartNumber, type SummaryParts } from './order-checks.js';
 
 // Die Einrichtung eines Agenten bei Retell als Daten (Doku-Spiegel des Studios, Stand 2026-12-02): Gesprächsablauf
 // (`create-conversation-flow`) und Agent-Einstellungen (`create-agent`). Erzeugt wird sie im Retell-Adapter aus einer
@@ -108,6 +108,20 @@ export const RETELL_QUOTE_OUTCOME_FIELDS = {
   [RETELL_QUOTE_VARIABLES.next]: 'result.next_step',
 } as const;
 
+// Womit das Vorlesen beginnt und die Teile einer großen Bestellung, genau aus diesen Feldern der Antwort von
+// `quote_order`; wie Erfolg und nächster Schritt setzt sie nichts anderes. `part_1` ist der letzte Teil vor der
+// Zusammenfassung.
+export const RETELL_QUOTE_START_VARIABLE = 'quote_start';
+export const RETELL_QUOTE_PART_FIELDS = {
+  [RETELL_QUOTE_START_VARIABLE]: 'summary_parts.start',
+  quote_part_1: 'summary_parts.part_1',
+  quote_part_2: 'summary_parts.part_2',
+  quote_part_3: 'summary_parts.part_3',
+  quote_part_4: 'summary_parts.part_4',
+  quote_part_5: 'summary_parts.part_5',
+  quote_part_6: 'summary_parts.part_6',
+} as const satisfies Readonly<Record<string, `summary_parts.${keyof SummaryParts}`>>;
+
 // Was `create_order` aus seiner Antwort ablegt, vollständig: Variable und Feld der Antwort. Die festen Variablen lesen
 // die Kanten und Sätze nach dem Anlegen; dazu das neue Angebot für `requote`.
 export const RETELL_ORDER_RESPONSE_VARIABLES = {
@@ -128,6 +142,14 @@ export const RETELL_ORDER_YES_CONDITION =
 // zusammen:“ und nennt die Summe.
 export const RETELL_ORDER_SUMMARY_TEXT = '{{quote_summary}} Soll ich das so bestellen?';
 
+// Ein Teil einer großen Bestellung, wörtlich der Text des Servers, mit einer Frage danach. Nur die Zusammenfassung am
+// Ende fragt nach dem Ja, das bestellt.
+export const retellOrderPartText = (part: SummaryPartNumber): string =>
+  `{{quote_part_${part}}} Stimmt das so weit?`;
+// Bedingung der Kante vom einen Teil zum nächsten.
+export const RETELL_ORDER_PART_YES_CONDITION =
+  'Der Gast ist mit diesem Teil einverstanden und will nichts ändern, zum Beispiel „ja", „stimmt", „passt", „weiter".';
+
 // S3, die neue Zusammenfassung nach einer Preisänderung (`requote`): erst der Satz des Servers, dass sich etwas geändert
 // hat, dann wie S2. Der Gast muss noch einmal ausdrücklich Ja sagen.
 export const RETELL_ORDER_REQUOTE_TEXT = `${ORDER_SAY} {{quote_summary}} Soll ich das so bestellen?`;
@@ -135,6 +157,11 @@ export const RETELL_ORDER_REQUOTE_TEXT = `${ORDER_SAY} {{quote_summary}} Soll ic
 // S4, der Hinweis auf eine günstigere Kombi: der Satz des Servers mit Name und Ersparnis, dann die Frage. Der Server sagt
 // ihn höchstens einmal je Gespräch (ADR 0065, Nachtrag zur Telefon-KI).
 export const RETELL_COMBO_HINT_TEXT = `Übrigens: {{${RETELL_QUOTE_VARIABLES.say}}} Möchten Sie das Angebot nehmen?`;
+
+// Eine Wunschzeit nimmt das Angebot nicht an. Der Gast hört das, bevor er bestellt, statt dass seine Zeit still wegfällt.
+// Die Frage klingt nicht nach der, auf deren Ja angelegt wird: Sonst legte er nach seinem „Ja“ hier womöglich auf.
+export const RETELL_NO_DESIRED_TIME_TEXT =
+  'Eine Wunschzeit kann ich am Telefon gerade nicht annehmen. Passt es auch so schnell wie möglich?';
 
 // Die Antwort des Gastes auf S4. Ein Extraktionsknoten legt sie ab, `quote_order` bekommt sie fest eingesetzt; welche
 // Kombi gemeint ist, weiß nur der Server. Leer, solange es keinen Hinweis gab.
@@ -147,14 +174,18 @@ export const RETELL_COMBO_ANSWER_DESCRIPTION =
 // S8, Warten beim Anlegen. Er sagt nichts über den Ausgang, denn der steht beim Sprechen noch nicht fest.
 export const RETELL_ORDER_WAIT_TEXT = 'Einen Moment, ich gebe die Bestellung durch.';
 
+// Der Kern hat die Bestellung nach dem Ja abgelehnt. Der Satz kommt vor dem Grund: Nach „ich gebe die Bestellung durch“
+// hielte ein Gast, der jetzt auflegt, sie sonst für angenommen.
+export const RETELL_ORDER_REJECTED_TEXT =
+  'Das ging leider nicht durch. Bestellt ist noch nichts, ich prüfe kurz, woran es liegt.';
+
 // S9, Abschluss: Der Satz des Servers sagt, dass die Bestellung aufgenommen ist, und nennt die vorgelesene Zeit.
 export const RETELL_END_ORDERED = `${ORDER_SAY} Auf Wiederhören!`;
 
-// Ende ohne Bestellung, wenn der Server übergeben will, und Ende auf jedem Weg zum Menschen (globaler Knoten). Es gibt
-// noch keine Übergabe; der Satz behauptet weder, dass eine Bestellung aufgenommen ist, noch, dass jemand verbindet oder
-// zurückruft. Wörtlich derselbe wie in Vorlage v1.
+// Ende ohne Bestellung, wenn der Server übergeben will oder eine Prüfung scheitert. Es gibt noch keine Übergabe; der
+// Satz sagt, dass nichts bestellt ist, und nicht, dass jemand verbindet oder zurückruft.
 export const RETELL_END_NOT_COMPLETED =
-  'Ihre Bestellung kann ich am Telefon leider nicht abschließen. Bitte rufen Sie später noch einmal an. Auf Wiederhören!';
+  'Ihre Bestellung kann ich am Telefon leider nicht abschließen. Es ist nichts bestellt. Bitte rufen Sie später noch einmal an. Auf Wiederhören!';
 
 // Die beiden folgenden Endsätze sind fachlich freigegeben; sie gelten, bis eine Weiterleitung an einen Menschen den
 // Anruf übernimmt. Erst dann darf ein Satz an dieser Stelle verbinden.
@@ -168,6 +199,22 @@ export const RETELL_END_ORDER_UNCLEAR =
 // Der Anruf hat schon eine Bestellung (`already_ordered`); ändern darf nur ein Mensch.
 export const RETELL_END_ALREADY_ORDERED =
   'Ihre Bestellung ist bereits aufgenommen. Änderungen kann ich am Telefon leider nicht annehmen. Auf Wiederhören!';
+
+// Die Enden, die der Gast von überall erreicht, je Lage mit eigenem Satz. „Ihre Bestellung kann ich nicht abschließen“
+// klänge für jemanden, der nach seinem Essen fragt, als sei seine Bestellung geplatzt. Jeder Satz sagt, was nicht geht und
+// dass in diesem Gespräch nichts bestellt ist, und verspricht nichts: Wer mitten in seiner Bestellung hierher gerät,
+// wartete sonst vergeblich. „Nichts bestellt“ stimmt an jeder dieser Stellen: Nach dem Anlegen endet das Gespräch, ein
+// globaler Knoten übernimmt dort nicht mehr.
+export const RETELL_WAY_OUT_TEXTS = {
+  human:
+    'Einen Mitarbeiter kann ich Ihnen hier leider nicht geben. Bestellt ist in diesem Gespräch noch nichts. Bitte rufen Sie später noch einmal an. Auf Wiederhören!',
+  existingOrder:
+    'Zu einer schon aufgegebenen Bestellung kann ich hier leider nichts nachsehen und nichts ändern. Durch diesen Anruf ändert sich an ihr nichts, und neu bestellt ist auch nichts. Auf Wiederhören!',
+  complaint:
+    'Das tut mir leid. Eine Beschwerde kann ich hier leider nicht aufnehmen oder weitergeben. Bestellt ist in diesem Gespräch noch nichts. Bitte rufen Sie später noch einmal an. Auf Wiederhören!',
+  notUnderstood:
+    'Ich habe Sie leider nicht richtig verstanden und möchte nichts Falsches aufnehmen. Es ist nichts bestellt. Bitte rufen Sie noch einmal an. Auf Wiederhören!',
+} as const;
 
 // Erlaubte Sprachmodelle der Vorlage (ADR 0068 Nachtrag 2026-12-17, E31/E32): nur Textmodelle mit getrennter
 // Spracherkennung, weil Hörhilfe-Listen je Knoten sonst nicht greifen. Der erste Eintrag ist der Standard, die übrigen
@@ -268,8 +315,11 @@ export const RETELL_SETUP_RULES = [
   'code_node', // Regel 9: keine Code-Knoten (keine zweite Karte, kein Stellvertreter)
   'dangling_reference', // Startknoten, Kanten und Werkzeuge zeigen eindeutig auf Vorhandenes
   'agent_name', // Agent-Name ohne Restaurantnamen (Warnmails von Retell ohne Bezug zum Restaurant)
-  'order_after_yes', // ADR 0070, `funktionen.md` §`create_order`: `create_order` nur im Funktionsknoten nach dem Ja auf die Zusammenfassung; beide Zusammenfassungen antworten gleich
+  'order_after_yes', // ADR 0070, `funktionen.md` §`create_order`: `create_order` nur im Funktionsknoten nach dem Ja auf die Zusammenfassung; beide Zusammenfassungen antworten gleich und lassen den Gast noch ändern
   'order_summary_after_quote', // ADR 0070: die Zusammenfassung nur direkt nach einem gelungenen Angebot; nach dem Angebot spricht das Modell nicht selbst
+  'order_read_in_full', // ADR 0070: Teilt der Server eine große Bestellung in Teile, hört der Gast jeden, der Reihe nach, vor der Zusammenfassung
+  'way_out_honest', // kein Ende legt stumm auf; ein Ende, das der Gast von überall erreicht, sagt mit einem der festen Sätze, dass nichts bestellt ist
+  'desired_time_refused', // solange `quote_order` keine Wunschzeit annimmt, sagt die KI das mit dem festen Satz
   'order_args_fixed', // ADR 0070, `funktionen.md` §`create_order`: einziges Argument die Nummer des Angebots, von Retell eingesetzt
   'order_outcome_honest', // ADR 0070, `funktionen.md` §`create_order`: feste Form des Funktionsknotens, danach nur freigegebene Endsätze
   'order_sentences_after_order', // ADR 0070: die Sätze nach dem Anlegen nur hinter dem Funktionsknoten mit `create_order`

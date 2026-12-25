@@ -60,6 +60,7 @@ import {
 } from './order-revision-write.js';
 import { readRevisionComboGroups } from './revision-combo-groups.js';
 import { dueAtOf } from './order-time.js';
+import { POSSIBLE_DUPLICATE_OF, WITHOUT_PHONE } from './call-marks.js';
 import { PRINTED_UNACKNOWLEDGED } from './record-unacknowledged-print.js';
 import { unreviewedIncomplete } from './reviewed-incomplete.js';
 import { TENANT } from './sql-helpers.js';
@@ -208,7 +209,8 @@ export async function readTodayOrders(
     // `o.id` macht die Ordnung bei gleicher Eingangszeit eindeutig. Je nach Verteilung kann der Planer
     // `orders_tenant_status_idx` oder `orders_tenant_business_date_idx` nutzen.
     const res = await tx.execute<ListRow>(sql`
-      select ${LIST_COLUMNS}, ${PRINTED_UNACKNOWLEDGED} as printed_unacknowledged
+      select ${LIST_COLUMNS}, ${PRINTED_UNACKNOWLEDGED} as printed_unacknowledged,
+             ${WITHOUT_PHONE} as without_phone, ${POSSIBLE_DUPLICATE_OF} as possible_duplicate_of
         from orders o
         left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
        where o.tenant_id = ${TENANT} and o.status in ${[...OPEN_STATES]}

@@ -1,6 +1,10 @@
-import { speakQuoteSummary } from '@fluvo/module-voice';
+import { speakReadBack } from '@fluvo/module-voice';
 import {
+  MAX_ORDER_POSITIONS,
+  MAX_SPOKEN_NOTE_LENGTH,
   MAX_SUMMARY_LENGTH,
+  MAX_SUMMARY_PART_LENGTH,
+  SUMMARY_PART_NUMBERS,
   SavedQuoteDraftSchema,
   type SavedQuoteDraft,
   type SavedOrderQuoteCheck,
@@ -108,29 +112,33 @@ function expectInOrder(text: string, parts: readonly string[]): void {
   expect([...positions].sort((x, y) => x - y)).toEqual(positions);
 }
 
-describe('speakQuoteSummary with the remembered address', () => {
+// Eine Bestellung, die in einem Stueck vorgelesen wird.
+function summaryOf(quote: SavedQuote, draft: SavedQuoteDraft): string {
+  const { parts, summary } = speakReadBack(quote, draft);
+  expect(parts).toEqual([]);
+  return summary;
+}
+
+describe('the read-back with the remembered address', () => {
   it('leaves out the house number, which the caller has not named', () => {
-    const summary = speakQuoteSummary(
-      DELIVERY_QUOTE,
-      deliveryArgs({ delivery_address_remembered: true }),
-    );
+    const summary = summaryOf(DELIVERY_QUOTE, deliveryArgs({ delivery_address_remembered: true }));
     expect(summary).toContain(`Lieferadresse ${STREET},`);
     expect(summary).not.toContain(`${STREET} ${HOUSE_NUMBER}`);
   });
 });
 
-describe('speakQuoteSummary without empty phrases', () => {
+describe('the read-back without empty phrases', () => {
   // Ein Gericht ohne Größen trägt seinen einen Preis unter „Standard“; das ist keine Größe.
   it('never says the name of a single price', () => {
     const quote: SavedQuote = {
       ...PICKUP_QUOTE,
       lines: [{ ...LEMONADE, item_index: 0, variant_name: 'Standard' }],
     };
-    expect(speakQuoteSummary(quote, pickupArgs())).toContain('1 Limonade (erfunden),');
+    expect(summaryOf(quote, pickupArgs())).toContain('1 Limonade (erfunden),');
   });
 
   it('calls a delivery without a fee free of charge', () => {
-    const summary = speakQuoteSummary(
+    const summary = summaryOf(
       { ...DELIVERY_QUOTE, delivery_fee_cents: 0, total_cents: 2400 },
       deliveryArgs(),
     );
@@ -139,7 +147,7 @@ describe('speakQuoteSummary without empty phrases', () => {
   });
 });
 
-describe('speakQuoteSummary with extras and removed ingredients', () => {
+describe('the read-back with extras and removed ingredients', () => {
   it('names the choice with „mit“, extras as „extra …“ and removed ingredients as „ohne …“', () => {
     const quote: SavedQuote = {
       ...PICKUP_QUOTE,
@@ -153,7 +161,7 @@ describe('speakQuoteSummary with extras and removed ingredients', () => {
         { ...LEMONADE, removed_names: ['Eis (erfunden)'] },
       ],
     };
-    const summary = speakQuoteSummary(quote, pickupArgs());
+    const summary = summaryOf(quote, pickupArgs());
     expect(summary).toContain(
       '2 Pizza Testfall (erfunden) groß mit Vollkornteig (erfunden), extra Käse (erfunden), extra Oliven (erfunden) und ohne Zwiebeln (erfunden)',
     );
@@ -164,7 +172,7 @@ describe('speakQuoteSummary with extras and removed ingredients', () => {
 
 // Eine Kombi hoert der Gast als „Angebot“ mit ihren Gerichten, alles andere dahinter mit „dazu“. Einzelne Preise nennt der
 // Satz nicht; die Summe enthaelt den Preis der Kombi schon.
-describe('speakQuoteSummary with combos', () => {
+describe('the read-back with combos', () => {
   const DUO = 'Abendrunde (erfunden)';
   const ONE_PIZZA = { ...PIZZA, quantity: 1, line_total_cents: 900, choice_names: [] };
   const comboQuote = (
@@ -178,7 +186,7 @@ describe('speakQuoteSummary with combos', () => {
 
   it('names the combo with its dishes', () => {
     const quote = comboQuote([ONE_PIZZA, LEMONADE], [{ name: DUO, item_indexes: [0, 1] }]);
-    const summary = speakQuoteSummary(quote, pickupArgs());
+    const summary = summaryOf(quote, pickupArgs());
     expect(summary).toContain(
       `Ich fasse zusammen: Angebot ${DUO} mit 1 Pizza Testfall (erfunden) groß und 1 Limonade (erfunden), auf den Namen`,
     );
@@ -190,14 +198,14 @@ describe('speakQuoteSummary with combos', () => {
       [LEMONADE, ONE_PIZZA, LEMONADE, LEMONADE],
       [{ name: DUO, item_indexes: [1, 2] }],
     );
-    expect(speakQuoteSummary(quote, pickupArgs())).toContain(
+    expect(summaryOf(quote, pickupArgs())).toContain(
       `Angebot ${DUO} mit 1 Pizza Testfall (erfunden) groß und 1 Limonade (erfunden), dazu 2 Limonade (erfunden), auf`,
     );
   });
 
   it('says the same dish of a combo as one and equal combos together', () => {
     const pair = comboQuote([ONE_PIZZA, ONE_PIZZA], [{ name: DUO, item_indexes: [0, 1] }]);
-    expect(speakQuoteSummary(pair, pickupArgs())).toContain(
+    expect(summaryOf(pair, pickupArgs())).toContain(
       `Angebot ${DUO} mit 2 Pizza Testfall (erfunden) groß, auf`,
     );
     const twice = comboQuote(
@@ -207,7 +215,7 @@ describe('speakQuoteSummary with combos', () => {
         { name: DUO, item_indexes: [2, 3] },
       ],
     );
-    expect(speakQuoteSummary(twice, pickupArgs())).toContain(
+    expect(summaryOf(twice, pickupArgs())).toContain(
       `2 mal Angebot ${DUO} mit 1 Pizza Testfall (erfunden) groß und 1 Limonade (erfunden), auf`,
     );
   });
@@ -220,7 +228,7 @@ describe('speakQuoteSummary with combos', () => {
       ],
       [{ name: DUO, item_indexes: [0, 1] }],
     );
-    expect(speakQuoteSummary(quote, pickupArgs())).toContain(
+    expect(summaryOf(quote, pickupArgs())).toContain(
       `Angebot ${DUO} mit 1 Pizza Testfall (erfunden) groß mit Salami, Pilze und extra Käse und 1 Pizza Testfall (erfunden) groß mit Schinken, auf`,
     );
   });
@@ -230,40 +238,15 @@ describe('speakQuoteSummary with combos', () => {
       [ONE_PIZZA, LEMONADE],
       [{ name: 'Angebot der Woche (erfunden)', item_indexes: [0, 1] }],
     );
-    expect(speakQuoteSummary(quote, pickupArgs())).toContain(
+    expect(summaryOf(quote, pickupArgs())).toContain(
       'Ich fasse zusammen: Angebot der Woche (erfunden) mit 1',
     );
   });
-
-  it('keeps the combo in the sentence, however long the names are', () => {
-    const lines = Array.from({ length: 10 }, (_line, index) => ({
-      ...ONE_PIZZA,
-      item_name: `${String(index)} ${'Ü'.repeat(117)}`,
-    }));
-    const named = speakQuoteSummary(
-      comboQuote(lines, [{ name: DUO, item_indexes: [0, 1] }]),
-      pickupArgs(),
-    );
-    expect(named.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
-    expect(named).toContain(`mit Angebot ${DUO}`);
-    const unnamed = speakQuoteSummary(
-      comboQuote(
-        lines,
-        [0, 2, 4, 6, 8].map((i) => ({
-          name: `${String(i)} ${'Ö'.repeat(117)}`,
-          item_indexes: [i, i + 1],
-        })),
-      ),
-      pickupArgs(),
-    );
-    expect(unnamed.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
-    expect(unnamed).toContain('mit 5 Angeboten');
-  });
 });
 
-describe('speakQuoteSummary', () => {
+describe('the read-back', () => {
   it('a pickup: items, then the name, then the total, then the time', () => {
-    const summary = speakQuoteSummary(PICKUP_QUOTE, pickupArgs());
+    const summary = summaryOf(PICKUP_QUOTE, pickupArgs());
     expectInOrder(summary, [
       'Pizza Testfall (erfunden)',
       `auf den Namen ${NAME}`,
@@ -273,7 +256,7 @@ describe('speakQuoteSummary', () => {
   });
 
   it('a delivery: items, then street and house number, then the total, then the time', () => {
-    const summary = speakQuoteSummary(DELIVERY_QUOTE, deliveryArgs());
+    const summary = summaryOf(DELIVERY_QUOTE, deliveryArgs());
     expectInOrder(summary, [
       'Pizza Testfall (erfunden)',
       `Lieferadresse ${STREET} ${HOUSE_NUMBER}`,
@@ -294,10 +277,23 @@ describe('speakQuoteSummary', () => {
         contact_name: NAME,
         delivery_address: { street, house_number: houseNumber, postal_code: '99901' },
       });
-      const summary = speakQuoteSummary(DELIVERY_QUOTE, args);
+      const summary = summaryOf(DELIVERY_QUOTE, args);
       expect(summary).toContain(`, Lieferadresse ${street} ${houseNumber}, `);
       expect(summary).not.toContain(' in die ');
     }
+  });
+
+  // Ziffer fuer Ziffer, damit der Gast eine verhoerte Postleitzahl bemerkt, bevor er Ja sagt.
+  it('says the postal code of a named address digit by digit', () => {
+    expect(summaryOf(DELIVERY_QUOTE, deliveryArgs())).toContain(
+      `Lieferadresse ${STREET} ${HOUSE_NUMBER}, Postleitzahl 9 9 9 0 1, `,
+    );
+  });
+
+  it('keeps the postal code of a remembered address to itself', () => {
+    const summary = summaryOf(DELIVERY_QUOTE, deliveryArgs({ delivery_address_remembered: true }));
+    expect(summary).not.toContain('Postleitzahl');
+    expect(summary).not.toContain('9 9 9 0 1');
   });
 
   it('leaves out the time when none is promised', () => {
@@ -305,7 +301,7 @@ describe('speakQuoteSummary', () => {
       [{ ...PICKUP_QUOTE, promised_minutes: null }, pickupArgs()],
       [{ ...DELIVERY_QUOTE, promised_minutes: null }, deliveryArgs()],
     ] as const) {
-      const summary = speakQuoteSummary(quote, args);
+      const summary = summaryOf(quote, args);
       expect(summary).not.toContain('Minuten');
       expect(summary).not.toContain('in etwa');
       expect(summary).toContain(euro(quote.total_cents));
@@ -313,7 +309,7 @@ describe('speakQuoteSummary', () => {
   });
 
   it('names the total of the server, not the value of the goods', () => {
-    const summary = speakQuoteSummary(DELIVERY_QUOTE, deliveryArgs());
+    const summary = summaryOf(DELIVERY_QUOTE, deliveryArgs());
     expect(summary).toContain(euro(2650));
     expect(summary).not.toContain(euro(2400));
   });
@@ -330,7 +326,7 @@ describe('speakQuoteSummary', () => {
       items: [POSITION, { item_id: ITEM, variant_id: VARIANT, quantity: 1 }],
       contact_name: NAME,
     });
-    const summary = speakQuoteSummary(quote, args);
+    const summary = summaryOf(quote, args);
     expectInOrder(summary, [
       'Pizza Testfall (erfunden)',
       'groß',
@@ -343,132 +339,254 @@ describe('speakQuoteSummary', () => {
   });
 
   it('stays within the length of a summary and names no ID', () => {
-    const summary = speakQuoteSummary(PICKUP_QUOTE, pickupArgs());
+    const summary = summaryOf(PICKUP_QUOTE, pickupArgs());
     expect(summary.length).toBeGreaterThan(0);
     expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
     for (const id of [QUOTE_ID, ITEM, VARIANT]) expect(summary).not.toContain(id);
   });
 });
 
-// Lange Namen der Karte: Passt der Satz nicht, faellt zuerst die Wahl weg, und alle Posten bleiben genannt. Reicht das
-// nicht, nennt der Satz nur noch die Zahl der Positionen, aber weiter Name bzw. Adresse, Summe und Zeit.
-describe('speakQuoteSummary — shortening for long menu names', () => {
-  function longLine(
-    index: number,
-    nameLength: number,
-    choices: readonly string[],
-    extras: readonly string[] = [],
-  ) {
-    const label = `Pizza Langname ${String(index + 1).padStart(2, '0')} `;
-    return {
-      item_index: index,
-      item_name: `${label}${'x'.repeat(Math.max(0, nameLength - label.length - 11))} (erfunden)`,
-      variant_name: 'groß',
-      quantity: 1,
-      line_total_cents: 1000,
-      choice_names: choices,
-      option_names: extras,
-      removed_names: extras.length > 0 ? ['Zwiebeln (erfunden)'] : [],
-    };
-  }
-
-  function choicesOf(index: number): readonly string[] {
-    return ['A', 'B', 'C'].map(
-      (group) => `Wahl ${group}${index + 1} mit langem Beschreibungstext (erfunden)`,
+// Was der Gast als Hinweis mitgibt, hoert er vor dem Ja und steht danach auf dem Bon.
+describe('the read-back with a note', () => {
+  it('reads the note between the address and the total', () => {
+    const summary = summaryOf(
+      DELIVERY_QUOTE,
+      deliveryArgs({ note: 'bitte beim Nachbarn klingeln' }),
     );
-  }
-
-  function quoteOf(
-    base: SavedQuote,
-    lines: ReadonlyArray<ReturnType<typeof longLine>>,
-  ): SavedQuote {
-    const subtotal = lines.reduce((sum, line) => sum + line.line_total_cents, 0);
-    const fee = base.delivery_fee_cents ?? 0;
-    return { ...base, lines, subtotal_cents: subtotal, total_cents: subtotal + fee };
-  }
-
-  function argsFor(base: SavedQuoteDraft, count: number): SavedQuoteDraft {
-    return SavedQuoteDraftSchema.parse({
-      ...base,
-      items: Array.from({ length: count }, () => ({ ...POSITION, quantity: 1 })),
-    });
-  }
-
-  it('first drops the choices, stays within the limit and still names every item', () => {
-    const lines = Array.from({ length: 6 }, (_, index) => longLine(index, 40, choicesOf(index)));
-    const choices = lines.flatMap((line) => line.choice_names);
-    // Allein die Wahlen sind laenger als ein ganzer Satz: Mit ihnen passt er nicht.
-    expect(choices.join('').length).toBeGreaterThan(MAX_SUMMARY_LENGTH);
-    const quote = quoteOf(PICKUP_QUOTE, lines);
-
-    const summary = speakQuoteSummary(quote, argsFor(pickupArgs(), lines.length));
-
-    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
-    for (const line of lines) expect(summary).toContain(line.item_name);
-    for (const choice of choices) expect(summary).not.toContain(choice);
-    expect(summary).not.toMatch(/Positionen/);
     expectInOrder(summary, [
-      lines[0]?.item_name ?? '',
-      `auf den Namen ${NAME}`,
-      euro(quote.total_cents),
-      'in etwa 20 Minuten',
+      `Lieferadresse ${STREET} ${HOUSE_NUMBER}`,
+      ', Notiz: bitte beim Nachbarn klingeln, ',
+      euro(2650),
     ]);
   });
 
-  it('drops the choices before the extras and what is left out', () => {
-    const lines = Array.from({ length: 3 }, (_, index) =>
-      longLine(index, 40, choicesOf(index), ['Käse (erfunden)']),
+  it.each([
+    ['3', '3. Stock'],
+    ['Hinterhaus, zweites OG', 'Hinterhaus, zweites OG'],
+  ])('reads the floor the guest named (%s)', (floor, heard) => {
+    const summary = summaryOf(
+      DELIVERY_QUOTE,
+      deliveryArgs({
+        delivery_address: {
+          street: STREET,
+          house_number: HOUSE_NUMBER,
+          postal_code: '99901',
+          floor,
+        },
+      }),
     );
-    // Mit den Wahlen passt der Satz nicht, ohne sie schon.
-    expect(lines.flatMap((line) => line.choice_names).join('').length).toBeGreaterThan(
-      MAX_SUMMARY_LENGTH / 2,
-    );
-    const quote = quoteOf(PICKUP_QUOTE, lines);
-
-    const summary = speakQuoteSummary(quote, argsFor(pickupArgs(), lines.length));
-
-    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
-    for (const choice of lines.flatMap((line) => line.choice_names)) {
-      expect(summary).not.toContain(choice);
-    }
-    expect(summary).toContain('mit extra Käse (erfunden) und ohne Zwiebeln (erfunden)');
-    for (const line of lines) expect(summary).toContain(line.item_name);
+    expect(summary).toContain(`Postleitzahl 9 9 9 0 1, ${heard}, `);
   });
 
-  // Aufpreise, die der Gast selbst gewaehlt hat, bleiben hoerbar: Extras und „ohne“ fallen nur zusammen mit der
-  // Aufzaehlung der Posten weg, nie allein.
-  it('drops the extras and what is left out only together with the list of items', () => {
-    const extras = ['A', 'B', 'C'].map((x) => `Extra ${x} mit langem Beschreibungstext (erfunden)`);
-    const lines = Array.from({ length: 5 }, (_, index) => longLine(index, 40, [], extras));
-    // Ohne Extras passten alle Posten; mit ihnen nicht.
-    expect(lines.map((line) => line.item_name).join(', ').length).toBeLessThan(
-      MAX_SUMMARY_LENGTH / 2,
-    );
-    const quote = quoteOf(PICKUP_QUOTE, lines);
-
-    const summary = speakQuoteSummary(quote, argsFor(pickupArgs(), lines.length));
-
-    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
-    expect(summary).toContain(`${lines.length} Positionen`);
-    for (const line of lines) expect(summary).not.toContain(line.item_name);
+  it('says nothing about a note when there is none', () => {
+    expect(summaryOf(PICKUP_QUOTE, pickupArgs())).not.toContain('Notiz');
   });
 
-  it('then names only the number of items, but still the address, the total and the time', () => {
-    const lines = Array.from({ length: 12 }, (_, index) => longLine(index, 60, choicesOf(index)));
-    // Allein die Namen der Posten sind laenger als ein ganzer Satz.
-    expect(lines.map((line) => line.item_name).join('').length).toBeGreaterThan(MAX_SUMMARY_LENGTH);
+  it('fits with the longest name, number, address and note at once', () => {
+    const { parts, summary } = speakReadBack(
+      DELIVERY_QUOTE,
+      deliveryArgs({
+        contact_name: 'N'.repeat(100),
+        contact_phone: `+${'1'.repeat(17)}`,
+        note: 'H'.repeat(MAX_SPOKEN_NOTE_LENGTH),
+        delivery_address: {
+          street: 'S'.repeat(200),
+          house_number: '1'.repeat(20),
+          postal_code: '9'.repeat(20),
+          floor: 'E'.repeat(50),
+        },
+      }),
+      'named',
+    );
+    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
+    expect([...parts, summary].join(' ')).toContain('Pizza Testfall (erfunden)');
+    expect(summary).toContain('H'.repeat(MAX_SPOKEN_NOTE_LENGTH));
+  });
+
+  it('says a plus as a word and leaves out what only separates the digits', () => {
+    const { summary } = speakReadBack(
+      DELIVERY_QUOTE,
+      deliveryArgs({ contact_phone: '+49 (30) 23125-443' }),
+      'named',
+    );
+    expect(summary).toContain(', Rufnummer plus 4 9 3 0 2 3 1 2 5 4 4 3, ');
+  });
+});
+
+// Eine grosse Bestellung hoert der Gast ganz, in Teilen vor der Zusammenfassung; nichts faellt weg, solange die Teile
+// reichen. Die Zusammenfassung danach nennt die Zahl der Artikel, Name bzw. Adresse, Summe und Zeit.
+describe('the read-back of a large order, in parts', () => {
+  const lineOf = (index: number, overrides: Partial<SavedQuote['lines'][number]> = {}) => ({
+    item_index: index,
+    item_name: `Gericht ${String(index + 1).padStart(2, '0')} mit erfundenem Namen`,
+    variant_name: 'groß',
+    quantity: 1,
+    line_total_cents: 1000,
+    choice_names: [],
+    option_names: [],
+    removed_names: [],
+    ...overrides,
+  });
+  const quoteOf = (base: SavedQuote, lines: SavedQuote['lines']): SavedQuote => {
+    const subtotal = lines.reduce((sum, line) => sum + line.line_total_cents, 0);
+    return {
+      ...base,
+      lines,
+      subtotal_cents: subtotal,
+      total_cents: subtotal + (base.delivery_fee_cents ?? 0),
+    };
+  };
+  const many = (count: number, overrides: Partial<SavedQuote['lines'][number]> = {}) =>
+    Array.from({ length: count }, (_line, index) => lineOf(index, overrides));
+
+  it.each([12, 20, 30])('names each of %d dishes with everything the guest chose', (count) => {
+    const lines = many(count, {
+      choice_names: ['Vollkornteig'],
+      option_names: ['Käse'],
+      removed_names: ['Zwiebeln'],
+    });
+    const { parts, summary } = speakReadBack(quoteOf(PICKUP_QUOTE, lines), pickupArgs());
+    const heard = parts.join(' ');
+    expect(parts.length).toBeGreaterThan(0);
+    expect(parts.length).toBeLessThanOrEqual(SUMMARY_PART_NUMBERS.length);
+    for (const part of parts) expect(part.length).toBeLessThanOrEqual(MAX_SUMMARY_PART_LENGTH);
+    expectInOrder(
+      heard,
+      lines.map(
+        (line) => `1 ${line.item_name} groß mit Vollkornteig, extra Käse und ohne Zwiebeln`,
+      ),
+    );
+    expect(summary).not.toContain('Gericht');
+  });
+
+  it('starts the first part with what is coming and goes on in the next', () => {
+    const { parts } = speakReadBack(quoteOf(PICKUP_QUOTE, many(30)), pickupArgs());
+    expect(parts[0]).toMatch(/^Ich lese Ihnen die Bestellung in Teilen vor: 1 Gericht 01/);
+    for (const part of parts.slice(1)) expect(part).toMatch(/^Weiter geht es mit 1 Gericht/);
+    for (const part of parts) expect(part).toMatch(/\.$/);
+  });
+
+  it('keeps the parts short enough to listen to when there are enough of them', () => {
+    const { parts } = speakReadBack(quoteOf(PICKUP_QUOTE, many(20)), pickupArgs());
+    for (const part of parts) expect(part.length).toBeLessThanOrEqual(300);
+  });
+
+  it('ends with the number of articles, the address, the total and the time', () => {
+    const lines = [...many(19), lineOf(19, { quantity: 3 })];
     const quote = quoteOf(DELIVERY_QUOTE, lines);
-
-    const summary = speakQuoteSummary(quote, argsFor(deliveryArgs(), lines.length));
-
-    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
-    for (const line of lines) expect(summary).not.toContain(line.item_name);
+    const { summary } = speakReadBack(quote, deliveryArgs({ note: 'bitte klingeln' }));
     expectInOrder(summary, [
-      `${lines.length} Positionen`,
+      'Insgesamt 22 Artikel',
       `auf den Namen ${NAME}`,
       `Lieferadresse ${STREET} ${HOUSE_NUMBER}`,
+      'Notiz: bitte klingeln',
       euro(quote.total_cents),
       'in etwa 35 Minuten',
     ]);
+    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
+  });
+
+  it('names every one of 30 dishes even with the longest names of the menu', () => {
+    const lines = many(30).map((line, index) => ({
+      ...line,
+      item_name: `${String(index + 1).padStart(2, '0')} ${'Ü'.repeat(97)}`,
+      choice_names: ['W'.repeat(100)],
+    }));
+    const { parts } = speakReadBack(quoteOf(PICKUP_QUOTE, lines), pickupArgs());
+    for (const line of lines) expect(parts.join(' ')).toContain(line.item_name);
+    for (const part of parts) expect(part.length).toBeLessThanOrEqual(MAX_SUMMARY_PART_LENGTH);
+  });
+
+  it('keeps a combo with its dishes and says where the rest begins', () => {
+    const lines = many(14);
+    const { parts } = speakReadBack(
+      {
+        ...quoteOf(PICKUP_QUOTE, lines),
+        combos: [{ name: 'Abendrunde (erfunden)', item_indexes: [0, 1] }],
+      },
+      pickupArgs(),
+    );
+    const heard = parts.join(' ');
+    expect(heard).toContain(
+      'Angebot Abendrunde (erfunden) mit 1 Gericht 01 mit erfundenem Namen groß, 1 Gericht 02 mit erfundenem Namen groß',
+    );
+    expect(heard).toContain('dazu 1 Gericht 03');
+    for (const line of lines) expect(heard).toContain(line.item_name);
+  });
+
+  it('reads every topping and every „ohne“ of a large combo and of the dish next to it', () => {
+    const inside = Array.from({ length: 8 }, (_line, index) =>
+      lineOf(index, {
+        included_names: ['Champignons', 'Paprika', `Belag ${String(index)} (erfunden)`],
+        option_names: ['Käse', 'Oliven'],
+        removed_names: ['Zwiebeln'],
+      }),
+    );
+    const salad = lineOf(8, { item_name: 'Salat Probe (erfunden)', removed_names: ['Nüsse'] });
+    const { parts, summary } = speakReadBack(
+      {
+        ...quoteOf(PICKUP_QUOTE, [...inside, salad]),
+        combos: [{ name: 'Partyrunde (erfunden)', item_indexes: inside.map((_l, index) => index) }],
+      },
+      pickupArgs(),
+    );
+    const heard = parts.join(' ');
+    expect(heard).toContain('Angebot Partyrunde (erfunden) mit 1 Gericht 01');
+    for (const line of inside) expect(heard).toContain(line.included_names?.at(-1));
+    expect(heard.match(/ohne Zwiebeln/gu)).toHaveLength(inside.length);
+    expect(heard).toMatch(/dazu 1 Salat Probe \(erfunden\) groß ohne Nüsse/u);
+    expect(summary).not.toContain('vorgelesen');
+  });
+
+  it('says so when the extras no longer fit into the parts', () => {
+    const lines = many(30, {
+      item_name: 'Ü'.repeat(90),
+      choice_names: ['W'.repeat(60)],
+      option_names: ['X'.repeat(60)],
+      removed_names: ['Zwiebeln'],
+    });
+    const { parts, summary } = speakReadBack(quoteOf(PICKUP_QUOTE, lines), pickupArgs());
+    expect(parts.join(' ')).not.toContain('ohne Zwiebeln');
+    expect(parts.join(' ').match(/Ü+ groß/gu)).toHaveLength(30);
+    expect(summary).toContain(
+      'Insgesamt 30 Artikel, Beilagen, Extras und Weggelassenes sind notiert, aber nicht einzeln vorgelesen, ',
+    );
+  });
+
+  it('counts the combos when not even their names fit', () => {
+    const lines = many(MAX_ORDER_POSITIONS).map((line, index) => ({
+      ...line,
+      item_name: `${String(index)} ${'Ü'.repeat(147)}`,
+    }));
+    const { parts, summary } = speakReadBack(
+      {
+        ...quoteOf(PICKUP_QUOTE, lines),
+        combos: Array.from({ length: 5 }, (_combo, index) => ({
+          name: `${String(index)} ${'K'.repeat(195)}`,
+          item_indexes: [2 * index, 2 * index + 1],
+        })),
+      },
+      pickupArgs(),
+    );
+    expect(parts).toEqual([]);
+    expect(summary).toContain('mit 5 Angeboten, notiert, aber nicht einzeln vorgelesen, ');
+    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
+  });
+
+  it('never throws, however long the names are: at least the number of items and the combo stay', () => {
+    const lines = many(MAX_ORDER_POSITIONS).map((line, index) => ({
+      ...line,
+      item_name: `${String(index)} ${'Ü'.repeat(147)}`,
+    }));
+    const { parts, summary } = speakReadBack(
+      {
+        ...quoteOf(PICKUP_QUOTE, lines),
+        combos: [{ name: 'Abendrunde (erfunden)', item_indexes: [0, 1] }],
+      },
+      pickupArgs(),
+    );
+    expect(parts).toEqual([]);
+    expect(summary).toContain(`${String(MAX_ORDER_POSITIONS)} Positionen mit Angebot Abendrunde`);
+    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
   });
 });

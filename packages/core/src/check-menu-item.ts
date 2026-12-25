@@ -150,6 +150,7 @@ function checkParts(
           ...question,
           spoken_index: open.index,
           candidates,
+          ...(open.onceOnly === true ? ({ once_only: true } as const) : {}),
         } as const;
         return { result };
       }
@@ -160,7 +161,9 @@ function checkParts(
     }
   }
   const removal = removals.open;
-  if (removal === undefined) return { extras: extras.picked, removals: removals.picked };
+  if (removal === undefined) {
+    return { extras: extras.picked, removals: removals.picked, onceOnly: extras.onceOnly };
+  }
   switch (removal.kind) {
     case 'ask': {
       const candidates = removal.candidates.map((c) => ({ ingredient_id: c.id, name: c.name }));
@@ -191,6 +194,8 @@ function indistinguishable(part: 'extra' | 'without', index: number): MenuItemCh
 interface PickedPositionParts {
   readonly extras: readonly Part[];
   readonly removals: readonly Part[];
+  // Der Gast wollte von einem Extra mehr, das er schon hat.
+  readonly onceOnly: boolean;
 }
 
 interface CheckedPosition {
@@ -260,6 +265,7 @@ async function pricedItem(
     option_names: parts.extras.map((p) => p.name),
     removed_ingredient_ids: removedIds,
     removed_names: parts.removals.map((p) => p.name),
+    ...(parts.onceOnly ? ({ once_only: true } as const) : {}),
   };
 }
 
@@ -433,7 +439,8 @@ interface Part {
 // Was ein unklarer Name verlangt: unter Kandidaten waehlen lassen, sagen, dass es ihn am Gericht nicht gibt, oder eine
 // Person (mehrere Teile gleichen Namens; eine Rueckfrage liefe im Kreis).
 type OpenPart =
-  | { readonly kind: 'ask'; readonly candidates: readonly Part[] }
+  // `onceOnly`: Der Gast wollte mehr davon („doppelt Salami“); ein Extra gibt es je Gericht nur einmal.
+  | { readonly kind: 'ask'; readonly candidates: readonly Part[]; readonly onceOnly?: true }
   | { readonly kind: 'not_offered' }
   | { readonly kind: 'indistinguishable' };
 
@@ -442,6 +449,8 @@ interface PickedParts {
   readonly picked: readonly Part[];
   // Der erste Name, der sich nicht eindeutig zuordnen laesst, mit seiner Stelle in der Anfrage.
   readonly open: (OpenPart & { readonly index: number }) | undefined;
+  // Ein Teil ist mehrfach gewollt („doppelt Salami“, zweimal genannt), obwohl es schon gewaehlt ist.
+  readonly onceOnly: boolean;
 }
 
 // Ohne jeden Treffer: Bei Extras stehen alle Extras des Gerichts zur Wahl, wenn es wenige sind. Zutaten werden dann nie
@@ -454,7 +463,7 @@ type NoMatch = 'list_all' | 'never_list';
 // beantwortet: Seine Rueckfrage zeigt nur, was noch nicht gewaehlt ist, also nie die Kennung, die mitkommt; die KI
 // ersetzt den Namen durch die gewaehlte Kennung. Bleibt nichts zu zeigen, ist ein Name mit Treffern beantwortet (alle
 // gewaehlt), einen ohne Treffer gibt es nicht. Gefiltert wird erst nach allen Namen. Treffen zwei Schreibweisen
-// dasselbe Teil („Zwiebel“, „Zwiebeln“), ist es ein Wunsch: Das Teil steht einmal in der Position.
+// dasselbe Teil („Zwiebel“, „Zwiebeln“), steht es einmal in der Position; bei Extras sagt `onceOnly` dem Gast das.
 function pickParts(
   offered: readonly Part[],
   spoken: readonly string[],
@@ -462,17 +471,40 @@ function pickParts(
   noMatch: NoMatch,
 ): PickedParts {
   const chosen = new Set(ids);
+  const named = new Set<string>();
+  let onceOnly = false;
   const unclear: Unclear[] = [];
   for (const [index, name] of spoken.entries()) {
     const { parts, sure } = matchingParts(offered, name);
     const [only, second] = parts;
     if (sure && only !== undefined && second === undefined) {
+      // Zweimal genannt heisst bei Extras „mehr davon“, bei Zutaten nur, dass sie weg soll.
+      if (named.has(only.id) && noMatch === 'list_all') onceOnly = true;
+      named.add(only.id);
       chosen.add(only.id);
       continue;
     }
-    unclear.push({ open: openPart(offered, parts, noMatch), matched: parts.length > 0, index });
+    const wantsMore =
+      parts.length === 0 && noMatch === 'list_all'
+        ? partInAmount(offered, name, chosen)
+        : undefined;
+    unclear.push(
+      wantsMore === undefined
+        ? { open: openPart(offered, parts, noMatch), matched: parts.length > 0, index }
+        : { open: wantsMore, matched: true, index },
+    );
   }
-  return { picked: offered.filter((p) => chosen.has(p.id)), open: firstOpen(unclear, chosen) };
+  const answered = unclear.some(
+    ({ open }) =>
+      open.kind === 'ask' &&
+      open.onceOnly === true &&
+      open.candidates.every((p) => chosen.has(p.id)),
+  );
+  return {
+    picked: offered.filter((p) => chosen.has(p.id)),
+    open: firstOpen(unclear, chosen),
+    onceOnly: onceOnly || answered,
+  };
 }
 
 // Ein unklarer Name mit seiner Rueckfrage und Stelle; `matched`: ob der Name auf Teile des Gerichts passt.
@@ -508,7 +540,7 @@ function firstOpen(
   for (const { open, matched, index } of unclear) {
     if (open.kind !== 'ask') return { ...open, index };
     const candidates = open.candidates.filter((p) => !chosen.has(p.id));
-    if (candidates.length > 0) return { kind: 'ask', candidates, index };
+    if (candidates.length > 0) return { ...open, candidates, index };
     if (!matched) return { kind: 'not_offered', index };
   }
   return undefined;
@@ -516,7 +548,7 @@ function firstOpen(
 
 // Woerter, mit denen Gaeste ein Extra oder eine Zutat einleiten und Karten Extras benennen („extra Kaese“, „keine
 // Zwiebeln“). Sie werden vorn abgeschnitten, solange danach noch etwas bleibt. Mengenwoerter („doppelt“, „mehr“)
-// bleiben: „doppelt Kaese“ ist nicht „extra Kaese“.
+// bleiben: „doppelt Kaese“ ist nicht „extra Kaese“ (`partInAmount`).
 const FILLER_WORDS: ReadonlySet<string> = new Set([
   'extra',
   'mit',
@@ -525,6 +557,67 @@ const FILLER_WORDS: ReadonlySet<string> = new Set([
   'keine',
   'keinen',
 ]);
+
+// Woerter, mit denen Gaeste mehr von einem Extra wollen, davor oder dahinter („doppelt Salami“, „Salami doppelt“).
+const AMOUNT_WORDS: ReadonlySet<string> = new Set([
+  'doppelt',
+  'doppelte',
+  'doppelten',
+  'doppelter',
+  'doppeltes',
+  'zweifach',
+  'dreifach',
+  'zweimal',
+  'dreimal',
+  'zwei',
+  'drei',
+  'mal',
+  'mehr',
+  'viel',
+  'noch',
+  'nochmal',
+]);
+// Allein gesagt heissen sie meist „auch noch“: „und noch Pilze“, „mal Pilze“.
+const ADDING_WORDS: ReadonlySet<string> = new Set(['noch', 'mal']);
+
+// Ein Name, getrennt in Mengenwoerter und den Rest.
+function withAmount(name: string): { readonly amount: readonly string[]; readonly rest: string } {
+  const words = withoutFillers(normalizeSearchText(name)).split(' ');
+  return {
+    amount: words.filter((word) => AMOUNT_WORDS.has(word)),
+    rest: withoutFillers(words.filter((word) => !AMOUNT_WORDS.has(word)).join(' ')),
+  };
+}
+
+// Ein Extra mit einem Mengenwort, das kein Name der Karte ist. Will der Gast mehr davon und fuehrt die Karte es doppelt
+// („Kaese doppelt“), wird nach dem gefragt, sonst nach dem einfachen. Nie still zugeordnet; `undefined`, wenn beides nicht
+// passt. `chosen`: was er schon hat.
+function partInAmount(
+  offered: readonly Part[],
+  spoken: string,
+  chosen: ReadonlySet<string>,
+): OpenPart | undefined {
+  const { amount, rest } = withAmount(spoken);
+  const [first, second] = amount;
+  if (first === undefined) return undefined;
+  const single = distinctByName(matchingParts(offered, rest).parts);
+  const onlyAdded = second === undefined && ADDING_WORDS.has(first);
+  if (onlyAdded && single.some((p) => !chosen.has(p.id))) {
+    return { kind: 'ask', candidates: single.slice(0, MAX_EXTRA_CANDIDATES) };
+  }
+  const doubled = distinctByName(
+    offered.filter((p) => {
+      const named = withAmount(p.name);
+      return named.amount.length > 0 && named.rest === rest;
+    }),
+  );
+  if (doubled.length > 0) {
+    return { kind: 'ask', candidates: doubled.slice(0, MAX_EXTRA_CANDIDATES) };
+  }
+  return single.length === 0
+    ? undefined
+    : { kind: 'ask', candidates: single.slice(0, MAX_EXTRA_CANDIDATES), onceOnly: true };
+}
 
 // Was hinter dem kuerzeren Namen stehen darf, damit beide dasselbe meinen: eine Endung („Zwiebeln“ zu „Zwiebel“) oder
 // ein weiteres Wort („Schinken“ zu „Schinken roh“), nie ein Wortteil („Kaesesosse“ ist kein Kaese).

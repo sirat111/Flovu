@@ -54,7 +54,8 @@ export function reasonCodeOf(value: string | null): OrderEndReasonCode | null {
 }
 
 // Gemeinsame Spalten der Listen. Von der PLZ liest die Liste nur, OB sie da ist, nie ihren Wert (der
-// steht nur im Detail). Die Rufnummer wird nie gelesen.
+// steht nur im Detail). Die Rufnummer kommt nie heraus; die offene Liste vergleicht sie nur in der
+// Datenbank (`call-marks.ts`).
 export type ListRow = {
   id: string;
   order_number: string;
@@ -80,6 +81,10 @@ export type ListRow = {
   customer_data_erased?: boolean;
   // Der Bon wurde ohne Quittieren ausgeloest (Ereignis `order.printed_unacknowledged`). Nur in der offenen Liste gelesen.
   printed_unacknowledged?: boolean;
+  // Lieferung ohne Rufnummer und die Nummer der Bestellung, der diese womoeglich gleicht (`call-marks.ts`). Nur in der
+  // offenen Liste gelesen.
+  without_phone?: boolean;
+  possible_duplicate_of?: string | null;
 };
 
 // Ob die Kundendaten der Bestellung `o` geloescht wurden (ADR 0066 Abschnitt 4, Q84): Das Merkmal steht nur im
@@ -179,6 +184,10 @@ export function overviewCandidate(row: ListRow, status: OrderStatus): Record<str
     delivery_address_pending: isDeliveryAddressPending({ ...row, status }),
     ...(row.customer_data_erased === true ? { customer_data_erased: true } : {}),
     ...(row.printed_unacknowledged === true ? { printed_unacknowledged: true } : {}),
+    ...(row.without_phone === true ? { without_phone: true } : {}),
+    ...(typeof row.possible_duplicate_of === 'string'
+      ? { possible_duplicate_of: row.possible_duplicate_of }
+      : {}),
   };
 }
 

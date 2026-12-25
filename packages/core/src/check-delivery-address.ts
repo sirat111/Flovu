@@ -2,8 +2,11 @@ import type { Tx } from '@fluvo/db';
 import {
   MAX_PLACE_CANDIDATES,
   normalizeDistrict,
+  normalizePostalCode,
   normalizeStreetName,
+  uniquePostalCodes,
   type AddressCheck,
+  type StreetSuggestion,
   type ValidateAddressArgs,
 } from '@fluvo/schemas';
 import { checkDeliveryZone, type DeliveryZoneCheck } from './delivery-zone-check.js';
@@ -11,13 +14,30 @@ import { listDeliveryPlaces, suggestDeliveryStreets } from './delivery-places.js
 import { MAX_STREET_SUGGESTIONS } from './street-suggestions.js';
 import type { ZoneLookupAddress } from './zone-assignment.js';
 
+export interface CheckDeliveryAddressOptions {
+  // Der Gast blieb nach der Rueckfrage bei seiner PLZ: Sie gilt, auch wenn die Strassenliste ihr widerspricht.
+  readonly postalCodeConfirmed?: boolean;
+}
+
 // Adresse und Zone pruefen: mit PLZ ueber die Zuordnung der Zone, ohne PLZ ueber die Strassenliste des eigenen
-// Liefergebiets. Die Hausnummer wird nicht geprueft (kein Geocoder, Q6). Liest nur.
+// Liefergebiets. Passt die Strasse nicht zur PLZ, wird zuerst nachgefragt. Die Hausnummer wird nicht geprueft (kein
+// Geocoder, Q6). Liest nur.
 export async function checkDeliveryAddress(
   tx: Tx,
   args: ValidateAddressArgs,
+  options: CheckDeliveryAddressOptions = {},
 ): Promise<AddressCheck> {
   if (args.postal_code !== undefined) {
+    if (args.street !== undefined && options.postalCodeConfirmed !== true) {
+      const elsewhere = await postalCodesElsewhere(tx, args.street, args.postal_code);
+      if (elsewhere.length > 0) {
+        return {
+          outcome: 'street_elsewhere',
+          next_step: 'ask_postal_code',
+          postal_codes: elsewhere.slice(0, MAX_PLACE_CANDIDATES),
+        };
+      }
+    }
     const address: ZoneLookupAddress =
       args.city_district === undefined
         ? { postal_code: args.postal_code }
@@ -54,6 +74,36 @@ function addressCheckOf(zone: DeliveryZoneCheck): AddressCheck {
   }
 }
 
+// Alle Strassen genau dieses Namens im eigenen Gebiet; `undefined`, wenn die Suche nicht alle zeigt.
+async function streetsNamed(
+  tx: Tx,
+  street: string,
+): Promise<readonly StreetSuggestion[] | undefined> {
+  let dropped = 0;
+  const found = await suggestDeliveryStreets(tx, street, {
+    limit: MAX_STREET_SUGGESTIONS,
+    onInvalid: () => {
+      dropped += 1;
+    },
+  });
+  if (dropped > 0 || found.length >= MAX_STREET_SUGGESTIONS) return undefined;
+  const name = normalizeStreetName(street);
+  return found.filter((s) => normalizeStreetName(s.street) === name);
+}
+
+// Die PLZ, unter denen das eigene Gebiet die Strasse kennt, wenn die genannte nicht darunter ist; sonst leer. Die Liste
+// kann Luecken haben: Eine unbekannte Strasse und eine unvollstaendige Suche sagen nichts gegen die genannte PLZ.
+async function postalCodesElsewhere(
+  tx: Tx,
+  street: string,
+  postalCode: string,
+): Promise<readonly string[]> {
+  const known = uniquePostalCodes(
+    ((await streetsNamed(tx, street)) ?? []).map((s) => s.postal_code),
+  );
+  return known.includes(normalizePostalCode(postalCode)) ? [] : known;
+}
+
 const NOT_FOUND = { outcome: 'street_not_found', next_step: 'ask_postal_code' } as const;
 
 // Die Strassen dieses Namens im eigenen Gebiet (`suggestDeliveryStreets`) mit dem Ort, zu dem jede eindeutig gehoert.
@@ -66,16 +116,8 @@ async function checkByStreet(
   street: string,
   district: string | undefined,
 ): Promise<AddressCheck> {
-  let dropped = 0;
-  const found = await suggestDeliveryStreets(tx, street, {
-    limit: MAX_STREET_SUGGESTIONS,
-    onInvalid: () => {
-      dropped += 1;
-    },
-  });
-  if (dropped > 0 || found.length >= MAX_STREET_SUGGESTIONS) return NOT_FOUND;
-  const name = normalizeStreetName(street);
-  const matches = found.filter((s) => normalizeStreetName(s.street) === name);
+  const matches = await streetsNamed(tx, street);
+  if (matches === undefined) return NOT_FOUND;
   const zoneIds = new Set<string>();
   for (const match of matches) {
     if (match.zone_id === null) return NOT_FOUND;

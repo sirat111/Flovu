@@ -825,6 +825,15 @@ describe('answer to the AI', () => {
       result,
       say: 'Das macht zusammen 9,50 €.',
       summary: 'Ich fasse zusammen: 1 Pizza Margherita, zusammen 9,50 €.',
+      summary_parts: {
+        start: 'summary',
+        part_1: '',
+        part_2: '',
+        part_3: '',
+        part_4: '',
+        part_5: '',
+        part_6: '',
+      },
     });
     const pickup = { ...ok, order_type: 'pickup', delivery_fee_cents: null, total_cents: 950 };
     const delivery = { ...ok, order_type: 'delivery', delivery_fee_cents: 250, total_cents: 1200 };

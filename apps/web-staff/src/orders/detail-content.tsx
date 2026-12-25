@@ -1,15 +1,17 @@
 import { Fragment, useEffect, useId, useRef } from 'react';
-import type {
-  FrozenComboGroup,
-  OrderDetail,
-  OrderDetailAddress,
-  OrderDetailPosition,
-  OptionSnapshot,
+import {
+  OPEN_STATES,
+  type FrozenComboGroup,
+  type OrderDetail,
+  type OrderDetailAddress,
+  type OrderDetailPosition,
+  type OptionSnapshot,
 } from '@fluvo/schemas';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { CalendarIcon } from '../icons';
 import { shortDay, todayIn } from '../new-order/time-text';
 import { AddressMark } from './AddressMark';
+import { WITHOUT_PHONE_MARK, isUnreachable } from './call-marks';
 import { IncludedMark, withComboGroups } from './combo-lines';
 import {
   CHANNEL_LABEL,
@@ -302,7 +304,16 @@ export function DetailBreakdown({ order }: { readonly order: OrderDetail }) {
           {/* Für Vorleser eine Überschrift: der Block ist sonst nur eine Folge von Zeilen. */}
           <h3 className="visually-hidden">Kunde</h3>
           <p>{customer.contact_name ?? 'ohne Namen'}</p>
-          {customer.contact_phone !== null ? <p>{customer.contact_phone}</p> : null}
+          {customer.contact_phone !== null ? (
+            <p>{customer.contact_phone}</p>
+          ) : isUnreachable(order.channel, order.order_type === 'delivery') ? (
+            // Beendet ist es nur noch eine Tatsache, keine Warnung.
+            <p>
+              <span className={OPEN_STATES.includes(order.status) ? 'warn-note' : 'who__sub'}>
+                {WITHOUT_PHONE_MARK}
+              </span>
+            </p>
+          ) : null}
           {customer.address !== null ? (
             <p>
               {formatDetailAddress(customer.address)}

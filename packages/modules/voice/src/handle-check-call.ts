@@ -4,6 +4,7 @@ import {
   CheckMenuItemArgsSchema,
   ContactNameSchema,
   CreateOrderArgsSchema,
+  dialablePhoneKeyOf,
   fieldIssuesOf,
   GetCustomerByPhoneArgsSchema,
   GetOpeningStateArgsSchema,
@@ -14,6 +15,7 @@ import {
   SpokenConsentSchema,
   ValidateAddressArgsSchema,
   VoiceFunctionNameSchema,
+  type AddressCheck,
   type CheckFlag,
   type CreateOrderArgs,
   type OrderCheckAnswer,
@@ -23,6 +25,8 @@ import {
   type QuoteOrderArgs,
   type RememberCustomerConsent,
   type SavedOrderQuoteCheck,
+  type SavedQuoteDraft,
+  type ValidateAddressArgs,
   type VoiceFunctionName,
 } from '@fluvo/schemas';
 import type {
@@ -35,6 +39,7 @@ import type {
   OrderSealing,
   QuoteSeal,
 } from './check-port.js';
+import { createHash } from 'node:crypto';
 import { breakLoop } from './break-loop.js';
 import type { CallRepeats } from './call-repeats.js';
 import { readEscalation, type EscalationRequest } from './escalation-args.js';
@@ -44,7 +49,12 @@ import { speakAddressCheck } from './speech/address.js';
 import { speakCustomerCheck } from './speech/customer.js';
 import { speakMenuItemCheck } from './speech/menu-item.js';
 import { speakOpeningCheck } from './speech/opening.js';
-import { speakQuoteSummary, speakSavedQuoteCheck } from './speech/quote-summary.js';
+import {
+  speakReadBack,
+  summaryPartsOf,
+  speakSavedQuoteCheck,
+  type PhoneReadBack,
+} from './speech/quote-summary.js';
 
 // Ein Aufruf einer Pruef-Funktion durch die KI: Funktionsname und rohe Argumente, so wie der Anbieter sie liefert.
 export interface CheckCall {
@@ -88,6 +98,8 @@ export interface OrderCallPending {
 
 // `say` ist immer an den Anrufer gerichtet; was die KI tun soll, steht nur in `next_step`.
 const SAY_HANDING_OVER = 'Einen Moment bitte, ich verbinde Sie mit dem Restaurant.';
+const SAY_PHONE_UNCLEAR =
+  'Die Rufnummer habe ich leider nicht richtig verstanden. Nennen Sie sie mir bitte noch einmal?';
 const SAY_CHECK_FAILED = 'Das kann ich gerade nicht prüfen. Ich verbinde Sie mit dem Restaurant.';
 
 // Was der Aufruf ergab und was davon in die Meldung geht.
@@ -159,12 +171,12 @@ async function handle(
           ? await answerCreateOrder(call.args, callCtx, deps, checkAnswer, () => {
               flag = 'consent_ignored';
             })
-          : await answerOf(tool, call.args, checkCtx, deps.checks);
+          : await answerOf(tool, call.args, checkCtx, deps);
     if ('busy' in answered) {
       return { tool, outcome: 'order_unavailable', answer: { unavailable: 'conversation_busy' } };
     }
     if ('failedAs' in answered) return failed(tool, answered.failedAs);
-    const next = breakLoop(answered, deps.repeats);
+    const next = breakLoop(answered, deps.repeats, dishesIn(call.args));
     if ('failedAs' in next) return failed(tool, next.failedAs);
     if (next.repeated) flag = 'asked_repeatedly';
     built = next.answer;
@@ -317,11 +329,12 @@ function rejected(tool: VoiceFunctionName, error: Parameters<typeof fieldIssuesO
 }
 
 // `quote_order` legt ein Angebot ab (ADR 0070). Jede Antwort ohne neues Angebot heisst, die Bestellung hat sich
-// geaendert: ungueltige Argumente, ein fehlender Name, eine fehlende Strasse oder Postleitzahl. Dann macht der Handler die
-// aelteren Angebote des Gespraechs ungueltig, bevor er antwortet; dabei steht auch fest, ob der Anruf diesem Restaurant
-// gehoert und noch laeuft. Ist er fremd, beendet oder belegt, uebergibt die KI, statt nachzufragen. Den Namen bereinigt
-// er, wie Sprache ihn liefert; ob einer noetig ist, sagt die Regel des Kerns mit der Einstellung des Restaurants. Leere
-// Felder der Adresse und eine Adresse bei Abholung entfernt er schon vor der Schemapruefung (`withSpokenGapsDropped`).
+// geaendert: ungueltige Argumente, ein fehlender Name, eine fehlende Rufnummer, Strasse oder Postleitzahl. Dann macht
+// der Handler die aelteren Angebote des Gespraechs ungueltig, bevor er antwortet; dabei steht auch fest, ob der Anruf
+// diesem Restaurant gehoert und noch laeuft. Ist er fremd, beendet oder belegt, uebergibt die KI, statt nachzufragen.
+// Den Namen bereinigt er, wie Sprache ihn liefert; ob einer noetig ist, sagt die Regel des Kerns mit der Einstellung
+// des Restaurants. Leere Felder der Adresse und eine Adresse bei Abholung entfernt er schon vor der Schemapruefung
+// (`withSpokenGapsDropped`).
 //
 // Ein Angebot wird erst festgeschrieben, wenn seine Antwort mit Zusammenfassung gebaut ist und ihre Pruefung bestanden
 // hat, und nur, solange die Frist laeuft: Der Port ruft dafuer das Siegel in seiner Transaktion auf.
@@ -331,7 +344,7 @@ function rejected(tool: VoiceFunctionName, error: Parameters<typeof fieldIssuesO
 // mehr an. Ein Wurf endet wie jeder Fehler im Kern in der Uebergabe.
 async function answerQuoteOrder(
   raw: unknown,
-  ctx: CheckCallContext,
+  callCtx: CheckCallContext,
   deps: CheckCallDeps,
   checkAnswer: (answer: OrderCheckAnswer) => OrderCheckAnswer | undefined,
 ): Promise<OrderCheckAnswer | Failure> {
@@ -339,17 +352,24 @@ async function answerQuoteOrder(
   const { checks } = deps;
   const parsed = QuoteOrderArgsSchema.safeParse(withSpokenGapsDropped(raw));
   if (!parsed.success) {
-    return failureOf(await checks.supersedeQuotes(ctx)) ?? rejected(tool, parsed.error);
+    return failureOf(await checks.supersedeQuotes(callCtx)) ?? rejected(tool, parsed.error);
   }
-  const args = withSpokenNameCleaned(parsed.data);
-  const missing = await missingOf(args, checks);
+  const ctx = await withGuestPhoneOnly(callCtx, checks);
+  const spokenPhone = parsed.data.contact_phone;
+  const args = withUsablePhoneOnly(withSpokenNameCleaned(parsed.data), ctx.callerPhone);
+  const missing =
+    (await missingOf(args, ctx.callerPhone, checks)) ??
+    missingPhoneOf(args, spokenPhone, ctx, deps.repeats);
   if (missing !== undefined) {
     return (
       failureOf(await checks.supersedeQuotes(ctx)) ?? {
         ok: true,
         tool,
         result: missing,
-        say: speakSavedQuoteCheck(missing),
+        say:
+          missing.outcome === 'phone_missing' && spokenPhone !== undefined
+            ? SAY_PHONE_UNCLEAR
+            : speakSavedQuoteCheck(missing),
       }
     );
   }
@@ -361,11 +381,17 @@ async function answerQuoteOrder(
       return false;
     }
     const said = { ok: true, tool, say: speakSavedQuoteCheck(saved) } as const;
-    sealedAnswer = checkAnswer(
-      saved.outcome === 'ok'
-        ? { ...said, result: saved, summary: speakQuoteSummary(saved, draft) }
-        : { ...said, result: saved },
-    );
+    if (saved.outcome === 'ok') {
+      const { parts, summary } = speakReadBack(
+        saved,
+        draft,
+        phoneReadBackOf(draft, ctx, spokenPhone),
+      );
+      const summary_parts = summaryPartsOf(parts);
+      sealedAnswer = checkAnswer({ ...said, result: saved, summary, summary_parts });
+    } else {
+      sealedAnswer = checkAnswer({ ...said, result: saved });
+    }
     if (sealedAnswer === undefined) refusal = 'invalid_answer';
     return sealedAnswer !== undefined;
   };
@@ -412,11 +438,11 @@ async function answerCreateOrder(
       refusal = 'deadline_passed';
       return false;
     }
-    sealedAnswer = checkAnswer(createdAnswerOf(sealing));
+    sealedAnswer = checkAnswer(createdAnswerOf(sealing, ctx));
     if (sealedAnswer === undefined) refusal = 'invalid_answer';
     return sealedAnswer !== undefined;
   };
-  const consent = consentOf(parsed.data, ctx.callerPhone);
+  const consent = await consentOf(parsed.data, ctx, deps.checks);
   if (consent === 'ignored') onConsentIgnored();
   const result = await deps.checks.createOrder(
     parsed.data.quote_id,
@@ -426,7 +452,7 @@ async function answerCreateOrder(
   );
   if ('unavailable' in result) return createFailureOf(result, refusal);
   // Eine Wiederholung schreibt nichts und kommt ohne Siegel; ihre Antwort prueft der Handler danach wie jede andere.
-  if (result.outcome === 'ordered') return sealedAnswer ?? createdAnswerOf({ check: result });
+  if (result.outcome === 'ordered') return sealedAnswer ?? createdAnswerOf({ check: result }, ctx);
   if (result.outcome === 'total_changed') {
     // Die Zusammenfassung braucht den Entwurf, den nur das Siegel bekommt; ohne Siegel festgeschrieben ist ein Fehler
     // des Ports.
@@ -442,13 +468,16 @@ async function answerCreateOrder(
 }
 
 // Die Antwort auf „Adresse merken?“, nur wenn sie zaehlt: ein klares Ja oder Nein, die bekannte Fassung der Frage und
-// eine uebermittelte Rufnummer, unter der sich der Eintrag spaeter finden laesst. Alles andere heisst nicht gefragt, die
-// Bestellung entsteht trotzdem. `ignored`: Es kam ein klares Ja oder Nein, das nicht zaehlt — dann stimmt vermutlich
-// die Vorlage beim Anbieter nicht; ebenso bei jedem anderen Wert als „unklar“. Ob gemerkt wird, entscheidet danach der Kern (nur bei einer Lieferung).
-function consentOf(
+// eine uebermittelte Rufnummer des Gastes, unter der sich der Eintrag spaeter finden laesst. Eine nur genannte Nummer ist
+// ungeprueft und wird nie zum Kundeneintrag; sie steht im Entwurf, wenn der Anruf keine oder die des Restaurants
+// mitbringt. Alles andere heisst nicht gefragt, die Bestellung entsteht trotzdem. `ignored`: Es kam ein klares Ja oder
+// Nein, das nicht zaehlt — dann stimmt vermutlich die Vorlage beim Anbieter nicht; ebenso bei jedem anderen Wert als
+// „unklar“. Ob gemerkt wird, entscheidet danach der Kern (nur bei einer Lieferung).
+async function consentOf(
   args: CreateOrderArgs,
-  callerPhone: string | null,
-): RememberCustomerConsent | 'ignored' | undefined {
+  ctx: CheckCallContext,
+  checks: OrderCheckPort,
+): Promise<RememberCustomerConsent | 'ignored' | undefined> {
   const answer = args.remember_customer;
   if (answer === undefined || answer === null || answer === '' || answer === 'unklar') {
     return undefined;
@@ -457,7 +486,8 @@ function consentOf(
     remember_customer: args.remember_customer,
     consent_text_version: args.consent_text_version,
   });
-  return spoken.success && callerPhone !== null ? spoken.data : 'ignored';
+  if (!spoken.success) return 'ignored';
+  return (await withGuestPhoneOnly(ctx, checks)).callerPhone === null ? 'ignored' : spoken.data;
 }
 
 function createFailureOf(
@@ -469,7 +499,25 @@ function createFailureOf(
   return { failedAs: result.unavailable };
 }
 
-function createdAnswerOf(sealing: OrderSealing): OrderCheckAnswer {
+// Was der Gast vor dem Ja ueber die Rufnummer hoert. Steht im Entwurf die uebermittelte, nur etwas, wenn er eine andere
+// genannt hat. Sonst seine genannte oder dass keine dabei ist; bei Abholung nur, wenn er eine genannt hat.
+function phoneReadBackOf(
+  draft: SavedQuoteDraft,
+  { callerPhone }: Pick<CheckCallContext, 'callerPhone'>,
+  spoken?: string,
+): PhoneReadBack | undefined {
+  if (callerPhone !== null && draft.contact_phone === callerPhone) {
+    const same = dialablePhoneKeyOf(callerPhone);
+    return spoken === undefined || dialablePhoneKeyOf(spoken) === same ? undefined : 'other_named';
+  }
+  const concerns = draft.contact_phone ?? spoken;
+  return draft.order_type === 'delivery' || concerns !== undefined ? 'named' : undefined;
+}
+
+function createdAnswerOf(
+  sealing: OrderSealing,
+  ctx: Pick<CheckCallContext, 'callerPhone'>,
+): OrderCheckAnswer {
   const tool = 'create_order';
   if (!('saved' in sealing)) {
     return { ok: true, tool, result: sealing.check, say: speakCreateOrderCheck(sealing.check) };
@@ -479,7 +527,9 @@ function createdAnswerOf(sealing: OrderSealing): OrderCheckAnswer {
     tool,
     result: sealing.check,
     say: speakCreateOrderCheck(sealing.check),
-    summary: speakQuoteSummary(sealing.saved, sealing.draft),
+    // Die Gerichte einer grossen Bestellung hat der Gast schon gehoert, geaendert hat sich nur die Summe.
+    summary: speakReadBack(sealing.saved, sealing.draft, phoneReadBackOf(sealing.draft, ctx))
+      .summary,
   };
 }
 
@@ -500,8 +550,9 @@ const ORDER_TYPES_WITHOUT_ADDRESS: ReadonlySet<unknown> = new Set(
 // Felder (`ownField`); eine Bestellart aus der Prototyp-Kette loest nichts aus. Ein leeres, nur aus Leerraum
 // bestehendes oder `null` gesetztes optionales Feld der Adresse gilt als nicht genannt; fehlt damit Strasse oder
 // Hausnummer, fragt der Handler danach (`street_missing`). Ein Name `null` gilt ebenso als nicht genannt, wie ein leerer
-// (`withSpokenNameCleaned`). Kombis `null` und eine leere Antwort auf den Kombi-Hinweis fehlen ebenso. Ist bei einer Lieferung die Adresse `null` oder ihre Postleitzahl fehlend, leer, Leerraum
-// oder `null`, faellt die ganze Adresse weg: Ohne Postleitzahl ist nichts zu pruefen, und der Handler fragt nach ihr
+// (`withSpokenNameCleaned`). Kombis `null`, eine leere Antwort auf den Kombi-Hinweis, eine leere Rufnummer und eine leere
+// Notiz fehlen ebenso. Ist bei einer Lieferung die Adresse `null` oder ihre Postleitzahl fehlend, leer, Leerraum oder
+// `null`, faellt die ganze Adresse weg: Ohne Postleitzahl ist nichts zu pruefen, und der Handler fragt nach ihr
 // (`address_missing`). Mit ihr fallen auch ungueltige Felder der Adresse weg (ein unsichtbares Zeichen, ein unbekanntes
 // Feld): Das Ergebnis ist dann `address_missing`, nicht `invalid_arguments`. Bei Abholung faellt eine mitgeschickte
 // Adresse ganz weg, etwa nach dem Wechsel von Lieferung auf Abholen; das Angebot braucht sie nicht, und so geht sie
@@ -511,7 +562,7 @@ const ORDER_TYPES_WITHOUT_ADDRESS: ReadonlySet<unknown> = new Set(
 // dann ab.
 function withSpokenGapsDropped(raw: unknown): unknown {
   if (!isRecord(raw)) return raw;
-  return withMarkSettled(withAddressSettled(withoutUnspokenCombos(withoutNullName(raw))), raw);
+  return withMarkSettled(withAddressSettled(withoutUnspokenExtras(withoutNullName(raw))), raw);
 }
 
 // Das Merkmal „gemerkte Adresse“ zaehlt nur bei einer Lieferung und nur, wenn der Gast keine Adresse genannt hat. Nennt er
@@ -560,14 +611,23 @@ function withoutNullName(raw: object): object {
   return Object.fromEntries(entriesOf(raw).filter(([key]) => key !== 'contact_name'));
 }
 
-// Ohne Kombi schickt das Modell eine leere Liste oder `null`, ohne Hinweis die Vorlage eine leere Antwort.
-function withoutUnspokenCombos(raw: object): object {
+// Ohne Kombi schickt das Modell eine leere Liste oder `null`, ohne Kombi-Hinweis die Vorlage eine leere Antwort; ohne
+// Wunsch des Gastes ist die Notiz leer.
+const EMPTY_WHEN_UNSPOKEN: ReadonlySet<string> = new Set(['combo_answer', 'contact_phone', 'note']);
+function withoutUnspokenExtras(raw: object): object {
   const unspoken = (key: string, value: unknown): boolean =>
-    (key === 'combos' && value === null) || (key === 'combo_answer' && isUnspoken(value));
+    (key === 'combos' && value === null) || (EMPTY_WHEN_UNSPOKEN.has(key) && isUnspoken(value));
   const entries = entriesOf(raw);
   return entries.some(([key, value]) => unspoken(key, value))
     ? Object.fromEntries(entries.filter(([key, value]) => !unspoken(key, value)))
     : raw;
+}
+
+// Ein Kennzeichen fuer die Gerichte und Angebote eines Aufrufs: gleich, solange der Gast nichts daran aendert. Als Hash,
+// denn im Zaehler steht nichts, was aus dem Gespraech kommt.
+function dishesIn(raw: unknown): string {
+  const dishes = JSON.stringify([ownField(raw, 'items'), ownField(raw, 'combos')]);
+  return createHash('sha256').update(dishes).digest('hex');
 }
 
 function isRecord(value: unknown): value is object {
@@ -593,14 +653,51 @@ function withSpokenNameCleaned(args: QuoteOrderArgs): QuoteOrderArgs {
   return name.success ? { ...rest, contact_name: name.data } : rest;
 }
 
+// Der Aufruf ohne Rufnummer, wenn nur die des Restaurants selbst uebermittelt wurde.
+async function withGuestPhoneOnly(
+  ctx: CheckCallContext,
+  checks: OrderCheckPort,
+): Promise<CheckCallContext> {
+  if (ctx.callerPhone === null || !(await checks.isRestaurantPhone(ctx.callerPhone))) return ctx;
+  return { ...ctx, callerPhone: null };
+}
+
+// Eine genannte Rufnummer bleibt nur, wenn keine uebermittelt ist und sie sich waehlen laesst. Die Laenge hat das Schema
+// vorher begrenzt.
+function withUsablePhoneOnly(args: QuoteOrderArgs, callerPhone: string | null): QuoteOrderArgs {
+  if (args.contact_phone === undefined) return args;
+  const { contact_phone: spoken, ...rest } = args;
+  return callerPhone === null && dialablePhoneKeyOf(spoken) !== null ? args : rest;
+}
+
+// Ruft jemand mit unterdrueckter Nummer an und will geliefert haben, fragt der Server nach einer; nach einer Angabe, die
+// sich nicht waehlen laesst, auch bei Abholung. Gefragt wird einmal, nach einer solchen Angabe ein zweites Mal. Danach
+// geht die Bestellung ohne; der Gast hoert das in der Zusammenfassung.
+function missingPhoneOf(
+  args: QuoteOrderArgs,
+  spoken: string | undefined,
+  ctx: CheckCallContext,
+  repeats: CallRepeats,
+): Missing | undefined {
+  if (ctx.callerPhone !== null || args.contact_phone !== undefined) return undefined;
+  if (args.order_type !== 'delivery' && spoken === undefined) return undefined;
+  const asked = repeats.count(PHONE_MISSING.outcome);
+  return asked === 1 || (asked === 2 && spoken !== undefined) ? PHONE_MISSING : undefined;
+}
+
+const PHONE_MISSING = { outcome: 'phone_missing', next_step: 'ask_phone' } as const;
+
 // Der Name, wenn das Restaurant fuer die Bestellart einen erwartet; bei Lieferung dazu die volle Adresse.
 type Missing = Extract<
   SavedOrderQuoteCheck,
-  { readonly outcome: 'name_missing' | 'street_missing' | 'address_missing' }
+  {
+    readonly outcome: 'name_missing' | 'street_missing' | 'address_missing' | 'phone_missing';
+  }
 >;
 
 async function missingOf(
   args: QuoteOrderArgs,
+  callerPhone: string | null,
   checks: OrderCheckPort,
 ): Promise<Missing | undefined> {
   if (args.contact_name === undefined && (await checks.expectsContactName(args.order_type))) {
@@ -609,8 +706,8 @@ async function missingOf(
   if (args.order_type !== 'delivery') return undefined;
   const address = args.delivery_address;
   if (address === undefined) {
-    // Die gemerkte Adresse schlaegt der Port nach; hat er keine, antwortet er wie hier.
-    if (args.use_remembered_address === 'ja') return undefined;
+    // Die gemerkte Adresse schlaegt der Port zur uebermittelten Nummer nach; hat er keine, antwortet er wie hier.
+    if (args.use_remembered_address === 'ja' && callerPhone !== null) return undefined;
     return { outcome: 'address_missing', next_step: 'ask_postal_code' };
   }
   if (address.street === undefined || address.house_number === undefined) {
@@ -640,13 +737,27 @@ function withMenuArgsSettled(raw: unknown): unknown {
     : args;
 }
 
+// Kennt das Liefergebiet die Strasse nur unter anderen Postleitzahlen, wird der Gast danach gefragt, einmal je
+// Postleitzahl, die es kennt. Danach gilt, was er sagt: Die Strassenliste hat Luecken, und eine zweite Rueckfrage drehte
+// sich im Kreis. Eine andere Strasse mit einer anderen Postleitzahl fragt neu.
+async function checkedAddress(
+  args: ValidateAddressArgs,
+  checks: OrderCheckPort,
+  repeats: CallRepeats,
+): Promise<AddressCheck> {
+  const result = await checks.checkDeliveryAddress(args, { postalCodeConfirmed: false });
+  if (result.outcome !== 'street_elsewhere') return result;
+  if (repeats.count(`${result.outcome}|${result.postal_codes.join(',')}`) === 1) return result;
+  return checks.checkDeliveryAddress(args, { postalCodeConfirmed: true });
+}
+
 const NOT_AVAILABLE_YET = { outcome: 'not_available_yet', next_step: 'proceed' } as const;
 
 async function answerOf(
   tool: Exclude<OrderCheckName, 'quote_order'>,
   raw: unknown,
   ctx: OrderCheckContext,
-  checks: OrderCheckPort,
+  { checks, repeats }: Pick<CheckCallDeps, 'checks' | 'repeats'>,
 ): Promise<Answered | Rejected> {
   switch (tool) {
     case 'check_menu_item': {
@@ -662,7 +773,7 @@ async function answerOf(
     case 'validate_address': {
       const args = ValidateAddressArgsSchema.safeParse(withoutUnspoken(raw));
       if (!args.success) return rejected(tool, args.error);
-      const result = await checks.checkDeliveryAddress(args.data);
+      const result = await checkedAddress(args.data, checks, repeats);
       return { ok: true, tool, result, say: speakAddressCheck(result) };
     }
     case 'get_opening_state': {

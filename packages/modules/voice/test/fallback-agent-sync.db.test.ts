@@ -621,9 +621,12 @@ describe('two restaurants', () => {
     const setupA = JSON.stringify(buildFallbackSetup(specA));
     expect(setupA).not.toContain('Beta');
     expect(setupA.replace(/\D/g, '')).not.toContain(NUMBER_B.replace(/\D/g, ''));
-    expect(checkFallbackSetup(buildFallbackSetup(specA), { transferNumber: NUMBER_B })).toContain(
-      'transfer_number_fixed',
-    );
+    expect(
+      checkFallbackSetup(buildFallbackSetup(specA), {
+        restaurantName: specA.restaurant_name,
+        transferNumber: NUMBER_B,
+      }),
+    ).toContain('transfer_number_fixed');
 
     // Eine neue Nummer bei B schreibt nur den Notfall-Agenten von B.
     numbers.set(b.t, '+493023125022');

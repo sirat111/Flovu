@@ -29,7 +29,12 @@ export {
 export { speakCreateOrderCheck } from './speech/create-order.js';
 export { speakMenuItemCheck } from './speech/menu-item.js';
 export { speakOrderQuoteCheck } from './speech/order-quote.js';
-export { speakQuoteSummary, speakSavedQuoteCheck } from './speech/quote-summary.js';
+export {
+  speakReadBack,
+  speakSavedQuoteCheck,
+  summaryPartsOf,
+  type ReadBack,
+} from './speech/quote-summary.js';
 export { speakAddressCheck } from './speech/address.js';
 export { speakOpeningCheck } from './speech/opening.js';
 export { speakCustomerCheck } from './speech/customer.js';

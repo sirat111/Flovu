@@ -7,7 +7,8 @@ export function speakCreateOrderCheck(result: CreateOrderCheck): string {
     case 'ordered':
       return closingOf(result);
     case 'total_changed':
-      return 'Der Preis hat sich gerade geändert. Ich lese Ihnen die Bestellung noch einmal vor.';
+      // Danach kommt erst die ganze neue Zusammenfassung; wer vorher auflegt, soll es wissen.
+      return 'Der Preis hat sich gerade geändert, bestellt ist noch nichts.';
     case 'already_ordered':
       return 'Ihre Bestellung ist bereits aufgenommen. Für Änderungen verbinde ich Sie mit dem Restaurant.';
     case 'day_closed':

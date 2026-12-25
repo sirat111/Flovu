@@ -1,22 +1,20 @@
-import type { RetellEdge, RetellNode, RetellSetup } from '@fluvo/schemas';
+import {
+  RETELL_EVENTS_PATH,
+  RETELL_PRIVACY_TEXT,
+  RETELL_SETUP_LIMITS,
+  type RetellEdge,
+  type RetellFlow,
+  type RetellNode,
+  type RetellSetup,
+} from '@fluvo/schemas';
 
-// Hilfen, die die allgemeinen Regeln der Prüfliste (`check.ts`) und die Regeln zu Angebot und Anlegen
-// (`check-order.ts`) gleich lesen müssen: Eine Kante oder ein Werkzeug, das die eine Datei übersieht, sähe die andere
-// sonst womöglich doch.
+// Was mehrere Prüflisten gleich lesen müssen. Oben die Hilfen für die Regeln des Bestell-Agenten (`check.ts`,
+// `check-order.ts`): Eine Kante oder ein Werkzeug, das die eine Datei übersieht, sähe die andere sonst womöglich doch.
+// Unten die Sicherheitsliste, die für Bestell- und Notfall-Agent gilt (`SHARED_RULES`): eine Fassung für beide, damit
+// eine Verschärfung nie nur bei einem ankommt.
 
 // Ist die Regel eingehalten?
 export type Check = (setup: RetellSetup) => boolean;
-
-// Kein Kontaktgedächtnis und keine Sperrlisten-Erkennung: `enable_read`, `enable_update` und `enable_dnc_detection`
-// müssen aus sein. Für Bestell- und Notfall-Agent gleich — der Anbieter soll keinen Anrufer über Anrufe hinweg
-// wiedererkennen und keine Rufnummern in einer Sperrliste führen.
-export function contactMemoryOff(setup: RetellSetup): boolean {
-  return (
-    !setup.agent.contact_memory_config.enable_read &&
-    !setup.agent.contact_memory_config.enable_update &&
-    !setup.agent.enable_dnc_detection
-  );
-}
 
 export const VARIABLE = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 
@@ -42,3 +40,96 @@ export function edgesOf(node: RetellNode): RetellEdge[] {
 export function toolRefsOf(node: RetellNode): string[] {
   return [...(node.tool_ids ?? []), ...(node.tool_id === undefined ? [] : [node.tool_id])];
 }
+
+export function startNodeOf(flow: RetellFlow): RetellNode | undefined {
+  return flow.nodes.find((node) => node.id === flow.start_node_id);
+}
+
+export function urlOf(value: string): URL | undefined {
+  try {
+    return new URL(value);
+  } catch {
+    return undefined;
+  }
+}
+
+// Eine feste Adresse des Servers: https, ohne Zugangsdaten, Abfrage, Anker und Platzhalter, mit genau diesem Pfad.
+export function isPlainServerUrl(value: string, path: string): boolean {
+  if (value.includes('{') || value.includes('}')) return false;
+  const url = urlOf(value);
+  return (
+    url !== undefined &&
+    url.protocol === 'https:' &&
+    url.username === '' &&
+    url.password === '' &&
+    url.search === '' &&
+    url.hash === '' &&
+    url.pathname === path
+  );
+}
+
+// Der freigegebene Datenschutz-Text S27/S28 mit einem eingesetzten Restaurantnamen, sonst wörtlich. Welcher Name, prüfen
+// diese Muster nicht; sonst schlügen sie zugleich mit einer anderen Regel an, sobald der Name falsch ist. Der Hinweis in
+// der Ansage endet mit dem Leerzeichen vor dem nächsten Satz.
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PRIVACY_PATTERN = RETELL_PRIVACY_TEXT.split('{{restaurant_name}}')
+  .map(escaped)
+  .join('[^\\n]+');
+export const PRIVACY_NOTICE_TEXT = new RegExp(`^${PRIVACY_PATTERN} $`);
+export const PRIVACY_ANSWER_TEXT = new RegExp(`^${PRIVACY_PATTERN}$`);
+
+// Werte des Prüfstands, die in keiner echten Einrichtung stehen dürfen (texte.md §6).
+const STUDIO_TEST_VALUES: readonly string[] = [
+  'Pizzeria Testa',
+  'Testkund',
+  'Teststraße',
+  'stub.invalid',
+];
+// Eine Rufnummer: „+“ oder führende Null, dann mindestens sechs weitere Ziffern, wahlweise mit Leerzeichen, Punkt, „/“,
+// Strich oder Klammern dazwischen („030 23125 001“, „030.23125.001“, „+49 30 23125 001“, „0049-30-…“, „+49 (0)30 …“).
+const PHONE = /(?:\+|\b0)\d(?:[ \u00a0./()–-]{0,3}\d){5,}/;
+
+// Ein Datum in einem Namen („Adventsmenü ab 01.12.2026“, „Mittagstisch 01.12.-05.12.“) ist keine Rufnummer. Nur für sich
+// allein: Hängen davor oder dahinter weitere Ziffern („030.23.12.50.01“), bleibt es Teil der Nummer. Nach einem
+// Leerzeichen erst ab fünf Ziffern, sonst träfe es „03.12.2026 4 Gänge“.
+const DATE = /(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:20\d{2}|\d{2})?/.source;
+const DATES = new RegExp(
+  `(?<!\\d[ ./()-]{0,3})${DATE}(?:\\s?[-–/]\\s?${DATE})*(?![./()-]{0,3}\\d| (?:\\d ?){5})`,
+  'g',
+);
+const withoutDates = (text: string): string => text.replace(DATES, '#');
+
+// Welche Texte zu prüfen sind, weiß jede Prüfliste selbst: Beim Bestell-Agenten fallen die Namen der Karte heraus, beim
+// Notfall-Agenten der Durchstell-Knoten.
+export const freeOfTestValues = (texts: readonly string[]): boolean =>
+  !texts.some((text) => STUDIO_TEST_VALUES.some((value) => text.includes(value)));
+export const freeOfPhoneNumbers = (texts: readonly string[]): boolean =>
+  !texts.some((text) => PHONE.test(withoutDates(text)));
+
+const LIMITS = RETELL_SETUP_LIMITS;
+
+export const SHARED_RULES = {
+  greeting_interruption: ({ flow }) => startNodeOf(flow)?.interruption_sensitivity === 0,
+  flex_mode: ({ flow }) => flow.flex_mode !== true,
+  transfer_mode: ({ flow }) =>
+    flow.nodes
+      .filter((node) => node.type === 'transfer_call')
+      .every(
+        (node) =>
+          node.transfer_option?.type === 'cold_transfer' &&
+          node.transfer_option.cold_transfer_mode === 'sip_refer',
+      ),
+  data_storage: ({ agent }) =>
+    agent.data_storage_setting === LIMITS.dataStorageSetting &&
+    agent.data_storage_retention_days <= LIMITS.dataStorageRetentionDays,
+  // Der Anbieter soll keinen Anrufer über Anrufe hinweg wiedererkennen und keine Rufnummern in einer Sperrliste führen.
+  contact_memory: ({ agent }) =>
+    !agent.contact_memory_config.enable_read &&
+    !agent.contact_memory_config.enable_update &&
+    !agent.enable_dnc_detection,
+  webhook: ({ agent }) =>
+    agent.webhook_events.length === LIMITS.webhookEvents.length &&
+    LIMITS.webhookEvents.every((event) => agent.webhook_events.includes(event)) &&
+    isPlainServerUrl(agent.webhook_url, RETELL_EVENTS_PATH) &&
+    (agent.post_call_analysis_data ?? []).length === 0,
+} as const satisfies Readonly<Record<string, Check>>;

@@ -24,13 +24,13 @@ export function speakOrderQuoteCheck(result: OrderQuoteCheck): string {
     case 'part_not_on_item':
       return `Die ${result.item_index + 1}. Position kann ich nicht sicher zuordnen. Ich verbinde Sie mit dem Restaurant.`;
     case 'outside_area':
-      return 'Die Adresse liegt nicht im Liefergebiet.';
+      return 'Die Adresse liegt nicht im Liefergebiet. Haben Sie eine andere Adresse, oder möchten Sie abholen?';
     case 'ambiguous':
       return speakDistrictChoice(result.candidates);
     case 'zone_unavailable':
       return 'Diese Adresse kann ich nicht sicher zuordnen. Ich verbinde Sie mit dem Restaurant.';
     case 'below_minimum_order':
-      return `Der Mindestbestellwert ist ${euro(result.min_order_cents)}. Es fehlen noch ${euro(result.shortfall_cents)}.`;
+      return `Der Mindestbestellwert ist ${euro(result.min_order_cents)}. Es fehlen noch ${euro(result.shortfall_cents)}. Was darf es noch sein?`;
     case 'address_missing':
       return 'Für die Lieferung brauche ich noch die Postleitzahl.';
     case 'rejected':
@@ -38,20 +38,26 @@ export function speakOrderQuoteCheck(result: OrderQuoteCheck): string {
   }
 }
 
+// Nach dem Satz wartet die KI auf den Gast; die Frage sagt ihm, dass er am Zug ist.
+const INSTEAD = 'Was möchten Sie stattdessen?';
+
 // Die Stelle wird gezaehlt, wie Menschen zaehlen: ab eins.
 function speakRejectedLine(result: RejectedLine): string {
   const nth = `${result.item_index + 1}.`;
   switch (result.error) {
     case 'not_found':
-      return `Die ${nth} Position gibt es auf der Karte nicht.`;
+      return `Die ${nth} Position gibt es auf der Karte nicht. ${INSTEAD}`;
     case 'item_unavailable':
-      return `Die ${nth} Position ist gerade leider nicht verfügbar.`;
+      return fitting(
+        `${result.item_name ?? `Die ${nth} Position`} ist gerade leider nicht verfügbar. ${INSTEAD}`,
+        `Die ${nth} Position ist gerade leider nicht verfügbar. ${INSTEAD}`,
+      );
     case 'choice_missing':
     case 'choice_conflict': {
       const groups = choiceGroupsText(result.groups);
       return fitting(
         `Für die ${nth} Position bitte noch wählen. ${groups}.`,
-        `Für die ${nth} Position fehlt noch eine Auswahl.`,
+        `Für die ${nth} Position fehlt noch eine Auswahl. Was möchten Sie dazu?`,
       );
     }
     case 'price_missing':

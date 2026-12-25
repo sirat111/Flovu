@@ -1,6 +1,6 @@
 // Wie oft ein Gespraech schon an derselben Stelle war, damit es sich nicht im Kreis dreht. Prozesslokal wie die Drossel
-// (ADR 0036 D2) und in der Groesse begrenzt; geht der Zaehler verloren, beginnt er nur von vorn. Es stehen nur Saetze und
-// Ergebnis-Codes darin, die der Server selbst bildet, nie Worte des Gastes.
+// (ADR 0036 D2) und in der Groesse begrenzt; geht der Zaehler verloren, beginnt er nur von vorn. Es stehen nur Saetze,
+// Ergebnis-Codes und Hashes darin, die der Server selbst bildet, nie Worte des Gastes.
 
 export interface CallRepeats {
   // Zaehlt mit und nennt, das wievielte Mal es ist.
