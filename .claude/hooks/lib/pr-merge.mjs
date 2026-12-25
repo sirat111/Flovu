@@ -1,9 +1,12 @@
-// Regeln des Merge-Wächters (pr-merge-guard.mjs), ohne Netz und ohne eigene Uhr. GitHub sperrt `main` selbst,
+// Regeln des Merge-Wächters (pr-merge-guard.mjs), ohne eigene Uhr; Netz und Git kommen herein. GitHub sperrt `main` selbst,
 // solange `merge-gate` und `e2e-gate` nicht grün sind (.github/rulesets/main.json). Der Wächter ist strenger:
 // Auch jede Prüfung, die GitHub nicht verlangt (Image, Türsteher, Server), muss fertig und grün sein, und
-// Änderungen der Stufe „hoch“ (high-risk.mjs) mergt er nie.
+// er mergt nie, was die Stufe „hoch“ hat (high-risk.mjs), was in Sirats Namen entscheidet (decisions.mjs) oder was die
+// nötigen Prüfer nicht in genau diesem Stand gesehen haben (reviews.mjs).
 import { readFileSync } from 'node:fs';
+import { decisionClaims } from './decisions.mjs';
 import { LOCAL_RULES, RULES_PATH, combineRules, highRiskReasons } from './high-risk.mjs';
+import { LOCAL_REVIEWERS, REVIEWERS_PATH, fileList, openReviews, readProofs, reviewText } from './reviews.mjs';
 
 export const REPO = 'sirat111/Flovu';
 // Woraus der Wächter selbst besteht. Gestartet wird er auch aus Arbeitsordnern; entscheiden darf nur die Fassung
@@ -11,9 +14,16 @@ export const REPO = 'sirat111/Flovu';
 export const GUARD_FILES = [
   '.claude/hooks/pr-merge-guard.mjs',
   '.claude/hooks/lib.mjs',
-  '.claude/hooks/lib/pr-merge.mjs',
+  '.claude/hooks/lib/branch.mjs',
+  '.claude/hooks/lib/decisions.mjs',
+  '.claude/hooks/lib/gh.mjs',
+  '.claude/hooks/lib/git.mjs',
   '.claude/hooks/lib/high-risk.mjs',
+  '.claude/hooks/lib/pr-merge.mjs',
+  '.claude/hooks/lib/reviews.mjs',
 ];
+// Beim Start gelesen: Wird der Ordner nachgezogen, während der Wächter wartet, läuft er trotzdem in der alten Fassung.
+const OWN = new Map(GUARD_FILES.map((path) => [path, readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')]));
 const REQUIRED_GATES = ['merge-gate', 'e2e-gate'];
 
 const MINUTE = 60_000;
@@ -132,6 +142,20 @@ export function createGitHub(gh) {
     // Die Liste auf main zählt mit, sonst könnte ein Zweig sie für sich selbst lockern. Fehlt sie dort noch,
     // gilt nur die eigene.
     rulesOnMain: async () => (await readJson(RULES_PATH, 'main')) ?? {},
+    reviewersOnMain: async () => (await readJson(REVIEWERS_PATH, 'main')) ?? {},
+    // Nur vom Inhaber des Repos, ältester zuerst: Das Repo ist öffentlich, kommentieren kann jeder.
+    comments: async (number) => {
+      const jq = '.[] | select(.author_association == "OWNER") | .body | @json';
+      const lines = await gh('api', '--paginate', `repos/${REPO}/issues/${number}/comments?per_page=100`, '--jq', jq);
+      return lines.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+    },
+    // Am Konto und daran erkannt, dass GitHub selbst den Commit erzeugt und signiert hat: Den Verfasser kann jeder setzen.
+    dependabotCommits: async (number) => {
+      const jq = '.[] | select(.author.login == "dependabot[bot]" and .committer.login == "web-flow" and .commit.verification.verified) | .sha';
+      const lines = await gh('api', '--paginate', `${api}/${number}/commits?per_page=100`, '--jq', jq);
+      return lines.split('\n').filter(Boolean);
+    },
+    comment: (number, body) => gh('pr', 'comment', String(number), '--repo', REPO, '--body', body),
     // Skripte und Namen fremder Pakete; eine neue Fassung allein braucht keinen Menschen.
     manifest: async (ref, path) => {
       const { scripts = {}, ...rest } = (await readJson(path, ref)) ?? {};
@@ -142,8 +166,7 @@ export function createGitHub(gh) {
     outdatedGuardFiles: async () => {
       const lines = (text) => text?.replaceAll('\r\n', '\n');
       const outdated = [];
-      for (const path of GUARD_FILES) {
-        const own = readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
+      for (const [path, own] of OWN) {
         if (lines(own) !== lines(await readText(path, 'main'))) outdated.push(path);
       }
       return outdated;
@@ -155,12 +178,12 @@ export function createGitHub(gh) {
   };
 }
 
+const STALE_GUARD = 'Der Wächter läuft nicht in der Fassung von main';
 const isManifest = (path) => path !== null && /(?:^|\/)package\.json$/.test(path);
 
-/** Warum ein Mensch diesen Pull Request ansehen muss; leer, wenn der Wächter ihn mergen darf. */
-async function reasonsToHold(github, number, sha) {
+/** Warum die Änderung die Stufe „hoch“ hat. */
+async function highRisk(github, number, sha, rules) {
   const files = await github.files(number);
-  const rules = combineRules(LOCAL_RULES, await github.rulesOnMain());
   const manifests = files.flatMap(({ path, previous }) => [path, previous]).filter(isManifest);
   const changedManifests = [];
   for (const path of new Set(manifests)) {
@@ -169,21 +192,81 @@ async function reasonsToHold(github, number, sha) {
   const outdated = await github.outdatedGuardFiles();
   return [
     ...highRiskReasons({ files, rules, changedManifests }),
-    ...outdated.map((path) => ({ reason: 'Wächter läuft nicht in der Fassung von main', path })),
+    ...outdated.map((path) => ({ reason: STALE_GUARD, path })),
   ];
 }
 
+/** Alles, was dem Merge im Weg steht; null, wenn der Wächter mergen darf. */
+async function holdOf({ github, branch, number, pr }) {
+  const head = pr.headRefOid;
+  const areas = combineRules(LOCAL_RULES, await github.rulesOnMain());
+  const reasons = await highRisk(github, number, head, areas);
+  const base = await branch.fetchBase(head);
+  const decisions = decisionClaims({
+    questionsBefore: await branch.questions(base),
+    questionsAfter: await branch.questions(head),
+    changes: await branch.changes(base, head),
+  });
+  const reviews = await openReviews({
+    branch,
+    base,
+    head,
+    entries: readProofs(await github.comments(number)),
+    // Dependabot hebt nur Fassungen an; was jemand dazulegt, braucht Prüfer.
+    trusted: await github.dependabotCommits(number),
+    reviewers: combineRules(LOCAL_REVIEWERS, await github.reviewersOnMain()),
+    areas,
+  });
+  if (reasons.length + decisions.length > 0) return { outcome: 'protected', reasons, decisions, reviews };
+  return reviews.length > 0 ? { outcome: 'unreviewed', reasons, decisions, reviews } : null;
+}
+
+const MAX_QUOTES = 10;
+
+export const startText = (number) => `neu starten (im Hintergrund): node .claude/hooks/pr-merge-guard.mjs ${number}`;
+export const againText = (number) => `Danach den Wächter ${startText(number)}`;
+
+/** Was zu tun ist, in der Reihenfolge, in der es zu tun ist: erst die Prüfer, dann fragt Jarvis Sirat. */
+export function heldText({ number, outcome, reasons, decisions, reviews }) {
+  const parts = ['CI grün, aber NICHT gemergt.'];
+  if (reviews.length > 0) {
+    parts.push(
+      `Prüf-Nachweis unvollständig: ${reviewText(reviews)}. Diese Prüfer auf dem jetzigen Stand laufen lassen und eintragen: node tools/review-proof/cli.mjs plan. ${outcome === 'unreviewed' ? againText(number) : ''}`.trim(),
+    );
+  }
+  if (decisions.length > 0) {
+    const quotes = decisions.slice(0, MAX_QUOTES).map(({ path, text }) => `- ${text} (${path})`);
+    // Sehr lange Meldungen kürzt Claude Code, dann fehlte das Ende.
+    if (decisions.length > MAX_QUOTES) quotes.push(`- und ${decisions.length - MAX_QUOTES} weitere im Diff`);
+    parts.push(
+      `Hier gilt etwas als entschieden. Sirat jede Stelle wörtlich zeigen und fragen, ob sie stimmt:\n${quotes.join('\n')}\nStimmt etwas nicht: zurücknehmen und hochladen. ${againText(number)}`,
+    );
+  }
+  const highRiskChanges = reasons.filter(({ reason }) => reason !== STALE_GUARD);
+  if (highRiskChanges.length > 0) {
+    const byReason = [...Map.groupBy(highRiskChanges, ({ reason }) => reason)];
+    const list = byReason.map(([reason, entries]) => `${reason} (${fileList([...new Set(entries.map(({ path }) => path))])})`);
+    parts.push(
+      `Stufe „hoch“: ${list.join('; ')}. Sirat in Alltagssprache sagen, was sich dort ändert.`,
+    );
+  }
+  if (highRiskChanges.length < reasons.length) parts.push(`${STALE_GUARD}. Ihn aus einem Ordner auf aktuellem main ${startText(number)}`);
+  if (highRiskChanges.length + decisions.length > 0) parts.push('Bei seinem Ja mergt Sirat selbst.');
+  return parts.join('\n');
+}
+
 /**
- * Beobachtet einen Pull Request, bis er gemergt ist oder ein Mensch gebraucht wird. `github` liefert view,
- * files, rulesOnMain, manifest, outdatedGuardFiles, merge und update; gemergt wird nur genau der Commit, dessen Prüfungen grün waren.
+ * Beobachtet einen Pull Request, bis er gemergt ist oder ein Mensch gebraucht wird. `github` kommt aus `createGitHub`,
+ * `branch` aus branch.mjs; gemergt wird nur genau der Commit, dessen Prüfungen grün waren.
  */
-export async function watchPullRequest({ number, github, now, sleep, justCreated = false }) {
+export async function watchPullRequest({ number, github, branch, now, sleep, justCreated = false }) {
   const start = now();
   let updates = 0;
   let updatedSha = null;
   let mergeAttempts = 0;
   let refusal = 'Merge angenommen, aber ohne Wirkung';
   let errors = 0;
+  let lastError = null;
   let stuck = 0;
   const end = (outcome, extra = {}) => ({ number, updates, outcome, ...extra });
 
@@ -200,8 +283,8 @@ export async function watchPullRequest({ number, github, now, sleep, justCreated
         return end(outcome, outcome === 'merged' ? { byGuard: mergeAttempts > 0 } : details);
       }
       if (next.action === 'merge') {
-        const reasons = await reasonsToHold(github, number, pr.headRefOid);
-        if (reasons.length > 0) return end('protected', { reasons });
+        const held = await holdOf({ github, branch, number, pr });
+        if (held !== null) return end(held.outcome, held);
         if (mergeAttempts >= LIMITS.mergeAttempts) return end('merge-refused', { detail: refusal });
         mergeAttempts += 1;
         try {
@@ -221,8 +304,9 @@ export async function watchPullRequest({ number, github, now, sleep, justCreated
       errors = 0;
     } catch (error) {
       errors += 1;
-      if (errors >= LIMITS.errorsInARow) return end('github-error', { detail: error.message });
+      lastError = error.message;
+      if (errors >= LIMITS.errorsInARow) return end('github-error', { detail: lastError });
     }
   }
-  return end('timeout');
+  return errors > 0 ? end('github-error', { detail: lastError }) : end('timeout');
 }

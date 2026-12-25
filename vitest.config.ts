@@ -110,6 +110,7 @@ export default defineConfig({
             'tools/quick-check/**/*.test.mjs',
             // Wackeltests aus den Protokollen der GitHub-Läufe, ohne Netz.
             'tools/flaky-tests/**/*.test.mjs',
+            'tools/review-proof/**/*.test.mjs',
             // Aufstellung des Servers (Compose-Ausgabe, pg_hba, Host-Dateien), ohne Docker.
             'tools/server-check/**/*.test.mjs',
             // Deploy- und Rückroll-Befehl mit falschem docker, swapon und flock, ohne Docker.

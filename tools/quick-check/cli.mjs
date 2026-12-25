@@ -6,7 +6,10 @@
 // verbotene Inhalte und braucht keine Werkzeuge im Ordner. Endcodes: .claude/hooks/lib/quick-check.mjs.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createBranch } from '../../.claude/hooks/lib/branch.mjs';
+import { LOCAL_RULES } from '../../.claude/hooks/lib/high-risk.mjs';
 import { EXIT, LIMIT_MS } from '../../.claude/hooks/lib/quick-check.mjs';
+import { LOCAL_REVIEWERS, requiredReviews } from '../../.claude/hooks/lib/reviews.mjs';
 import { baseOf, changedContent, changedPaths, commitAdditions, commitOf, pushedMessages, rootOf, uncommittedPaths } from './changes.mjs';
 import { commitFindings, contentFindings, messageFindings } from './content.mjs';
 import { planChecks } from './plan.mjs';
@@ -64,6 +67,24 @@ function toolScope(root, names) {
   return { checkedOut, notes };
 }
 
+/** Nur ein Hinweis: Ob die Prüfer da waren, prüft der Merge-Wächter. Deshalb hält hier auch ein Fehler nicht an. */
+async function reviewerNotes(root, names) {
+  try {
+    // Kurz, damit ein hängendes Git das Hochladen nicht über die Zeitgrenze des Hooks hinaus aufhält.
+    const branch = createBranch(root, { timeoutMs: 10_000 });
+    const changes = [];
+    for (const name of names) {
+      const tip = commitOf(root, name);
+      changes.push(...(await branch.changes(baseOf(root, tip), tip)));
+    }
+    const required = requiredReviews({ changes, reviewers: LOCAL_REVIEWERS, areas: LOCAL_RULES });
+    if (required.length === 0) return [];
+    return [`Vorgesehene Prüfer: ${required.map(({ reviewer }) => reviewer).join(', ')}. Vor dem Merge nötig, Ablauf: node tools/review-proof/cli.mjs plan`];
+  } catch (error) {
+    return [`Vorgesehene Prüfer nicht ermittelt (${error.message}).`];
+  }
+}
+
 const scriptsOf = (root) => JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
 
 async function main() {
@@ -74,7 +95,7 @@ async function main() {
   const { checkedOut, notes } = withTools ? toolScope(root, names) : { checkedOut: false, notes: [] };
   const changed = checkedOut ? changedPaths(root, baseOf(root)) : [];
   const plan = changed.length > 0 ? planChecks({ changed, scripts: scriptsOf(root) }) : { jobs: [], notes: [] };
-  notes.push(...plan.notes);
+  notes.push(...plan.notes, ...(withTools && names !== null ? await reviewerNotes(root, names) : []));
   const results = await runJobs(plan.jobs, { root, limitMs: Math.max(0, Math.round(LIMIT_MS - (performance.now() - begin))) });
 
   if (contents.length > 0) say(`ROT · Verbotene Inhalte\n${indent(contents)}\n  Reparieren: Stelle ändern, einchecken. Fehlalarm nicht umgehen, sondern Sirat melden.`);

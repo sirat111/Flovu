@@ -1,0 +1,62 @@
+{
+  "code-reviewer": [{ "paths": ["**"], "except": ["**/*.md", "docs/**/*.png", "docs/**/*.jpg", "docs/**/*.svg", "pnpm-lock.yaml"] }],
+  "database-reviewer": [
+    { "areas": ["Datenbank und Mandantentrennung"], "paths": ["packages/db/**"], "except": ["**/*.md"] },
+    { "paths": ["apps/api/src/**", "packages/core/src/**", "packages/modules/*/src/**"], "lines": "\\.(?:select|selectDistinct|insert|update|delete|execute)\\(|\\bsql\\b|\\btenant_?[iI]d\\b|\\bTENANT\\b|^\\s*(?:select|insert into|update|delete from|from|(?:left |inner |cross )?join|on|where|and|or|set|values|returning|order by|group by|having|limit|for (?:no key )?update|for share|union|with)(?:\\s|$)" }
+  ],
+  "tenant-isolation-guard": [
+    { "areas": ["Datenbank und Mandantentrennung"], "paths": ["packages/db/**"], "except": ["**/*.md"] },
+    { "paths": ["apps/api/ops/**", "apps/api/src/**"] },
+    { "paths": ["packages/core/src/**", "packages/modules/*/src/**"], "lines": "\\.(?:select|selectDistinct|insert|update|delete|execute)\\(|\\bsql\\b|\\btenant_?[iI]d\\b|\\bTENANT\\b|^\\s*(?:select|insert into|update|delete from|from|(?:left |inner |cross )?join|on|where|and|or|set|values|returning|order by|group by|having|limit|for (?:no key )?update|for share|union|with)(?:\\s|$)|\\bwith(?:Tenant|Operator)" }
+  ],
+  "security-reviewer": [
+    { "areas": ["Anmeldung und Rechte", "Auslieferung auf den Server", "Telefon-KI"] },
+    { "paths": ["apps/api/ops/**", "apps/api/src/**", ".claude/hooks/**", ".claude/settings.json", ".github/**", "pnpm-lock.yaml", "tools/*-check/**", "tools/merge-gate/**", "tools/review-proof/**"] }
+  ],
+  "compliance-guard": [
+    { "areas": ["Telefon-KI", "Personendaten"] },
+    {
+      "paths": [
+        "apps/api/src/logger.ts",
+        "apps/api/src/routes/customers.ts",
+        "apps/api/src/routes/owner-retention.ts",
+        "apps/api/src/routes/privacy.ts",
+        "apps/api/src/routes/settlements.ts",
+        "apps/site/**",
+        "packages/core/src/*customer*.ts",
+        "packages/core/src/*settle*.ts",
+        "packages/core/src/collection-fact.ts",
+        "packages/core/src/record-collection.ts",
+        "packages/modules/fiscal/**",
+        "packages/modules/privacy/**"
+      ]
+    }
+  ],
+  "silent-failure-hunter": [
+    {
+      "paths": [
+        ".claude/hooks/**",
+        "apps/api/src/*-loop.ts",
+        "apps/api/src/error-report/**",
+        "apps/api/src/mail/**",
+        "apps/api/src/routes/cloudprnt.ts",
+        "apps/api/src/routes/voice-*.ts",
+        "apps/backup/src/**",
+        "apps/web-staff/src/connectivity/**",
+        "apps/web-staff/src/outage/**",
+        "apps/web-staff/src/printing/**",
+        "packages/modules/*/src/**"
+      ],
+      "except": ["**/*.test.*"]
+    }
+  ],
+  "voice-integrator": [{ "areas": ["Telefon-KI"] }],
+  "react-reviewer": [{ "paths": ["apps/**/*.tsx"], "except": ["**/*.test.tsx", "**/test/**", "**/__fixtures__/**"] }],
+  "a11y-architect": [
+    { "paths": ["apps/**/*.tsx", "apps/**/*.css", "apps/site/**"], "except": ["**/*.test.tsx", "**/test/**", "**/__fixtures__/**"] }
+  ],
+  "type-design-analyzer": [
+    { "paths": ["packages/schemas/src/**"] },
+    { "paths": ["packages/core/src/**"], "lines": "^export (?:type|interface)\\b|^\\s*\\| " }
+  ]
+}

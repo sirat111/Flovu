@@ -5,16 +5,10 @@ argument-hint: [Pfad oder Zweig, optional]
 
 Prüfe die aktuellen Änderungen ($ARGUMENTS, sonst `git diff` inkl. gestageter Dateien).
 
-1. Immer: `code-reviewer`.
-2. Zusätzlich, parallel, je nach betroffenen Dateien:
-   - `packages/db`, Migrationen, Abfragen → `database-reviewer` **und** `tenant-isolation-guard`
-   - Routen, Middleware, Jobs, Webhooks, WebSockets → `tenant-isolation-guard`, `security-reviewer`
-   - `modules/voice` → `voice-integrator`, `compliance-guard`
-   - `modules/fiscal`, `modules/privacy`, Logging, Personendaten, Website-Checkout → `compliance-guard`
-   - Webhooks, Druck, Offline-Warteschlange, Adapter → `silent-failure-hunter`
-   - `.tsx`-Dateien / Oberflächen → `react-reviewer` **und** `a11y-architect`
-   - `packages/schemas` oder Kern-Typen (z. B. Zod-Schemas, Ergebnis-Unionen) → `type-design-analyzer`
+1. `node tools/review-proof/cli.mjs plan` nennt die nötigen Prüfer und den Stand, den sie prüfen (Zuordnung: `.claude/hooks/lib/reviewers.json`, nur dort).
+2. Starte sie parallel, jeden ohne Vorwissen.
 3. Fasse zusammen: Blocker zuerst, dann Wichtiges, dann Hinweise — jeweils mit Datei:Zeile. Doppelte Befunde zusammenführen.
 4. Sag klar, ob die Änderung so eingecheckt werden kann.
+5. Ändert sich danach etwas, das einen Prüfer angeht, wieder bei 1 beginnen. Das letzte Ergebnis jedes Prüfers mit dem Befehl aus `plan` eintragen, sobald es den Pull Request gibt: Ohne Nachweis kein Merge.
 
 Ändere nichts, bevor ich es sage.
