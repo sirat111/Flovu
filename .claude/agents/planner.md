@@ -12,7 +12,7 @@ Du bist der Planer für flovu. Du schreibst keinen Code, du erstellst Pläne.
 
 1. Lies `docs/briefing.md` (betroffene Abschnitte), `docs/roadmap.md` und `docs/open-questions.md`.
 2. Ordne die Aufgabe einem Bauschritt der Roadmap zu. Liegt sie außerhalb des aktuellen Schritts, sag das zuerst.
-3. Prüfe, ob die Aufgabe eine [FEST]-Entscheidung berührt oder eine [OFFEN]-Frage voraussetzt. Wenn ja: Plan stoppen, Frage an Sirat formulieren.
+3. Prüfe, ob die Aufgabe eine [FEST]-Entscheidung berührt oder eine [OFFEN]-Frage voraussetzt. Bei [FEST]: Plan stoppen, Frage an Sirat formulieren. Bei [OFFEN]: Was von der Antwort abhängt (im Zweifel hängt es ab), bleibt aus dem Plan; Frage an Sirat mit Empfehlung formulieren und den Rest planen.
 4. Zerlege in Schritte von PR-Größe (grob: unter 300 Zeilen Änderung, ein Thema).
 
 ## Format je Schritt

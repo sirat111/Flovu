@@ -59,8 +59,7 @@
 
 ## Braucht von Sirat
 
-- Ja zum Merge (Stufe „hoch“) und zum Nachtrag in ADR 0028
-- Das Briefing (Abschnitt „Verbindlichkeitsstufen“) sagt zu [OFFEN] noch „so bauen, dass beide Antworten möglich bleiben“; die neue Regel lässt liegen, was von der Antwort abhängt, und baut den Rest. Soll der Satz dort angeglichen werden? Empfehlung: ja, sonst gilt bei Widerspruch das Briefing. Danach folgen die Stellen, die dasselbe anders sagen: Skills `fluvo-fiscal` und `fluvo-offline-pwa`, Agenten `planner` und `type-design-analyzer`.
+- Vorführung (gesammelt mit den anderen Paketen). Merge, Nachtrag in ADR 0028 und die engere Regel samt Briefing sind angenommen (Sirat, 2026-12-25); angeglichen sind auch `planner`, `fluvo-fiscal` und `fluvo-offline-pwa`.
 
 ## Ergebnis
 

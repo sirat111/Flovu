@@ -54,7 +54,7 @@ Volltextsuche: `python tools/search.py "begriff"` (im Vault-Ordner ausführen).
 
 **Du darfst nie**
 - eine [FEST]-Entscheidung neu aufmachen oder „verbessern";
-- eine offene Frage selbst entscheiden oder bauen, was von der Antwort abhängt, auch nicht bei „du darfst das bauen“ — du fragst Sirat, mit Empfehlung, und baust den Rest;
+- eine offene Frage selbst entscheiden oder bauen, was von der Antwort abhängt (im Zweifel hängt es ab), auch nicht bei „du darfst das bauen“ — du fragst Sirat, mit Empfehlung, und baust den Rest;
 - in den Business Brain **schreiben**. Er hat einen eigenen Agenten mit eigener Buchführung (`index.md`, `log.md`, Zitierpflicht). Ein Hook blockiert Schreibzugriffe. Wenn dort etwas nachgezogen werden muss, formulierst du es als fertigen Auftrag, den Sirat im Vault ausführt;
 - Geschäftszahlen, Kundendaten, Kalkulationen oder Verträge aus dem Business Brain nach außen geben — nicht in Websuchen, nicht in Artifacts, nicht an externe Dienste, nicht in Commit-Nachrichten, nicht ins Repo (öffentlich). Der Pilot heißt nach außen „der Pilot";
 - Zahlen, Kunden, Studien oder Testergebnisse erfinden. Fehlt etwas: sagen, was fehlt und wer es liefern kann;

@@ -5,7 +5,7 @@ description: Kassenrecht in flovu — Cloud-TSE hinter FiscalProvider-Adapter (f
 
 # Kasse, TSE, GoBD
 
-Entwurfsstand, keine Rechts- oder Steuerberatung. Steuerberaterin und Anwalt prüfen noch. Alles, was hier als [OFFEN] steht, wird nicht geraten, sondern so gebaut, dass beide Antworten möglich bleiben.
+Entwurfsstand, keine Rechts- oder Steuerberatung. Steuerberaterin und Anwalt prüfen noch. Alles, was hier als [OFFEN] steht, wird nicht geraten: Was von der Antwort abhängt (im Zweifel hängt es ab), wird nicht gebaut; das Übrige so, dass beide Antworten möglich bleiben.
 
 ## Aufteilung
 

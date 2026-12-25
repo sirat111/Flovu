@@ -2,7 +2,7 @@
 
 Stand: 2026-12-10 · Gepflegt von `doc-updater`.
 
-Regel: **Nicht raten.** Nur was von der Antwort abhängt, wird nicht gebaut: Sirat fragen.
+Regel: **Nicht raten.** Nur was von der Antwort abhängt (im Zweifel hängt es ab), wird nicht gebaut: Sirat fragen.
 
 Beantwortetes: [open-questions-erledigt.md](open-questions-erledigt.md). Nummern Qn bleiben; neue Fragen bekommen die nächste freie.
 
