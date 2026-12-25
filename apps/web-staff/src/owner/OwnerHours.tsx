@@ -46,6 +46,7 @@ import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { formatCents, formatClock, ORDER_TYPE_LABEL } from '../orders/format';
 import { Toast } from '../orders/Toast';
 import { useWorkHold } from '../pwa/work-holds';
+import { useUnsavedGuard } from './use-unsaved-guard';
 import { pathForOwnerView } from '../view-url';
 import { ActButton } from './ActButton';
 import { useChangeLock } from './change-lock';
@@ -122,6 +123,8 @@ interface DaySheet {
   readonly kind: 'day';
   readonly weekday: number;
   readonly windows: readonly DraftWindow[];
+  // Die Fenster beim Öffnen: Woran sich zeigt, ob etwas geändert ist.
+  readonly before: readonly OpeningWindowInput[];
   readonly errors: Readonly<Record<number, string>>;
   readonly form?: string | undefined;
 }
@@ -161,6 +164,22 @@ interface ConfirmSheet {
 }
 
 type Sheet = DaySheet | ClosureSheet | ConfirmSheet;
+
+// Steht im Blatt etwas, das beim Schließen verloren ginge? Die Warnung selbst nicht: Sie führt zurück in ihr Blatt.
+function isChanged(sheet: Sheet): boolean {
+  if (sheet.kind === 'confirm') return false;
+  if (sheet.kind === 'closure') {
+    return (
+      sheet.closureKind !== 'urlaub' ||
+      [sheet.from, sheet.to, sheet.open, sheet.close].some((value) => value !== '')
+    );
+  }
+  const { windows, before } = sheet;
+  return (
+    windows.length !== before.length ||
+    windows.some((w, n) => w.open !== before[n]?.open || w.close !== before[n]?.close)
+  );
+}
 
 interface Said {
   readonly id: number;
@@ -514,21 +533,14 @@ function OwnerHoursPage({
     if (current.back === null) pendingFocusRef.current = NEW_CLOSURE_KEY;
   }, []);
 
-  const sheetStateRef = useRef(sheet);
-  useEffect(() => {
-    sheetStateRef.current = sheet;
-  });
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      const current = sheetStateRef.current;
-      if (current === null) return;
-      if (current.kind === 'confirm') leaveConfirm(current);
+  const unsaved = useUnsavedGuard({
+    open: sheetOpen,
+    dirty: !busy && sheet !== null && isChanged(sheet),
+    onClose: () => {
+      if (sheet?.kind === 'confirm') leaveConfirm(sheet);
       else closeSheet();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [closeSheet, leaveConfirm]);
+    },
+  });
 
   const data = load.kind === 'ready' ? load.data : null;
   const cutoff = data?.business_day_cutoff ?? '04:00';
@@ -541,11 +553,13 @@ function OwnerHoursPage({
 
   const openDay = (weekday: number) => {
     const day = data?.week.find((d) => d.weekday === weekday);
+    const before = (day?.windows ?? []).map((w) => ({ open: w.open, close: w.close }));
     pendingFocusRef.current = SHEET_CLOSE_KEY;
     setSheet({
       kind: 'day',
       weekday,
-      windows: (day?.windows ?? []).map((w) => ({ key: nextKey(), open: w.open, close: w.close })),
+      windows: before.map((w) => ({ key: nextKey(), ...w })),
+      before,
       errors: {},
     });
   };
@@ -809,7 +823,7 @@ function OwnerHoursPage({
       const origin =
         current.back?.kind === 'day'
           ? current.back
-          : { kind: 'day' as const, weekday: retry.weekday, windows: [], errors: {} };
+          : { kind: 'day' as const, weekday: retry.weekday, windows: [], before: [], errors: {} };
       await sendDay(retry.weekday, retry.windows, current.orders, origin);
       return;
     }
@@ -974,9 +988,7 @@ function OwnerHoursPage({
             aria-hidden="true"
             onPointerDown={guard.onPointerDown}
             onClick={(event) => {
-              if (!guard.counts(event)) return;
-              if (sheet.kind === 'confirm') leaveConfirm(sheet);
-              else closeSheet();
+              if (guard.counts(event)) unsaved.close();
             }}
           />
           {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- nur der Fokus-Einschluss des modalen Dialogs (Tab) und das Merken einer Berührung für den Tipp-Schutz, keine eigene Bedienung */}
@@ -986,6 +998,7 @@ function OwnerHoursPage({
             aria-modal="true"
             aria-labelledby={`${ids}-sheet-title`}
             aria-describedby={sheet.kind === 'confirm' ? `${ids}-hit-text` : undefined}
+            inert={unsaved.asking}
             onKeyDown={keepFocusInside}
             onPointerDown={guard.onPointerDown}
           >
@@ -1003,9 +1016,7 @@ function OwnerHoursPage({
                   className="btn sheet__close"
                   data-focus-key={SHEET_CLOSE_KEY}
                   onClick={(event) => {
-                    if (!guard.counts(event)) return;
-                    if (sheet.kind === 'confirm') leaveConfirm(sheet);
-                    else closeSheet();
+                    if (guard.counts(event)) unsaved.close();
                   }}
                 >
                   Zurück
@@ -1068,6 +1079,7 @@ function OwnerHoursPage({
               </p>
             </SheetReasonScope>
           </div>
+          {unsaved.question}
         </>
       )}
       {/* Außerhalb des Dialogs spricht sie nur, solange keiner offen ist: `aria-modal` schirmt sie sonst ab. */}

@@ -990,6 +990,11 @@ html {
 .scrim--confirm {
   z-index: 24;
 }
+/* Rückfrage „Eingabe verwerfen?“ über einem offenen Blatt: eigene Ebene, damit auch ihr Schleier darüber liegt. */
+.over-sheet {
+  position: fixed;
+  z-index: 24;
+}
 /* Mittig ohne `transform`: Sonst bezöge sich der schwebende Hinweis darin (.sheet-live) auf den Dialog. */
 .confirm {
   position: fixed;

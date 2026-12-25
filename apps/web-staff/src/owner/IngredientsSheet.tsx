@@ -29,6 +29,7 @@ import { useSheetTapGuard, type SheetTapGuard } from '../new-order/use-sheet-tap
 import { BlockedLine, SheetReasonScope, useWriteLock } from '../operator/write-lock';
 import { formatCents } from '../orders/format';
 import { SheetHeadRow } from '../SheetHead';
+import { InnerFormsProvider, useUnsavedGuard } from './use-unsaved-guard';
 
 // Blatt eines Gerichts im Inhaberbereich (Prototyp inhaber-speisekarte, Abschnitt „Zutaten“, ADR 0049 Punkt 8). Je
 // Zutat Name und Ausgleich; jede Änderung gilt für sich ab dem Speichern, ein gemeinsames „Speichern“ des Blatts
@@ -98,6 +99,7 @@ interface Draft {
   // `null`: neue Zutat.
   readonly id: string | null;
   readonly was: string;
+  readonly wasCreditCents: Cents;
   readonly name: string;
   readonly credit: string;
   readonly nameError: string | null;
@@ -111,6 +113,7 @@ function draftOf(ingredient: OrderingMenuIngredient | null): Draft {
   return {
     id: ingredient?.id ?? null,
     was: ingredient?.name ?? '',
+    wasCreditCents: ingredient?.credit_cents ?? 0,
     name: ingredient?.name ?? '',
     credit: euroInputText(ingredient?.credit_cents ?? 0),
     nameError: null,
@@ -118,6 +121,11 @@ function draftOf(ingredient: OrderingMenuIngredient | null): Draft {
     formError: null,
     ask: false,
   };
+}
+
+function isDraftChanged(draft: Draft | null): boolean {
+  if (draft === null) return false;
+  return draft.name !== draft.was || draft.credit !== euroInputText(draft.wasCreditCents);
 }
 
 export interface IngredientsSheetProps {
@@ -141,8 +149,9 @@ export interface IngredientsSheetProps {
   readonly initialFocusKey?: string;
   // Tipp-Schutz des Blatts, wenn auch die Knöpfe aus `before`, `after` und `actions` ihn brauchen.
   readonly guard?: SheetTapGuard;
-  // Escape für ein Formular aus `before` oder `after`, nach der offenen Zutat; `true`: Es hat Escape verbraucht.
-  readonly onEscape?: () => boolean;
+  // Etwas aus `before` oder `after` ist geändert und noch nicht gespeichert. Formulare darin melden sich selbst
+  // (`useInnerForm`).
+  readonly dirty: boolean;
   // Grund, warum gerade keine Zutat geöffnet werden kann, weil ein anderes Formular des Blatts offen ist.
   readonly otherFormWhy?: string | null;
 }
@@ -191,7 +200,7 @@ function IngredientsSheetBody({
   actions,
   initialFocusKey = 'sheet-close',
   guard: sharedGuard,
-  onEscape,
+  dirty,
   otherFormWhy = null,
 }: IngredientsSheetProps) {
   const titleId = useId();
@@ -236,26 +245,15 @@ function IngredientsSheetBody({
     setFocusKey(draft.id === null ? NEW_KEY : `ing-edit-${draft.id}`);
   };
 
-  const onCloseRef = useRef(onClose);
-  const cancelRef = useRef(cancelDraft);
-  const draftRef = useRef(draft);
-  const onEscapeRef = useRef(onEscape);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-    cancelRef.current = cancelDraft;
-    draftRef.current = draft;
-    onEscapeRef.current = onEscape;
+  const draftDirty = isDraftChanged(draft);
+  // Aus „… entfernen?“ geht es zurück ins Formular; dabei geht nichts verloren.
+  const cancelLoses = draft?.ask !== true && draftDirty;
+  const unsaved = useUnsavedGuard({
+    dirty: [dirty, draftDirty].includes(true),
+    onClose,
+    step: { open: draftIsOpen, dirty: cancelLoses, cancel: cancelDraft },
   });
-  useEffect(() => {
-    // Escape bricht zuerst nur die offene Zutat ab, nicht das ganze Blatt.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      if (draftRef.current !== null) cancelRef.current();
-      else if (onEscapeRef.current?.() !== true) onCloseRef.current();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
+  const cancel = () => unsaved.leave(cancelLoses, cancelDraft);
 
   const rowLocked =
     blockedReason ?? (anyBusy ? BUSY_WHY : draft !== null ? DRAFT_WHY : otherFormWhy);
@@ -392,7 +390,7 @@ function IngredientsSheetBody({
   };
 
   const closeTap = (event: MouseEvent) => {
-    if (guard.counts(event)) onClose();
+    if (guard.counts(event)) unsaved.close();
   };
 
   const form = (d: Draft) => {
@@ -424,7 +422,7 @@ function IngredientsSheetBody({
               focusKey={ASK_CANCEL_KEY}
               counts={guard.counts}
               onBlocked={onBlocked}
-              onPress={cancelDraft}
+              onPress={cancel}
             />
           </div>
         </div>
@@ -512,7 +510,7 @@ function IngredientsSheetBody({
             focusKey="ing-cancel"
             counts={guard.counts}
             onBlocked={onBlocked}
-            onPress={cancelDraft}
+            onPress={cancel}
           />
           {d.id === null ? null : (
             <ActButton
@@ -588,6 +586,7 @@ function IngredientsSheetBody({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        inert={unsaved.asking}
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
@@ -608,7 +607,7 @@ function IngredientsSheetBody({
           {categoryName ?? ''}
         </p>
         <div className="sheet__body">
-          {before}
+          <InnerFormsProvider guard={unsaved}>{before}</InnerFormsProvider>
           <details
             className="more"
             id="ing-more"
@@ -683,6 +682,7 @@ function IngredientsSheetBody({
           {said === null ? null : <span key={said.id}>{said.text}</span>}
         </p>
       </div>
+      {unsaved.question}
     </>
   );
 }

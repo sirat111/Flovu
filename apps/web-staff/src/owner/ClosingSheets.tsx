@@ -1,34 +1,27 @@
-import { useEffect, useId, useRef, type ComponentProps, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentProps, type MouseEvent } from 'react';
 import type { ClosingOpenOrder } from '@fluvo/schemas';
 import { keepFocusInside } from '../focus-trap';
 import { TickIcon } from '../icons';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { BlockedLine, SheetReasonScope, useBlockedReasonId } from '../operator/write-lock';
+import { CancelSheet, type CancelSheetProps } from '../orders/CancelSheet';
+import {
+  ConfirmAdvanceDialog,
+  type ConfirmAdvanceDialogProps,
+} from '../orders/ConfirmAdvanceDialog';
 import { ADVANCE_ACTION, UNPAID_ACTION_LABEL } from '../orders/end-actions';
 import { ORDER_TYPE_LABEL, formatClock } from '../orders/format';
 import { SheetHeadRow } from '../SheetHead';
+import { useOwnerSheetEntry } from './owner-sheet-history';
+import { useUnsavedGuard } from './use-unsaved-guard';
 
-// Die beiden Blätter der Seite Tagesabschluss (Prototyp `endSheet()`, `confirmSheet()`). „Wie ist sie ausgegangen?“
+// Die Blätter der Seite Tagesabschluss (Prototyp `endSheet()`, `confirmSheet()`). „Wie ist sie ausgegangen?“
 // fragt nur die Art des Endes und reicht dann an die bestehenden Wege der Annahme weiter (Rückfrage „als … beenden?“
 // bzw. Grund-Blatt); die Rückfrage vor dem Abschließen nennt die Folgen. Fokus beim Öffnen hinein, Escape und
 // „Zurück“ schließen, Tab bleibt im Blatt. Beide haben den Tipp-Schutz der übrigen Blätter: ein Doppeltipp, der das
 // Blatt öffnet, löst darin nichts aus. Die Rückfrage zum Abschließen fokussiert „Zurück“, die harmlose Wahl.
 
 export type EndChoiceKind = 'done' | 'unpaid' | 'cancel';
-
-function useEscape(onEscape: () => void): void {
-  const ref = useRef(onEscape);
-  useEffect(() => {
-    ref.current = onEscape;
-  }, [onEscape]);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') ref.current();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
-}
 
 export function EndChoiceSheet({
   order,
@@ -48,7 +41,7 @@ export function EndChoiceSheet({
   const tap = (action: () => void) => (event: MouseEvent) => {
     if (guard.counts(event)) action();
   };
-  useEscape(onBack);
+  const { close } = useUnsavedGuard({ dirty: false, onClose: onBack });
   useEffect(() => {
     firstRef.current?.focus();
   }, []);
@@ -63,7 +56,7 @@ export function EndChoiceSheet({
         className="scrim"
         aria-hidden="true"
         onPointerDown={guard.onPointerDown}
-        onClick={tap(onBack)}
+        onClick={tap(close)}
       />
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Fokus-Einschluss und Tipp-Schutz */}
       <aside
@@ -77,7 +70,7 @@ export function EndChoiceSheet({
         <SheetReasonScope>
           <SheetHeadRow>
             <h2 id={titleId}>Bestellung {order.order_number} beenden</h2>
-            <button type="button" className="btn sheet__close" onClick={tap(onBack)}>
+            <button type="button" className="btn sheet__close" onClick={tap(close)}>
               Zurück
             </button>
           </SheetHeadRow>
@@ -109,6 +102,29 @@ export function EndChoiceSheet({
   );
 }
 
+// Grund-Blatt der Annahme; hier fragt es nach, bevor ein gewählter Grund verloren geht.
+export function EndReasonSheet(props: Omit<CancelSheetProps, 'asking' | 'onChosen'>) {
+  const [chosen, setChosen] = useState(false);
+  const unsaved = useUnsavedGuard({ dirty: chosen && !props.busy, onClose: props.onBack });
+  return (
+    <>
+      <CancelSheet
+        {...props}
+        onBack={unsaved.close}
+        asking={unsaved.asking}
+        onChosen={() => setChosen(true)}
+      />
+      {unsaved.question}
+    </>
+  );
+}
+
+// Rückfrage der Annahme ohne Eingabe; die Zurück-Taste bricht sie ab.
+export function EndConfirmDialog(props: ConfirmAdvanceDialogProps) {
+  useOwnerSheetEntry(true, props.onCancel);
+  return <ConfirmAdvanceDialog {...props} />;
+}
+
 function CloseDaySheetBody({
   dayLabel,
   busy,
@@ -132,7 +148,7 @@ function CloseDaySheetBody({
   const tap = (action: () => void) => (event: MouseEvent) => {
     if (guard.counts(event)) action();
   };
-  useEscape(onBack);
+  const { close } = useUnsavedGuard({ dirty: false, onClose: onBack });
   useEffect(() => {
     backRef.current?.focus();
   }, []);
@@ -142,7 +158,7 @@ function CloseDaySheetBody({
         className="scrim"
         aria-hidden="true"
         onPointerDown={guard.onPointerDown}
-        onClick={tap(onBack)}
+        onClick={tap(close)}
       />
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Fokus-Einschluss und Tipp-Schutz */}
       <aside
@@ -156,7 +172,7 @@ function CloseDaySheetBody({
       >
         <SheetHeadRow>
           <h2 id={titleId}>{`${dayLabel} abschließen?`}</h2>
-          <button ref={backRef} type="button" className="btn sheet__close" onClick={tap(onBack)}>
+          <button ref={backRef} type="button" className="btn sheet__close" onClick={tap(close)}>
             Zurück
           </button>
         </SheetHeadRow>

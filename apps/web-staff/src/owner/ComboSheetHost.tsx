@@ -140,9 +140,12 @@ export function ComboSheetHost(props: ComboSheetHostProps) {
       title={title}
       describedBy={sheet.ask ? consequencesId : null}
       said={props.said}
+      // Solange gesendet wird, bleibt das Blatt offen und sagt warum.
+      changed={busyWhy === null && editing.isChanged()}
+      asks={sheet.ask}
       onBack={editing.back}
     >
-      {(counts) => {
+      {(counts, leave) => {
         if (sheet.ask && current !== null) {
           return (
             <RemoveAsk
@@ -153,10 +156,12 @@ export function ComboSheetHost(props: ComboSheetHostProps) {
               counts={counts}
               say={props.announce}
               onRemove={() => void editing.remove(removeWhy)}
-              onOffInstead={() => {
-                editing.drop(sheet.token);
-                void list.toggle.toggle(current, { always: comboEditKey(current.id) });
-              }}
+              onOffInstead={() =>
+                leave(() => {
+                  editing.drop(sheet.token);
+                  void list.toggle.toggle(current, { always: comboEditKey(current.id) });
+                })
+              }
             />
           );
         }

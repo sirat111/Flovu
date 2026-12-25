@@ -6,6 +6,7 @@ import {
   comboFormOf,
   emptyCombo,
   isComboDirty,
+  isComboStarted,
   openPart,
   partHasErrors,
   type ComboForm,
@@ -82,6 +83,16 @@ function saveWhyOf(
   return isComboDirty(sheet.form, sheet.base, bare(sheet.form)) ? null : UNCHANGED_WHY;
 }
 
+// Im Blatt steht etwas, das noch nicht gespeichert ist.
+function isChanged(
+  sheet: ComboSheet | null,
+  bare: (form: ComboForm) => (index: number) => boolean,
+): boolean {
+  if (sheet === null) return false;
+  if (sheet.base === null) return isComboStarted(sheet.form);
+  return isComboDirty(sheet.form, sheet.base, bare(sheet.form));
+}
+
 // Das offene Blatt; `show` gilt sofort, noch bevor es gezeichnet ist.
 function useSheetSlot() {
   const [sheet, setSheet] = useState<ComboSheet | null>(null);
@@ -116,12 +127,15 @@ export function useComboEditing(inputs: ComboEditingInputs) {
     return part !== undefined && isBare(part, inputsRef.current.toppings.stateOf(part.pick));
   };
 
-  const open = (base: OwnerCombo | null, trigger: string, focus: string) => {
+  // `true`: frei; sonst ist der Grund angesagt.
+  const free = () => {
     const why = lockedWhy();
-    if (why !== null) {
-      announce(why);
-      return;
-    }
+    if (why !== null) announce(why);
+    return why === null;
+  };
+
+  const open = (base: OwnerCombo | null, trigger: string, focus: string) => {
+    if (!free()) return;
     send.release('update');
     inputs.onOpen();
     tokenRef.current += 1;
@@ -147,12 +161,7 @@ export function useComboEditing(inputs: ComboEditingInputs) {
 
   const close = () => {
     const current = sheetRef.current;
-    if (current === null) return;
-    const why = lockedWhy();
-    if (why !== null) {
-      announce(why);
-      return;
-    }
+    if (current === null || !free()) return;
     drop();
     requestFocus(current.trigger);
   };
@@ -164,11 +173,7 @@ export function useComboEditing(inputs: ComboEditingInputs) {
       close();
       return;
     }
-    const why = lockedWhy();
-    if (why !== null) {
-      announce(why);
-      return;
-    }
+    if (!free()) return;
     show({ ...current, ask: false, askError: null });
     requestFocus(COMBO_KEYS.removeAsk);
   };
@@ -263,6 +268,7 @@ export function useComboEditing(inputs: ComboEditingInputs) {
     askRemove,
     save: (why: string | null) => comboSaver(context())(why),
     saveWhy,
+    isChanged: () => isChanged(sheet, bareOf),
     remove: (why: string | null) => comboRemover(context())(why),
     goToError,
     lockedWhy,

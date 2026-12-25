@@ -28,6 +28,7 @@ import {
   type,
   asInput,
 } from './owner-offers.test-support';
+import { answer } from './unsaved-question.test-support';
 
 // Ein veralteter Stand oder ein unklarer Ausgang beim Speichern: Das Blatt lädt die Liste neu, richtet den Vergleich
 // am neuen Stand aus und behält die Eingaben als gewünschten Zielstand. Was schon gespeichert ist, geht nicht noch
@@ -254,6 +255,7 @@ describe('OwnerOffers: unklarer Ausgang beim Anlegen', () => {
     const { api, sheet } = await createUnclear();
     await waitFor(() => expect(formErrorOf(sheet)).not.toBe(''));
     press(sheet, 'Zurück');
+    answer('Verwerfen');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const again = await openNew();
     await within(again).findByRole('radiogroup', { name: 'Was gehört dazu' });
@@ -274,6 +276,7 @@ describe('OwnerOffers: unklarer Ausgang beim Anlegen', () => {
     const { api, sheet } = await createUnclear();
     await waitFor(() => expect(formErrorOf(sheet)).not.toBe(''));
     press(sheet, 'Zurück');
+    answer('Verwerfen');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const edit = await openEdit(PIZZATAG_NAME);
     type(edit, 'Preis je Gericht in €', '5,50');

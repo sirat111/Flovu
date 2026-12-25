@@ -28,7 +28,8 @@ import { newDraftId as newEntryKey } from './order-draft';
 //
 // - Sagt `keep`, dass das Blatt gerade bleiben muss, wird `onPopClose` nicht gerufen und der Eintrag im selben Zug
 //   neu angelegt: Auch ein zweites schnelles Zurück verlässt dann nur ihn. Gemeldet wird das (`signalHeldBack`).
-// - Derselbe Merker gilt für den festgehaltenen Eintrag des Pflicht-Hinweises (`useHeldEntry`).
+// - Derselbe Merker gilt für den festgehaltenen Eintrag des Pflicht-Hinweises (`useHeldEntry`) und für die Blätter des
+//   Inhaber-Bereichs (`owner/owner-sheet-history.ts`).
 //
 // Bekannte Grenzen: Wechselt die Hülle die Ansicht, während der Rücksprung eines Knopf-Schließens noch
 // unterwegs ist (wenige Millisekunden), kann er `/neu` zurückholen. Kommt das erwartete `popstate` nie
@@ -105,7 +106,8 @@ function backInFlight(): boolean {
   return backPending;
 }
 
-function stepBackFrom(key: string): void {
+// Verlässt den Eintrag eines Blatts, solange er noch oben steht.
+export function stepBackFrom(key: string): void {
   if (sheetKeyOf(window.history.state) !== key) return;
   stepBackShared();
 }
@@ -171,13 +173,15 @@ function neutraliseForeignEntry(own: string | null): void {
 // Der Eintrag eines Pflicht-Hinweises liegt immer über dem Eintrag seiner Seite (Detailblatt mit `?order=`). Steht nach
 // einem Neuladen ein fremder oben, führt ein Schritt zurück auf den der Seite. Ersetzen ließe zwei Einträge desselben
 // Blatts stehen, und nach „Schließen“ öffnete die Zurück-Taste es wieder.
-function leaveForeignEntry(): void {
+export function leaveForeignEntry(): void {
   if (!backInFlight() && sheetKeyOf(window.history.state) !== null) stepBackShared();
 }
 
-function pushEntry(): string {
+// `page`: Zustand der Seite darunter, wenn sie ihn auch auf dem Eintrag des Blatts braucht (Inhaber-Bereich: Marke der
+// Sitzung, damit ein Neuladen dort bleibt).
+export function pushSheetEntry(page: Readonly<Record<string, string>> = {}): string {
   const key = newEntryKey();
-  window.history.pushState({ [SHEET_ENTRY]: key }, '');
+  window.history.pushState({ ...page, [SHEET_ENTRY]: key }, '');
   return key;
 }
 
@@ -202,7 +206,7 @@ export function useSheetHistory(
     openRef.current = open;
     const key = entryRef.current;
     if (open && key === null) {
-      if (!backInFlight()) entryRef.current = pushEntry();
+      if (!backInFlight()) entryRef.current = pushSheetEntry();
     } else if (!open && key !== null) {
       entryRef.current = null;
       stepBackFrom(key);
@@ -214,13 +218,14 @@ export function useSheetHistory(
     const onPopState = (event: PopStateEvent) => {
       if (event === skippedEvent) {
         const onPage = window.location.pathname === pathForView(page);
-        if (openRef.current && entryRef.current === null && onPage) entryRef.current = pushEntry();
+        if (openRef.current && entryRef.current === null && onPage)
+          entryRef.current = pushSheetEntry();
         return;
       }
       const key = entryRef.current;
       if (key === null || sheetKeyOf(event.state) === key) return;
       if (keepRef.current()) {
-        entryRef.current = pushEntry();
+        entryRef.current = pushSheetEntry();
         signalHeldBack();
         return;
       }
@@ -269,10 +274,10 @@ export function useHeldEntry(open: boolean): void {
   }, []);
   useEffect(() => {
     if (!open) return undefined;
-    let key = backInFlight() ? null : pushEntry();
+    let key = backInFlight() ? null : pushSheetEntry();
     const onPopState = (event: PopStateEvent) => {
       if (event === skippedEvent) {
-        key ??= pushEntry();
+        key ??= pushSheetEntry();
         return;
       }
       if (key === null || sheetKeyOf(event.state) === key) return;

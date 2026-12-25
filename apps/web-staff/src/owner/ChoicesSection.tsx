@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
-  type MutableRefObject,
   type ReactNode,
 } from 'react';
 import {
@@ -32,6 +31,7 @@ import { formatCents } from '../orders/format';
 import { ActButton } from './ActButton';
 import { ingredientFailureText } from './IngredientsSheet';
 import { BUSY_WHY, NEXT_CALL } from './menu-text';
+import { useInnerForm } from './use-unsaved-guard';
 
 // Abschnitt „Pflicht-Auswahl“ im Blatt eines Gerichts (Prototyp inhaber-speisekarte, ADR 0055): Wahlgruppen wie
 // „Nudelsorte“ mit ihren Optionen und dem pauschalen Aufpreis; anlegen, umbenennen, Aufpreis ändern, entfernen und von
@@ -275,11 +275,38 @@ type FormBody =
       readonly error: string | null;
     };
 
-// Jedes geöffnete Formular hat seine ID: Ein spätes Ergebnis gilt nur für das Formular, mit dem gesendet wurde.
-type Form = FormBody & { readonly formId: string };
+// Jedes geöffnete Formular hat seine ID: Ein spätes Ergebnis gilt nur für das Formular, mit dem gesendet wurde. `atFirst`
+// ist die Eingabe beim Öffnen; weicht sie ab, ist etwas geändert.
+type Form = FormBody & { readonly formId: string; readonly atFirst: string };
 
 function opened(body: FormBody): Form {
-  return { ...body, formId: crypto.randomUUID() };
+  return { ...body, formId: crypto.randomUUID(), atFirst: enteredIn(body) };
+}
+
+// Was der Inhaber in dem Formular eingetragen oder gewählt hat, als vergleichbarer Text; leere Zeilen zählen nicht.
+function enteredIn(f: FormBody): string {
+  switch (f.kind) {
+    case 'new':
+      return JSON.stringify([
+        f.name,
+        f.rows.filter((row) => row.name !== '' || row.price !== emptyRow().price),
+      ]);
+    case 'rename':
+      return f.name;
+    case 'new-choice':
+    case 'edit-choice':
+      return JSON.stringify([f.name, f.price]);
+    case 'copy':
+      return f.from ?? '';
+    case 'ask-group':
+    case 'ask-choice':
+      return '';
+  }
+}
+
+// Solange gesendet wird, zählt nichts als geändert.
+function isChanged(form: Form | null, sending: boolean): boolean {
+  return form !== null && !sending && enteredIn(form) !== form.atFirst;
 }
 
 // Das offene Formular gehört noch zu dem, mit dem gesendet wurde.
@@ -347,8 +374,6 @@ export interface ChoicesSectionProps {
   readonly onChoice: (change: ChoiceChange) => Promise<ChoiceResult | null>;
   // Ein Formular ist offen: Das Blatt zeigt dann kein eigenes „Speichern“.
   readonly onFormChange: (open: boolean) => void;
-  // Escape bricht zuerst das offene Formular ab; `true`: Es war eins offen.
-  readonly escapeRef: MutableRefObject<() => boolean>;
   // Grund, warum gerade kein Formular hier aufgehen kann, weil ein anderes des Blatts offen ist.
   readonly otherFormWhy: string | null;
 }
@@ -418,6 +443,39 @@ function Field({
   );
 }
 
+// Die Gerichte, von denen Wahlgruppen übernommen werden können.
+function SourceChips({
+  sources,
+  chosen,
+  sending,
+  onPick,
+}: {
+  readonly sources: ChoicesSectionProps['sources'];
+  readonly chosen: string | null;
+  readonly sending: boolean;
+  readonly onPick: (id: string) => void;
+}) {
+  return (
+    <div className="chips" role="group" aria-label="Gericht">
+      {sources.map((source) => (
+        <button
+          key={source.id}
+          type="button"
+          className="btn"
+          data-focus-key={SOURCE_KEY(source.id)}
+          aria-pressed={source.id === chosen}
+          aria-disabled={sending ? true : undefined}
+          onClick={() => onPick(source.id)}
+        >
+          {source.id === chosen ? <TickIcon /> : null}
+          {source.name}
+          {sending ? <span className="visually-hidden">. Gesperrt. {BUSY_WHY}</span> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function ChoicesSection({
   item,
   sources,
@@ -429,7 +487,6 @@ export function ChoicesSection({
   onBlocked,
   onChoice,
   onFormChange,
-  escapeRef,
   otherFormWhy,
 }: ChoicesSectionProps) {
   const baseId = useId();
@@ -532,22 +589,18 @@ export function ChoicesSection({
     }
   };
 
-  const cancel = () => {
-    if (form === null) return;
-    if (sending) {
-      onBlocked(BUSY_WHY);
-      return;
-    }
-    put(null);
-    focusSoon(backKey(form));
-  };
-
-  useEffect(() => {
-    escapeRef.current = () => {
-      if (form === null) return false;
-      cancel();
-      return true;
-    };
+  const cancel = useInnerForm({
+    open: formOpen,
+    dirty: isChanged(form, sending),
+    cancel: () => {
+      if (form === null) return;
+      if (sending) {
+        onBlocked(BUSY_WHY);
+        return;
+      }
+      put(null);
+      focusSoon(backKey(form));
+    },
   });
 
   // Ausgang einer Änderung. Gehört das Ergebnis nicht mehr zum offenen Formular (abgebrochen oder ein anderes), ändert
@@ -1061,40 +1114,17 @@ export function ChoicesSection({
         <h3 className="form__title" id={titleId}>
           Wahlgruppen übernehmen von
         </h3>
-        <div className="chips" role="group" aria-label="Gericht">
-          {sources.map((source) => {
-            const on = source.id === f.from;
-            return (
-              <button
-                key={source.id}
-                type="button"
-                className="btn"
-                data-focus-key={SOURCE_KEY(source.id)}
-                aria-pressed={on}
-                aria-disabled={sending ? true : undefined}
-                onClick={() =>
-                  sending
-                    ? onBlocked(BUSY_WHY)
-                    : put(
-                        source.id === f.from
-                          ? f
-                          : {
-                              ...f,
-                              from: source.id,
-                              key: crypto.randomUUID(),
-                              retry: false,
-                              error: null,
-                            },
-                      )
-                }
-              >
-                {on ? <TickIcon /> : null}
-                {source.name}
-                {sending ? <span className="visually-hidden">. Gesperrt. {BUSY_WHY}</span> : null}
-              </button>
-            );
-          })}
-        </div>
+        <SourceChips
+          sources={sources}
+          chosen={f.from}
+          sending={sending}
+          onPick={(id) => {
+            if (sending) onBlocked(BUSY_WHY);
+            else if (id !== f.from) {
+              put({ ...f, from: id, key: crypto.randomUUID(), retry: false, error: null });
+            }
+          }}
+        />
         {from === undefined ? null : (
           <>
             <ul className="consequences">

@@ -22,6 +22,7 @@ import { TickIcon } from '../icons';
 import { useSheetTapGuard, type SheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { BlockedLine, SheetReasonScope } from '../operator/write-lock';
 import { SheetHeadRow } from '../SheetHead';
+import { useUnsavedGuard, type UnsavedGuard } from './use-unsaved-guard';
 
 // Blätter der Seite „Mitarbeiter und Geräte“ (Prototyp inhaber-mitarbeiter). Jedes Blatt hält nur seine Eingaben;
 // ob etwas gilt, sagt der Server, und die Seite schließt das Blatt nach einem Erfolg. Ein PIN lebt nur im
@@ -36,6 +37,7 @@ const CLOSE_KEY = 'sheet-close';
 const CODE_GONE =
   'Das Gerät wurde angelegt, der Code ist nicht mehr abrufbar. Bitte das Gerät sperren und neu einrichten.';
 
+const DEFAULT_KIND: DeviceKind = 'annahme_tablet';
 const KIND_CHOICES: readonly (readonly [DeviceKind, string])[] = [
   ['annahme_tablet', 'Annahme-Tablet'],
   ['owner_phone', 'Inhaber-Handy'],
@@ -126,6 +128,7 @@ export function SheetFrame({
   initialFocus,
   common,
   guard,
+  unsaved,
   children,
   actions,
   error,
@@ -137,6 +140,8 @@ export function SheetFrame({
   readonly initialFocus: string;
   readonly common: StaffSheetCommon;
   readonly guard: SheetTapGuard;
+  // Schließen, Escape und Zurück-Taste, mit Rückfrage bei geänderter Eingabe.
+  readonly unsaved: UnsavedGuard;
   readonly children?: ReactNode;
   readonly actions?: ReactNode;
   readonly error: string | null;
@@ -146,10 +151,6 @@ export function SheetFrame({
   const titleId = useId();
   const sheetRef = useRef<HTMLDivElement>(null);
   const initialRef = useRef(initialFocus);
-  const onCloseRef = useRef(common.onClose);
-  useLayoutEffect(() => {
-    onCloseRef.current = common.onClose;
-  });
 
   useEffect(() => {
     sheetRef.current
@@ -157,16 +158,8 @@ export function SheetFrame({
       ?.focus();
   }, []);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCloseRef.current();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
-
   const closeTap = (event: MouseEvent) => {
-    if (guard.counts(event)) common.onClose();
+    if (guard.counts(event)) unsaved.close();
   };
 
   return (
@@ -185,6 +178,7 @@ export function SheetFrame({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={describedBy}
+        inert={unsaved.asking}
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
@@ -220,6 +214,7 @@ export function SheetFrame({
           </p>
         </SheetReasonScope>
       </div>
+      {unsaved.question}
     </>
   );
 }
@@ -238,6 +233,7 @@ export function NewPersonSheet({
   const [key, setKey] = useState(newKey);
   const [nameError, setNameError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const unsaved = useUnsavedGuard({ dirty: !common.busy && name !== '', onClose: common.onClose });
 
   const save = async () => {
     if (common.why !== null) {
@@ -283,6 +279,7 @@ export function NewPersonSheet({
       initialFocus={nameId}
       common={common}
       guard={guard}
+      unsaved={unsaved}
       error={error}
       actions={
         <SheetButton
@@ -341,6 +338,7 @@ export function PinSheet({
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [heard, setHeard] = useState<{ readonly id: number; readonly text: string } | null>(null);
+  const unsaved = useUnsavedGuard({ dirty: pin !== '', onClose: common.onClose });
 
   const announce = (length: number) => {
     setHeard((last) => ({
@@ -383,14 +381,17 @@ export function PinSheet({
   // Neueste Fassung für den Tastatur-Hörer, schon vor dem nächsten Ereignis nachgezogen.
   const pressRef = useRef(press);
   const saveRef = useRef(save);
+  const askingRef = useRef(unsaved.asking);
   useLayoutEffect(() => {
     pressRef.current = press;
     saveRef.current = save;
+    askingRef.current = unsaved.asking;
   });
-  // Ziffern auch von einer Tastatur; Escape schließt über den Rahmen.
+  // Ziffern auch von einer Tastatur; Escape schließt über den Rahmen. Solange „Eingabe verwerfen?“ offen ist, gehört
+  // die Tastatur der Rückfrage.
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (askingRef.current || event.altKey || event.ctrlKey || event.metaKey) return;
       if (/^[0-9]$/.test(event.key)) pressRef.current(event.key);
       else if (event.key === 'Backspace') pressRef.current('del');
       else if (event.key === 'Enter') {
@@ -432,6 +433,7 @@ export function PinSheet({
       initialFocus="k1"
       common={common}
       guard={guard}
+      unsaved={unsaved}
       error={error}
     >
       <div
@@ -489,6 +491,7 @@ function ConfirmSheet({
   const guard = useSheetTapGuard();
   const listId = useId();
   const [error, setError] = useState<string | null>(null);
+  const unsaved = useUnsavedGuard({ dirty: false, onClose: common.onClose });
 
   const confirm = async () => {
     setError(null);
@@ -503,6 +506,7 @@ function ConfirmSheet({
       initialFocus={CLOSE_KEY}
       common={common}
       guard={guard}
+      unsaved={unsaved}
       error={error}
       describedBy={listId}
       actions={
@@ -576,6 +580,16 @@ export function RevokeSheet({
   );
 }
 
+async function copied(value: string): Promise<'yes' | 'no'> {
+  try {
+    await navigator.clipboard.writeText(value);
+    return 'yes';
+  } catch {
+    // Kein Zugriff auf die Zwischenablage (Rechte, alter Browser): Der Code bleibt zum Abschreiben stehen.
+    return 'no';
+  }
+}
+
 export function NewDeviceSheet({
   common,
   onSubmit,
@@ -592,14 +606,18 @@ export function NewDeviceSheet({
   const labelId = useId();
   const kindId = useId();
   const guard = useSheetTapGuard();
-  const [kind, setKind] = useState<DeviceKind>('annahme_tablet');
+  const [kind, setKind] = useState<DeviceKind>(DEFAULT_KIND);
   const [label, setLabel] = useState('');
   const [key, setKey] = useState(newKey);
   const [error, setError] = useState<string | null>(null);
   // Klartext des Geräte-Codes: nur hier, nur solange das Blatt offen ist.
   const [code, setCode] = useState<string | null>(null);
-  const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
+  const [copyResult, setCopyResult] = useState<'yes' | 'no' | null>(null);
   const codeRef = useRef<HTMLParagraphElement>(null);
+  const unsaved = useUnsavedGuard({
+    dirty: !common.busy && code === null && (kind !== DEFAULT_KIND || label !== ''),
+    onClose: common.onClose,
+  });
 
   // Der Fokus geht auf den Code, damit ein Vorleser ihn ansagt; „Fertig“ folgt per Tab.
   useEffect(() => {
@@ -635,16 +653,6 @@ export function NewDeviceSheet({
     );
   };
 
-  const copy = async (value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied('yes');
-    } catch {
-      // Kein Zugriff auf die Zwischenablage (Rechte, alter Browser): Der Code bleibt zum Abschreiben stehen.
-      setCopied('no');
-    }
-  };
-
   if (code !== null) {
     return (
       <SheetFrame
@@ -654,6 +662,7 @@ export function NewDeviceSheet({
         initialFocus="devicedone"
         common={{ ...common, why: null }}
         guard={guard}
+        unsaved={unsaved}
         error={null}
         actions={
           <button
@@ -677,16 +686,16 @@ export function NewDeviceSheet({
             type="button"
             className="btn"
             onClick={(event) => {
-              if (guard.counts(event)) void copy(code);
+              if (guard.counts(event)) void copied(code).then(setCopyResult);
             }}
           >
             Code kopieren
           </button>
         </div>
         <p className="panel__hint" role="status">
-          {copied === 'yes'
+          {copyResult === 'yes'
             ? 'Kopiert.'
-            : copied === 'no'
+            : copyResult === 'no'
               ? 'Kopieren geht hier nicht. Bitte den Code abschreiben.'
               : ''}
         </p>
@@ -706,6 +715,7 @@ export function NewDeviceSheet({
       initialFocus={`dk-${kind}`}
       common={common}
       guard={guard}
+      unsaved={unsaved}
       error={error}
       actions={
         <SheetButton

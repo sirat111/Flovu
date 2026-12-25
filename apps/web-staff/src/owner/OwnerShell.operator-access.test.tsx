@@ -421,6 +421,7 @@ describe('Zutaten-Blatt im Betreiber-Zugriff', () => {
         said={null}
         onChange={() => Promise.resolve(null)}
         onBlocked={vi.fn()}
+        dirty={false}
         onClose={vi.fn()}
         onDraftChange={vi.fn()}
       />,
