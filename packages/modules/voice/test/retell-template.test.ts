@@ -489,6 +489,24 @@ describe('handing over without a broken promise', () => {
     expect(new Set(settings.map((setting) => JSON.stringify(setting))).size).toBe(4);
   });
 
+  // Gibt Retell eine leere Liste beim Zurücklesen nicht zurück, wie bei `required`, meldete die Gegenprobe eine
+  // Abweichung, und die Vorlage ginge nicht live.
+  it('leaves out a list of examples that would be empty', () => {
+    const { flow } = generated();
+    const settings = flow.nodes.flatMap((node) => {
+      const setting: unknown = node['global_node_setting'];
+      return typeof setting === 'object' && setting !== null ? [{ id: node.id, setting }] : [];
+    });
+    expect(settings).toHaveLength(4);
+    for (const { id, setting } of settings) {
+      for (const field of ['positive_finetune_examples', 'negative_finetune_examples']) {
+        expect(Reflect.get(setting, field), `${id} ${field}`).not.toEqual([]);
+      }
+    }
+    const notUnderstood = settings.find(({ id }) => id === 'end_not_understood')?.setting;
+    expect(Object.keys(notUnderstood ?? {})).toEqual(['condition', 'negative_finetune_examples']);
+  });
+
   // Ein Gast, der stockt („Mein Name ist … äh …“), ist nicht unverständlich; sonst endet das Gespräch nach zwei
   // abgeschnittenen Runden ohne Bestellung.
   it('does not take an unfinished sentence for something it cannot understand', () => {

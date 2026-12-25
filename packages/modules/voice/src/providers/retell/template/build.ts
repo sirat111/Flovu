@@ -530,6 +530,13 @@ const endNode = (id: string, name: string, sentence: string): RetellNode => ({
   instruction: fixed(sentence),
 });
 
+// Beispiele sind freiwillig. Eine leere Liste geht nicht mit: Lässt Retell sie beim Zurücklesen weg, wie bei `required`,
+// hielte die Gegenprobe das für eine Abweichung, und die Vorlage ginge nicht live.
+const examplesAs = (
+  field: 'positive_finetune_examples' | 'negative_finetune_examples',
+  sentences: readonly string[],
+) => (sentences.length === 0 ? {} : { [field]: sentences.map(transcript) });
+
 // Ein Ende, das der Gast von jedem Knoten aus erreicht, sobald seine Bedingung zutrifft.
 const globalEnd = (
   id: string,
@@ -539,8 +546,8 @@ const globalEnd = (
   ...endNode(id, name, end.sentence),
   global_node_setting: {
     condition: end.condition,
-    positive_finetune_examples: end.examples.map(transcript),
-    negative_finetune_examples: end.counterExamples.map(transcript),
+    ...examplesAs('positive_finetune_examples', end.examples),
+    ...examplesAs('negative_finetune_examples', end.counterExamples),
   },
 });
 
