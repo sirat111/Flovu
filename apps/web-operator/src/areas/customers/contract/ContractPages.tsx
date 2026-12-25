@@ -2,8 +2,9 @@ import type { OperatorContractResponse } from '@fluvo/schemas/operator-contract'
 import type { OperatorCustomer } from '@fluvo/schemas/operator-customers';
 import { useCallback, useId } from 'react';
 import { Link } from '../../../router';
+import { useAfterSave } from '../../../unsaved-input';
 import { formatDay, formatMoment } from '../../price-list/words';
-import { Failure, RETRY_HINT } from '../Failure';
+import { Failure, RETRY_HINT, StaleNote } from '../Failure';
 import { useLoaded } from '../use-loaded';
 import {
   loadContractPage,
@@ -87,10 +88,19 @@ function VersionPage({
   readonly versionNo: number;
 }) {
   const load = useCallback((signal: AbortSignal) => loadContractPage(tenantId, signal), [tenantId]);
-  const { state, retry } = useLoaded(load, UNAVAILABLE_PAGE, FAILURE_TEXT);
+  const { state, stale, retry, refresh } = useLoaded(load, UNAVAILABLE_PAGE, FAILURE_TEXT);
+  useAfterSave(refresh);
   if (state.kind === 'loading') return <p className="op-quiet">Fassung wird geladen …</p>;
-  if (state.kind !== 'ok') return <Unshown state={state} retry={retry} />;
-  return <VersionView customer={state.customer} contract={state.contract} versionNo={versionNo} />;
+  return (
+    <>
+      <StaleNote stale={stale} onRetry={retry} />
+      {state.kind === 'ok' ? (
+        <VersionView customer={state.customer} contract={state.contract} versionNo={versionNo} />
+      ) : (
+        <Unshown state={state} retry={retry} />
+      )}
+    </>
+  );
 }
 
 function FormPage({ tenantId }: { readonly tenantId: string }) {

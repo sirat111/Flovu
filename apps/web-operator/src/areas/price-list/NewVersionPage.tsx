@@ -4,6 +4,7 @@ import {
 } from '@fluvo/schemas/operator-price-list';
 import { useId } from 'react';
 import { ErrorIcon } from '../../icons';
+import { InputForm } from '../../InputForm';
 import { Link } from '../../router';
 import { Failure, RETRY_HINT } from '../customers/Failure';
 import { useLoaded } from '../customers/use-loaded';
@@ -11,7 +12,7 @@ import { loadPriceList, type PriceListResult } from './api';
 import { Field } from './Field';
 import { FIELD_LABELS, latestCreated, type FieldId } from './form-values';
 import { PRICE_LIST_PATH } from './paths';
-import { FAILURES, useNewVersion, type FailureKind } from './use-new-version';
+import { ALL_VERSIONS, FAILURES, useNewVersion, type FailureKind } from './use-new-version';
 import { FAILED, formatDay, NET } from './words';
 
 // Neue Fassung unter `/preisliste/neu`, vorausgefüllt mit der zuletzt angelegten.
@@ -32,7 +33,7 @@ function CreateFailure({ kind }: { readonly kind: FailureKind }) {
       </div>
       {kind === 'unclear' ? (
         <Link className="btn" to={PRICE_LIST_PATH}>
-          Alle Fassungen ansehen
+          {ALL_VERSIONS}
         </Link>
       ) : null}
     </div>
@@ -41,7 +42,8 @@ function CreateFailure({ kind }: { readonly kind: FailureKind }) {
 
 function NewVersionForm({ list }: { readonly list: OperatorPriceListResponse }) {
   const id = useId();
-  const { values, errors, failure, busy, domId, change, submit } = useNewVersion(list);
+  const { values, changed, errors, failure, attempts, busy, domId, change, submit } =
+    useNewVersion(list);
   const template = latestCreated(list.versions);
   const replaces = list.versions.some((version) => version.valid_from === values.valid_from);
 
@@ -55,11 +57,11 @@ function NewVersionForm({ list }: { readonly list: OperatorPriceListResponse }) 
   });
 
   return (
-    // `post`: Auch ohne laufendes Skript gerieten Beträge nicht in die Adresse.
-    <form
+    <InputForm
       className="form"
-      method="post"
-      noValidate
+      changed={changed}
+      saving={busy}
+      attempts={attempts}
       aria-labelledby={`${id}-title`}
       onSubmit={(event) => void submit(event)}
     >
@@ -120,7 +122,7 @@ function NewVersionForm({ list }: { readonly list: OperatorPriceListResponse }) 
       >
         {busy ? 'Wird angelegt …' : 'Fassung anlegen'}
       </button>
-    </form>
+    </InputForm>
   );
 }
 
