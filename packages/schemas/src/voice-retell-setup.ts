@@ -134,9 +134,14 @@ export const RETELL_ORDER_RESPONSE_VARIABLES = {
 
 const ORDER_SAY = `{{${RETELL_ORDER_VARIABLES.say}}}`;
 
-// Bedingung der Ja-Kante nach der Zusammenfassung, wörtlich dieselbe wie in Vorlage v1: Nur dieses Ja legt an.
-export const RETELL_ORDER_YES_CONDITION =
-  'Der Gast stimmt der Zusammenfassung ausdrücklich zu und will nichts ändern, zum Beispiel „ja", „passt", „genau so", „bitte bestellen".';
+// Steht an jeder Bedingung, die im Gespräch weiterführt. Retell prüft die Wege, bevor die KI antwortet: Nennt der Gast mit
+// dem Ja zum ersten Mal eine Allergie, muss er erst hören, dass die Küche davon nichts erfährt. Eine schon besprochene
+// hält kein Ja auf.
+export const RETELL_NO_NEW_ALLERGY_CONDITION =
+  'Eine Allergie oder Unverträglichkeit, von der vorher noch keine Rede war, nennt er in seiner letzten Antwort nicht.';
+
+// Bedingung der Ja-Kante nach der Zusammenfassung: Nur dieses Ja legt an.
+export const RETELL_ORDER_YES_CONDITION = `Der Gast stimmt der Zusammenfassung ausdrücklich zu und will nichts ändern, zum Beispiel „ja", „passt", „genau so", „bitte bestellen". ${RETELL_NO_NEW_ALLERGY_CONDITION}`;
 
 // S2, die Zusammenfassung des Servers mit der Bestätigungsfrage. Der Satz des Servers beginnt selbst mit „Ich fasse
 // zusammen:“ und nennt die Summe.
@@ -147,8 +152,7 @@ export const RETELL_ORDER_SUMMARY_TEXT = '{{quote_summary}} Soll ich das so best
 export const retellOrderPartText = (part: SummaryPartNumber): string =>
   `{{quote_part_${part}}} Stimmt das so weit?`;
 // Bedingung der Kante vom einen Teil zum nächsten.
-export const RETELL_ORDER_PART_YES_CONDITION =
-  'Der Gast ist mit diesem Teil einverstanden und will nichts ändern, zum Beispiel „ja", „stimmt", „passt", „weiter".';
+export const RETELL_ORDER_PART_YES_CONDITION = `Der Gast ist mit diesem Teil einverstanden und will nichts ändern, zum Beispiel „ja", „stimmt", „passt", „weiter". ${RETELL_NO_NEW_ALLERGY_CONDITION}`;
 
 // S3, die neue Zusammenfassung nach einer Preisänderung (`requote`): erst der Satz des Servers, dass sich etwas geändert
 // hat, dann wie S2. Der Gast muss noch einmal ausdrücklich Ja sagen.

@@ -905,13 +905,70 @@ describe('extras, removed ingredients and allergens in the prompt', () => {
     expect(text).toContain('„Dazu habe ich leider keine Angabe."');
     expect(text).toContain('„Zu Extras habe ich keine Angabe."');
     expect(text).toContain(
-      'Fragt der Gast nach Spuren oder nennt er eine Allergie oder Unverträglichkeit, sag: „Spuren kann ich leider nicht ausschließen."',
+      'Fragt der Gast nach Spuren, sag: „Spuren kann ich leider nicht ausschließen."',
     );
     const quoted = [...text.matchAll(/„([^“"]*)[“"]/g)].map((m) => m[1] ?? '');
     for (const sentence of quoted) {
       expect(sentence).not.toMatch(/frei von|enthält kein/i);
       expect(sentence).not.toMatch(/verbinde/i);
     }
+  });
+
+  // Notiert wird eine Allergie nie (Gesundheitsangabe). Hörte der Gast das nicht, hielte er die Küche für gewarnt.
+  describe('when the guest names an allergy', () => {
+    const rule = (): string =>
+      generated()
+        .flow.global_prompt.split('\n')
+        .find((line) => line.startsWith('- Nennt der Gast eine Allergie oder Unverträglichkeit')) ??
+      '';
+
+    it('says in every step that it does not reach the kitchen, once per call', () => {
+      expect(rule()).toContain(
+        '„Spuren kann ich leider nicht ausschließen. Eine Allergie oder Unverträglichkeit kann ich leider nicht an die Küche weitergeben."',
+      );
+      expect(rule()).toContain('Den zweiten Satz sagst du nur einmal im Gespräch.');
+    });
+
+    it('writes nothing down, promises nothing and leaves the decision to the guest', () => {
+      expect(rule()).toMatch(/Rate nichts, versprich nichts und notier sie nicht/);
+      expect(rule()).toContain('ob er bestellt, entscheidet der Gast');
+    });
+
+    // Retell prüft die Wege erst nach einem Wort des Gastes. Ein Ja auf „Soll ich das so bestellen?“ legte hier nichts an.
+    it('ends with a question, but never asks whether to order', () => {
+      expect(rule()).toContain(
+        'Schließ immer mit einer Frage: mit der, die noch offen ist, sonst mit „Ist das dann alles?"; ob du bestellen sollst, fragst du hier nie.',
+      );
+    });
+
+    // „Ich möchte bestellen, habe aber eine Nussallergie“: Ohne Gericht fragt die KI sonst nur nach der Bestellung.
+    it('is not silenced by the short question at the start', () => {
+      expect(prompts().join('\n')).toContain(
+        'Sag nichts dazu, auch nichts zu Menge oder Bestellart; nur wenn er eine Allergie nennt, sagst du das dazu Nötige vor der Frage.',
+      );
+    });
+
+    it('still checks a dish, an extra or a "without" named along with it', () => {
+      expect(rule()).toContain(
+        'Nennt er dabei ein Gericht, ein Extra oder „ohne", prüfst du das trotzdem wie sonst',
+      );
+    });
+
+    // „Spuren kann ich nicht ausschließen“ allein klänge, als wäre die Zutat selbst nicht drin.
+    it('says first that it has no information when the guest asks for the ingredients too', () => {
+      expect(rule()).toContain(
+        'Fragt er dabei, was in einem Gericht ist, sag zuerst: „Dazu habe ich leider keine Angabe."',
+      );
+    });
+
+    it('keeps the answer to a mere question about a dish as it is', () => {
+      expect(rule()).toContain(
+        'Fragt er nur, was in einem Gericht ist, ohne eine Allergie zu nennen, gilt nichts davon.',
+      );
+      expect(prompts().join('\n')).toContain(
+        'Fragt der Gast nach Allergenen oder Inhaltsstoffen eines Gerichts, sag: „Dazu habe ich leider keine Angabe."',
+      );
+    });
   });
 });
 
