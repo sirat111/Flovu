@@ -45,6 +45,17 @@
         "hooks": [
           { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/pre-bash-guard.mjs\"", "timeout": 30 }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/pre-push-check.mjs\"",
+            "timeout": 150,
+            "statusMessage": "Vor einem git push: Kurzprüfung …"
+          }
+        ]
       }
     ],
     "PostToolUse": [

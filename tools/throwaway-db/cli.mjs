@@ -13,6 +13,7 @@ import { realpathSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { docker } from '../image-check/docker.mjs';
+import { pnpmCommand } from './pnpm-command.mjs';
 import { exitCodeFor, invocationFromArgs, THROWAWAY_SCRIPTS } from './throwaway-db.mjs';
 import { runThrowawayCheck } from './workflow.mjs';
 import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
@@ -96,21 +97,8 @@ function isAlive(pid) {
   }
 }
 
-// pnpm ohne Shell starten: unter Windows wäre `pnpm.cmd` nur über eine Shell aufrufbar. pnpm nennt
-// sich selbst in npm_execpath — als Skript für Node oder als eigenständiges Programm.
-function pnpmCommand(env) {
-  const execPath = env.npm_execpath;
-  if (typeof execPath !== 'string' || execPath === '') {
-    throw new Error('npm_execpath fehlt — über `pnpm check:throwaway` starten.');
-  }
-  if (/\.[cm]?js$/i.test(execPath)) {
-    return { command: process.execPath, args: [execPath, script, ...extra] };
-  }
-  return { command: execPath, args: [script, ...extra] };
-}
-
 function runCheck({ env, cwd }) {
-  const { command, args } = pnpmCommand(process.env);
+  const { command, args } = pnpmCommand(process.env, [script, ...extra]);
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { cwd, env, stdio: 'inherit', windowsHide: true });
     activeCheck = child;
@@ -144,7 +132,7 @@ const ctx = {
 const startedAt = Date.now();
 try {
   // Vor dem ersten Container: ohne pnpm-Pfad ließe sich die Prüfkette gar nicht starten.
-  pnpmCommand(process.env);
+  pnpmCommand(process.env, []);
   process.exitCode = exitCodeFor(await runThrowawayCheck(ctx));
 } catch (error) {
   process.stderr.write(`Abbruch: ${error?.message ?? 'unerwarteter Fehler'}\n`);

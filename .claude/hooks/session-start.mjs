@@ -26,9 +26,9 @@ const input = sessionInput();
 const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
 const session = { root, cwd: resolve(input.cwd || root), source: input.source };
 
-async function reportOf(file) {
+async function reportOf(file, seconds) {
   const { report } = await import(file);
-  return report(session);
+  return report({ ...session, limitMs: seconds * 1000 });
 }
 
 async function tooLate(seconds) {
@@ -38,7 +38,7 @@ async function tooLate(seconds) {
 
 async function linesOf([name, file, seconds]) {
   try {
-    return [...(await Promise.race([reportOf(file), tooLate(seconds)])), ''];
+    return [...(await Promise.race([reportOf(file, seconds), tooLate(seconds)])), ''];
   } catch (error) {
     const reason = String(error?.message ?? error).split(/\r?\n/)[0].slice(0, 300);
     return [`## ACHTUNG: ${name} fehlt`, `${file} ist gescheitert: ${reason}. Sirat melden.`, ''];

@@ -13,7 +13,7 @@ export const HOOK = join(REPO, '.claude', 'hooks', 'session-start.mjs');
 export const HOOK_TIMEOUT_MS = 15_000;
 
 // Die Git-Einstellungen des Rechners sollen das Ergebnis nicht färben.
-const GIT_ENV = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(tmpdir(), 'flovu-no-git-config') };
+export const GIT_ENV = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(tmpdir(), 'flovu-no-git-config') };
 
 const created = [];
 

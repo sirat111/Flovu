@@ -1,4 +1,4 @@
-# Prüft jeden Pull Request mit `pnpm check` (Typen, Lint, Prozess-Spuren, Grenzen, Format, Unit- und
+# Prüft jeden Pull Request mit `pnpm check` (Regeln, Grenzen, Format, Typen, Lint, Unit- und
 # DB-Tests). Die DB-Tests laufen gegen echtes PostgreSQL mit denselben Rollen wie lokal
 # (docker-compose.yml + docker/postgres/init) — RLS lässt sich nicht mocken.
 #
