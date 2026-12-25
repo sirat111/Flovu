@@ -44,12 +44,16 @@ const serveCommand = [
 
 // ADR 0035 D8: Playwright gegen den echten Server ohne TLS auf 127.0.0.1 (Chromium
 // behandelt Loopback als sicheren Kontext -> Secure-Cookie + Service Worker). Alle Faelle laufen nur
-// in Chromium; WebKit nur auf Wunsch und nur mit einer Auswahl (tools/e2e/e2e-browser.mjs).
+// in Chromium; WebKit nur auf Wunsch und nur mit einer Auswahl (tools/e2e/e2e-browser.mjs). WebKit nimmt die
+// Secure-Cookies nur über https an; dafür steht dort ein TLS-Vorsatz vor demselben Server (tools/e2e/tls-front.mjs).
 // `webServer` setzt die Testdaten neu und startet die Betriebsschale (siehe serveCommand).
 // Port wählbar über FLOVU_E2E_PORT, damit der Lauf neben einem Vorführ-Server auf 4178 starten kann.
 const PORT = e2ePortFrom(process.env);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const OPERATOR_BASE_URL = `http://${OPERATOR_E2E_HOST}:${PORT}`;
+const TLS_PORT = PORT + 1;
+const TLS_BASE_URL = `https://127.0.0.1:${TLS_PORT}`;
+const inWebkit = e2eBrowserFrom(process.env) === 'webkit';
 // Nur der Dateiname zählt: Playwright vergleicht den ganzen Pfad, und ein Ordner darüber kann selbst „betreiber-“ heißen.
 const OPERATOR_SPECS = /[\\/]betreiber-[^\\/]*\.spec\.ts$/;
 
@@ -66,9 +70,53 @@ const WEBKIT_PROJECTS = [
   {
     name: 'webkit',
     testMatch: WEBKIT_SPECS.map((file) => `**/${file}`),
-    use: { ...devices['Desktop Safari'] },
+    use: {
+      ...devices['Desktop Safari'],
+      baseURL: TLS_BASE_URL,
+      // Das Zertifikat entsteht je Lauf und ist nirgends hinterlegt.
+      ignoreHTTPSErrors: true,
+      // Steuert ein Service Worker die Seite, gehen ihre Abrufe in WebKit an `page.route` vorbei: Ob eine vorgetäuschte
+      // Antwort ankäme, hinge davon ab, wie schnell er bereit ist. `shell.spec.ts` und `uebersicht.spec.ts` täuschen
+      // nichts vor und schalten ihn wieder ein.
+      serviceWorkers: 'block' as const,
+    },
   },
 ];
+
+const appServer = {
+  command: serveCommand,
+  url: BASE_URL,
+  // Nie einen laufenden Server mitbenutzen: der koennte mit TLS oder anderen Daten laufen.
+  reuseExistingServer: false,
+  timeout: 120_000,
+  // Gewinnt gegen `.env` (`--env-file` ueberschreibt nichts Gesetztes): Klartext nur auf Loopback.
+  env: {
+    FLOVU_HOST: '127.0.0.1',
+    FLOVU_PORT: String(PORT),
+    FLOVU_TLS_CERT_FILE: '',
+    FLOVU_TLS_KEY_FILE: '',
+    FLOVU_LOG_LEVEL: 'warn',
+    // Hunderte Fälle nacheinander über ein Gerät und eine Adresse schöpften die Anfragebremsen eines Tablets
+    // in Sekunden aus; ob ein Fall dann 429 bekäme, hinge davon ab, wie schnell die Fälle davor liefen. Das Profil
+    // hebt nur die Grenzen an und gilt nur für Klartext auf Loopback (apps/api/src/server-env.ts).
+    FLOVU_THROTTLE_PROFILE: 'e2e',
+    FLOVU_OPERATOR_HOST: OPERATOR_E2E_HOST,
+    // Der Zugriff aus dem Betreiber-Bereich auf den Betrieb eines Restaurants (ADR 0075); ohne Eintrag ist er aus.
+    FLOVU_OPERATOR_CUSTOMER_ACCESS: 'on',
+    // Vertrag je Kunde (ADR 0069, Nachtrag 2026-12-22); ohne Eintrag ist er aus.
+    FLOVU_OPERATOR_CONTRACT: 'on',
+    ...(fromEnvironment
+      ? { FLOVU_OPERATOR_TOTP_KEY: process.env.FLOVU_OPERATOR_TOTP_KEY ?? '' }
+      : {}),
+  },
+};
+const tlsFront = {
+  command: `node tools/e2e/tls-front-cli.mjs ${TLS_PORT} ${PORT}`,
+  url: TLS_BASE_URL,
+  ignoreHTTPSErrors: true,
+  reuseExistingServer: false,
+  timeout: 30_000,
+};
 
 export default defineConfig({
   testDir: './e2e',
@@ -92,32 +140,6 @@ export default defineConfig({
     // misst, sähe helle Schrift auf heller Fläche. Mit „weniger Bewegung“ entfällt die Überblendung (bausteine.css).
     contextOptions: { reducedMotion: 'reduce' },
   },
-  projects: e2eBrowserFrom(process.env) === 'webkit' ? WEBKIT_PROJECTS : CHROMIUM_PROJECTS,
-  webServer: {
-    command: serveCommand,
-    url: BASE_URL,
-    // Nie einen laufenden Server mitbenutzen: der koennte mit TLS oder anderen Daten laufen.
-    reuseExistingServer: false,
-    timeout: 120_000,
-    // Gewinnt gegen `.env` (`--env-file` ueberschreibt nichts Gesetztes): Klartext nur auf Loopback.
-    env: {
-      FLOVU_HOST: '127.0.0.1',
-      FLOVU_PORT: String(PORT),
-      FLOVU_TLS_CERT_FILE: '',
-      FLOVU_TLS_KEY_FILE: '',
-      FLOVU_LOG_LEVEL: 'warn',
-      // Hunderte Fälle nacheinander über ein Gerät und eine Adresse schöpften die Anfragebremsen eines Tablets
-      // in Sekunden aus; ob ein Fall dann 429 bekäme, hinge davon ab, wie schnell die Fälle davor liefen. Das Profil
-      // hebt nur die Grenzen an und gilt nur für Klartext auf Loopback (apps/api/src/server-env.ts).
-      FLOVU_THROTTLE_PROFILE: 'e2e',
-      FLOVU_OPERATOR_HOST: OPERATOR_E2E_HOST,
-      // Der Zugriff aus dem Betreiber-Bereich auf den Betrieb eines Restaurants (ADR 0075); ohne Eintrag ist er aus.
-      FLOVU_OPERATOR_CUSTOMER_ACCESS: 'on',
-      // Vertrag je Kunde (ADR 0069, Nachtrag 2026-12-22); ohne Eintrag ist er aus.
-      FLOVU_OPERATOR_CONTRACT: 'on',
-      ...(fromEnvironment
-        ? { FLOVU_OPERATOR_TOTP_KEY: process.env.FLOVU_OPERATOR_TOTP_KEY ?? '' }
-        : {}),
-    },
-  },
+  projects: inWebkit ? WEBKIT_PROJECTS : CHROMIUM_PROJECTS,
+  webServer: inWebkit ? [appServer, tlsFront] : appServer,
 });

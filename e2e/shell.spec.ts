@@ -1,7 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { isWebkitViewportNotice } from './webkit-konsole.js';
 
-// AP-062 S8 / ADR 0035 D8: Ende-zu-Ende-Pruefung der Betriebsschale im echten Browser (nur Chromium)
+// AP-062 S8 / ADR 0035 D8: Ende-zu-Ende-Pruefung der Betriebsschale im echten Browser
 // gegen den echten Server auf Loopback. Die App laedt vom Server, traegt die strenge CSP ohne
 // Verstoesse, registriert ihren Service Worker und ist nach axe barrierefrei.
 
@@ -12,9 +13,13 @@ declare global {
   }
 }
 
+// In WebKit sonst abgeschaltet (playwright.config.ts).
+test.use({ serviceWorkers: 'allow' });
+
 test.describe('flovu Betriebsschale', () => {
   test('laedt vom Server, mit CSP, ohne Konsolen-/CSP-Fehler, mit Service Worker', async ({
     page,
+    browserName,
   }) => {
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
@@ -24,6 +29,7 @@ test.describe('flovu Betriebsschale', () => {
       // Anmeldeweg, kein App-Fehler. Eng auf genau diese Ressource begrenzt (Review).
       const fromSession = msg.location().url.includes('/api/session');
       if (fromSession && /401 \(Unauthorized\)/.test(msg.text())) return;
+      if (isWebkitViewportNotice(browserName, msg)) return;
       consoleErrors.push(msg.text());
     });
     // CSP-Verstoesse im Browser sammeln (securitypolicyviolation-Ereignisse).

@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { isWebkitViewportNotice } from './webkit-konsole.js';
 
 // Ende-zu-Ende der Bestelluebersicht nach Prototyp-HTML im echten Browser gegen den echten Server mit
 // Seed-Daten (ADR 0035/0037). Geraete-Code und PIN werden PROGRAMMATISCH aus der Seed-Ausgabe gelesen,
@@ -143,6 +144,8 @@ const TAKEAWAY = 'Gast ohne Namen'; // Mitnehmen ohne Name
 let seed: SeedData;
 
 test.describe.configure({ mode: 'serial' });
+// Hier wird keine Antwort vorgetäuscht; WebKit prüft die App deshalb samt Service Worker (playwright.config.ts).
+test.use({ serviceWorkers: 'allow' });
 
 test.describe('Annahme · Uebersicht', () => {
   test.beforeAll(() => {
@@ -532,15 +535,11 @@ test.describe('Annahme · Uebersicht', () => {
   });
 
   // (11) Keine unerwarteten Konsolen-/CSP-Fehler ueber den ganzen Ablauf.
-  test('keine unerwarteten Konsolen-/CSP-Fehler ueber den ganzen Ablauf', async ({ page }) => {
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() !== 'error') return;
-      // Beim Laden ohne Sitzung prueft die PWA GET /api/session und bekommt 401 (Anmeldeweg, ADR 0037).
-      const fromSession = msg.location().url.includes('/api/session');
-      if (fromSession && /401 \(Unauthorized\)/.test(msg.text())) return;
-      consoleErrors.push(msg.text());
-    });
+  test('keine unerwarteten Konsolen-/CSP-Fehler ueber den ganzen Ablauf', async ({
+    page,
+    browserName,
+  }) => {
+    const consoleErrors = collectConsoleErrors(page, browserName);
     await page.addInitScript(() => {
       window.__cspViolations = [];
       document.addEventListener('securitypolicyviolation', (event) => {
@@ -638,8 +637,9 @@ test.describe('Annahme · Uebersicht', () => {
     // (12) Jetzt-Leiste → Quittieren → Toast → Art-Spalte → „Alles im Fluss" → bleibt nach Neuladen.
     test('Quittieren in der Jetzt-Leiste: ein Tipp, Bestellung wandert in ihre Art-Spalte', async ({
       page,
+      browserName,
     }) => {
-      const consoleErrors = collectConsoleErrors(page);
+      const consoleErrors = collectConsoleErrors(page, browserName);
       await watchCsp(page);
       await signIn(page, seed);
 
@@ -770,12 +770,13 @@ async function nowBarOrderNumber(page: Page): Promise<string> {
 }
 
 // Sammelt Konsolenfehler; der 401 von GET /api/session beim Laden ohne Sitzung gehoert zum Anmeldeweg.
-function collectConsoleErrors(page: Page): string[] {
+function collectConsoleErrors(page: Page, browserName: string): string[] {
   const errors: string[] = [];
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return;
     const fromSession = msg.location().url.includes('/api/session');
     if (fromSession && /401 \(Unauthorized\)/.test(msg.text())) return;
+    if (isWebkitViewportNotice(browserName, msg)) return;
     errors.push(msg.text());
   });
   return errors;

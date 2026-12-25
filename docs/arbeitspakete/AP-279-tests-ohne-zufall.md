@@ -77,6 +77,7 @@ Tests hängen nicht mehr an der Auslastung des Rechners, der seltene Absturz des
 | Stoppuhr für „endet sofort“ | `live-stream-routes`, `register-age`, `s3-read-client`; `quick-check/runner` | ohne die Frist liefe der Test in seine Grenze; der Läufer zählt die Starts |
 | Drei Wartezeiten über der Test-Grenze | `apps/backup/test/pipeline.test.ts` | eine gemeinsame |
 | Frist des Prüflings läuft im Test nach echter Uhr | Tests des Start-Hooks (Abruf höchstens 3 s; rot in einer vollen Kette am 2026-12-25) | die Uhr des Hooks geht im Test fünfmal langsamer; echt bleibt sie nur, wo seine Fristen selbst geprüft werden |
+| Warnung und Ergebnis eines Skripts über zwei Leitungen, der Test erwartet eine Reihenfolge | `tools/deploy-check` (`deploy-switch`, rot in der CI am 2026-12-25) | eine gemeinsame Leitung, wie im Terminal |
 | Viel Rechenarbeit nahe der Test-Grenze | `operator-*-rule`, `lint-limits/tool-errors` | ein Durchlauf je Ziel, Laden vor den Fällen |
 
 Eine ESLint-Regel (`tools/lint-limits/test-clocks.mjs`) hält eigene Fristen am Kindprozess und Stoppuhren aus neuen Tests heraus; an 1.914 Testdateien kein Fehlalarm.
@@ -91,4 +92,6 @@ Eine ESLint-Regel (`tools/lint-limits/test-clocks.mjs`) hält eigene Fristen am 
 
 **3 · Wackeltests:** `pnpm flaky` fand in 30 Tagen (752 Läufe) neun Tests, die auf demselben Commit erst rot und dann grün waren. Fünf waren schon behoben, `voice-retell-escalation` und `App.owner-area` sind es mit diesem Paket. `zoom-kontrast` und `zurueck-blaetter` sind sehr wahrscheinlich mit der Fokus-Korrektur vom 2026-12-18 ([AP-241](AP-241-fokus-geht-verloren.md)) erledigt, nicht bewiesen; seitdem kamen sie nicht wieder.
 
-**4 · Wochenlauf:** `.github/workflows/weekly.yml`, sonntags und von Hand: Abdeckungs-Schwellen und fünf Spec-Dateien in WebKit. Die Abdeckung war am 2026-12-25 auch auf dem Entwicklungsrechner über allen Schwellen (Zeilen 97 %, Zweige 91 %, Funktionen 97 %, Anweisungen 95 %).
+**4 · Wochenlauf:** `.github/workflows/weekly.yml`, sonntags und von Hand: Abdeckungs-Schwellen und fünf Spec-Dateien in WebKit (86 Tests). Die Abdeckung war am 2026-12-25 auch auf dem Entwicklungsrechner über allen Schwellen (Zeilen 97 %, Zweige 91 %, Funktionen 97 %, Anweisungen 95 %).
+
+**WebKit:** Der erste Lauf war rot (29 von 32; 54 weitere Tests kamen nicht mehr dran), in der App steckt aber kein Safari-Fehler dahinter. Gemessen: WebKit verwirft die `Secure`-Cookies der Anmeldung über `http://127.0.0.1`, Chromium behält sie; über https behalten beide sie. Die Cookies der App bleiben, wie sie sind; WebKit erreicht denselben Server jetzt über einen TLS-Vorsatz mit einem Zertifikat, das jeder Lauf neu erzeugt. Zwei Eigenheiten sind eng ausgenommen: die Konsolen-Meldung zu `interactive-widget` (genau dieser Satz, bekannt aus ADR 0047) und der Service Worker, an dem vorgetäuschte Antworten in WebKit vorbeigehen; er läuft in WebKit nur bei `shell.spec.ts` und `uebersicht.spec.ts` mit. Nicht geprüft ist Safari auf einem echten iPad.

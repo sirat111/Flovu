@@ -3,7 +3,7 @@
 #
 #   wöchentlich   auf main;
 #   von Hand      jederzeit über Actions → Weekly → Run workflow;
-#   Pull Request  nur, wenn er diesen Lauf, die Schwellen oder die Auswahl der Abläufe ändert.
+#   Pull Request  nur, wenn er diesen Lauf, die Schwellen oder den Weg zu WebKit ändert.
 #
 # Keine Pflicht für den Merge. Rot heißt: ansehen; GitHub schickt bei einem roten Zeitplan-Lauf eine E-Mail.
 #
@@ -20,7 +20,9 @@ on:
     paths:
       - .github/workflows/weekly.yml
       - vitest.config.ts
+      - playwright.config.ts
       - tools/e2e/e2e-browser.mjs
+      - tools/e2e/tls-front*.mjs
   workflow_dispatch:
 
 permissions:

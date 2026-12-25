@@ -120,7 +120,7 @@ Was sich nicht aus dem Namen ergibt:
 - Anderer Port: `FLOVU_E2E_PORT=4179 pnpm test:e2e` (Git Bash) bzw. `$env:FLOVU_E2E_PORT='4179'; pnpm test:e2e` (PowerShell); gilt auch für `test:e2e:throwaway`.
 - Bricht der Lauf nach Sekunden mit einem Hinweis auf den Browser ab, fehlt der Browser zur neuen Playwright-Fassung: `pnpm exec playwright install chromium`.
 - In der CI läuft `.github/workflows/e2e.yml` wöchentlich, von Hand und bei Pull Requests, die Paket-Fassungen, die Specs, die Playwright-Einstellung, die Tablet- oder Betreiber-App oder die Wegwerf-Datenbank ändern. Die genaue Pfadliste steht nur in `tools/merge-gate/merge-gate.mjs` (`E2E_PATHS`); der Vorab-Job `e2e-changes` wendet sie an, der Job `e2e-gate` meldet in jedem Fall ein Ergebnis.
-- WebKit, die Grundlage von Safari: `E2E_BROWSER=webkit` fährt nur die Auswahl aus `tools/e2e/e2e-browser.mjs`; vorher `pnpm exec playwright install webkit`. In der CI läuft das wöchentlich (`weekly.yml`).
+- WebKit, die Grundlage von Safari: `E2E_BROWSER=webkit` fährt nur die Auswahl aus `tools/e2e/e2e-browser.mjs`; vorher `pnpm exec playwright install webkit`. WebKit nimmt die Sitzungs-Cookies nur über https an, deshalb steht dort ein TLS-Vorsatz mit Wegwerf-Zertifikat vor dem Server (`tools/e2e/tls-front.mjs`); er belegt den Port über dem des Servers und braucht `openssl`, unter Windows also die Git-Bash. In der CI läuft das wöchentlich (`weekly.yml`).
 
 > `pnpm test:e2e`, `pnpm demo`, `pnpm seed` und `pnpm test:db` teilen sich **dieselbe** lokale Datenbank und setzen sie zurück: nie gleichzeitig. Nach jedem Seed gilt ein vorher notierter Geräte-Code nicht mehr; ein Vorführ-Tablet neu einrichten.
 
