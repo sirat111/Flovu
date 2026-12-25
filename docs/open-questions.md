@@ -2,7 +2,7 @@
 
 Stand: 2026-12-10 · Gepflegt von `doc-updater`.
 
-Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
+Regel: **Nicht raten.** Was eine offene Frage berührt, wird nicht gebaut: Sirat fragen.
 
 Beantwortetes: [open-questions-erledigt.md](open-questions-erledigt.md). Nummern Qn bleiben; neue Fragen bekommen die nächste freie.
 

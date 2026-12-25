@@ -128,6 +128,20 @@ Was sich nicht aus dem Namen ergibt:
 - **`pnpm backlog`** baut die Übersicht aus den Köpfen der AP-Dateien. Sie liegt nicht im Repo; Start-Text, Statuszeile und Cockpit lesen dieselben Dateien (`tools/work-packages/`).
 - Ältere Zweige ändern noch die Tabelle in `docs/arbeitspakete/README.md`. Beim Konflikt mit `main` gilt die Fassung von `main`: `git checkout origin/main -- docs/arbeitspakete/README.md`. Was in der eigenen Zeile stand, gehört in den Kopf der AP-Datei.
 
+### Prüf-Nachweis und offene Fragen vor dem Merge
+
+Der Merge-Wächter mergt nur, wenn jeder nötige Fachprüfer den Stand ohne Blocker gesehen hat. Welche nötig sind, steht einmal als Daten in `.claude/hooks/lib/reviewers.json`.
+
+1. `node tools/review-proof/cli.mjs plan` nennt den Stand (auch vor dem Einchecken) und die Prüfer. Erst danach die Prüfer starten.
+2. `… post <PR> <Stand> <Prüfer>=ok …` schreibt das Ergebnis als Kommentar an den Pull Request, bei Befunden `=blocker`. `ok` braucht einen Lauf aus derselben Sitzung nach diesem Stand (laut Protokoll der Hooks). Kommt danach etwas dazu, das den Prüfer angeht, gilt er wieder als offen.
+3. `… adopt <PR> <PR> …` übernimmt Nachweise in einen Sammel-Pull-Request.
+
+- Als neu zählt, was von `main` samt den geprüften Commits abweicht: späterer Code und von Hand gelöste Konflikte, nicht das bloße Einmischen von `main`.
+- Ein Blocker gilt, bis derselbe Prüfer einen späteren Commit freigibt; noch einmal fragen reicht nicht.
+- Ohne Nachweis gehen reine Doku und Commits, die Dependabot selbst geschrieben hat; was jemand dazulegt, braucht Prüfer.
+- Außerdem bleibt liegen, was in Sirats Namen entscheidet: Eine offene Frage verschwindet oder gilt als beantwortet, oder eine neue Zeile in ADRs, Arbeitspaketen oder Fragen behauptet „Sirat, <Datum>“ oder „Status: angenommen“. Der Wächter zitiert die Stelle; stimmt sie, mergt Sirat selbst. Freigaben zum Bauen und Verschobenes zählen nicht.
+- Grenzen: Beides schützt vor Vergessen, nicht vor Absicht; alle Sitzungen teilen sich ein GitHub-Konto. Belegt ist nur, dass der Prüfer in dieser Sitzung lief, nicht wofür. Ändert jemand den Inhalt neben einem alten Vermerk „Sirat, <Datum>“, fällt das nicht auf, ebenso wenig ein frei formulierter Satz: Erkannt wird, wo zwei von dreien beieinanderstehen, nämlich sein Name, ein Entscheidungswort und ein Datum.
+
 ### Schutz von `main`
 
 GitHub lässt einen Merge nach `main` nur über einen Pull Request zu (ohne verlangte Freigabe), wenn `merge-gate` (aus `ci.yml`) und `e2e-gate` (aus `e2e.yml`) grün sind und der Zweig den neuesten Stand von `main` enthält; `main` lässt sich weder überschreiben noch löschen, Ausnahmen gibt es keine. Beide Torprüfungen laufen an jedem Pull Request, Entwürfe werden mitgeprüft: Sie sind grün, wenn die Prüfung grün war oder zu Recht übersprungen wurde, und rot bei rot, abgebrochen oder gescheitertem Vorab-Job. Die Regel liegt in `.github/rulesets/main.json`; ein Test in `tools/merge-gate` hält ihre Pflicht-Prüfungen und die Job-Namen der Abläufe zusammen.

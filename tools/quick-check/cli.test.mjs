@@ -196,6 +196,16 @@ describe('vor dem Hochladen (--push)', () => {
     expect(text).not.toContain('Typen (');
   });
 
+  it('nennt die vorgesehenen Prüfer als Hinweis und hält deshalb nicht an', () => {
+    const root = project();
+    commit(root, 'docs/x.md', 'note');
+    expect(quickCheck(root, '--push', head(root)).text).not.toContain('Prüfer');
+    commit(root, MODULE_FILE, 'add', 'export const a = 1;\n');
+    const { status, text } = quickCheck(root, '--push', head(root));
+    expect(status).toBe(EXIT.green);
+    expect(text).toMatch(/^Hinweis: Vorgesehene Prüfer: code-reviewer, .*voice-integrator/m);
+  });
+
   it('lehnt unbekannte Angaben ab', () => {
     const { status } = quickCheck(project(), '--unbekannt');
     expect([EXIT.green, EXIT.incomplete]).not.toContain(status);
