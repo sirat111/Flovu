@@ -268,6 +268,17 @@ describe('Inhaber anmelden', () => {
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
+  it.each([
+    ['Inhaber', 'Pizzeria Vorführung (erfunden) · Inhaber ·'],
+    ['Inhaberin Test (erfunden)', 'Pizzeria Vorführung (erfunden) · Inhaberin Test (erfunden) ·'],
+    ['Test Person (erfunden)', 'Pizzeria Vorführung (erfunden) · Inhaber Test Person (erfunden) ·'],
+  ])('nennt die Rolle im Kopf nicht doppelt: %s', async (name, expected) => {
+    atOwnerArea();
+    renderApp(fakeAuth(sessionOf({ ...OWNER, display_name: name })));
+    await findOwnerArea();
+    expect(screen.getByRole('banner').textContent).toContain(expected);
+  });
+
   it('führt von der Übersicht zur Speisekarte des Servers und wieder zurück', async () => {
     renderApp();
     await ownerSignIn();

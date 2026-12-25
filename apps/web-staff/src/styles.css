@@ -534,6 +534,13 @@ body:has(.activation) {
   gap: var(--space-4);
   max-width: 420px;
 }
+.setup__note {
+  margin-top: var(--space-4);
+}
+/* `.empty p` macht jeden Absatz grau; die Fehlermeldung am Feld bleibt in Fehlerfarbe. */
+.setup__form .field__error {
+  color: var(--color-error);
+}
 
 /* Übersicht: Hinweise und Spalten untereinander, Ränder wie Kopf und .lanes im Prototyp. Die Bausteine
    .notes/.lane/.row kommen aus bausteine.css; .notes bringt eigene Ränder mit, die hier entfallen. */

@@ -69,6 +69,9 @@ export function OwnerProfile({
   };
 
   const leaving = leave === 'pending';
+  const role = operator ? 'Betreiber' : 'Inhaber';
+  // Heißt die Person selbst „Inhaber“, stünde das Wort sonst zweimal untereinander.
+  const roleShown = name !== role;
   const personId = `${ids}-person`;
   const themeId = `${ids}-theme`;
   const themeHintId = `${ids}-theme-hint`;
@@ -98,7 +101,7 @@ export function OwnerProfile({
               </span>
               <div className="setrow__main">
                 <b>{name}</b>
-                <span>{`${operator ? 'Betreiber' : 'Inhaber'} · ${restaurantName}`}</span>
+                <span>{roleShown ? `${role} · ${restaurantName}` : restaurantName}</span>
               </div>
             </div>
             {operator ? null : (

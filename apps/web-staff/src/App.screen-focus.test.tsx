@@ -131,7 +131,7 @@ describe('Bildschirme vor der Anmeldung: Fokus auf die Überschrift', () => {
     await waitFor(() => expect(document.activeElement).toBe(setup));
   });
 
-  it('zeigt „Gerät unbekannt“ mit Fokus auf der Überschrift, ohne Knopf und ohne gespeicherten Code', async () => {
+  it('zeigt „Gerät unbekannt“ mit Fokus auf der Überschrift, mit Knopf zum Einrichten und ohne gespeicherten Code', async () => {
     storeCode();
     renderApp(authApi({ listPeople: async () => ({ status: 'device_unknown' }) }));
     await chooseAnnahme();
@@ -142,7 +142,11 @@ describe('Bildschirme vor der Anmeldung: Fokus auf die Überschrift', () => {
     });
     await waitFor(() => expect(document.activeElement).toBe(heading));
     const main = screen.getByRole('main');
-    expect(within(main).queryAllByRole('button')).toEqual([]);
+    expect(
+      within(main)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Tablet einrichten']);
     // Die Region für den Hinweis auf eine verworfene Eingabe steht von Anfang an, hier leer.
     expect(within(main).getByRole('status').textContent).toBe('');
     expect(main.textContent).toContain('Der Inhaber richtet das Tablet ein.');
