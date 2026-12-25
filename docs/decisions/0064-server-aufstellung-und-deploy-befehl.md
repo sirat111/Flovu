@@ -184,7 +184,7 @@ Die Auslagerungsdatei (swap) auf dem Server ist **aus oder verschlüsselt**, wei
 
 ## Nachtrag 2026-12-24 — Stand festhalten und alte Fassungen aufräumen (zu Abschnitt 6 und zum Nachtrag 2026-11-17)
 
-**Status:** vorgeschlagen (Bau nach dem Verbesserungsprogramm, freigegeben von Sirat am 2026-12-23).
+**Status:** angenommen (Sirat, 2026-12-25).
 
 **Anlass.** `deploy.sh` löschte bisher nie etwas: Jede Auslieferung ließ ihre drei Images liegen, bis die Platte voll war und von Hand aufgeräumt werden musste (Notfallplan Fall D). Welche Fassung läuft und seit wann, stand nur verstreut in `deploy.log`.
 

@@ -20,7 +20,7 @@ Bisher stand der Stand nur verstreut in `deploy.log`, und `deploy.sh` löschte n
 
 ## Einordnung
 
-- **Berührt:** [STACK] ADR 0064 Abschnitt 6 (Deploy-Befehl) — Nachtrag „vorgeschlagen“; kein [FEST]
+- **Berührt:** [STACK] ADR 0064 Abschnitt 6 (Deploy-Befehl) — Nachtrag 2026-12-24, angenommen; kein [FEST]
 - **Business Brain:** —
 - **Nicht Teil dieses Pakets:** Rückweg auf die dritte Fassung, Aufräumen von Build-Zwischenspeicher oder Volumes, Ausliefern auf den echten Server
 
@@ -72,11 +72,10 @@ Bisher stand der Stand nur verstreut in `deploy.log`, und `deploy.sh` löschte n
 ## Braucht von Sirat
 
 - Nach dem Merge bei der nächsten Auslieferung die Zeile `Stand: …` in die eigene Notiz auf dem PC übernehmen, nicht ins Repo.
-- Nachtrag in ADR 0064 annehmen oder ändern.
 
 ## Ergebnis
 
-Gebaut am 2026-12-24, noch nicht gemergt.
+Gebaut am 2026-12-24, zum Mergen freigegeben am 2026-12-25.
 
 - **Dateien:** `deploy/server/lib.sh` (`state_line`, `clean_old_images`), `deploy.sh`, `rollback.sh`, neu `status.sh`; Tests `tools/deploy-check/deploy-state-line.test.mjs` und `deploy-cleanup.test.mjs`, `deploy-switch.test.mjs`, Nachbau um Images und Container erweitert; `check:deploy` mit fünf Fassungen.
 - **Doku:** `entwicklung.md`, Notfallplan („Welche Fassung läuft?“, Fall A Schritt 4, Fall D), Ernstfall Schritt 7, `code-uebersicht.md`, Nachtrag in ADR 0064.
