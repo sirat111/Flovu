@@ -15,7 +15,7 @@ flovu ist eine KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kl
 
 - **Discovery-Phase, jetzt als Durchstich-Spur (ADR 0014, 2026-09-23):** implementieren zuerst, Konzept fallweise nebenbei — Architekturbild, K5-Ausschnitt und K3 vor dem ersten Kern-Code. Produktionscode nur, wenn Sirat es für die jeweilige Aufgabe ausdrücklich ansagt. Ohne Ansage: planen, dokumentieren, Fragen klären.
 - Aktueller Bauschritt und Status: [docs/roadmap.md](docs/roadmap.md).
-- Ungeklärtes steht in [docs/open-questions.md](docs/open-questions.md). Berührt eine Aufgabe eine offene Frage, wird **nicht gebaut**, auch nicht bei „du darfst das bauen“: Sirat fragen, mit Empfehlung.
+- Ungeklärtes steht in [docs/open-questions.md](docs/open-questions.md). Nur was von der Antwort abhängt, wird **nicht gebaut**, auch nicht bei „du darfst das bauen“: Sirat fragen, mit Empfehlung.
 - Sprache: Doku und Kommunikation Deutsch, Code und Bezeichner Englisch.
 
 ## Verbindlichkeitsstufen
