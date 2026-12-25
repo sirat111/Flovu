@@ -11,7 +11,7 @@ export interface OutageNotice {
   readonly retryUseful: boolean;
 }
 
-const PAPER = 'Neue Bestellungen solange auf Papier aufnehmen.';
+export const PAPER = 'Neue Bestellungen solange auf Papier aufnehmen.';
 
 const NOTICE: Record<Exclude<ConnectionStatus, 'online'>, OutageNotice> = {
   degraded: {

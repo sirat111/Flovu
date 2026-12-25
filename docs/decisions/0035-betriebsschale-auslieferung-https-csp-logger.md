@@ -117,3 +117,13 @@ Für dauerhaft laufende Tablets wird festgelegt: der SW ruft **stündlich `updat
 ## Nachtrag 2026-11-16 ([ADR 0061](0061-betrieb-hinter-dem-tuersteher.md))
 
 Zu D3 gilt eine Ausnahme: In der Betriebsart `proxy` (`FLUVO_TRANSPORT=proxy`, `FLUVO_TRUSTED_PROXY`) endet TLS am Türsteher (Traefik statt Caddy), der auch HSTS setzt; fluvo nimmt Klartext nur von dieser einen Adresse an, und `trustProxy` gilt nur für sie. Damit sind aus „vor dem ersten Internet-Deployment“ erledigt: TLS am Türsteher samt HSTS, Bremse am Netzrand, `trustProxy` eng und Bremsschlüssel je IPv6-/64; die Prüfung von außen gehört zu AP-156.
+
+## Nachtrag 2026-12-25 (vorgeschlagen)
+
+Zur Auslieferung der Restaurant-App:
+
+1. **Verdichtet wird beim Bau, nicht im Lauf.** Neben jeder JS-, CSS- und HTML-Datei liegen eine Brotli- und eine Gzip-Fassung (`apps/web-staff/vite.config.ts`, Bordmittel von Node); `@fastify/static` liefert sie über `preCompressed` aus. Schriften und Bilder sind schon verdichtet.
+2. **Antworten der API und die Live-Meldung bleiben unverdichtet und ungepuffert** ([ADR 0076](0076-live-meldung-sse-und-signal-aus-der-datenbank.md)). Der Türsteher bekommt deshalb keine Regel zum Verdichten oder Puffern; `tools/proxy-check` hält das. Damit lässt sich auch kein Geheimnis über die verdichtete Größe einer Antwort erraten (BREACH).
+3. **Eine fehlende Teil-Datei unter `/assets/` ist 404** statt der App-Hülle: Als HTML mit Status 200 legte ein Service Worker sie mitten in einer Auslieferung als Programmteil ab.
+
+Verworfen: Verdichten am Türsteher (träfe ohne Ausnahmeliste auch API und Live-Meldung, rechnet bei jedem Abruf neu) und `@fastify/compress` (neue Abhängigkeit, gleicher Nachteil). `no-store` (Punkt 6) bleibt unverändert.

@@ -9,11 +9,13 @@ import {
   createClientErrorReporter,
   installClientErrorReporter,
 } from './error-report/client-error-report';
+import { orderPages } from './late/use-order-pages';
 import { createBrowserLive } from './live/browser-live';
 import { planStart } from './operator/start-plan';
 import { createIndexedDbSnapshotStorage } from './outage/indexeddb-storage';
 import { APP_VERSION } from './pwa/app-version';
 import { startBrowserAppUpdate } from './pwa/browser-app-update';
+import { reloadApp } from './pwa/reload-app';
 import { createWorkHolds } from './pwa/work-holds';
 import { applyThemeChoice, readThemeChoice } from './theme';
 import './styles.css';
@@ -33,25 +35,26 @@ const start = planStart({
   cookie: document.cookie,
   // Fehler der App gehen an den eigenen Meldeweg des Servers (ADR 0060), nur Werte aus festen Listen. Vor der
   // Anmeldung weist der Server sie ab; ohne Netz wird verworfen.
-  installErrorReporter: () =>
-    installClientErrorReporter(
-      createClientErrorReporter({
-        fetchImpl: (input, init) => window.fetch(input, init),
-        version: APP_VERSION,
-        now: () => Date.now(),
-        schedule: (callback, delayMs) => {
-          window.setTimeout(callback, delayMs);
-        },
-        isOnline: () => navigator.onLine,
-      }),
-    ),
+  installErrorReporter: () => {
+    const reporter = createClientErrorReporter({
+      fetchImpl: (input, init) => window.fetch(input, init),
+      version: APP_VERSION,
+      now: () => Date.now(),
+      schedule: (callback, delayMs) => {
+        window.setTimeout(callback, delayMs);
+      },
+      isOnline: () => navigator.onLine,
+    });
+    installClientErrorReporter(reporter);
+    // Fehlt ein Teil der App, lädt sie oft neu, bevor die Sammelzeit um ist.
+    window.addEventListener('pagehide', () => void reporter.flush());
+  },
   // Das gewählte Thema dieses Geräts vor dem ersten Zeichnen, damit nichts im falschen Thema aufblitzt.
   applyStoredTheme: () => applyThemeChoice(readThemeChoice()),
   // Service Worker registrieren und neue Fassungen uebernehmen (Fehlerbehandlung dort, kein Inline-Skript).
   // Nur im gebauten Stand: sw.js entsteht erst beim Build; im Entwicklungsserver gaebe es die Datei nicht und
   // jede Seite meldete einen Registrierungsfehler.
-  startAppUpdate: () =>
-    import.meta.env.PROD ? startBrowserAppUpdate(workHolds, () => window.location.reload()) : null,
+  startAppUpdate: () => (import.meta.env.PROD ? startBrowserAppUpdate(workHolds, reloadApp) : null),
   createSnapshotStorage: createIndexedDbSnapshotStorage,
   createLive: createBrowserLive,
 });
@@ -70,3 +73,7 @@ createRoot(rootEl).render(
     </ErrorBoundary>
   </StrictMode>,
 );
+
+// Die Seiten zum Aufnehmen und Ändern gleich hinterher: Bis sich jemand angemeldet hat, sind sie da und öffnen ohne
+// Wartezeit, auch wenn danach das Netz ausfällt. Scheitert es, versucht es die Ansicht beim Öffnen noch einmal.
+void orderPages.load();

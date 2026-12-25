@@ -276,6 +276,14 @@ describe('createClientErrorReporter: Zusammenzählen und Versand', () => {
     expect(new Headers(request?.init?.headers).get('content-type')).toMatch(/^application\/json/);
   });
 
+  // Die letzte Meldung geht beim Verlassen der Seite hinaus; ohne `keepalive` bräche der Browser sie mit der Seite ab.
+  it('überlebt das Neuladen der Seite', async () => {
+    const h = harness();
+    h.reporter.report('client.unexpected', { error: new TypeError('weg') });
+    await h.reporter.flush();
+    expect(h.sent[0]?.init?.keepalive).toBe(true);
+  });
+
   it('hält Fehler mit anderer Art, anderem Typ oder anderer Route auseinander', async () => {
     const h = harness();
     h.reporter.report('client.unexpected', { error: new TypeError(CONTROL), route: '/api/orders' });
