@@ -96,7 +96,9 @@
     "packages/modules/voice/src/**",
     "packages/schemas/src/voice-*.ts",
     "apps/api/src/routes/voice-*.ts",
-    "apps/api/src/voice-*.ts"
+    "apps/api/src/voice-*.ts",
+    "retell-ai/pruefstand/**",
+    "tools/voice-bench/src/**"
   ],
   "Personendaten": [
     "apps/api/src/error-report/**",

@@ -106,7 +106,7 @@ Den unter „Abgrenzung“ ausgenommenen Zettel regelt [ADR 0074](0074-rueckruf-
 
 ## Nachtrag 2026-12-25 · Rufnummer, Notiz und Ablehnung nach dem Ja (AP-284)
 
-**Status: vorgeschlagen.**
+**Status: angenommen (Sirat, 2026-12-25).**
 
 - **Genannte Rufnummer.** `quote_order` nimmt `contact_phone` an, bei Lieferung und Abholung. Sie zählt nur, wenn der Anruf keine Nummer mitbringt; eine übermittelte geht immer vor, und nennt der Gast eine andere, sagt ihm die Zusammenfassung, welche gilt. Die eigene Nummer des Restaurants (Rufumleitung) gilt als keine. Fehlt bei Lieferung jede Nummer, fragt der Server einmal (`phone_missing`, `ask_phone`), nach einer unbrauchbaren ein zweites Mal, und nimmt die Bestellung danach auch ohne an. Eine genannte Nummer ist ungeprüft: Sie dient nur dem Rückruf bei der Lieferung und ist nie Grundlage, um einen Stammkunden zu erkennen oder eine Adresse zu merken.
 - **Zu Punkt 3 · Ablehnung nach dem Ja.** `order_rejected` legt weiter nichts an. Statt das Gespräch zu beenden, holt die Vorlage ein neues Angebot im selben Gespräch; es nennt das Gericht, das fehlt. Die Grenze von zehn Angeboten je Gespräch bleibt.

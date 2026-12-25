@@ -202,13 +202,15 @@ Noch nimmt die Telefon-KI keine Anrufe echter Gäste an; der Fall gilt ab dem er
 1. Antwortet flovu (Fall A, Schritt 2)? Wenn nicht, ist es Fall A.
 2. **`server.voice_provider_down`:** flovu erreicht den Anbieter (Retell) seit mindestens 10 Minuten nicht; der Grund steht daneben. Das Restaurant anrufen: Rufumleitung abschalten. `unauthorized` heißt: Der Schlüssel gilt nicht mehr, also neu setzen ([entwicklung.md](entwicklung.md)). Alles andere: auf der Status-Seite des Anbieters nachsehen und warten. Hält es an, erinnert flovu alle 6 Stunden. Eine Entwarnung kommt nicht; im Protokoll steht dann `voice.provider_recovered`.
 3. **`server.voice_webhook_fallback` oder `server.voice_inbound_failed`:** Der Anbieter lief, aber flovu hat vor dem Abheben zu spät oder gar nicht geantwortet. Dann stellt der Notfall-Agent durch; ob dort jemand abnahm, weiß flovu nicht. Einmal ist kein Notfall. Steht `agent_unpublished` oder `agent_missing` daneben, fehlt einem Restaurant ein Agent oder seine veröffentlichte Fassung. Welchem, steht nur im Protokoll (`voice.agent_unpublished`, `voice.agent_missing`, dort `tenant_id`; es können mehrere sein): mit Jarvis einrichten. `server.voice_agent_unknown` heißt: Zu dem Anruf kennt flovu kein Restaurant; mit Jarvis die Einrichtung der Rufnummer prüfen.
-4. **Die KI sagt seit der letzten Änderung etwas Falsches:** mit einem Befehl zurück auf die vorige Fassung; der nächste Anruf bekommt sie:
+4. **Die KI sagt seit der letzten Änderung etwas Falsches:** zuerst die KI-Annahme ausschalten lassen, dann mit einem Befehl zurück auf die vorige Fassung; der nächste Anruf bekommt sie:
 
    ```powershell
    ssh flovu-prod "$dc exec -T -e FLOVU_OPS_CONTEXT=server-container app node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/restore-voice-agent.ts --tenant <Tenant-ID>"
    ```
 
-   Nur **einmal** ausführen: Jeder weitere Aufruf geht noch eine Fassung zurück. Danach schaltet flovu nichts von selbst live, bis du mit `--replace-restored` wieder veröffentlichst; bis dahin kommt nach ein bis zwei Tagen und dann täglich `server.voice_config_drift` mit `restored_version_stale`. Das erinnert nur, die KI bleibt an.
+   Nur **einmal** ausführen: Jeder weitere Aufruf geht noch eine Fassung zurück. Danach schaltet flovu nichts von selbst live, bis du mit `--replace-restored` wieder veröffentlichst; bis dahin kommt nach ein bis zwei Tagen und dann täglich `server.voice_config_drift` mit `restored_version_stale`. Das erinnert nur und schaltet nichts ab.
+
+   **Kam die falsche Fassung zusammen mit einem neuen Server** (so wie Vorlage 12): Die KI-Annahme bleibt aus, bis auch der Server zurückgestellt oder eine berichtigte Fassung veröffentlicht ist. Die ältere Vorlage bricht am neuen Server Lieferungen ohne Rufnummer ab und liest große Bestellungen nicht vor.
 5. **Prüfen, in einer ruhigen Zeit:** KI-Annahme einschalten, selbst anrufen und eine Bestellung bis zur Zusammenfassung durchspielen, dann Nein sagen. Stimmt etwas nicht, sofort wieder ausschalten.
 
 **Was flovu nicht merkt:** Die Prüfung läuft nur, wenn auf dem Server `FLOVU_RETELL_ADMIN_API_KEY` gesetzt ist. Und geprüft wird nur, ob die Verwaltung des Anbieters antwortet, nicht ob das Telefon klingelt. Eine gestörte Leitung, eine falsche Umleitung oder ein gesperrtes Konto können still bleiben.
