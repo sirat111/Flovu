@@ -92,6 +92,9 @@ export interface StaffAccessStore {
   // Die Wege, die eine Sitzung zum Beenden herausnehmen, geben die Uhr mit, damit der Speicher eine schon abgelaufene
   // markiert (`TakenStaffAccess`); Pflicht, damit kein Weg sie vergisst.
   endSession(session: string, now: Date): TakenStaffAccess | null;
+  // Welcher Zugriff zu dieser Sitzung gehoert, auch wenn sie schon abgelaufen und nur noch nicht aufgeraeumt ist. Keine
+  // Nutzung: verlaengert den Leerlauf nicht und gibt nichts frei.
+  peek(session: string): StaffAccess | null;
   // Steht die Sitzung noch im Speicher? Fuer den Aufrufer, der nach einer Kontopruefung, die Zeit brauchte, wissen
   // muss, ob inzwischen ein anderer Weg sie beendet hat. Keine Nutzung: verlaengert den Leerlauf nicht.
   isStored(session: string): boolean;
@@ -283,6 +286,10 @@ export function createStaffAccessStore(deps: RandomBytes): StaffAccessStore {
       const entry = useSession(session, now);
       if (entry === null) return null;
       return { access: accessOf(entry), credentialsMark: entry.credentialsMark };
+    },
+    peek(session) {
+      const entry = sessions.get(hashOf(session));
+      return entry === undefined ? null : accessOf(entry);
     },
     isStored(session) {
       return sessions.has(hashOf(session));

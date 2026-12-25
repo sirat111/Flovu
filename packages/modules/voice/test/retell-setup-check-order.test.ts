@@ -156,13 +156,12 @@ describe('checkRetellSetup with create_order', () => {
       ).toEqual([]);
     });
 
-    // Der globale Knoten „Mensch“ der Vorlage ist ein Ende mit dem festen Satz „nicht abgeschlossen“; die Übergabe
-    // darf in ihm enden.
-    it('the handover ending in the global human node of the template', () => {
+    // Verlangt ist ein Ende mit dem festen Satz „nicht abgeschlossen“; es darf zugleich ein globaler Knoten sein.
+    it('the handover ending in a node that is global too', () => {
       const setup = withCreateOrder();
-      const human = nodeById(setup.flow, NODE.endNotCompleted);
-      expect(human['global_node_setting']).toBeDefined();
+      nodeById(setup.flow, NODE.endNotCompleted)['global_node_setting'] = { condition: 'Probe.' };
       expect(orderEdge(setup, ORDER_EDGE.human).destination_node_id).toBe(NODE.endNotCompleted);
+      expect(orderEdge(setup, ORDER_EDGE.rejected).destination_node_id).toBe(NODE.quoteRejected);
       expect(checkRetellSetup(setup)).toEqual([]);
     });
 
@@ -264,9 +263,7 @@ describe('checkRetellSetup with create_order', () => {
       [
         'an edge from a summary without the summary of the quote',
         (s) => {
-          nodeById(s.flow, NODE.summary).instruction = fixed(
-            '{{quote_say}} Soll ich das so bestellen?',
-          );
+          nodeById(s.flow, NODE.summary).instruction = fixed('Soll ich das so bestellen?');
         },
       ],
       [
@@ -482,19 +479,43 @@ describe('checkRetellSetup with create_order', () => {
           ];
         },
       ],
+      [
+        'a summary Retell may skip',
+        (s) => {
+          nodeById(s.flow, NODE.summary)['skippable'] = true;
+        },
+      ],
+      [
+        'a new summary Retell may skip',
+        (s) => {
+          nodeById(s.flow, NODE.requote)['skippable'] = true;
+        },
+      ],
       // Ohne Zusammenfassung mit dem festen Text erreicht das Ja den Funktionsknoten nie; nur die neue
       // Zusammenfassung führte noch hin, und die liegt selbst hinter ihm. Hier in der früheren Form einer Vorlage, die
-      // nichts anlegt: der Satz des Servers statt der Zusammenfassung, das Ja zum ehrlichen Endsatz.
+      // nichts anlegt: ein anderer Satz statt der Zusammenfassung, das Ja zum ehrlichen Endsatz.
       [
         'the summary still in the form of a template without create_order',
         (s) => {
           const summary = nodeById(s.flow, NODE.summary);
-          summary.instruction = fixed('{{quote_say}} Soll ich das so bestellen?');
+          summary.instruction = fixed('Soll ich das so bestellen?');
           summary.edges = (summary.edges ?? []).map((edge) =>
             edge.id === SUMMARY_YES_EDGE
               ? { ...edge, destination_node_id: NODE.endNotCompleted }
               : edge,
           );
+        },
+      ],
+      // Gleich verändert antworten beide zwar gleich, aber der Gast könnte dann nur noch Ja sagen.
+      [
+        'both summaries without a way back into the order',
+        (s) => {
+          for (const nodeId of [NODE.summary, NODE.requote]) {
+            const node = nodeById(s.flow, nodeId);
+            node.edges = (node.edges ?? []).filter(
+              (edge) => edge.destination_node_id === NODE.order,
+            );
+          }
         },
       ],
       [
@@ -546,6 +567,46 @@ describe('checkRetellSetup with create_order', () => {
           orderNode(s).interruption_sensitivity = 0;
         }),
       ).toEqual(inRuleOrder('greeting', 'order_after_yes'));
+    });
+  });
+
+  // Kein Ende legt stumm auf, und ein Ausweg, den der Gast von überall erreicht, sagt mit einem der festen Sätze, dass
+  // nichts bestellt ist.
+  describe('way_out_honest', () => {
+    it.each<[string, Mutation]>([
+      [
+        'a way out that ends without a word',
+        (s) => {
+          nodeById(s.flow, NODE.endHuman)['speak_during_execution'] = false;
+        },
+      ],
+      [
+        'an end after a no that hangs up without a word',
+        (s) => {
+          nodeById(s.flow, NODE.endCancel)['speak_during_execution'] = false;
+        },
+      ],
+      [
+        'an end for a closed restaurant that hangs up without a word',
+        (s) => {
+          delete nodeById(s.flow, NODE.endClosed)['speak_during_execution'];
+        },
+      ],
+      [
+        'a way out with another sentence',
+        (s) => {
+          nodeById(s.flow, NODE.endComplaint).instruction = fixed('Das tut mir leid. Tschüss!');
+        },
+      ],
+      [
+        'a way out left to the words of the model',
+        (s) => {
+          const node = nodeById(s.flow, NODE.endExistingOrder);
+          node.instruction = { type: 'prompt', text: node.instruction?.text ?? '' };
+        },
+      ],
+    ])('%s', (_label, mutate) => {
+      expect(findings(mutate)).toEqual(['way_out_honest']);
     });
   });
 
@@ -706,7 +767,7 @@ describe('checkRetellSetup with create_order', () => {
       expect(findings(mutate)).toEqual(['order_summary_after_quote']);
     });
 
-    // Hinter derselben Prüfung des Ausführungsstatus steht auch der Kombi-Hinweis.
+    // Hinter derselben Prüfung des Ausführungsstatus stehen auch der Kombi-Hinweis und die Teile.
     it.each<[string, Mutation]>([
       [
         'without the check of the execution status before it',
@@ -723,9 +784,9 @@ describe('checkRetellSetup with create_order', () => {
           check.edges = [...(check.edges ?? []).filter((e) => e !== status), status];
         },
       ],
-    ])('rejects the summary edge %s, together with combo_hint_after_quote', (_label, mutate) => {
+    ])('rejects the summary edge %s, together with the other ways from there', (_label, mutate) => {
       expect(findings(mutate)).toEqual(
-        inRuleOrder('order_summary_after_quote', 'combo_hint_after_quote'),
+        inRuleOrder('order_summary_after_quote', 'order_read_in_full', 'combo_hint_after_quote'),
       );
     });
 
@@ -977,6 +1038,31 @@ describe('checkRetellSetup with create_order', () => {
             orderEdge(s, ORDER_EDGE.success).destination_node_id = NODE.endAlreadyOrdered;
           },
         ],
+        // Nach „ich gebe die Bestellung durch“ hielte der Gast den Rest sonst für bestellt.
+        [
+          'the rejected edge to a new quote that does not say first that nothing is ordered',
+          (s) => {
+            orderEdge(s, ORDER_EDGE.rejected).destination_node_id = NODE.quote;
+          },
+        ],
+        [
+          'the new quote after a rejection with another sentence',
+          (s) => {
+            nodeById(s.flow, NODE.quoteRejected).instruction = fixed('Einen Moment bitte.');
+          },
+        ],
+        [
+          'the new quote after a rejection silent',
+          (s) => {
+            nodeById(s.flow, NODE.quoteRejected)['speak_during_execution'] = false;
+          },
+        ],
+        [
+          'the new quote after a rejection talked over by the guest',
+          (s) => {
+            delete nodeById(s.flow, NODE.quoteRejected).interruption_sensitivity;
+          },
+        ],
         // Ein Ende, das nicht spricht, beendet den Anruf stumm.
         [
           'the end of a taken order silent',
@@ -990,14 +1076,17 @@ describe('checkRetellSetup with create_order', () => {
             delete nodeById(s.flow, NODE.endUnclear)['speak_during_execution'];
           },
         ],
-        [
-          'the global human node silent',
-          (s) => {
-            nodeById(s.flow, NODE.endNotCompleted)['speak_during_execution'] = false;
-          },
-        ],
       ])('%s', (_label, mutate) => {
         expect(findings(mutate)).toEqual(['order_outcome_honest']);
+      });
+
+      // Das Ende ohne Bestellung darf auch dann nicht stumm auflegen, wenn kein Anlegen davorlag.
+      it('rejects the end without an order silent, together with way_out_honest', () => {
+        expect(
+          findings((s) => {
+            nodeById(s.flow, NODE.endNotCompleted)['speak_during_execution'] = false;
+          }),
+        ).toEqual(inRuleOrder('order_outcome_honest', 'way_out_honest'));
       });
 
       // Wörtlich heißt wörtlich: Ein erlaubter Satz ohne seinen Schluss ist ein anderer Satz.

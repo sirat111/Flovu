@@ -109,14 +109,15 @@ export const SERVER_ERROR_KINDS = [
   'server.voice_provider_error',
   // Der Abgleich der Anrufe mit der Liste des Anbieters fand eine Luecke in der Abrechnung, eine Luecke in seiner
   // eigenen Pruefung, oder er ist gescheitert. `error_type` ist ein fester Grund (`end_missing`, `call_missing`,
-  // `end_unknown`, `entry_incomplete`, `entry_invalid`, `foreign_call`, `book_failed`; zu einem nachgetragenen Ende wie
+  // `end_unknown`, `entry_incomplete`, `entry_invalid`, `call_failed` (gescheiterte Anrufe, die nur der Anbieter kennt),
+  // `foreign_call`, `book_failed`; zu einem nachgetragenen Ende wie
   // beim Ende-Ereignis `quote_lost`, `max_duration`, `provider_error`; zur Pruefung `window_gap`, `audit_stale`,
   // `no_progress`) oder der Code des Anbieters bzw. der Grund, aus dem der Takt scheiterte. Je Restaurant-Lauf jeder
   // Grund hoechstens einmal; wie oft er vorkam, steht nur im Log.
   'server.voice_metering_gap',
   // Die veroeffentlichte Einrichtung eines Agenten beim Anbieter weicht vom Soll-Stand ab, ihre Pruefung bleibt aus,
   // oder ihr Abgleich scheiterte. `error_type` ist ein fester Grund (`verify_mismatch`, `foreign_publish`, `not_found`;
-  // `drift_overdue`, `publish_pending_stale`) oder der Code des Anbieters bzw. der Grund, aus dem der Takt scheiterte.
+  // `drift_overdue`, `publish_pending_stale`, `restored_version_stale`) oder der Code des Anbieters bzw. der Grund, aus dem der Takt scheiterte.
   // Nur gemeldet, nicht repariert.
   'server.voice_config_drift',
   // Der Notfall-Agent hob ab, ohne dass der Server ihn vor dem Abheben gewaehlt hatte: Unser Server antwortete nicht,
@@ -125,11 +126,17 @@ export const SERVER_ERROR_KINDS = [
   'server.voice_webhook_fallback',
   // Das Entscheiden vor dem Abheben scheiterte unerwartet; der Anrufer bekam trotzdem eine leere Antwort. Gedrosselt je
   // Fenster; `error_type` ist die Fehlerklasse, bei einem Datenbankfehler steht der SQLSTATE in `error_code`. Nie Text
-  // oder Rufnummer (Regel 8).
+  // oder Rufnummer (Regel 8). Fest sind `deadline` (das Entscheiden dauerte laenger als die Frist) und
+  // `agent_unpublished` (ein Agent wurde nie veroeffentlicht und nimmt nicht an) oder `agent_missing` (es gibt keinen);
+  // beide je Restaurant einmal je Fenster.
   'server.voice_inbound_failed',
   // Eine signierte Frage vor dem Abheben war kein JSON oder hatte eine unbrauchbare Form; der Anrufer bekam die leere
   // Antwort. Gedrosselt je Fenster; `error_type` ist ein fester Grund (`unreadable`, `malformed`), nie ein Inhalt.
   'server.voice_inbound_unusable',
+  // Der Telefon-Anbieter antwortet seit mindestens drei Proben in Folge nicht richtig; je Ausfall einmal, dann alle sechs
+  // Stunden. `error_type` ist der Code des Anbieters (`unauthorized` heisst: der Schluessel gilt nicht mehr) oder
+  // `probe_failed` (die Probe selbst warf), nie ein Text. Ohne Restaurant, denn der Ausfall trifft alle.
+  'server.voice_provider_down',
   // Die lauschende Verbindung der Live-Meldung (ADR 0076 Punkt 3): `error_type` ist fest. `connection_lost` heisst, sie
   // steht nicht und verbindet sich selbst neu, je Ausfall einmal; die Tablets fragen so lange selbst nach.
   // `payload_unreadable` (ein Signal ohne lesbare Restaurant-Kennung) und `subscriber_failed` deuten auf einen Fehler im

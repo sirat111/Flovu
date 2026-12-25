@@ -46,6 +46,7 @@ describe('ownerLogText for an order with combos', () => {
     const change: OwnerLogChange = {
       type: 'order.created',
       order,
+      manual_total: true,
       combos: ['Familienkombi (erfunden)'],
     };
     expect(ownerLogText(change)).toBe(
@@ -67,7 +68,12 @@ describe('ownerLogText for an order with combos', () => {
   });
 
   it('says “a combo” when its name can no longer be read', () => {
-    const one: OwnerLogChange = { type: 'order.created', order, combos: [null] };
+    const one: OwnerLogChange = {
+      type: 'order.created',
+      order,
+      manual_total: true,
+      combos: [null],
+    };
     expect(ownerLogText(one)).toBe(
       'Gesamtpreis von Bestellung 0412 von Hand gesetzt, mit einer Kombi',
     );

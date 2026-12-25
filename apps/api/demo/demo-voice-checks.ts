@@ -25,6 +25,7 @@ import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import type { DemoUi, Migrator } from './demo-fixtures.js';
 import { demoDishNames } from './demo-voice-dish-names.js';
+import { demoNothingLost } from './demo-voice-nothing-lost.js';
 
 // Abschnitt „Anrufmanager KI: Prüf-Funktionen“ der Vorfuehrung: Die KI am Telefon fragt Artikel, Adresse, Oeffnung und
 // gemerkten Kunden ab und legt mit `quote_order` ein Angebot ab (Name und volle Adresse, Antwort mit Angebotsnummer und
@@ -64,6 +65,7 @@ const QUOTE_HOUSE_NUMBER = '5';
 
 interface PhoneShop {
   readonly id: string;
+  readonly menuId: string;
   readonly margheritaId: string;
   readonly margheritaLarge: string;
   readonly lemonadeId: string;
@@ -119,7 +121,7 @@ async function seedPhoneShop(migrator: Migrator): Promise<PhoneShop> {
       ],
     );
   });
-  return { id, margheritaId, margheritaLarge, lemonadeId, lemonadeVariant };
+  return { id, menuId, margheritaId, margheritaLarge, lemonadeId, lemonadeVariant };
 }
 
 // Ein Stammkunde, den die Annahme ohne Vorwahl getippt hat, so gespeichert wie vor der Ortsvorwahl: Schluessel nur die
@@ -224,22 +226,26 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
   }
   await demoDishNames(migrator, ui, { ask, line });
 
-  const quote = await ask(shop.id, {
-    name: 'quote_order',
-    args: {
-      order_type: 'delivery',
-      items: [
-        { item_id: shop.margheritaId, variant_id: shop.margheritaLarge, quantity: 2 },
-        { item_id: shop.lemonadeId, variant_id: shop.lemonadeVariant, quantity: 1 },
-      ],
-      contact_name: QUOTE_NAME,
-      delivery_address: {
-        street: QUOTE_STREET,
-        house_number: QUOTE_HOUSE_NUMBER,
-        postal_code: POSTAL_INSIDE,
+  const quote = await ask(
+    shop.id,
+    {
+      name: 'quote_order',
+      args: {
+        order_type: 'delivery',
+        items: [
+          { item_id: shop.margheritaId, variant_id: shop.margheritaLarge, quantity: 2 },
+          { item_id: shop.lemonadeId, variant_id: shop.lemonadeVariant, quantity: 1 },
+        ],
+        contact_name: QUOTE_NAME,
+        delivery_address: {
+          street: QUOTE_STREET,
+          house_number: QUOTE_HOUSE_NUMBER,
+          postal_code: POSTAL_INSIDE,
+        },
       },
     },
-  });
+    KNOWN_PHONE,
+  );
   const saved = quote.answer.ok && quote.answer.tool === 'quote_order' ? quote.answer : null;
   const priced = saved?.result;
   const summary = saved !== null && 'summary' in saved ? saved.summary : '';
@@ -255,6 +261,23 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
       summary.includes(`${QUOTE_STREET} ${QUOTE_HOUSE_NUMBER}`),
   );
 
+  await demoNothingLost(
+    migrator,
+    ui,
+    {
+      tenantId: shop.id,
+      menuId: shop.menuId,
+      contactName: QUOTE_NAME,
+      address: {
+        street: QUOTE_STREET,
+        house_number: QUOTE_HOUSE_NUMBER,
+        postal_code: POSTAL_INSIDE,
+      },
+    },
+    { ask, line },
+  );
+
+  ui.print('');
   const outside = await ask(shop.id, {
     name: 'validate_address',
     args: { street: 'Fernweg (erfunden)', house_number: '3', postal_code: POSTAL_OUTSIDE },

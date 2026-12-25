@@ -46,10 +46,6 @@ const inbound: VoiceInboundOptions = {
   isAiIntakeActive: async () => true,
   readTransferPhone: async () => transferPhone,
   isIntakeDeviceReachable: async () => deviceReachable,
-  readCallDetails: async () => ({
-    payment_text: 'Bezahlt wird bar beim Fahrer.',
-    order_types_now: 'pickup,delivery',
-  }),
 };
 
 // Eine `sleep`-Naht, die nur beim Abbruch der Frist aufloest, nie von selbst: So gewinnt die Frist der Fragen vor dem
@@ -119,8 +115,10 @@ beforeAll(async () => {
   for (let weekday = 0; weekday <= 6; weekday += 1) {
     await seedOpeningHours(migrator, tenantId, { weekday, openTime: '10:00', closeTime: '22:00' });
   }
-  orderAgent = (await seedVoiceAgent(migrator, tenantId)).providerAgentId;
-  fallbackAgent = (await seedVoiceAgent(migrator, tenantId, { role: 'fallback' })).providerAgentId;
+  orderAgent = (await seedVoiceAgent(migrator, tenantId, { publishedVersion: 0 })).providerAgentId;
+  fallbackAgent = (
+    await seedVoiceAgent(migrator, tenantId, { role: 'fallback', publishedVersion: 0 })
+  ).providerAgentId;
 });
 
 afterAll(async () => {
@@ -176,7 +174,7 @@ describe('call_ended without a report', () => {
     try {
       const answer = await askInbound(app, callId, fallbackAgent);
       expect(JSON.parse(answer.rawPayload.toString('utf8'))).toEqual({
-        call_inbound: { override_agent_id: fallbackAgent },
+        call_inbound: { override_agent_id: fallbackAgent, override_agent_version: 0 },
       });
       expect((await ended(app, callId, fallbackAgent)).statusCode).toBe(204);
     } finally {

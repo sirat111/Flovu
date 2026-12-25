@@ -46,13 +46,13 @@ describe('TransferPhoneSchema', () => {
     expect(TransferPhoneSchema.safeParse(phone).success).toBe(false);
   });
 
-  // Die Dauer der Pruefung waechst nur mit der Laenge der Eingabe. Die Grenze ist weit gewaehlt, damit ein langsamer
-  // Rechner sie nicht reisst.
+  // Der Aufwand der Pruefung waechst nur mit der Laenge der Eingabe. Gemessen wird Rechenzeit in Mikrosekunden, nicht die
+  // Uhr: Ein ausgelasteter Rechner laesst den Test nur warten.
   it('rejects an oversized number without delay', () => {
     const phone = `0${'1'.repeat(100_000)}x`;
-    const start = performance.now();
+    const before = process.threadCpuUsage();
     const parsed = TransferPhoneSchema.safeParse(phone);
-    expect(performance.now() - start).toBeLessThan(1000);
+    expect(process.threadCpuUsage(before).user).toBeLessThan(1_000_000);
     expect(parsed.success).toBe(false);
   });
 

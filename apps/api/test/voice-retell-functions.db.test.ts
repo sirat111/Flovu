@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, type BuildAppOptions } from '../src/app.js';
 import type { VoiceOptions } from '../src/routes/voice-retell.js';
 import { movableClock } from './helpers/clock.js';
+import { manualDeadline } from './helpers/manual-deadline.js';
 import {
   FAKE_PHONE,
   FAKE_PHONE_OTHER,
@@ -91,24 +92,6 @@ function webCall(): Record<string, unknown> {
     from_number: undefined,
     to_number: undefined,
     retell_llm_dynamic_variables: undefined,
-  };
-}
-
-// Eine Frist, die der Test ablaufen laesst, sobald die Arbeit an der Stelle angekommen ist, die er pruefen will: ohne
-// Uhr und ohne Wartezeit.
-function manualDeadline(): {
-  readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
-  expire(): void;
-} {
-  const pending: Array<() => void> = [];
-  return {
-    sleep: () =>
-      new Promise<void>((resolve) => {
-        pending.push(resolve);
-      }),
-    expire: () => {
-      for (const resolve of pending.splice(0)) resolve();
-    },
   };
 }
 
@@ -442,6 +425,7 @@ describe('POST /api/voice/retell/functions — deadline, latency and throttle', 
         return never;
       },
       expectsContactName: () => never,
+      isRestaurantPhone: () => never,
       checkDeliveryAddress: () => never,
       checkOpeningState: () => never,
       findKnownCustomer: () => never,
@@ -703,6 +687,7 @@ describe('POST /api/voice/retell/functions — the report path', () => {
       checkMenuItem: async () => {
         throw new TypeError(`Zeile mit ${FAKE_PHONE} (erfunden)`);
       },
+      isRestaurantPhone: async () => false,
       expectsContactName: async () => {
         throw new TypeError('nicht gebraucht');
       },

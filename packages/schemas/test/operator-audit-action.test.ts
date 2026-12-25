@@ -32,9 +32,10 @@ const SIGN_IN_SLICE_ACTIONS = [
 // Abrechnung (ADR 0069, Nachtrag 2026-12-10): Die Preisliste gilt für alle Restaurants und nennt keinen Kunden; Vertrag
 // und Rechnungsdaten gehören je zu einem Restaurant und nennen es immer.
 const PRICE_LIST_ACTION = 'operator.price_list_versioned';
-// Zugriff auf den Betrieb eines Kunden (ADR 0075 Punkt 4): Beginn und Ende nennen immer das Restaurant, sonst nur
-// Konto und Zeit, nie Gästedaten.
+// Zugriff auf den Betrieb eines Kunden (ADR 0075 Punkt 4): Anfrage, Beginn und Ende nennen immer das Restaurant, sonst
+// nur Konto und Zeit, nie Gästedaten.
 const CUSTOMER_ACCESS_ACTIONS = [
+  'operator.customer_access_requested',
   'operator.customer_access_started',
   'operator.customer_access_ended',
 ];

@@ -5,6 +5,7 @@ import { authPlugin, STAFF_ACCESS_COOKIE_NAME } from '../../src/plugins/auth.js'
 import { staffAdminRoutes } from '../../src/routes/staff-admin.js';
 import { createStaffAccessStore } from '../../src/staff-access/session-store.js';
 import { createKeyedThrottle } from '../../src/throttle.js';
+import { accessNameHeader } from '../helpers/staff-access-name.js';
 import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Personen, Geräte und PINs eines Restaurants fasst der Betreiber im Betrieb nicht an (ADR 0075 Punkt 3, Sperrliste).
@@ -56,14 +57,20 @@ async function appWithOperatorSession({ liftHookLock = false } = {}) {
     NOW,
   );
   const session = redeemTicket(store, ticket, NOW)?.session ?? '';
-  return { app, cookie: `${STAFF_ACCESS_COOKIE_NAME}=${session}` };
+  return {
+    app,
+    headers: {
+      cookie: `${STAFF_ACCESS_COOKIE_NAME}=${session}`,
+      ...accessNameHeader(RESTAURANT, NOW),
+    },
+  };
 }
 
 describe('staff administration with an operator session', () => {
   it.each(WRITES)('refuses POST %s', async (url, payload) => {
-    const { app, cookie } = await appWithOperatorSession();
+    const { app, headers } = await appWithOperatorSession();
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const response = await app.inject({ method: 'POST', url, headers: { cookie }, payload });
+      const response = await app.inject({ method: 'POST', url, headers, payload });
       expect(response.statusCode).toBe(403);
       expect(response.json()).toEqual({ error: 'forbidden' });
     }
@@ -75,17 +82,17 @@ describe('staff administration with an operator session', () => {
 // Schreibens im Sitzungs-Hook Personen, PINs und Geräte nicht mitöffnet.
 describe('staff administration with an operator session if the session hook let writes through', () => {
   it('lets the probe route write, so the hook lock is lifted here', async () => {
-    const { app, cookie } = await appWithOperatorSession({ liftHookLock: true });
-    const response = await app.inject({ method: 'POST', url: '/probe', headers: { cookie } });
+    const { app, headers } = await appWithOperatorSession({ liftHookLock: true });
+    const response = await app.inject({ method: 'POST', url: '/probe', headers });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ reached: true });
     await app.close();
   });
 
   it.each(WRITES)('still refuses POST %s', async (url, payload) => {
-    const { app, cookie } = await appWithOperatorSession({ liftHookLock: true });
+    const { app, headers } = await appWithOperatorSession({ liftHookLock: true });
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const response = await app.inject({ method: 'POST', url, headers: { cookie }, payload });
+      const response = await app.inject({ method: 'POST', url, headers, payload });
       expect(response.statusCode).toBe(403);
       expect(response.json()).toEqual({ error: 'forbidden' });
     }

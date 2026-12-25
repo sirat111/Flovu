@@ -201,6 +201,7 @@ function nextTemplate(fake: FakeAgentAdmin): VoiceAgentAdmin {
     writeDraft: (ref, spec, options) => fake.writeDraft(ref, asToday(spec), options),
     publish: (ref, version) => fake.publish(ref, version),
     readBack: (ref, version, spec) => fake.readBack(ref, version, asToday(spec)),
+    checkPublished: (ref, version) => fake.checkPublished(ref, version),
     checkLive: (ref, version, spec) => fake.checkLive(ref, version, asToday(spec)),
   };
 }
@@ -218,6 +219,7 @@ function throwingWrites(fake: FakeAgentAdmin, agents: ReadonlySet<string>): Voic
         : fake.writeDraft(ref, spec, options),
     publish: (ref, version) => fake.publish(ref, version),
     readBack: (ref, version, spec) => fake.readBack(ref, version, spec),
+    checkPublished: (ref, version) => fake.checkPublished(ref, version),
     checkLive: (ref, version, spec) => fake.checkLive(ref, version, spec),
   };
 }

@@ -1,4 +1,5 @@
 import {
+  type CreateOrderCheck,
   type NextStep,
   ORDER_NOT_CREATED_OUTCOMES,
   RETELL_COMBO_ANSWER_VARIABLE,
@@ -7,15 +8,23 @@ import {
   RETELL_END_NOT_COMPLETED,
   RETELL_END_ORDER_UNCLEAR,
   RETELL_END_ORDERED,
+  RETELL_ORDER_PART_YES_CONDITION,
+  RETELL_ORDER_REJECTED_TEXT,
   RETELL_ORDER_REQUOTE_TEXT,
   RETELL_ORDER_RESPONSE_VARIABLES,
   RETELL_ORDER_SUMMARY_TEXT,
   RETELL_ORDER_VARIABLES,
   RETELL_ORDER_WAIT_TEXT,
   RETELL_ORDER_YES_CONDITION,
+  RETELL_NO_DESIRED_TIME_TEXT,
   RETELL_QUOTE_OUTCOME_FIELDS,
+  RETELL_QUOTE_PART_FIELDS,
+  RETELL_QUOTE_START_VARIABLE,
   RETELL_QUOTE_VARIABLE_FIELDS,
   RETELL_QUOTE_VARIABLES,
+  RETELL_WAY_OUT_TEXTS,
+  retellOrderPartText,
+  SUMMARY_PART_NUMBERS,
   RetellComboAnswerParameterSchema,
   RetellComboAnswerVariableSchema,
   RetellCreateOrderParametersSchema,
@@ -26,6 +35,8 @@ import {
   type RetellNode,
   type RetellNodeType,
   type RetellSetupRule,
+  type SummaryPartNumber,
+  type SummaryStart,
   type VoiceFunctionName,
 } from '@fluvo/schemas';
 import { type Check, edgesOf, stringsOf, toolRefsOf, VARIABLE } from './check-shared.js';
@@ -42,13 +53,18 @@ const QUOTE = RETELL_QUOTE_VARIABLES;
 // Als Wörterbuch gelesen, damit nach beliebigen Namen gefragt werden kann.
 const ORDER_RESPONSE_VARIABLES: Readonly<Record<string, string>> = RETELL_ORDER_RESPONSE_VARIABLES;
 const QUOTE_VARIABLE_FIELDS: Readonly<Record<string, string>> = RETELL_QUOTE_VARIABLE_FIELDS;
-const QUOTE_OUTCOME_FIELDS: Readonly<Record<string, string>> = RETELL_QUOTE_OUTCOME_FIELDS;
+// Wonach die Kanten hinter dem Angebot verzweigen und was sie in Teilen vorlesen.
+const QUOTE_OUTCOME_FIELDS: Readonly<Record<string, string>> = {
+  ...RETELL_QUOTE_OUTCOME_FIELDS,
+  ...RETELL_QUOTE_PART_FIELDS,
+};
 
 const proceed: NextStep = 'proceed';
 const requote: NextStep = 'requote';
 const offerCombo: NextStep = 'offer_combo';
 const handToHuman: NextStep = 'hand_to_human';
 const alreadyOrdered: (typeof ORDER_NOT_CREATED_OUTCOMES)[number] = 'already_ordered';
+const orderRejected: CreateOrderCheck['outcome'] = 'order_rejected';
 
 // ---------- `create_order` ----------
 
@@ -110,6 +126,10 @@ function hasFinetuneExamples(node: RetellNode): boolean {
   const examples = node['finetune_transition_examples'];
   return examples !== undefined && !(Array.isArray(examples) && examples.length === 0);
 }
+
+// Einen solchen Knoten dürfte Retell überspringen, wenn die Antwort schon gefallen scheint: Der Gast hörte ihn nicht.
+const canBeSkipped = (node: RetellNode): boolean =>
+  node['skippable'] !== undefined && node['skippable'] !== false;
 
 // Die einzige Kante von `from` zum Bestellknoten ist die Ja-Kante eines Gesprächsknotens, der eine der beiden
 // Zusammenfassungen wörtlich spricht. Nur in `edges` antwortet der Gast; immer, sonst, ohne Antwort oder nach einem Wert
@@ -217,6 +237,9 @@ interface Destination {
 }
 
 const endWith = (text: string): Destination => ({ type: 'end', text });
+// Das Angebot wird neu gerechnet, und dessen Antwort nennt dem Gast den Grund. Vorher hört er ganz, dass noch nichts
+// bestellt ist.
+const NEW_QUOTE = 'new_quote';
 
 // Die Kanten des Funktionsknotens in fester Reihenfolge; Retell prüft sie der Reihe nach, die erste zutreffende gewinnt.
 // - Erst der Ausführungsstatus: Bei `failure` legt Retell keine Antwortfelder ab, alte Werte bleiben stehen.
@@ -229,7 +252,10 @@ const endWith = (text: string): Destination => ({ type: 'end', text });
 //   also endet jede unerwartete Antwort hier im Satz „unklar“. Die Sonst-Kante bleibt für alles Übrige, ebenfalls auf
 //   „unklar“.
 // `ok` legt Retell als Text ab, verglichen wird mit "true" bzw. "false".
-const ORDER_EDGES: readonly { readonly when: readonly Equation[]; readonly to: Destination }[] = [
+const ORDER_EDGES: readonly {
+  readonly when: readonly Equation[];
+  readonly to: Destination | typeof NEW_QUOTE;
+}[] = [
   { when: [[ORDER.status, 'failure']], to: endWith(RETELL_END_ORDER_UNCLEAR) },
   { when: [[ORDER.ok, 'false']], to: endWith(RETELL_END_ORDER_UNCLEAR) },
   {
@@ -254,7 +280,15 @@ const ORDER_EDGES: readonly { readonly when: readonly Equation[]; readonly to: D
     to: { type: 'conversation', text: RETELL_ORDER_REQUOTE_TEXT },
   },
   {
-    // Darf auch der globale Knoten „Mensch“ sein: Er ist ein Ende mit genau diesem Satz.
+    // Der Kern hat abgelehnt, etwa weil ein Gericht seit dem Vorlesen ausverkauft ist; angelegt ist nichts. Vor der
+    // Übergabe, denn auch diese Antwort trägt deren nächsten Schritt.
+    when: [
+      [ORDER.ok, 'true'],
+      [ORDER.outcome, orderRejected],
+    ],
+    to: NEW_QUOTE,
+  },
+  {
     when: [
       [ORDER.ok, 'true'],
       [ORDER.next, handToHuman],
@@ -278,9 +312,21 @@ function sameEntries(
 
 // Das Ziel hat die verlangte Art und spricht den verlangten Satz wörtlich; ein Ende spricht ihn auch, sonst endete der
 // Anruf stumm. Ein fehlendes Ziel meldet `dangling_reference`.
-function leadsTo(flow: RetellFlow, edge: RetellEdge, destination: Destination): boolean {
+function leadsTo(
+  flow: RetellFlow,
+  edge: RetellEdge,
+  destination: Destination | typeof NEW_QUOTE,
+): boolean {
   const target = nodeOf(flow, edge.destination_node_id);
   if (target === undefined) return true;
+  if (destination === NEW_QUOTE) {
+    return (
+      target.type === 'function' &&
+      callsQuoteOrder(flow, target.id) &&
+      target['wait_for_result'] === true &&
+      speaksUninterrupted(target, RETELL_ORDER_REJECTED_TEXT)
+    );
+  }
   return (
     target.type === destination.type &&
     (target.type !== 'end' || target['speak_during_execution'] === true) &&
@@ -294,17 +340,21 @@ function leadsTo(flow: RetellFlow, edge: RetellEdge, destination: Destination): 
 const runsExactly = (node: RetellNode, tool: RetellCustomTool): boolean =>
   node.tool_id === tool.tool_id && node.tool_ids === undefined;
 
+// Der Knoten spricht genau diesen Satz, während die Funktion läuft, und der Gast hört ihn ganz.
+const speaksUninterrupted = (node: RetellNode, text: string): boolean =>
+  node.interruption_sensitivity === 0 &&
+  node['speak_during_execution'] === true &&
+  node.instruction?.type === 'static_text' &&
+  node.instruction.text === text;
+
 // Liefe die Funktion im Hintergrund, spräche die KI weiter, bevor der Ausgang feststeht. Beim Warten spricht nur der
 // feste Wartesatz, danach nichts.
 const waitsWithFixedSentence = (node: RetellNode, tool: RetellCustomTool): boolean =>
   node['wait_for_result'] === true &&
-  node.interruption_sensitivity === 0 &&
   tool.speak_during_execution === false &&
   tool.speak_after_execution === false &&
   node['speak_after_execution'] !== true &&
-  node['speak_during_execution'] === true &&
-  node.instruction?.type === 'static_text' &&
-  node.instruction.text === RETELL_ORDER_WAIT_TEXT;
+  speaksUninterrupted(node, RETELL_ORDER_WAIT_TEXT);
 
 // Das Ergebnis landet genau in den festen Variablen, aus den festen Feldern der Antwort.
 const keepsTheFixedAnswer = (tool: RetellCustomTool): boolean =>
@@ -331,10 +381,11 @@ function leadsOnlyToFixedSentences(flow: RetellFlow, node: RetellNode): boolean 
 }
 
 // Die feste Form des Funktionsknotens. Nach dem Anlegen spricht nur noch einer der freigegebenen Sätze, dann endet der
-// Anruf; nur das neue Angebot führt zurück zur Frage nach dem Ja. Weil die Ziele Enden sind, kann danach auch kein
-// globaler Knoten mehr übernehmen und etwa „nicht abschließen“ sagen, obwohl die Bestellung angelegt ist. Das Modell
-// spricht nichts selbst: nicht nach dem Ergebnis, und beim Warten nur den festen Wartesatz. Der Knoten ist nicht
-// unterbrechbar; sonst antwortete das Modell auf eine Unterbrechung frei, während angelegt wird.
+// Anruf; nur das neue Angebot führt zurück zur Frage nach dem Ja, und eine Ablehnung des Kerns zum Angebot. Weil die
+// Ziele Enden sind, kann danach auch kein globaler Knoten mehr übernehmen und etwa „nicht abschließen“ sagen, obwohl die
+// Bestellung angelegt ist. Das Modell spricht nichts selbst: nicht nach dem Ergebnis, und beim Warten nur den festen
+// Wartesatz. Der Knoten ist nicht unterbrechbar; sonst antwortete das Modell auf eine Unterbrechung frei, während angelegt
+// wird.
 function inFixedForm(flow: RetellFlow, node: RetellNode, tool: RetellCustomTool): boolean {
   return (
     runsExactly(node, tool) &&
@@ -371,12 +422,20 @@ function speaksAfterOrder(node: RetellNode): boolean {
   return text !== undefined && mentionsAfterOrder(text);
 }
 
+const WAY_OUT_SENTENCES: ReadonlySet<string> = new Set([
+  ...Object.values(RETELL_WAY_OUT_TEXTS),
+  RETELL_END_NOT_COMPLETED,
+]);
+
 // ---------- Das Angebot ----------
 
-// Das Angebot ist gelungen; nur danach folgt die Zusammenfassung (in der Vorlage die Kante `e_qc_ok`).
-const QUOTE_SUCCEEDED: readonly Equation[] = [
+// Das Angebot ist gelungen, und das Vorlesen beginnt hier: mit der Zusammenfassung (in der Vorlage die Kante `e_qc_ok`)
+// oder bei einer großen Bestellung mit einem Teil. Ohne den Beginn hörte der Gast bei einer großen Bestellung nur die
+// Zahl der Artikel und sagte Ja zu Gerichten, die ihm niemand vorgelesen hat.
+const quoteReads = (start: SummaryStart): readonly Equation[] => [
   [QUOTE.ok, 'true'],
   [QUOTE.next, proceed],
+  [RETELL_QUOTE_START_VARIABLE, start],
 ];
 // Der Server gibt statt des Angebots einen Kombi-Hinweis (in der Vorlage die Kante `e_qc_combo`).
 const COMBO_HINTED: readonly Equation[] = [
@@ -387,9 +446,9 @@ const COMBO_HINTED: readonly Equation[] = [
 // früheren Angebots blieben stehen (in der Vorlage die Kante `e_qc_status`).
 const QUOTE_FAILED: readonly Equation[] = [[QUOTE.status, 'failure']];
 
-// Eine Kante zu einem der Knoten `targetIds` (Zusammenfassung bzw. Kombi-Hinweis) verlangt genau `when` und steht in der Liste ihres Knotens hinter einer Kante,
-// die `failure` abfängt und woandershin führt. Retell prüft der Reihe nach; davor rutschte ein gescheitertes Angebot mit
-// alten Werten durch.
+// Eine Kante zu einem der Knoten `targetIds` (Zusammenfassung, Teil bzw. Kombi-Hinweis) verlangt genau `when` und steht
+// in der Liste ihres Knotens hinter einer Kante, die `failure` abfängt und woandershin führt. Retell prüft der Reihe
+// nach; davor rutschte ein gescheitertes Angebot mit alten Werten durch.
 function afterQuote(
   from: RetellNode,
   edge: RetellEdge,
@@ -407,6 +466,80 @@ function afterQuote(
         (earlier) =>
           asksExactly(earlier, QUOTE_FAILED) && !targetIds.has(earlier.destination_node_id),
       )
+  );
+}
+
+// Die Kante führt vom Teil `part` weiter, wenn der Gast mit ihm einverstanden ist.
+const agreesToPart = (from: RetellNode, edge: RetellEdge, part: SummaryPartNumber): boolean =>
+  speaksFixed(from, retellOrderPartText(part)) &&
+  (from.edges ?? []).includes(edge) &&
+  edge.transition_condition.type === 'prompt' &&
+  edge.transition_condition.prompt === RETELL_ORDER_PART_YES_CONDITION;
+
+// Wer ein gelungenes Angebot erkennt, kennt jeden Teil als Beginn des Vorlesens, je genau einmal, und beginnt dort mit
+// genau diesem Teil; sonst endete das Gespräch mit einer großen Bestellung ohne Erklärung.
+const knowsEveryPart = (flow: RetellFlow, node: RetellNode): boolean => {
+  const edges = edgesOf(node);
+  return (
+    !edges.some((edge) => asksFor(edge, QUOTE.next, proceed)) ||
+    SUMMARY_PART_NUMBERS.every((part) => {
+      const starting = edges.filter((edge) =>
+        asksFor(edge, RETELL_QUOTE_START_VARIABLE, `part_${part}`),
+      );
+      const [edge] = starting;
+      const target = edge === undefined ? undefined : nodeOf(flow, edge.destination_node_id);
+      return (
+        starting.length === 1 &&
+        target !== undefined &&
+        carriesText(target, retellOrderPartText(part))
+      );
+    })
+  );
+};
+
+// Der Knoten nimmt Gerichte auf: Er prüft sie mit `check_menu_item`.
+const takesTheOrder = (flow: RetellFlow, node: RetellNode): boolean =>
+  flow.tools.some((t) => t.name === 'check_menu_item' && toolRefsOf(node).includes(t.tool_id));
+
+// Teil `part` steht genau einmal da, wörtlich, nicht unterbrechbar, nicht überspringbar und nicht von irgendwo
+// erreichbar: nur nach dem Angebot, das mit ihm beginnt, oder nach dem Ja auf den Teil davor. Sein Ja führt genau einmal
+// weiter, zum nächsten Teil oder nach dem letzten zur Zusammenfassung; ob es die gibt, verlangt `order_after_yes`. Will
+// der Gast etwas ändern oder doch nichts bestellen, kommt er auch von hier in die Aufnahme und ans Ende.
+function readsPart(flow: RetellFlow, part: SummaryPartNumber): boolean {
+  const carrying = flow.nodes.filter((node) => carriesText(node, retellOrderPartText(part)));
+  const [node] = carrying;
+  if (node === undefined || carrying.length !== 1) return false;
+  const itself: ReadonlySet<string> = new Set([node.id]);
+  const before = SUMMARY_PART_NUMBERS.find((number) => number === part + 1);
+  const after = SUMMARY_PART_NUMBERS.find((number) => number === part - 1);
+  const nextText = after === undefined ? RETELL_ORDER_SUMMARY_TEXT : retellOrderPartText(after);
+  const next = new Set(flow.nodes.filter((n) => carriesText(n, nextText)).map((n) => n.id));
+  const onwards = edgesOf(node).filter((edge) => next.has(edge.destination_node_id));
+  const [onward] = onwards;
+  const goesOn =
+    after === undefined && next.size === 0
+      ? true
+      : onward !== undefined && onwards.length === 1 && agreesToPart(node, onward, part);
+  const others = edgesOf(node).flatMap((edge) => nodeOf(flow, edge.destination_node_id) ?? []);
+  return (
+    speaksFixed(node, retellOrderPartText(part)) &&
+    node.interruption_sensitivity === 0 &&
+    node['global_node_setting'] === undefined &&
+    node.id !== flow.start_node_id &&
+    !hasFinetuneExamples(node) &&
+    !canBeSkipped(node) &&
+    goesOn &&
+    others.some((n) => takesTheOrder(flow, n)) &&
+    others.some((n) => n.type === 'end') &&
+    flow.nodes.every((from) =>
+      edgesOf(from)
+        .filter((edge) => edge.destination_node_id === node.id)
+        .every(
+          (edge) =>
+            afterQuote(from, edge, itself, quoteReads(`part_${part}`)) ||
+            (before !== undefined && agreesToPart(from, edge, before)),
+        ),
+    )
   );
 }
 
@@ -489,7 +622,7 @@ const quoteStartsEmpty = (flow: RetellFlow): boolean =>
 const quoteOrderToolsOf = (flow: RetellFlow): RetellCustomTool[] =>
   flow.tools.filter((t) => t.name === 'quote_order');
 
-// Die Variablen, nach denen die Kanten hinter dem Angebot verzweigen (`QUOTE_SUCCEEDED`, `QUOTE_FAILED`): Erfolg,
+// Die Variablen, nach denen die Kanten hinter dem Angebot verzweigen (`quoteReads`, `QUOTE_FAILED`): Erfolg,
 // nächster Schritt und Ausführungsstatus.
 const QUOTE_OUTCOME_NAMES: ReadonlySet<string> = new Set([
   ...Object.keys(QUOTE_OUTCOME_FIELDS),
@@ -582,6 +715,9 @@ type OrderRule = Extract<
   RetellSetupRule,
   | 'order_after_yes'
   | 'order_summary_after_quote'
+  | 'order_read_in_full'
+  | 'way_out_honest'
+  | 'desired_time_refused'
   | 'order_args_fixed'
   | 'order_outcome_honest'
   | 'order_sentences_after_order'
@@ -600,8 +736,9 @@ export const ORDER_RULES: Readonly<Record<OrderRule, Check>> = {
   //
   // Jede der beiden Zusammenfassungen hat diese Ja-Kante; ohne sie antwortete das Modell auf das Ja frei, etwa
   // „aufgenommen“, ohne dass etwas angelegt ist. Die neue Zusammenfassung antwortet auf Ändern und Nein wie die
-  // Zusammenfassung. An beiden leiten keine Beispiele der Feinabstimmung: Ein Beispiel „nein“ zum Bestellknoten legte
-  // sonst an der Ja-Bedingung vorbei an.
+  // Zusammenfassung, und an ihr führt eine Kante zurück in die Aufnahme. An beiden leiten keine Beispiele der
+  // Feinabstimmung: Ein Beispiel „nein“ zum Bestellknoten legte sonst an der Ja-Bedingung vorbei an. Keine darf Retell
+  // überspringen.
   //
   // Die Zusammenfassung gibt es: Ohne sie (etwa noch mit dem Text der Vorlage ohne `create_order`) erreichte nur die
   // neue Zusammenfassung den Bestellknoten, und die liegt selbst hinter ihm. Höchstens eine verlangt
@@ -625,13 +762,22 @@ export const ORDER_RULES: Readonly<Record<OrderRule, Check>> = {
       requotes.every((requote) =>
         summaries.every((summary) => answersAlike(summary, requote, node.id)),
       ) &&
-      flow.nodes.filter(carriesAYesQuestion).every((n) => !hasFinetuneExamples(n))
+      summaries.every((summary) =>
+        edgesOf(summary).some((edge) => {
+          const target = nodeOf(flow, edge.destination_node_id);
+          return target !== undefined && takesTheOrder(flow, target);
+        }),
+      ) &&
+      flow.nodes
+        .filter(carriesAYesQuestion)
+        .every((n) => !hasFinetuneExamples(n) && !canBeSkipped(n))
     );
   },
-  // Die Zusammenfassung hört der Gast nur direkt nach einem gelungenen Angebot (`afterQuote`), damit er Ja zu genau dem
-  // Angebot sagt, das angelegt wird. Sie ist kein globaler Knoten, nicht der Startknoten und es gibt sie höchstens
-  // einmal. Gilt nur, wenn ein Knoten `create_order` ruft; sonst legt kein Ja etwas an. Wer die neue Zusammenfassung
-  // erreicht, prüfen `order_sentences_after_order` und `order_outcome_honest`.
+  // Die Zusammenfassung hört der Gast nur direkt nach einem gelungenen Angebot (`afterQuote`) oder nach dem Ja auf den
+  // letzten Teil einer großen Bestellung, damit er Ja zu genau dem Angebot sagt, das angelegt wird. Sie ist kein globaler
+  // Knoten, nicht der Startknoten und es gibt sie höchstens einmal. Gilt nur, wenn ein Knoten `create_order` ruft; sonst
+  // legt kein Ja etwas an. Wer die neue Zusammenfassung erreicht, prüfen `order_sentences_after_order` und
+  // `order_outcome_honest`.
   //
   // Vom Angebot hört der Gast nur diese Zusammenfassung (`quoteSpeaksNothingItself`): Spräche das Modell nach
   // `quote_order` selbst, nennte es das Angebot in eigenen Worten, auch ein gescheitertes, und die Summe nicht als Satz
@@ -649,10 +795,42 @@ export const ORDER_RULES: Readonly<Record<OrderRule, Check>> = {
       flow.nodes.every((from) =>
         edgesOf(from)
           .filter((edge) => summaryIds.has(edge.destination_node_id))
-          .every((edge) => afterQuote(from, edge, summaryIds, QUOTE_SUCCEEDED)),
+          .every(
+            (edge) =>
+              afterQuote(from, edge, summaryIds, quoteReads('summary')) ||
+              agreesToPart(from, edge, 1),
+          ),
       )
     );
   },
+  // Eine große Bestellung liest der Server in Teilen; der Gast hört jeden, der Reihe nach, und erst danach die
+  // Zusammenfassung mit der Frage nach dem Ja. Gilt nur, wenn ein Knoten `create_order` ruft.
+  order_read_in_full: ({ flow }) =>
+    !createsOrder(flow) ||
+    (flow.nodes.every((node) => knowsEveryPart(flow, node)) &&
+      SUMMARY_PART_NUMBERS.every((part) => readsPart(flow, part))),
+  // Kein Ende legt stumm auf: Ohne `speak_during_execution` spricht Retell den Abschiedssatz nicht. Ein Ende, das der Gast
+  // von überall erreicht, spricht einen der festen Sätze: Wer mitten in seiner Bestellung dorthin gerät, hört, dass nichts
+  // bestellt ist. Die Enden nach dem Anlegen prüfen `order_sentences_after_order` und `order_outcome_honest`, jeden
+  // anderen globalen Knoten die Regel zu seinem Satz.
+  way_out_honest: ({ flow }) =>
+    flow.nodes
+      .filter((node) => node.type === 'end' && !speaksAfterOrder(node))
+      .every(
+        (node) =>
+          node['speak_during_execution'] === true &&
+          (node['global_node_setting'] === undefined ||
+            (node.instruction?.type === 'static_text' &&
+              WAY_OUT_SENTENCES.has(node.instruction.text))),
+      ),
+  // Nimmt `quote_order` keine Wunschzeit an, sagt die KI das mit dem festen Satz. Ohne ihn hörte der Gast „notiert“, und
+  // seine Zeit fiele still weg.
+  desired_time_refused: ({ flow }) =>
+    quoteOrderToolsOf(flow).every(
+      (t) =>
+        Object.hasOwn(propertiesOf(t), 'requested_time') ||
+        flow.global_prompt.includes(RETELL_NO_DESIRED_TIME_TEXT),
+    ),
   order_args_fixed: ({ flow }) =>
     createOrderToolsOf(flow).every(
       (t) => RetellCreateOrderParametersSchema.safeParse(t.parameters).success,

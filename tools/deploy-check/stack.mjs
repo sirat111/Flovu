@@ -3,8 +3,9 @@
 // Temp-Ordner, eigener Projektname. Nicht Teil von `pnpm check`: braucht Docker und baut Images.
 //
 // Ablauf: Wegwerf-Zertifikat, Fassung A (erstes Deployment) → solange es liegt, fragt der Türsteher keine
-// Zertifikatsstelle → es weicht, die Adresse zeigt noch nicht hierher: kein Zertifikat, klare Meldung → sie zeigt hierher:
-// der Türsteher holt ein echtes, für beide Rechnernamen → Fassung B → das Lebenszeichen durch den Türsteher zeigt B →
+// Zertifikatsstelle → es weicht, die Adresse zeigt noch nicht hierher: kein Zertifikat, klare Meldung, auch wenn der
+// Türsteher mit einem Ersatz-Zertifikat antwortet → sie zeigt hierher: er holt ein echtes, für beide Rechnernamen →
+// Fassung B → das Lebenszeichen durch den Türsteher zeigt B →
 // Fassung C (Programm wird nie gesund) scheitert, B läuft weiter → Rückroll → A läuft, die Warnung zur
 // umgebauten Datenbank erscheint genau dann, wenn seit A umgebaut wurde → ein alter Einstellungsname in der
 // Server-Umgebungsdatei bricht vor jedem Schritt ab → eine Erlaubnisliste in einer Zeilenform, die Compose womöglich
@@ -15,10 +16,11 @@
 // nur in FLOVU_APP_VERSION; die steckt im ausgelieferten Programm-Bundle, so zeigt die Antwort selbst, welche Fassung läuft.
 //
 // Der Wegwerf-„Server“ bekommt eine Kopie von deploy/ und docker/postgres/init wie ein Server seinen
-// Checkout; Skripte und compose.yml laufen unverändert aus dieser Kopie. Der erste Start geht den Weg des Ernstfalls
+// Checkout; Skripte und Aufstellung laufen aus dieser Kopie. Der erste Start geht den Weg des Ernstfalls
 // (docs/betrieb-ernstfall.md): Das Wegwerf-Zertifikat legt temporary-certificate.sh an. Geändert ist in der Kopie nur die
-// Zertifikatsstelle des Türstehers: eine Attrappe neben ihm (acme-stub.mjs) statt Let's Encrypt, das für die erfundenen
-// Rechnernamen keines ausstellt. Dass Let's Encrypt selbst eines ausstellt, zeigt erst ein echter Server.
+// Zertifikatsstelle des Türstehers samt dem Vertrauen in sie: eine Attrappe neben ihm (acme-stub.mjs) statt Let's Encrypt,
+// das für die erfundenen Rechnernamen keines ausstellt. Für einen Schritt weicht zudem die strenge SNI. Dass Let's Encrypt
+// selbst eines ausstellt, zeigt erst ein echter Server.
 //
 // Die Images müssen lokal mit Digest ansprechbar sein, ohne Registry: Das kann der containerd-Bildspeicher
 // von Docker (in der CI per daemon.json eingeschaltet). Deshalb `--no-pull`; und `--allow-swap`, weil
@@ -62,6 +64,7 @@ import { findBash, posix, scriptSearchPath } from './bash.mjs';
 assertNoLegacyEnv(process.env);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const ONE_OUTPUT = posix(join(ROOT, 'tools', 'deploy-check', 'one-output.sh'));
 // Was ein Server vom Repo braucht; relativ zur Kopie wie im Repo.
 const SERVER_FILES = ['deploy', join('docker', 'postgres', 'init')];
 const BASH = findBash();
@@ -94,6 +97,8 @@ const CA = {
 };
 // Aussteller des Wegwerf-Zertifikats (deploy/server/temporary-certificate.sh).
 const THROWAWAY_ISSUER = 'flovu-wegwerf-zertifikat';
+// Aussteller des Zertifikats, das der Türsteher ohne strenge SNI zeigt, wenn er für einen Namen keines hat.
+const SUBSTITUTE_ISSUER = 'TRAEFIK DEFAULT CERT';
 
 const BUILD_TIMEOUT_MS = 1_800_000;
 // Erstes Deployment: Datenbank und Probe richten sich ein, bevor gesichert wird.
@@ -226,8 +231,8 @@ const envText = (pairs) =>
     .map(([name, value]) => `${name}=${value}\n`)
     .join('');
 
-// Die Kopie des Repos für den Wegwerf-„Server“. Die Zertifikatsstelle steht in der Kopie, nicht in einem Override:
-// deploy.sh soll compose.yml genau so lesen wie auf dem Server.
+// Die Kopie des Repos für den Wegwerf-„Server“. Die Zertifikatsstelle und das Vertrauen in sie stehen in der Kopie, nicht
+// in einem Override: deploy.sh soll genau eine compose.yml lesen, wie auf dem Server.
 function serverCopy() {
   const copy = join(state.tmp, 'repo');
   for (const part of SERVER_FILES) cpSync(join(ROOT, part), join(copy, part), { recursive: true });
@@ -243,6 +248,10 @@ function serverCopy() {
   writeFileSync(settings, parts.join(['    acme:', ...stub, ''].join('\n')));
   // Der Türsteher läuft nicht als Besitzer der Kopie.
   chmodSync(settings, 0o644);
+  // Der Attrappe traut im Container auch wget, wie auf einem Server der echten Zertifikatsstelle.
+  const environment = readFileSync(state.composeFile, 'utf8').split(/^(?= {6}FLOVU_HSTS_SECONDS:)/m);
+  if (environment.length !== 2) fail('compose.yml: Umgebung des Türstehers nicht genau einmal gefunden');
+  writeFileSync(state.composeFile, environment.join(`      SSL_CERT_FILE: /acme/${CA.trusted}\n`));
   const dynamic = join(state.serverDir, 'proxy', 'dynamic');
   for (const file of readdirSync(dynamic)) chmodSync(join(dynamic, file), 0o644);
   chmodSync(dynamic, 0o755);
@@ -347,12 +356,12 @@ function freePort() {
 
 // --- Skripte ---------------------------------------------------------------------------------------
 
-/** Startet deploy.sh oder rollback.sh; liefert { code, output } mit stdout und stderr zusammen. */
+/** Startet deploy.sh oder rollback.sh; liefert { code, output } mit stdout und stderr in der Reihenfolge des Skripts. */
 function script(path, args = [], env = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(BASH, [path, ...args], {
       cwd: state.tmp,
-      env: { ...state.scriptEnv, ...env },
+      env: { ...state.scriptEnv, ...env, BASH_ENV: ONE_OUTPUT },
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -545,6 +554,29 @@ async function checkAddressElsewhere() {
   return findings;
 }
 
+// Gleich nach dem Start antwortet der Türsteher manchmal kurz mit einem Ersatz-Zertifikat, bevor die strenge SNI gilt.
+// Ohne sie tut er es dauerhaft: So trifft die Probe diesen Fall jedes Mal. Als echtes Zertifikat darf er nie durchgehen.
+async function checkSubstituteCertificate() {
+  await authorityRefuses(true);
+  const routes = join(state.serverDir, 'proxy', 'dynamic', 'fluvo.yml');
+  const strict = readFileSync(routes, 'utf8');
+  const loose = strict.replace(/^( +sniStrict:) true$/m, '$1 false');
+  if (loose === strict) fail('proxy/dynamic/fluvo.yml: strenge SNI nicht gefunden');
+  writeFileSync(routes, loose);
+  const result = await temporaryCertificate('remove', { FLOVU_DEPLOY_WAIT_SECONDS: '15' });
+  writeFileSync(routes, strict);
+  const findings = scriptFindings('temporary-certificate remove (Ersatz-Zertifikat)', result, false);
+  if (!/Kein echtes Zertifikat/.test(result.output)) findings.push('Meldung nennt das fehlende Zertifikat nicht');
+  if ((await shownCertificate(PUBLIC_HOST)).issuer !== SUBSTITUTE_ISSUER) {
+    findings.push('Türsteher zeigt kein Ersatz-Zertifikat; der Schritt prüft so nichts');
+  }
+  if ((await throughProxy('A', '/api/health')) === undefined) {
+    findings.push('/api/health antwortet nicht mit Ersatz-Zertifikat; der Schritt prüft so nichts');
+  }
+  return findings;
+}
+
+// Kein Warten beim Restaurant-Namen: Meldet das Skript Erfolg, muss sein Zertifikat schon da sein.
 async function checkRealCertificate() {
   await authorityRefuses(false);
   const findings = scriptFindings('temporary-certificate remove', await temporaryCertificate('remove'), true);
@@ -554,6 +586,11 @@ async function checkRealCertificate() {
   await waitFor('Betreiber-Name: kein Zertifikat der Zertifikatsstelle', async () =>
     (await shownCertificate(OPERATOR_HOST)).trusted,
   );
+  // Hier zählt die Liste der Probe; auf einem Server die im Image. Fehlte sie dort, bemerkte es erst der Ernstfall.
+  const list = await compose('A', ['exec', '-T', 'proxy', 'grep', '-q', 'BEGIN CERTIFICATE', '/etc/ssl/cert.pem'], {
+    allowFail: true,
+  });
+  if (list.code !== 0) findings.push('Image des Türstehers ohne Liste vertrauter Zertifikatsstellen');
   findings.push(...(await runningFindings('A', 'A')));
   return findings;
 }
@@ -882,6 +919,7 @@ try {
     ['deploy A: erstes Deployment, Lebenszeichen zeigt A', checkFirstDeploy],
     ['mit Wegwerf-Zertifikat: keine Anfrage an die Zertifikatsstelle', checkNoRequestYet],
     ['Adresse zeigt noch woanders hin: kein Zertifikat, klare Meldung', checkAddressElsewhere],
+    ['Türsteher antwortet mit Ersatz-Zertifikat: gilt nicht als echtes', checkSubstituteCertificate],
     ['Adresse zeigt hierher: echtes Zertifikat für beide Namen', checkRealCertificate],
     ['deploy B: Lebenszeichen zeigt B, A ist die vorige Fassung', checkSecondDeploy],
     ['deploy C: wird nie gesund, scheitert, B läuft weiter', checkBrokenDeploy],

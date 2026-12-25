@@ -17,6 +17,7 @@ import {
   RETELL_ORDER_RESPONSE_VARIABLES,
   RETELL_ORDER_VARIABLES,
   RETELL_QUOTE_OUTCOME_FIELDS,
+  RETELL_QUOTE_PART_FIELDS,
   RETELL_QUOTE_VARIABLE_FIELDS,
   RETELL_QUOTE_VARIABLES,
   RETELL_MODELS,
@@ -416,25 +417,101 @@ describe('handing over without a broken promise', () => {
     for (const text of prompts) expect(text).toContain('hand_to_human');
   });
 
-  it('has a global way out for a guest who wants a person or complains, ending honestly', () => {
+  // Retell prüft die Kanten dieser Knoten erst nach einem Wort des Gastes. Schwiege die KI, hörte er nur Stille.
+  it('asks instead of falling silent, so that the word of the guest leads to the end', () => {
     const { flow } = generated();
-    const global = flow.nodes.filter((node) => 'global_node_setting' in node);
-    expect(global).toHaveLength(1);
-    const [node] = global;
-    expect(node?.type).toBe('end');
-    expect(node?.instruction?.text ?? '').not.toMatch(PROMISE);
-    expect(JSON.stringify(node?.['global_node_setting'])).toMatch(/Mensch/);
-    expect(JSON.stringify(node?.['global_node_setting'])).toMatch(/beschwer/);
+    for (const id of ['take', 'delivery']) {
+      expect(nodeById(flow, id).instruction?.text, id).toContain(
+        'Ist next_step hand_to_human, sprich say nicht, sondern sag nur: „Hier komme ich leider nicht weiter. Sind Sie noch dran?"',
+      );
+    }
+  });
+
+  // Je Lage ein eigener Satz: „Ihre Bestellung kann ich nicht abschließen“ klänge für einen Gast, der nach seinem Essen
+  // fragt, als sei die geplatzt.
+  it.each([
+    { id: 'end_human', when: /mit einem Menschen sprechen/, says: /Mitarbeiter .* leider nicht/ },
+    {
+      id: 'end_existing_order',
+      when: /schon aufgegebene Bestellung/,
+      says: /schon aufgegebenen Bestellung .* leider nichts/,
+    },
+    { id: 'end_complaint', when: /beschwert sich/, says: /Beschwerde .* leider nicht/ },
+    {
+      id: 'end_not_understood',
+      when: /unverständlich/,
+      says: /leider nicht richtig verstanden/,
+    },
+  ])('ends from anywhere with a sentence of its own at $id', ({ id, when, says }) => {
+    const { flow } = generated();
+    const node = nodeById(flow, id);
+    expect(node.type).toBe('end');
+    expect(node['speak_during_execution']).toBe(true);
+    const text = node.instruction?.text ?? '';
+    expect(text).toMatch(says);
+    expect(text).not.toMatch(PROMISE);
+    expect(text).not.toMatch(/nicht abschließen|aufgenommen/);
+    // Wer mitten in seiner Bestellung in diese Lage kommt, wartete sonst auf ein Essen, das niemand macht.
+    expect(text).toMatch(/[Bb]estellt ist (in diesem Gespräch noch|auch) nichts|nichts bestellt/);
+    expect(JSON.stringify(node['global_node_setting'])).toMatch(when);
+  });
+
+  // „Nicht abschließen“ allein lässt offen, ob das Restaurant die Bestellung trotzdem macht.
+  it('says that nothing is ordered at every end without an order', () => {
+    const { flow } = generated();
+    for (const id of ['end_cancel', 'end_closed', 'end_not_completed']) {
+      expect(nodeById(flow, id).instruction?.text, id).toMatch(
+        /nichts bestellt|nehme ich nichts auf/,
+      );
+    }
+  });
+
+  // Beides gehört zur Bestellung, die gerade läuft.
+  it('does not end over a word about the price or taking back a dish', () => {
+    const { flow } = generated();
+    for (const [id, words] of [
+      ['end_complaint', 'Das ist aber teuer.'],
+      ['end_existing_order', 'Stornieren Sie die Cola wieder.'],
+    ] as const) {
+      const setting = nodeById(flow, id)['global_node_setting'];
+      expect(JSON.stringify(setting), id).toContain(
+        `[{"role":"user","content":${JSON.stringify(words)}}]`,
+      );
+    }
+  });
+
+  it('has no other global way out, and tells their conditions apart', () => {
+    const { flow } = generated();
+    const settings = flow.nodes
+      .filter((node) => 'global_node_setting' in node)
+      .map((node) => node['global_node_setting']);
+    expect(settings).toHaveLength(4);
+    expect(new Set(settings.map((setting) => JSON.stringify(setting))).size).toBe(4);
+  });
+
+  // Gibt Retell eine leere Liste beim Zurücklesen nicht zurück, wie bei `required`, meldete die Gegenprobe eine
+  // Abweichung, und die Vorlage ginge nicht live.
+  it('leaves out a list of examples that would be empty', () => {
+    const { flow } = generated();
+    const settings = flow.nodes.flatMap((node) => {
+      const setting: unknown = node['global_node_setting'];
+      return typeof setting === 'object' && setting !== null ? [{ id: node.id, setting }] : [];
+    });
+    expect(settings).toHaveLength(4);
+    for (const { id, setting } of settings) {
+      for (const field of ['positive_finetune_examples', 'negative_finetune_examples']) {
+        expect(Reflect.get(setting, field), `${id} ${field}`).not.toEqual([]);
+      }
+    }
+    const notUnderstood = settings.find(({ id }) => id === 'end_not_understood')?.setting;
+    expect(Object.keys(notUnderstood ?? {})).toEqual(['condition', 'negative_finetune_examples']);
   });
 
   // Ein Gast, der stockt („Mein Name ist … äh …“), ist nicht unverständlich; sonst endet das Gespräch nach zwei
   // abgeschnittenen Runden ohne Bestellung.
   it('does not take an unfinished sentence for something it cannot understand', () => {
     const { flow } = generated();
-    const setting = flow.nodes.find((node) => 'global_node_setting' in node)?.[
-      'global_node_setting'
-    ];
-    const text = JSON.stringify(setting);
+    const text = JSON.stringify(nodeById(flow, 'end_not_understood')['global_node_setting']);
     expect(text).toContain('zweimaligem Nachfragen unverständlich');
     expect(text).toContain(
       'Ein abgebrochener oder unvollständiger Satz zählt nicht als unverständlich.',
@@ -538,10 +615,10 @@ describe('response variables never carry a stale value', () => {
     }
   });
 
-  // Nur die Nummer und die Zusammenfassung des Angebots hängen am nächsten Schritt: bei `quote_order` am neuen Angebot
-  // (`proceed`), bei `create_order` am neuen Angebot nach einer Preisänderung (`requote`). Ein Knoten, der eine davon
-  // spricht, wird nur über eine Kante erreicht, die `ok == true` und genau diesen Schritt der setzenden Funktion
-  // verlangt.
+  // Nur Nummer, Zusammenfassung und Teile des Angebots hängen am nächsten Schritt: bei `quote_order` am neuen Angebot
+  // (`proceed`), bei `create_order` am neuen Angebot nach einer Preisänderung (`requote`), dort ohne Teile. Ein Knoten,
+  // der etwas davon spricht, wird nur über eine Kante erreicht, die `ok == true` und genau diesen Schritt der setzenden
+  // Funktion verlangt, oder vom Teil davor, der selbst so erreicht wird.
   it('reads the quote only behind the next step on which every answer carries it', () => {
     const { flow } = generated();
     const gates = new Map<string, { ok: string; next: string; steps: string[] }[]>();
@@ -559,12 +636,19 @@ describe('response variables never carry a stale value', () => {
         ]);
       }
     }
-    expect([...gates.keys()].sort()).toEqual(Object.keys(RETELL_QUOTE_VARIABLE_FIELDS).sort());
+    const parts = Object.keys(RETELL_QUOTE_PART_FIELDS);
+    expect([...gates.keys()].sort()).toEqual(
+      [...Object.keys(RETELL_QUOTE_VARIABLE_FIELDS), ...parts].sort(),
+    );
     expect(
       Object.fromEntries(
         [...gates].map(([variable, list]) => [variable, list.map((gate) => gate.steps)]),
       ),
-    ).toEqual({ quote_id: [['proceed'], ['requote']], quote_summary: [['proceed'], ['requote']] });
+    ).toEqual({
+      quote_id: [['proceed'], ['requote']],
+      quote_summary: [['proceed'], ['requote']],
+      ...Object.fromEntries(parts.map((name) => [name, [['proceed']]])),
+    });
 
     const readers = flow.nodes.filter((node) =>
       [...gates.keys()].some((variable) =>
@@ -577,6 +661,7 @@ describe('response variables never carry a stale value', () => {
         (reader.instruction?.text ?? '').includes(`{{${variable}}}`),
       );
       const incoming = flow.nodes
+        .filter((node) => !node.id.startsWith('part_'))
         .flatMap(edgesOf)
         .filter((edge) => edge.destination_node_id === reader.id);
       expect(incoming.length).toBeGreaterThan(0);
@@ -698,13 +783,14 @@ describe('extras, removed ingredients and allergens in the prompt', () => {
     return typeof text === 'string' ? text : '';
   };
 
-  // Die Vorlage nimmt keine Notizen an; ein Satz ueber Notizen liesse die KI eine suchen.
-  it('checks every extra and every removal with check_menu_item, without speaking of notes', () => {
+  // Ein Extra oder „ohne“ kostet oder ändert das Gericht; als Notiz käme es am Preis und an der Prüfung vorbei.
+  it('checks every extra and every removal with check_menu_item, never as a note', () => {
     const text = prompts().join('\n');
     expect(text).toMatch(/check_menu_item jedes Gericht, jedes Extra und jedes „ohne"/);
     // Ein Satz genuegt; ein zweiter, der dasselbe sagt, ist Ballast.
     expect(text).not.toContain('prüfst du immer mit check_menu_item');
-    expect(text).not.toMatch(/Notiz/);
+    expect(text).toMatch(/Keine Notiz sind[^.]*Extras, „ohne"/);
+    expect(text).toContain('Gibt es ein Extra oder „ohne" nicht, wird daraus auch keine Notiz.');
   });
 
   it('after every question replaces only the asked detail and sends everything else about the dish again', () => {
@@ -796,7 +882,10 @@ describe('extras, removed ingredients and allergens in the prompt', () => {
   it('does not confirm a dish again that the system already confirmed', () => {
     const { flow } = generated();
     expect(flow.global_prompt).toContain(
-      '- Vor der Zusammenfassung ist noch nichts bestellt. Sag dann zu dem, was der Gast nennt, nur „notiert", nie „aufgenommen" oder „vorgemerkt", und bestätige keine Zeit und keinen Tag. Hat das System ein Gericht schon bestätigt, bestätigst du es nicht noch einmal.',
+      '- Vor der Zusammenfassung ist noch nichts bestellt. Sag dann zu Gerichten, Name, Adresse, Abholung und Lieferung nur „notiert", nie „aufgenommen" oder „vorgemerkt", und bestätige keine Zeit und keinen Tag.',
+    );
+    expect(flow.global_prompt).toContain(
+      'Hat das System ein Gericht schon bestätigt, bestätigst du es nicht noch einmal.',
     );
   });
 
@@ -834,13 +923,70 @@ describe('extras, removed ingredients and allergens in the prompt', () => {
     expect(text).toContain('„Dazu habe ich leider keine Angabe."');
     expect(text).toContain('„Zu Extras habe ich keine Angabe."');
     expect(text).toContain(
-      'Fragt der Gast nach Spuren oder nennt er eine Allergie oder Unverträglichkeit, sag: „Spuren kann ich leider nicht ausschließen."',
+      'Fragt der Gast nach Spuren, sag: „Spuren kann ich leider nicht ausschließen."',
     );
     const quoted = [...text.matchAll(/„([^“"]*)[“"]/g)].map((m) => m[1] ?? '');
     for (const sentence of quoted) {
       expect(sentence).not.toMatch(/frei von|enthält kein/i);
       expect(sentence).not.toMatch(/verbinde/i);
     }
+  });
+
+  // Notiert wird eine Allergie nie (Gesundheitsangabe). Hörte der Gast das nicht, hielte er die Küche für gewarnt.
+  describe('when the guest names an allergy', () => {
+    const rule = (): string =>
+      generated()
+        .flow.global_prompt.split('\n')
+        .find((line) => line.startsWith('- Nennt der Gast eine Allergie oder Unverträglichkeit')) ??
+      '';
+
+    it('says in every step that it does not reach the kitchen, once per call', () => {
+      expect(rule()).toContain(
+        '„Spuren kann ich leider nicht ausschließen. Eine Allergie oder Unverträglichkeit kann ich leider nicht an die Küche weitergeben."',
+      );
+      expect(rule()).toContain('Den zweiten Satz sagst du nur einmal im Gespräch.');
+    });
+
+    it('writes nothing down, promises nothing and leaves the decision to the guest', () => {
+      expect(rule()).toMatch(/Rate nichts, versprich nichts und notier sie nicht/);
+      expect(rule()).toContain('ob er bestellt, entscheidet der Gast');
+    });
+
+    // Retell prüft die Wege erst nach einem Wort des Gastes. Ein Ja auf „Soll ich das so bestellen?“ legte hier nichts an.
+    it('ends with a question, but never asks whether to order', () => {
+      expect(rule()).toContain(
+        'Schließ immer mit einer Frage: mit der, die noch offen ist, sonst mit „Ist das dann alles?"; ob du bestellen sollst, fragst du hier nie.',
+      );
+    });
+
+    // „Ich möchte bestellen, habe aber eine Nussallergie“: Ohne Gericht fragt die KI sonst nur nach der Bestellung.
+    it('is not silenced by the short question at the start', () => {
+      expect(prompts().join('\n')).toContain(
+        'Sag nichts dazu, auch nichts zu Menge oder Bestellart; nur wenn er eine Allergie nennt, sagst du das dazu Nötige vor der Frage.',
+      );
+    });
+
+    it('still checks a dish, an extra or a "without" named along with it', () => {
+      expect(rule()).toContain(
+        'Nennt er dabei ein Gericht, ein Extra oder „ohne", prüfst du das trotzdem wie sonst',
+      );
+    });
+
+    // „Spuren kann ich nicht ausschließen“ allein klänge, als wäre die Zutat selbst nicht drin.
+    it('says first that it has no information when the guest asks for the ingredients too', () => {
+      expect(rule()).toContain(
+        'Fragt er dabei, was in einem Gericht ist, sag zuerst: „Dazu habe ich leider keine Angabe."',
+      );
+    });
+
+    it('keeps the answer to a mere question about a dish as it is', () => {
+      expect(rule()).toContain(
+        'Fragt er nur, was in einem Gericht ist, ohne eine Allergie zu nennen, gilt nichts davon.',
+      );
+      expect(prompts().join('\n')).toContain(
+        'Fragt der Gast nach Allergenen oder Inhaltsstoffen eines Gerichts, sag: „Dazu habe ich leider keine Angabe."',
+      );
+    });
   });
 });
 
@@ -1009,17 +1155,28 @@ describe('the quote and its arguments', () => {
     });
   });
 
-  it('never asks the model for a phone number, an amount or an identifier of the server', () => {
+  // Die Rufnummer setzt der Server. Nur für einen Gast ohne übermittelte Nummer nimmt das Angebot eine genannte an, und
+  // nur, wenn der Server danach gefragt hat.
+  it('never asks the model for an amount or an identifier of the server, and for a phone number only on demand', () => {
     const names = (tree: Tree | true): string[] =>
       tree === true ? [] : Object.entries(tree).flatMap(([name, sub]) => [name, ...names(sub)]);
     for (const tool of generated().flow.tools) {
       for (const name of names(parameterTree(tool.parameters))) {
+        if (tool.name === 'quote_order' && name === 'contact_phone') continue;
         expect(name, `${tool.name}.${name}`).not.toMatch(
           /phone|cents|total|price|amount|tenant|call_id|conversation|idempotency|actor|channel/i,
         );
         if (tool.name !== 'create_order') expect(name).not.toBe('quote_id');
       }
     }
+    const properties: unknown = toolNamed('quote_order').parameters['properties'];
+    expect(
+      JSON.stringify(
+        typeof properties === 'object' && properties !== null
+          ? Reflect.get(properties, 'contact_phone')
+          : undefined,
+      ),
+    ).toMatch(/auf die Frage des Systems/);
   });
 });
 
@@ -1419,7 +1576,7 @@ describe('the order from the quote to create_order', () => {
   };
 
   it('is a new version of the template', () => {
-    expect(RETELL_TEMPLATE_VERSION).toBe(11);
+    expect(RETELL_TEMPLATE_VERSION).toBe(12);
   });
 
   it('passes the setup check with a node that creates the order', () => {
@@ -1469,8 +1626,9 @@ describe('the order from the quote to create_order', () => {
   });
 
   // Fehlt dem Angebot der Name oder die Straße, fragt die KI mit dem Satz des Servers danach und legt das Angebot
-  // nach der Antwort neu an. Will der Gast doch nichts bestellen, endet das Gespräch ohne Bestellung.
-  it.each(['ask_name', 'ask_street'])(
+  // nach der Antwort neu an. Will der Gast doch nichts bestellen, endet das Gespräch ohne Bestellung; will er etwas
+  // ändern, geht es zurück in die Aufnahme.
+  it.each(['ask_name', 'ask_street', 'ask_phone'])(
     'asks with the sentence of the server on %s and quotes again',
     (step) => {
       const { flow } = generated();
@@ -1498,7 +1656,7 @@ describe('the order from the quote to create_order', () => {
       expect(ask.always_edge).toBeUndefined();
       expect(ask.else_edge?.destination_node_id).toBe(quote?.id);
       const cancel = (ask.edges ?? []).map((edge) => nodeById(flow, edge.destination_node_id));
-      expect(cancel.map((node) => node.type)).toEqual(['end']);
+      expect(cancel.map((node) => node.type)).toEqual(['end', 'subagent']);
       expect(cancel[0]?.instruction?.text ?? '').not.toMatch(/aufgenommen/);
     },
   );

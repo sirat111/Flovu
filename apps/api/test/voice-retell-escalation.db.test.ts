@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, type BuildAppOptions } from '../src/app.js';
 import type { VoiceOptions } from '../src/routes/voice-retell.js';
 import { movableClock } from './helpers/clock.js';
+import { manualDeadline } from './helpers/manual-deadline.js';
 import {
   RETELL_FUNCTIONS_URL,
   RETELL_KEYS,
@@ -214,11 +215,15 @@ describe('POST /api/voice/retell/functions — escalate_to_human', () => {
         openCallbackTicket: async () => ({ unavailable: 'conversation_busy' }),
       }),
     });
+    const deadline = manualDeadline();
     const slow = testApp({
-      functionDeadlineMs: 20,
+      sleep: deadline.sleep,
       checkPortFor: (tenant) => ({
         ...tenantCheckPort(tenant),
-        openCallbackTicket: () => new Promise(() => undefined),
+        openCallbackTicket: () => {
+          deadline.expire();
+          return new Promise(() => undefined);
+        },
       }),
     });
     const before = await ticketCount(tenantA);

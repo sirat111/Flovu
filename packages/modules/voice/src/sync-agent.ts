@@ -7,6 +7,7 @@ import type {
   VoiceAutoPublish,
 } from '@fluvo/schemas';
 import type { VoiceAgentAdminFailure, VoiceAgentRef } from './agent-admin.js';
+import { keepBookedVersion } from './publications.js';
 import {
   at,
   bookPublished,
@@ -49,19 +50,23 @@ export interface AutoPublishInput {
   readonly publishedVersion: number | null;
   readonly publishedTemplateVersion: number | null;
   readonly publishedFrameFingerprint: string | null;
+  // Ein Befehl hat eine frühere Fassung wiederhergestellt; erst ein Befehl schaltet wieder eine neuere live.
+  readonly rolledBack: boolean;
   // Vorlagen-Version und Rahmen des abgeglichenen Entwurfs.
   readonly templateVersion: number;
   readonly frameFingerprint: string;
 }
 
 // Ohne Befehl veröffentlicht wird nur eine reine Kartenänderung: Schalter `data_only`, vom Takt angestoßen, die erste
-// Version per Befehl veröffentlicht, Vorlage und Rahmen (Restaurantname, Server) seitdem unverändert. Alles andere geht
-// nur per Befehl live. Prüfliste und Gegenprobe sind Voraussetzung, bevor diese Regel überhaupt gefragt wird.
+// Version per Befehl veröffentlicht, Vorlage und Rahmen (Restaurantname, Server) seitdem unverändert, keine frühere
+// Fassung wiederhergestellt. Alles andere geht nur per Befehl live. Prüfliste und Gegenprobe sind Voraussetzung, bevor
+// diese Regel überhaupt gefragt wird.
 export function shouldAutoPublish(input: AutoPublishInput): boolean {
   return (
     input.mode === 'data_only' &&
     input.trigger === 'automatic' &&
     input.publishedVersion !== null &&
+    !input.rolledBack &&
     input.publishedTemplateVersion === input.templateVersion &&
     input.publishedFrameFingerprint !== null &&
     input.publishedFrameFingerprint === input.frameFingerprint
@@ -81,6 +86,7 @@ function autoPublishAllowed<S>(
     publishedVersion: row.published_version,
     publishedTemplateVersion: row.published_template_version,
     publishedFrameFingerprint: row.published_frame_fingerprint,
+    rolledBack: row.rolled_back,
     templateVersion: binding.admin.templateVersion,
     frameFingerprint: binding.frameFingerprint(spec),
   });
@@ -311,12 +317,9 @@ async function bookWritten<S>(
   const changed = desired !== held.desired_fingerprint;
   const published = publishedColumns(deps, binding, spec, outcome, written, now);
   const publishFailure = outcome.publishFailure;
-  const booking =
-    publishFailure === undefined
-      ? undefined
-      : failureBooking(held.attempts, publishFailure.error, deps.now());
-  const status: VoiceAgentSyncStatus =
-    booking?.failed === true ? 'failed' : stable ? 'synced' : 'pending';
+  const attempt = attemptAfterWrite(deps, held, publishFailure);
+  const status: VoiceAgentSyncStatus = attempt.failed ? 'failed' : stable ? 'synced' : 'pending';
+  if (outcome.published) await keepBookedVersion(tx, held.id);
   await tx.execute(
     sql`update voice_agent_syncs
            set draft_version = ${outcome.draftVersion}, template_version = ${binding.admin.templateVersion},
@@ -326,13 +329,14 @@ async function bookWritten<S>(
                status = ${status},
                pending_since = ${stable ? sql`null` : at(now)},
                synced_at = ${at(now)}, checked_at = ${at(now)},
-               attempts = ${booking?.attempts ?? 0},
-               last_error_code = ${publishFailure?.error ?? null},
-               next_attempt_at = ${booking?.nextAttempt?.toISOString() ?? null}::timestamptz,
+               attempts = ${attempt.attempts},
+               last_error_code = ${attempt.errorCode},
+               next_attempt_at = ${attempt.nextAttemptAt}::timestamptz,
                lease_until = null, lease_token = null, hold_count = 0, updated_at = ${at(now)}
                ${published}
          where tenant_id = ${TENANT} and id = ${held.id}`,
   );
+  if (outcome.published) await keepBookedVersion(tx, held.id);
   if (publishFailure !== undefined) {
     return run({
       ...providerError(publishFailure),
@@ -353,6 +357,24 @@ async function bookWritten<S>(
   );
 }
 
+// Versuche und Rückzug nach vollständigem Schreiben: Nur ein gescheitertes automatisches Veröffentlichen zählt.
+function attemptAfterWrite(
+  deps: VoiceAgentSyncDeps,
+  held: SyncRow,
+  publishFailure: VoiceAgentAdminFailure | undefined,
+) {
+  if (publishFailure === undefined) {
+    return { failed: false, attempts: 0, errorCode: null, nextAttemptAt: null };
+  }
+  const booking = failureBooking(held.attempts, publishFailure.error, deps.now());
+  return {
+    failed: booking.failed,
+    attempts: booking.attempts,
+    errorCode: publishFailure.error,
+    nextAttemptAt: booking.nextAttempt?.toISOString() ?? null,
+  };
+}
+
 // Was ein automatisch veröffentlichter Entwurf zusätzlich bucht; ohne Veröffentlichen nichts.
 function publishedColumns<S>(
   deps: VoiceAgentSyncDeps,
@@ -365,7 +387,8 @@ function publishedColumns<S>(
   if (!outcome.published) return sql``;
   return sql`, published_version = ${outcome.draftVersion}, published_fingerprint = ${fingerprint},
            published_template_version = ${binding.admin.templateVersion},
-           published_frame_fingerprint = ${binding.frameFingerprint(spec)}, published_at = ${at(now)}`;
+           published_frame_fingerprint = ${binding.frameFingerprint(spec)}, published_at = ${at(now)},
+           live_pending_since = null`;
 }
 
 type WriteOutcome =

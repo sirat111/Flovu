@@ -51,6 +51,18 @@ describe('readLog', () => {
     });
   });
 
+  it('asks for what the operator did, also page by page', async () => {
+    const fetchImpl = reply(200, { entries: [], next: null });
+    await createOwnerLogApi(fetchImpl, 1000).readLog({ actor: 'operator', before: NEXT });
+    const [url] = fetchImpl.mock.calls[0] ?? [];
+    const query = new URL(String(url), 'https://fluvo.invalid').searchParams;
+    expect(Object.fromEntries(query)).toEqual({
+      actor: 'operator',
+      before_at: NEXT.at,
+      before_id: NEXT.id,
+    });
+  });
+
   it('calls 401 an expired session', async () => {
     const result = await createOwnerLogApi(reply(401, { error: 'unauthenticated' }), 1000).readLog(
       {},

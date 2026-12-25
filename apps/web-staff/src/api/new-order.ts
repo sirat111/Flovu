@@ -32,6 +32,7 @@ import {
 } from './http';
 import type { TransportSignal } from '../connectivity/transport-signal';
 import type { GetOrderDetailResult } from './orders';
+import { isStaffAccessRefusal } from './staff-access-name';
 
 // Lesewege der Seite „Neue Bestellung“ (gleiches Muster wie orders.ts): die Karte zum Bestellen,
 // die Orte des Liefergebiets, die Artikelsuche und die Vorschau einer Bestellung. Same-origin
@@ -96,7 +97,8 @@ export type SearchRememberedCustomerResult =
 //    Bestellung entstand, ist offen; wiederholt wird nur mit demselben Schlüssel und demselben Body.
 //    Lieber einmal zu oft gesperrt als eine zweite Bestellung.
 // Code einer sicheren Ablehnung: die des Kerns, dazu `forbidden_origin` (Herkunftsprüfung vor jeder
-// Verarbeitung), `forbidden` (403 mit diesem Code: Die Sitzung darf das nicht, geprüft vor jeder Verarbeitung) und
+// Verarbeitung), `forbidden` (403 mit diesem Code: Die Sitzung darf das nicht; oder ein Fenster mit einem anderen
+// Betreiber-Zugriff als dem des Browsers, beides geprüft vor jeder Verarbeitung) und
 // `unknown` (404 ohne Antwort des Servers, etwa ein Proxy).
 export type CreateRejectionCode = CreateOrderError | 'forbidden_origin' | 'forbidden' | 'unknown';
 
@@ -438,6 +440,10 @@ function isTransportFailure(
 
 async function createOutcomeOf(res: Response): Promise<CreateOrderOutcome> {
   if (res.status === 401) return { status: 'session_expired' };
+  // Im Browser läuft ein anderer Betreiber-Zugriff als der angezeigte (ADR 0075), geprüft vor jeder Verarbeitung.
+  if (isStaffAccessRefusal(res.status)) {
+    return { status: 'rejected', error: 'forbidden', paths: [] };
+  }
   // Nur ID und Nummer zählen: ein neuer Status darf eine angelegte Bestellung nie „unklar“ machen.
   if (res.status === 201) {
     const receipt = await readParsed(res, CreateOrderReceiptSchema);

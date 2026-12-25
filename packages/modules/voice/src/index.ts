@@ -29,7 +29,12 @@ export {
 export { speakCreateOrderCheck } from './speech/create-order.js';
 export { speakMenuItemCheck } from './speech/menu-item.js';
 export { speakOrderQuoteCheck } from './speech/order-quote.js';
-export { speakQuoteSummary, speakSavedQuoteCheck } from './speech/quote-summary.js';
+export {
+  speakReadBack,
+  speakSavedQuoteCheck,
+  summaryPartsOf,
+  type ReadBack,
+} from './speech/quote-summary.js';
 export { speakAddressCheck } from './speech/address.js';
 export { speakOpeningCheck } from './speech/opening.js';
 export { speakCustomerCheck } from './speech/customer.js';
@@ -66,7 +71,12 @@ export {
   readWebhookDecision,
   type WebhookDecisionResult,
 } from './call-log.js';
-export { decideInbound, inboundVariables, type InboundState } from './inbound-decision.js';
+export {
+  acceptWithFallback,
+  acceptWithOrder,
+  decideInbound,
+  type InboundState,
+} from './inbound-decision.js';
 export { registerVoiceAgent, type RegisterVoiceAgentInput } from './register-agent.js';
 export { revokeVoiceAgent, type RevokeVoiceAgentInput } from './revoke-agent.js';
 export {
@@ -113,7 +123,12 @@ export {
   syncVoiceAgent,
   type AutoPublishInput,
 } from './sync-agent.js';
-export { combinePublishResults, publishVoiceAgent } from './publish-agent.js';
+export {
+  combinePublishResults,
+  publishVoiceAgent,
+  type PublishVoiceAgentOptions,
+} from './publish-agent.js';
+export { restoreVoiceAgent } from './restore-agent.js';
 export {
   syncBackoff,
   syncBackoffAfter,
@@ -155,5 +170,12 @@ export {
   type VoiceDriftTimerOptions,
 } from './drift-check.js';
 export { createRetellCallHistory } from './providers/retell/call-history.js';
-export { decideAiIntake, readAiIntakeState, type AiIntakeFacts } from './intake-state.js';
+export type { VoiceProviderCheck, VoiceProviderProbe } from './provider-probe.js';
+export { createRetellProviderProbe } from './providers/retell/probe.js';
+export {
+  decideAiIntake,
+  readAiIntakeState,
+  readAiIntakeSwitch,
+  type AiIntakeFacts,
+} from './intake-state.js';
 export { setAiIntake, type SetAiIntakeResult } from './set-ai-intake.js';

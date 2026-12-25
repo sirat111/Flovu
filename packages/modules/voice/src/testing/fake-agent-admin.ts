@@ -24,7 +24,7 @@ import {
 // (`createFakeFallbackAgentAdmin`), mit dessen Vorlage und Prüfliste; `S` ist die Beschreibung des Agenten.
 
 export type FakeAgentAdminMethod =
-  'createAgent' | 'writeDraft' | 'publish' | 'readBack' | 'checkLive';
+  'createAgent' | 'writeDraft' | 'publish' | 'readBack' | 'checkPublished' | 'checkLive';
 
 export interface FakeAdminCall<S> {
   readonly method: FakeAgentAdminMethod;
@@ -131,8 +131,10 @@ const passesChecklist = (spec: AgentSpec): boolean =>
   checkRetellSetup(buildRetellSetup(spec)).length === 0;
 
 const passesFallbackChecklist = (spec: FallbackAgentSpec): boolean =>
-  checkFallbackSetup(buildFallbackSetup(spec), { transferNumber: spec.transfer_number }).length ===
-  0;
+  checkFallbackSetup(buildFallbackSetup(spec), {
+    restaurantName: spec.restaurant_name,
+    transferNumber: spec.transfer_number,
+  }).length === 0;
 
 // Gegenprobe gegen den geschriebenen Stand: Agent und Ablauf müssen beide dem Soll entsprechen.
 function compare<S>(
@@ -324,6 +326,21 @@ function createFakeAdmin<S>(
       record({ method: 'readBack', agentId: ref.agentId, spec, version, inTransaction });
       if (failure !== undefined) return failed(failure);
       return compare(agents.get(ref.agentId), version, spec);
+    },
+
+    async checkPublished(ref, version) {
+      const { inTransaction, failure } = await begin('checkPublished');
+      record({
+        method: 'checkPublished',
+        agentId: ref.agentId,
+        spec: null,
+        version,
+        inTransaction,
+      });
+      if (failure !== undefined) return failed(failure);
+      const agent = agents.get(ref.agentId);
+      if (agent === undefined || !agent.specs.has(version)) return fail('not_found');
+      return agent.publishedVersions.includes(version) ? { ok: true } : fail('verify_mismatch');
     },
 
     async checkLive(ref, version, spec) {

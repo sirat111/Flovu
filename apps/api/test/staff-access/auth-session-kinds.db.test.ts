@@ -13,6 +13,7 @@ import {
   type StaffAccessStore,
 } from '../../src/staff-access/session-store.js';
 import { seedSignedInSession, type SessionFixture } from '../helpers/auth-fixture.js';
+import { accessNameHeader } from '../helpers/staff-access-name.js';
 import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Zwei Sitzungsarten im Restaurant-Sitzungs-Hook (ADR 0025, ADR 0075 Nachtrag 2026-12-14 Punkt 2 und 5), mit
@@ -59,8 +60,7 @@ async function buildTestApp(store: StaffAccessStore): Promise<TestApp> {
   return { app, reached };
 }
 
-function openAccess(store: StaffAccessStore, tenantId: string): string {
-  const now = new Date();
+function openAccess(store: StaffAccessStore, tenantId: string, now = new Date()): string {
   const ticket = store.issueTicket(
     { accountId: ACCOUNT, tenantId, credentialsMark: '2026-12-14 08:00:00.123456+00' },
     now,
@@ -139,14 +139,18 @@ describe('requireSession with a staff session and an operator access session sid
 
   it('opens nothing with a session value of one kind in the cookie of the other kind', async () => {
     const store = createStaffAccessStore({ randomBytes: (size: number) => randomBytes(size) });
-    const access = openAccess(store, staff.tenantId);
+    const start = new Date();
+    const access = openAccess(store, staff.tenantId, start);
     const { app, reached } = await buildTestApp(store);
     try {
       // Gegenprobe: Im richtigen Cookie öffnet der Zugriffs-Wert die Route.
       const right = await app.inject({
         method: 'GET',
         url: '/probe',
-        headers: { cookie: `${STAFF_ACCESS_COOKIE_NAME}=${access}` },
+        headers: {
+          cookie: `${STAFF_ACCESS_COOKIE_NAME}=${access}`,
+          ...accessNameHeader(staff.tenantId, start),
+        },
       });
       expect(right.statusCode).toBe(200);
       reached.length = 0;

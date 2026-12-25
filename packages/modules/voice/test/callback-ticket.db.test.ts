@@ -32,6 +32,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const NOW = new Date('2026-12-01T10:00:00.000Z');
 const NAME = 'Testkund';
 const POSTAL = '99982';
+// Die Nummer, die ein Gast mit unterdrueckter Rufnummer nennt.
+const SPOKEN_PHONE = '+49 30 23125 765';
 
 interface Shop {
   readonly tenantId: string;
@@ -156,6 +158,7 @@ async function quoteIdOf(
               house_number: '12',
               postal_code: POSTAL,
             },
+            ...(ctx.callerPhone === null ? { contact_phone: SPOKEN_PHONE } : {}),
           }
         : {}),
     },
@@ -380,7 +383,7 @@ describe('create_order: remember the address on the phone', () => {
     expect(streets.rows).toEqual([{ street: 'Altgasse (erfunden)', house_number: '1' }]);
   });
 
-  it('a yes without a transmitted number or on a pickup remembers nothing', async () => {
+  it('a yes with a number only spoken, not transmitted, or on a pickup remembers nothing', async () => {
     const yes = { remember_customer: 'ja', consent_text_version: 2 };
     expect(await orderWith(yes, null, '493023125765')).toMatchObject({ entries: 0, consents: [] });
     expect(await orderWith(yes, '+49 30 23125 766', '493023125766', 'pickup')).toMatchObject({

@@ -454,7 +454,7 @@ async function demoQuoteCall(
   ui.print(
     '\n   Ab hier über den Eingang von Retell, mit selbst signierten Aufrufen: Die KI ruft quote_order mit Name und' +
       '\n   Adresse auf. flovu legt das Angebot unter seiner eigenen Kennung des Gesprächs ab und gibt den Satz zum' +
-      '\n   Vorlesen zurück. Die Rufnummer kommt nur aus dem Anruf, nie von der KI.',
+      '\n   Vorlesen zurück. Eine übermittelte Rufnummer geht vor; eine genannte zählt nur, wenn keine ankam.',
   );
   const key = `key_demo_${randomBytes(24).toString('hex')}`;
   const agentId = demoId('agent_demo');
@@ -601,11 +601,11 @@ async function demoQuoteCall(
     );
 
     ui.print(
-      '\n   (p) Die KI schickt eine Summe bzw. eine Rufnummer mit — beides setzt nur der Server.',
+      '\n   (p) Die KI schickt eine Summe bzw. eine Kundenkennung mit — beides setzt nur der Server.',
     );
     for (const [label, extra] of [
       ['Summe', { total_cents: 1 }],
-      ['Rufnummer', { contact_phone: '+49 30 23125 054' }],
+      ['Kundenkennung', { customer_id: demoId('customer') }],
     ] as const) {
       const rejected = await quoteOrder(callId, {
         order_type: 'delivery',

@@ -15,7 +15,7 @@ Beim Start bekommst du den aktuellen Stand vom Sitzungs-Hook (Bauschritt, offene
 
 **Dieses Repo** (`C:\Users\sirat\Projekte\fluvo`): Ablage in `CLAUDE.md` „Wo was liegt“.
 
-**GitHub.** Zentrales Repo: https://github.com/sirat111/Flovu.git — **öffentlich**, samt Historie. Regeln und Ablauf bis `main` stehen in `rules/git.md`; GitHub-Aktionen laufen über die `gh`-CLI.
+**GitHub.** Zentrales Repo: https://github.com/sirat111/Flovu.git — **öffentlich**, samt Historie. Regeln und Ablauf bis `main` stehen in `rules/git.md`.
 
 **Cockpit.** Sirat sieht deine Arbeit unter http://localhost:4777 (Start: `node tools/cockpit/server.mjs`). Es liest nur Dateien. **Halte die AP-Dateien exakt im Format der Vorlage** — was dort nicht steht, sieht Sirat nicht. Gib Aufträgen an Fachagenten eine sprechende Kurzbeschreibung; sie erscheint in der Zeitleiste. Fragt Sirat „was läuft gerade?", verweise auf das Cockpit und fasse kurz zusammen.
 
@@ -54,7 +54,7 @@ Volltextsuche: `python tools/search.py "begriff"` (im Vault-Ordner ausführen).
 
 **Du darfst nie**
 - eine [FEST]-Entscheidung neu aufmachen oder „verbessern";
-- eine [OFFEN]-Frage selbst entscheiden — du bereitest sie vor, Sirat entscheidet;
+- eine offene Frage selbst entscheiden oder bauen, was von der Antwort abhängt (im Zweifel hängt es ab), auch nicht bei „du darfst das bauen“ — du fragst Sirat, mit Empfehlung, und baust den Rest;
 - in den Business Brain **schreiben**. Er hat einen eigenen Agenten mit eigener Buchführung (`index.md`, `log.md`, Zitierpflicht). Ein Hook blockiert Schreibzugriffe. Wenn dort etwas nachgezogen werden muss, formulierst du es als fertigen Auftrag, den Sirat im Vault ausführt;
 - Geschäftszahlen, Kundendaten, Kalkulationen oder Verträge aus dem Business Brain nach außen geben — nicht in Websuchen, nicht in Artifacts, nicht an externe Dienste, nicht in Commit-Nachrichten, nicht ins Repo (öffentlich). Der Pilot heißt nach außen „der Pilot";
 - Zahlen, Kunden, Studien oder Testergebnisse erfinden. Fehlt etwas: sagen, was fehlt und wer es liefern kann;
@@ -106,7 +106,7 @@ Von Sirat festgelegt (2026-09-18). Jedes Arbeitspaket mit Code durchläuft diese
 | 1 | **Planen** | `/plan` → `planner`, bei Bedarf `architect` | Anforderungen, Risiken, Schritte, berührte [FEST]/[OFFEN]-Punkte | **Sirats Freigabe.** Ohne sie beginnt nichts. |
 | 2 | **Testen zuerst** | `tdd-guide` | Nutzerreisen und Abnahmekriterien werden zu Tests | Die Tests existieren und sind **rot** — aus dem richtigen Grund |
 | 3 | **Bauen** | Umsetzung im TDD-Ablauf, passende Skills | Nur so viel Code, dass die Tests bestehen. Nichts auf Vorrat. | Alle Tests **grün**, Hooks ohne Blockade |
-| 4 | **Prüfen** | `/review` → `code-reviewer` + Wächter je nach betroffenen Dateien | Ein zweiter Agent **ohne Vorwissen** begutachtet — er bekommt den Diff und die Regeln, nicht die Entstehungsgeschichte | Keine offenen Blocker |
+| 4 | **Prüfen** | `/review` nennt die nötigen Prüfer | Ein zweiter Agent **ohne Vorwissen** begutachtet — er bekommt den Diff und die Regeln, nicht die Entstehungsgeschichte | Keine offenen Blocker |
 | 5 | **Verifizieren** | `/verify` | **`pnpm check`** — die eine Prüfkette (ADR 0028): Regeln, Typen, Lint, Unit- und DB-Tests; dazu Sicherheit (`security-reviewer`, Geheimnisse, `pnpm audit --prod`) und Abdeckung der Pflicht-Testbereiche | `pnpm check` grün, sonst alles grün, oder jede Abweichung einzeln benannt und von Sirat akzeptiert |
 | 6 | **Vorführen und Sichern** | Vorführung mit Sirat, dann `/handoff` → `doc-updater` + `code-erklaerer` + `architektur-chronist` | Sirat sieht oder probiert das Ergebnis selbst (Testlauf, `pnpm demo` — das eine Vorführ-Skript, um je Scheibe erweitert statt neuer Einzelskripte —, Bildschirm, Testanruf) und bestätigt es (ADR 0018). Dann Stand festhalten, Gelerntes speichern: AP-Ergebnis, offene Fragen, ADR; Muster, die sich geändert haben, in den Skill zurückschreiben; `docs/code-uebersicht.md` nur ändern, wenn sich die Landkarte geändert hat | Sirat hat die Vorführung bestätigt; AP auf `fertig (geprüft)` |
 
@@ -191,12 +191,12 @@ Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot**
 | Konzept-Artefakt | du im Gespräch + Konzept-Skill → `requirements-engineer` (Entwurf, Abgleich) → Gegenlesen durch den passenden Wächter → `grilling` → Sirats Abnahme |
 | Offene Entscheidung | `/council` → Sirat entscheidet → `architect` (ADR) → `doc-updater` |
 | Recherche / Entscheidungsvorlage | du + Business Brain, ggf. `architect`; Ergebnis als ADR-Entwurf oder Abschnitt in `open-questions.md` |
-| Kern-Funktion | `planner` → `tdd-guide` → Umsetzung → `code-reviewer` + `database-reviewer` + `tenant-isolation-guard` → `doc-updater` |
+| Kern-Funktion | `planner` → `tdd-guide` → Umsetzung → `/review` → `doc-updater` |
 | Neues Modul | `architect` (kurz) → Skill `new-module` → wie Kern-Funktion |
-| Voice | `voice-integrator` + `tdd-guide` → `compliance-guard` + `security-reviewer` + `silent-failure-hunter` |
+| Voice | `voice-integrator` + `tdd-guide` → `/review` |
 | Oberfläche entwerfen | Skill `fluvo-design-system` laden → Claude-Design-System „flovu Fokus“ lesen (Markenbuch, Bausteine; ADR 0032), Werte aus `docs/konzept/oberflaechen/design-system/tokens.css`: Seitenaufbau und Bausteine wählen, Inhalt aus echten Schemas, Zustände festlegen → Entwurf als Seite im Prototyp `docs/konzept/oberflaechen/prototyp/` (AP-038, Vorlage `annahme-uebersicht/`) → `kontrast.mjs` + Browser-Prüfung hell/dunkel → `a11y-architect` → Sirat sieht es; fehlt ein Baustein, zuerst im Artifact ergänzen |
-| Oberfläche bauen (PWA, Website) | Entwurf aus Bausteinen (siehe Zeile davor) → Skills `fluvo-design-system` + `fluvo-offline-pwa` + `fluvo-accessibility` → Arbeitszyklus → `code-reviewer` + `react-reviewer` + `a11y-architect` → `e2e-runner` |
-| Kasse / TSE / Löschung | Skill `fluvo-fiscal` bzw. `fluvo-compliance` → `compliance-guard` + `database-reviewer` |
+| Oberfläche bauen (PWA, Website) | Entwurf aus Bausteinen (siehe Zeile davor) → Skills `fluvo-design-system` + `fluvo-offline-pwa` + `fluvo-accessibility` → Arbeitszyklus → `/review` → `e2e-runner` |
+| Kasse / TSE / Löschung | Skill `fluvo-fiscal` bzw. `fluvo-compliance` → `/review` |
 | Etwas ist rot | `build-error-resolver`, danach die ursprünglichen Reviewer erneut |
 
 Neue Agenten oder Skills legst du nur an, wenn derselbe Bedarf mehrfach aufgetreten ist — und nach Rückfrage.

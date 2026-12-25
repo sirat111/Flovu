@@ -12,9 +12,9 @@
 #   FLOVU_DISK_WATCH_MAX_PERCENT                      Schwelle, Ganzzahl 1–99, Vorgabe 85
 #
 # Die Adressen sind Geheimnisse: curl bekommt sie über stdin (`--config -`), nie in der Befehlszeile, und
-# keine Ausgabe nennt sie; was curl schreibt, wird verworfen. Die Meldung trägt nur Belegung, Art (block
-# oder inode) und Schwelle (ADR 0060): keine Pfade, keine Geräte, keinen Rechnernamen. Ausgabe nur feste
-# Zeilen.
+# keine Ausgabe nennt sie; was curl schreibt und was der Wächter antwortet, erscheint nie. Die Meldung trägt
+# nur Belegung, Art (block oder inode) und Schwelle (ADR 0060): keine Pfade, keine Geräte, keinen
+# Rechnernamen. Ausgabe nur feste Zeilen.
 set -euo pipefail
 
 settings="${1:-/srv/flovu/secrets/disk-watch.env}"
@@ -53,15 +53,22 @@ https_url='^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~%+/-]*)?$'
 [[ -n "$max" ]] || max=85
 [[ "$max" =~ ^[1-9][0-9]?$ ]] || stop "FLOVU_DISK_WATCH_MAX_PERCENT ist keine Ganzzahl von 1 bis 99."
 
-# Kurzes Zeitlimit, zwei Wiederholungen, keine Umleitung, nur https. Angenommen ist nur ein 2xx; eine
-# Umleitung hieße, dass die Meldung nicht angekommen ist. Der Körper der Antwort wird verworfen.
+# Kurzes Zeitlimit, zwei Wiederholungen, keine Umleitung, nur https. Angekommen ist nur ein 2xx mit genau „OK“ als
+# Antwort: Der Wächter antwortet auch auf einen gelöschten Eintrag oder zu viele Rufe mit 200 und sagt es nur im Text
+# (ADR 0060, Nachtrag 2026-12-24; dieselbe Regel wie apps/backup/src/watcher-answer.ts). Hinter der Antwort steht in
+# einer eigenen Zeile der Status. head: Eine längere Antwort ist nie die Bestätigung und füllt so nicht den Speicher.
+# Bei Ende 1 steht in `problem`, woran es lag.
 report() {
-  local status
-  status="$(printf 'url = "%s"\ndata-binary = "%s"\n' "$1" "$2" |
-    curl --silent --fail --output /dev/null --write-out '%{http_code}' --proto '=https' \
-      --connect-timeout 5 --max-time 10 --retry 2 --retry-delay 5 --retry-connrefused \
-      --config - 2>/dev/null)" || return 1
-  [[ "$status" =~ ^2[0-9][0-9]$ ]]
+  local reply status
+  problem='Keine gültige Antwort vom Wächter.'
+  reply="$(printf 'url = "%s"\ndata-binary = "%s"\n' "$1" "$2" |
+    curl --silent --fail --write-out '\n%{http_code}' --proto '=https' \
+      --connect-timeout 5 --max-time 10 --retry 2 --retry-delay 5 --retry-max-time 30 --retry-connrefused \
+      --config - 2>/dev/null | head -c 256)" || return 1
+  status="${reply##*$'\n'}"
+  [[ "$status" =~ ^2[0-9][0-9]$ ]] || return 1
+  problem='Der Wächter hat sie nicht gezählt: Eintrag gelöscht, falsche Adresse oder zu viele Rufe.'
+  [[ "${reply%$'\n'*}" =~ ^[[:space:]]*OK[[:space:]]*$ ]]
 }
 
 # Höchste Belegung in Prozent über die echten Dateisysteme aus `df -P -T -l` (mit -i: Inodes). -1: echte
@@ -91,7 +98,7 @@ highest_of() {
 
 unknown() {
   report "$fail_url" "hoechster=unbekannt art=$1 schwelle=${max}%" ||
-    stop "Belegung nicht lesbar ($1), und die Meldung an den Wächter scheiterte."
+    stop "Belegung nicht lesbar ($1), und die Meldung an den Wächter scheiterte. $problem"
   echo "PLATTENWARNUNG: Belegung nicht lesbar ($1, Schwelle ${max} %), an die Fehler-Adresse gemeldet."
   exit 1
 }
@@ -111,9 +118,9 @@ fi
 
 body="hoechster=${highest}% art=${kind} schwelle=${max}%"
 if ((highest >= max)); then
-  report "$fail_url" "$body" || stop "Meldung an den Wächter gescheitert (Füllstand ${highest} %)."
+  report "$fail_url" "$body" || stop "Meldung an den Wächter gescheitert (Füllstand ${highest} %). $problem"
   echo "PLATTENWARNUNG: höchste Belegung ${highest} % (${kind}), Schwelle ${max} %, an die Fehler-Adresse gemeldet."
 else
-  report "$ok_url" "$body" || stop "Meldung an den Wächter gescheitert (Füllstand ${highest} %)."
+  report "$ok_url" "$body" || stop "Meldung an den Wächter gescheitert (Füllstand ${highest} %). $problem"
   echo "Platte in Ordnung: höchste Belegung ${highest} % (${kind}), Schwelle ${max} %."
 fi

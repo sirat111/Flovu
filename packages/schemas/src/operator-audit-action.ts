@@ -3,7 +3,7 @@ import { CustomerAccessEndReasonSchema } from './customer-access.js';
 import { OperatorBillingDetailFieldSchema } from './operator-billing-details.js';
 
 // Handlungen im Protokoll des Betreiber-Bereichs (ADR 0071 Punkt 6): eine feste Liste statt eines Namensmusters.
-// Dieselbe Liste steht wörtlich als CHECK auf `operator_audit_log.action` (Migration 0065); eine neue Handlung braucht
+// Dieselbe Liste steht wörtlich als CHECK auf `operator_audit_log.action` (Migration 0075); eine neue Handlung braucht
 // deshalb eine neue Migration, und die Datenbank lässt nichts Unbekanntes zu. Weder ein Name noch ein Satz gelangt so
 // ins Protokoll.
 
@@ -24,10 +24,12 @@ export type OperatorSignInFailureAction = (typeof OPERATOR_SIGN_IN_FAILURE_ACTIO
 
 // Handlungen, die einen Kunden betreffen (ADR 0069, Nachtrag 2026-12-10): Vertrag und Rechnungsdaten gehören je zu
 // einem Restaurant, der Eintrag nennt dessen Kennung. Die Preisliste gilt für alle und nennt keinen. Ebenso Beginn und
-// Ende des Zugriffs auf den Betrieb eines Kunden (ADR 0075 Punkt 4, Migration 0065): Konto, Restaurant und Zeit.
+// Ende des Zugriffs auf den Betrieb eines Kunden (ADR 0075 Punkt 4, Migration 0065): Konto, Restaurant und Zeit. Dazu
+// die Anfrage davor (Migration 0075), damit auch ein angefragter und nie benutzter Zugriff im Protokoll steht.
 export const OPERATOR_CUSTOMER_AUDIT_ACTIONS = [
   'operator.contract_versioned',
   'operator.billing_details_changed',
+  'operator.customer_access_requested',
   'operator.customer_access_started',
   'operator.customer_access_ended',
 ] as const;

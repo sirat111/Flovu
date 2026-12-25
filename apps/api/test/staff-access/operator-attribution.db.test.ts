@@ -14,6 +14,7 @@ import {
   seedOrderableItem,
   type DbClient,
 } from '@fluvo/db/testing';
+import { STAFF_ACCESS_NAME_HEADER } from '@fluvo/schemas';
 import { seedSignedInSession, type SessionFixture } from '../helpers/auth-fixture.js';
 import { amendQuantity } from '../helpers/changed-bon-fixture.js';
 import { insertBrokenDelivery } from '../helpers/incomplete-order-fixture.js';
@@ -394,7 +395,7 @@ describe('the operator acts in a restaurant and is named as the operator', () =>
       const detail = await h.app.inject({
         method: 'GET',
         url: `/api/orders/${orderId}`,
-        headers: { cookie: access.cookie },
+        headers: { cookie: access.cookie, [STAFF_ACCESS_NAME_HEADER]: access.name },
       });
       expect(detail.statusCode).toBe(200);
       const notice: unknown = Reflect.get(detail.json(), 'reprint_notice');
@@ -515,7 +516,11 @@ describe('the operator acts in a restaurant and is named as the operator', () =>
       const orderB = await receivedOrder(b);
       const access = openOperatorAccess(h, a.tenantId);
       const getAs = (url: string): Promise<LightMyRequestResponse> =>
-        h.app.inject({ method: 'GET', url, headers: { cookie: access.cookie } });
+        h.app.inject({
+          method: 'GET',
+          url,
+          headers: { cookie: access.cookie, [STAFF_ACCESS_NAME_HEADER]: access.name },
+        });
 
       for (const path of ['', '/history']) {
         // Gegenprobe: Die eigene Bestellung von A liest der Betreiber.

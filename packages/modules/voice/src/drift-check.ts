@@ -3,6 +3,7 @@ import { listTenantsWithDueVoiceDrift, sql, type Tx } from '@fluvo/db';
 import type { VoiceAgentAdminError, VoiceAgentRole } from '@fluvo/schemas';
 import type { VoiceAgentRef } from './agent-admin.js';
 import { reachedNewOverdueStep } from './overdue.js';
+import { ROLLED_BACK } from './publications.js';
 import {
   activeAgent,
   at,
@@ -22,13 +23,16 @@ import {
 // lokalen Fingerabdruck vergleicht. Je Restaurant: in einer Transaktion Stand und Soll-Stand lesen (wie der Abgleich ihn
 // bildet), ausserhalb jeder Transaktion die veroeffentlichte Version beim Anbieter pruefen, dann buchen, wann geprueft
 // wurde. Zurueckgelesen wird nur, wenn die veroeffentlichte Fassung der abgeglichenen und dem Soll von jetzt entspricht;
-// sonst steht ein Veroeffentlichen oder ein Abgleich aus, und der Vergleich saehe eine Abweichung, die keine ist.
+// sonst steht ein Veroeffentlichen oder ein Abgleich aus, und der Vergleich saehe eine Abweichung, die keine ist. Gilt
+// eine per Befehl wiederhergestellte fruehere Fassung, weicht sie gewollt ab: Geprueft wird dann nur, ob der Anbieter sie
+// noch als veroeffentlicht fuehrt.
 // Eine Abweichung geht nur an den Meldeweg; repariert oder veroeffentlicht wird nichts (repariert wird per Befehl).
 //
 // Die Pruefung des Tages gilt als abgeschlossen (`live_checked_at`), wenn der Anbieter geantwortet hat, wenn ein
 // Veroeffentlichen aussteht, wenn sich die Einrichtung nicht bauen laesst, wenn kein passender aktiver Agent da ist und
 // nach einem Wurf: So belegt kein Restaurant dauerhaft einen Platz. Steht das Veroeffentlichen seit einem Tag aus
-// (`live_pending_since`), meldet jeder Tageslauf `publish_pending_stale`. Ein Fehler, den Warten behebt (auch
+// (`live_pending_since`), meldet jeder Tageslauf `publish_pending_stale`; gilt so lange eine wiederhergestellte Fassung,
+// `restored_version_stale`. Ein Fehler, den Warten behebt (auch
 // Drosselung), haelt das Restaurant eine Stunde zurueck (`live_retry_at`), damit gestoerte Restaurants die uebrigen
 // nicht verdraengen; ist die letzte abgeschlossene Pruefung (ohne eine: das Veroeffentlichen) 48 Stunden alt, meldet
 // `drift_overdue`, danach je weiteren Tag einmal.
@@ -97,6 +101,7 @@ type LiveRow = {
   readonly published_version: number | null;
   readonly published_fingerprint: string | null;
   readonly synced_fingerprint: string | null;
+  readonly rolled_back: boolean;
   // Als Millisekunden, nicht als Zeitstempel: Rohe Abfragen liefern Zeitstempel als Text.
   readonly last_checked_ms: number | null;
   readonly retry_ms: number | null;
@@ -122,6 +127,9 @@ type Start<S> =
       readonly lastChecked: Date;
       // Der vorige Lauf nach einem Fehler, den Warten behebt.
       readonly lastRetry: Date | null;
+      // Es gilt eine per Befehl wiederhergestellte Fassung: Sie weicht gewollt vom Soll ab; geprueft wird nur, ob der
+      // Anbieter sie noch als veroeffentlicht fuehrt. `since`: seit dem Rueckweg.
+      readonly restored: { readonly since: Date | null } | undefined;
     };
 
 const dateOf = (ms: number | null): Date | null => (ms === null ? null : new Date(ms));
@@ -172,6 +180,7 @@ async function readStart<S>(tx: Tx, binding: AgentRoleBinding<S>, now: Date): Pr
       ? undefined
       : await tx.execute<LiveRow>(
           sql`select id, provider_flow_id, status, published_version, published_fingerprint, synced_fingerprint,
+                     ${ROLLED_BACK} as rolled_back,
                      (extract(epoch from coalesce(live_checked_at, published_at)) * 1000)::float8
                        as last_checked_ms,
                      (extract(epoch from live_retry_at) * 1000)::float8 as retry_ms,
@@ -196,10 +205,10 @@ async function readStart<S>(tx: Tx, binding: AgentRoleBinding<S>, now: Date): Pr
     await bookLiveChecked(tx, row.id, row.published_version, now, undefined, binding.role);
     return { kind: 'spec_invalid' };
   }
-  if (
+  const outOfDate =
     row.published_fingerprint !== row.synced_fingerprint ||
-    binding.fingerprint(spec) !== row.published_fingerprint
-  ) {
+    binding.fingerprint(spec) !== row.published_fingerprint;
+  if (outOfDate && !row.rolled_back) {
     return {
       kind: 'pending',
       rowId: row.id,
@@ -215,8 +224,12 @@ async function readStart<S>(tx: Tx, binding: AgentRoleBinding<S>, now: Date): Pr
     spec,
     lastChecked: dateOf(row.last_checked_ms) ?? now,
     lastRetry: row.retry_ms === null ? null : new Date(row.retry_ms - RETRY_AFTER_MS),
+    restored: row.rolled_back ? { since: dateOf(row.pending_ms) } : undefined,
   };
 }
+
+const pendingForADay = (since: Date | null, now: Date): boolean =>
+  since !== null && now.getTime() - since.getTime() >= PENDING_STALE_MS;
 
 // Ein Veroeffentlichen steht aus: kein Anruf beim Anbieter. Steht es seit einem Tag aus, geht das an den Meldeweg; der
 // Tageslauf meldet so einmal am Tag.
@@ -227,10 +240,10 @@ function pendingPublish(
   role: VoiceAgentRole,
   code: RoleCode,
 ): TimerTenantResult {
-  const stale =
-    start.pendingSince !== null && now.getTime() - start.pendingSince.getTime() >= PENDING_STALE_MS;
   return {
-    ...(stale ? { notices: [{ code: code('publish_pending_stale') }] } : {}),
+    ...(pendingForADay(start.pendingSince, now)
+      ? { notices: [{ code: code('publish_pending_stale') }] }
+      : {}),
     logs: [{ level: 'info', code: code('drift_skipped_pending') }],
     afterNotices: async () => {
       await scope.transaction((tx) =>
@@ -272,7 +285,11 @@ async function checkDriftForRole<S>(
     return { logs: [{ level: 'info', code: code('spec_invalid') }] };
   if (start.kind === 'pending') return pendingPublish(scope, start, now, binding.role, code);
 
-  const checked = await binding.admin.checkLive(start.ref, start.version, start.spec);
+  const { restored } = start;
+  const checked =
+    restored === undefined
+      ? await binding.admin.checkLive(start.ref, start.version, start.spec)
+      : await binding.admin.checkPublished(start.ref, start.version);
   const status =
     !checked.ok && 'httpStatus' in checked && checked.httpStatus !== undefined
       ? { httpStatus: checked.httpStatus }
@@ -309,10 +326,13 @@ async function checkDriftForRole<S>(
 
   const book = async (): Promise<void> => {
     await scope.transaction((tx) =>
-      bookLiveChecked(tx, start.rowId, start.version, now, false, binding.role),
+      bookLiveChecked(tx, start.rowId, start.version, now, restored !== undefined, binding.role),
     );
   };
   if (checked.ok) {
+    if (restored !== undefined && pendingForADay(restored.since, now)) {
+      return { notices: [{ code: code('restored_version_stale') }], afterNotices: book };
+    }
     await book();
     return {};
   }

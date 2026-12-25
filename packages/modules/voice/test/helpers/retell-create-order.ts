@@ -11,13 +11,14 @@ import { edgesOf, generated } from './retell-setup.js';
 
 // Die Vorlage nimmt die Bestellung bis zum Anlegen auf: Nach dem Ja auf die Zusammenfassung ruft ein Funktionsknoten
 // `create_order` mit der festen Nummer des Angebots. Seine Kanten stehen in fester Reihenfolge (Ausführungsstatus,
-// `ok == false`, schon bestellt, angelegt, neues Angebot, Übergabe, Auffangkante auf `success`, sonst) und führen bis auf
-// das neue Angebot je auf ein Ende mit einem festen Satz. Die Hilfe kennt die Kennungen der Knoten und Kanten, an denen
-// die Tests der Prüfliste genau eine Stelle verderben; die gültige Form selbst baut die Vorlage.
+// `ok == false`, schon bestellt, angelegt, neues Angebot, abgelehnt, Übergabe, Auffangkante auf `success`, sonst) und
+// führen je auf ein Ende mit einem festen Satz; nur das neue Angebot und die Ablehnung, nach der neu gerechnet wird,
+// gehen weiter. Die Hilfe kennt die Kennungen der Knoten und Kanten, an denen die Tests der Prüfliste genau eine Stelle
+// verderben; die gültige Form selbst baut die Vorlage.
 
 export const CREATE_ORDER_TOOL_ID = 't_create_order';
 
-// Knoten der Vorlage. `end_not_completed` ist der globale Knoten „Mensch“.
+// Knoten der Vorlage.
 export const NODE = {
   take: 'take',
   quote: 'quote',
@@ -26,11 +27,23 @@ export const NODE = {
   quoteRetryCheck: 'quote_retry_check',
   quoteAgain: 'quote_again',
   quoteAsk: 'quote_ask',
+  quoteRejected: 'quote_rejected',
   hintBack: 'hint_back',
   comboHint: 'combo_hint',
   comboAnswer: 'combo_answer',
   summary: 'summary',
+  part1: 'part_1',
+  part2: 'part_2',
+  part3: 'part_3',
+  part4: 'part_4',
+  part5: 'part_5',
+  part6: 'part_6',
   endCancel: 'end_cancel',
+  endClosed: 'end_closed',
+  endHuman: 'end_human',
+  endExistingOrder: 'end_existing_order',
+  endComplaint: 'end_complaint',
+  endNotUnderstood: 'end_not_understood',
   endNotCompleted: 'end_not_completed',
   order: 'order',
   endOrdered: 'end_ordered',
@@ -42,6 +55,7 @@ export const NODE = {
 // Die Knoten hinter dem Funktionsknoten, die nur nach dem Anlegen sprechen.
 const BEHIND_ORDER: ReadonlySet<string> = new Set([
   NODE.order,
+  NODE.quoteRejected,
   NODE.endOrdered,
   NODE.requote,
   NODE.endUnclear,
@@ -55,6 +69,7 @@ export const ORDER_EDGE = {
   alreadyOrdered: 'e_order_already',
   proceed: 'e_order_proceed',
   requote: 'e_order_requote',
+  rejected: 'e_order_rejected',
   human: 'e_order_human',
   success: 'e_order_success',
   otherwise: 'e_order_else',
@@ -172,6 +187,14 @@ export function orderEdges(): RetellEdge[] {
         [v.next, 'requote'],
       ],
       NODE.requote,
+    ),
+    byValues(
+      ORDER_EDGE.rejected,
+      [
+        [v.ok, 'true'],
+        [v.outcome, 'order_rejected'],
+      ],
+      NODE.quoteRejected,
     ),
     byValues(
       ORDER_EDGE.human,

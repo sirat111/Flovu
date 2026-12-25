@@ -127,3 +127,7 @@ Zur Auslieferung der Restaurant-App:
 3. **Eine fehlende Teil-Datei unter `/assets/` ist 404** statt der App-Hülle: Als HTML mit Status 200 legte ein Service Worker sie mitten in einer Auslieferung als Programmteil ab.
 
 Verworfen: Verdichten am Türsteher (träfe ohne Ausnahmeliste auch API und Live-Meldung, rechnet bei jedem Abruf neu) und `@fastify/compress` (neue Abhängigkeit, gleicher Nachteil). `no-store` (Punkt 6) bleibt unverändert.
+
+## Nachtrag 2026-12-25 zu Punkt 8 (angenommen, Sirat, 2026-12-25)
+
+Die Browser-Tests laufen weiter in Chromium gegen den Server ohne TLS. Dazu kommt einmal in der Woche eine Auswahl in **WebKit**, der Grundlage von Safari, über `https`: WebKit verwirft `Secure`-Cookies auf `http://127.0.0.1`. Ein kleiner TLS-Vorsatz (`tools/e2e/tls-front.mjs`) mit einem je Lauf erzeugten Wegwerf-Zertifikat steht vor dem unveränderten Server; die Cookies der App bleiben, wie sie sind. Der Lauf ist kein Tor für den Merge.

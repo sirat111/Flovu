@@ -1,5 +1,6 @@
 import {
   CallerPhoneSchema,
+  RetellEndedCallSchema,
   RetellFunctionCallSchema,
   RetellWebhookSchema,
   VoiceCallEventSchema,
@@ -39,13 +40,26 @@ function isKnownIgnored(name: string): boolean {
   return KNOWN_IGNORED.has(name) || name.startsWith(KNOWN_IGNORED_PREFIX);
 }
 
-function rejected(reason: VoiceCallEventRejection, callId: string | null): VoiceCallEventReading {
+type EventReading =
+  | Extract<VoiceCallEventReading, { readonly ok: true }>
+  | Omit<Extract<VoiceCallEventReading, { readonly ok: false }>, 'ended_call'>;
+
+function rejected(reason: VoiceCallEventRejection, callId: string | null): EventReading {
   return { ok: false, reason, call_id: callId };
+}
+
+function endedCallOf(
+  body: unknown,
+): { provider_call_id: string; provider_agent_id: string } | null {
+  const ended = RetellEndedCallSchema.safeParse(body);
+  if (!ended.success) return null;
+  const { call_id, agent_id } = ended.data.call;
+  return { provider_call_id: call_id, provider_agent_id: agent_id };
 }
 
 // Was das neutrale Schema nicht annimmt (etwa ein Zeitstempel jenseits des gueltigen Datums), ist `invalid_time`:
 // Kennungen und Form sind zu diesem Zeitpunkt schon geprueft.
-function checkedEvent(name: string, event: VoiceCallEvent, callId: string): VoiceCallEventReading {
+function checkedEvent(name: string, event: VoiceCallEvent, callId: string): EventReading {
   const checked = VoiceCallEventSchema.safeParse(event);
   return checked.success
     ? { ok: true, name, known: true, event: checked.data }
@@ -53,6 +67,11 @@ function checkedEvent(name: string, event: VoiceCallEvent, callId: string): Voic
 }
 
 export function readRetellCallEvent(body: unknown): VoiceCallEventReading {
+  const read = readEvent(body);
+  return read.ok ? read : { ...read, ended_call: endedCallOf(body) };
+}
+
+function readEvent(body: unknown): EventReading {
   const parsed = RetellWebhookSchema.safeParse(body);
   if (!parsed.success) return rejected('malformed', null);
   const { event, call } = parsed.data;

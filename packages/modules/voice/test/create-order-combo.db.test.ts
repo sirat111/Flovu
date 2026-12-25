@@ -92,8 +92,12 @@ async function answerOf(
   change: Partial<CheckCallDeps> = {},
 ): Promise<OrderCheckAnswer> {
   const ctx = { callId, now: NOW, callerPhone: PHONE };
-  const answer = await handleFunctionCall(call, ctx, deps(shop.tenantId, change));
-  if ('unavailable' in answer) throw new Error('expected an answer');
+  let failure: unknown;
+  const report: CheckCallDeps['report'] = (_, error) => (failure = error);
+  const answer = await handleFunctionCall(call, ctx, deps(shop.tenantId, { report, ...change }));
+  if ('unavailable' in answer) {
+    throw new Error(`expected an answer, got ${answer.unavailable}`, { cause: failure });
+  }
   expect(OrderCheckAnswerSchema.safeParse(answer).success).toBe(true);
   return answer;
 }

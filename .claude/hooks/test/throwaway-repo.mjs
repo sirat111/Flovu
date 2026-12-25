@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const SLOW_CLOCK = ['--import', new URL('slow-clock.mjs', import.meta.url).href];
+
 export const REPO = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
 export const HOOK = join(REPO, '.claude', 'hooks', 'session-start.mjs');
 // So lange wartet Claude Code auf den Start-Hook (.claude/settings.json); danach verwirft es dessen Text.
@@ -114,21 +116,22 @@ const hookEnv = (project, env) => ({
   ...env,
 });
 
-export function runHook(project, { cwd = project, hook = HOOK, input = {}, env = {} } = {}) {
+/** `realClock` nur für Tests, die die Fristen des Hooks selbst prüfen; allen anderen dürfen sie nicht ablaufen. */
+export function runHook(project, { cwd = project, hook = HOOK, input = {}, env = {}, realClock = false } = {}) {
   const begin = performance.now();
-  const result = spawnSync(process.execPath, [hook], {
+  const result = spawnSync(process.execPath, [...(realClock ? [] : SLOW_CLOCK), hook], {
     input: hookInput(cwd, input),
     env: hookEnv(project, env),
     encoding: 'utf8',
-    timeout: HOOK_TIMEOUT_MS,
+    ...(realClock && { timeout: HOOK_TIMEOUT_MS }),
   });
   return { status: result.status, output: result.stdout, stderr: result.stderr, ms: performance.now() - begin };
 }
 
 /** Wie `runHook`, aber ohne zu warten, damit mehrere Starts nebeneinander laufen. */
-export function startHook(project) {
+export function startHook(project, env = {}) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [HOOK], { env: hookEnv(project, {}), stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [...SLOW_CLOCK, HOOK], { env: hookEnv(project, env), stdio: ['pipe', 'pipe', 'pipe'] });
     let output = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => (output += chunk));

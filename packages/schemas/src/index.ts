@@ -1894,8 +1894,12 @@ export { StoredIdSchema, type FieldIssue, fieldIssuesOf } from './http/read-shar
 export {
   OwnerLogAreaSchema,
   type OwnerLogArea,
+  OwnerLogActorFilterSchema,
+  type OwnerLogActorFilter,
   OwnerLogEventTypeSchema,
   type OwnerLogEventType,
+  OwnerLogOperatorStepSchema,
+  type OwnerLogOperatorStep,
   OWNER_LOG_AREA,
   ownerLogTypesOf,
   OWNER_LOG_PAGE_LIMIT,
@@ -2041,7 +2045,15 @@ export {
   type CreateOrderCheck,
   QuotedTermsSchema,
   type QuotedTerms,
+  MAX_SPOKEN_NOTE_LENGTH,
   MAX_SUMMARY_LENGTH,
+  MAX_SUMMARY_PART_LENGTH,
+  SUMMARY_PART_NUMBERS,
+  type SummaryPartNumber,
+  SUMMARY_STARTS,
+  type SummaryStart,
+  SummaryPartsSchema,
+  type SummaryParts,
   MAX_WISHED_COMBOS,
   MAX_COMBO_PART_NAMES,
   ComboAnswerSchema,
@@ -2098,7 +2110,9 @@ export {
   RETELL_SIGNATURE_PATTERN,
   RETELL_DIGEST_HEX_LENGTH,
   RETELL_MAX_SKEW_MS,
+  RetellEndedCallSchema,
   RetellWebhookSchema,
+  type RetellEndedCall,
   type RetellWebhook,
   RetellInboundSchema,
   type RetellInbound,
@@ -2155,9 +2169,16 @@ export {
   RETELL_QUOTE_VARIABLES,
   RETELL_QUOTE_VARIABLE_FIELDS,
   RETELL_QUOTE_OUTCOME_FIELDS,
+  RETELL_QUOTE_START_VARIABLE,
+  RETELL_QUOTE_PART_FIELDS,
+  retellOrderPartText,
+  RETELL_NO_NEW_ALLERGY_CONDITION,
+  RETELL_ORDER_PART_YES_CONDITION,
+  RETELL_NO_DESIRED_TIME_TEXT,
   RETELL_ORDER_RESPONSE_VARIABLES,
   RETELL_ORDER_YES_CONDITION,
   RETELL_ORDER_SUMMARY_TEXT,
+  RETELL_ORDER_REJECTED_TEXT,
   RETELL_ORDER_REQUOTE_TEXT,
   RETELL_ORDER_WAIT_TEXT,
   RETELL_COMBO_ANSWER_VARIABLE,
@@ -2168,6 +2189,7 @@ export {
   RETELL_END_ORDER_UNCLEAR,
   RETELL_END_ALREADY_ORDERED,
   RETELL_SETUP_RULES,
+  RETELL_WAY_OUT_TEXTS,
   RetellCreateOrderParametersSchema,
   RetellComboAnswerParameterSchema,
   RetellComboAnswerVariableSchema,
@@ -2222,6 +2244,8 @@ export {
   type SyncVoiceAgentResult,
   PublishVoiceAgentResultSchema,
   type PublishVoiceAgentResult,
+  RestoreVoiceAgentResultSchema,
+  type RestoreVoiceAgentResult,
 } from './voice-agent-sync.js';
 export {
   RetellFlowVersionSchema,
@@ -2258,6 +2282,7 @@ export {
 export {
   RetellListCallsItemSchema,
   RetellListCallsPageSchema,
+  RetellPageSchema,
   type RetellListCallsItem,
   type RetellListCallsPage,
 } from './voice-retell.js';
@@ -2292,4 +2317,10 @@ export {
 } from './ai-intake.js';
 
 // Zugriff des Betreibers im Browser: Name des Merkers und Seiten des Einloese-Wegs, geteilt von Server und App
-export { STAFF_ACCESS_MARK_COOKIE_NAME, STAFF_ACCESS_PAGE_PATHS } from './staff-access-browser.js';
+export {
+  STAFF_ACCESS_MARK_COOKIE_NAME,
+  STAFF_ACCESS_NAME_HEADER,
+  STAFF_ACCESS_PAGE_PATHS,
+  STAFF_ACCESS_REFUSED_STATUS,
+  staffAccessNameOf,
+} from './staff-access-browser.js';

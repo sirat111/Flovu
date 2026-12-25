@@ -146,12 +146,12 @@ Routen für Schichten und Abrechnung (`apps/api/src/routes/shifts.ts`, `apps/api
 5. `packages/modules/voice/src/handle-check-call.ts:handleFunctionCall` prüft Artikel, Adresse, Öffnung und bekannte Kunden, legt Angebot (`packages/core/src/saved-quotes.ts:saveOrderQuote`) und Bestellung an, über `packages/modules/voice/src/check-port.ts:tenantCheckPort` im Kern.
 6. Anrufende: `recordCallEndedDiscardingQuotes` verwirft die Angebote; hob der Notfall-Agent ab, ohne dass der Server ihn wählte, meldet `apps/api/src/routes/voice-retell-events.ts:reportWebhookFallback` `server.voice_webhook_fallback`.
 
-Daneben gleicht je Agent ein Takt ab (`packages/modules/voice/src/register-voice-module.ts:registerVoiceModule`).
+Daneben: Abgleich-Takte (`packages/modules/voice/src/register-voice-module.ts:registerVoiceModule`), Ausfall-Wächter (`apps/api/src/voice-provider-watch.ts:createVoiceProviderWatch`).
 
 ### Entscheidung vor dem Abheben
 
 1. `POST /api/voice/retell/call-inbound`: `apps/api/src/routes/voice-retell-inbound.ts:receiveInboundCall` prüft die Signatur und ordnet Agent → Tenant zu.
-2. `gatherState` liest KI-Schalter, Öffnung, zweite Nummer und Agenten.
+2. `gatherState` liest KI-Schalter, Öffnung, zweite Nummer, veröffentlichte Agenten.
 3. `packages/modules/voice/src/inbound-decision.ts:decideInbound` wählt Bestell-Agent, Notfall-Agent, Ablehnung oder leer; `apps/api/src/routes/voice-inbound-flood.ts:createInboundFloodGate` lenkt Überlast zum Notfall-Agenten.
 4. `packages/modules/voice/src/call-log.ts:recordWebhookDecision` hält die Entscheidung je Anruf fest; nach einer Sekunde antwortet der Server leer.
 

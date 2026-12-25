@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import type { State } from '../app-state';
-import type { DraftsStore } from '../new-order/use-drafts-store';
+import { hasPendingSubmission, type DraftsStore } from '../new-order/use-drafts-store';
 import type { OperatorAccessPorts } from './use-operator-access';
 
 // Offene Eingaben und die Sitzung, zu der sie gehören. Eingaben mit Kundenangaben bleiben höchstens bis zum Ende des
@@ -15,7 +15,11 @@ import type { OperatorAccessPorts } from './use-operator-access';
 // (`clearedWhilePending`), geht es nicht von selbst zurück: Die Seite „Zugriff beendet“ sagt es und bleibt stehen.
 export function useAccessDrafts(
   state: State,
-  { observeBusinessDay, clear }: Pick<DraftsStore, 'observeBusinessDay' | 'clear'>,
+  {
+    state: drafts,
+    observeBusinessDay,
+    clear,
+  }: Pick<DraftsStore, 'state' | 'observeBusinessDay' | 'clear'>,
   ports: OperatorAccessPorts,
 ): OperatorAccessPorts {
   const day =
@@ -28,11 +32,16 @@ export function useAccessDrafts(
       ? `${state.session.tenant_id}:${state.session.access_started_at}`
       : null;
   const shownRef = useRef(accessKey);
+  // Das Fenster einer Person, in deren Browser der Betreiber hineinging: Auch dort nennt die Seite eine Anlage, deren
+  // Ausgang noch offen war; dafür wird alles verworfen, von dieser Seite führt ohnehin kein Weg zu den Eingaben zurück.
+  // Ohne eine solche Anlage bleiben sie stehen, und der Browser fragt nach, bevor sie verloren gehen.
+  const unclearForPerson =
+    state.screen === 'access_page' && state.page === 'other_access' && hasPendingSubmission(drafts);
   useLayoutEffect(() => {
-    if (shownRef.current === accessKey) return;
+    if (shownRef.current === accessKey && !unclearForPerson) return;
     shownRef.current = accessKey;
     clear();
-  }, [accessKey, clear]);
+  }, [accessKey, unclearForPerson, clear]);
   // Die Handgriffe kommen mit jedem Zeichnen neu; dieser hier bleibt gleich, sonst liefe die Sitzungsprüfung des Starts
   // wieder an.
   const { leaveTo } = ports;

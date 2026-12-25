@@ -232,8 +232,9 @@ export type SyncVoiceAgentResult = z.infer<typeof SyncVoiceAgentResultSchema>;
 // es wird nichts veröffentlicht. `already_published`: genau dieser Entwurf ist schon veröffentlicht; kein Aufruf beim
 // Anbieter. `lease_lost`: veröffentlicht, aber nicht gebucht, weil ein anderer Lauf die Sperre übernahm oder der Agent
 // widerrufen wurde. `spec_invalid`: Aus Profil und Karte lässt sich keine gültige Einrichtung bauen; der Abgleich ist
-// aufgegeben, nichts veröffentlicht. Ein Fehler des Anbieters nennt den Schritt: `read_back` (Gegenprobe, nichts
-// gesendet) oder `publish`.
+// aufgegeben, nichts veröffentlicht. `restored_in_force`: Es gilt eine per Befehl wiederhergestellte frühere Fassung;
+// ersetzt wird sie nur auf ausdrückliche Ansage, nichts veröffentlicht. Ein Fehler des Anbieters nennt den Schritt:
+// `read_back` (Gegenprobe, nichts gesendet) oder `publish`.
 const publishOk = z
   .object({
     ok: z.literal(true),
@@ -244,7 +245,15 @@ const publishOk = z
 const publishFailure = z
   .object({
     ok: z.literal(false),
-    error: z.enum(['no_agent', 'not_managed', 'not_synced', 'busy', 'lease_lost', 'spec_invalid']),
+    error: z.enum([
+      'no_agent',
+      'not_managed',
+      'not_synced',
+      'busy',
+      'lease_lost',
+      'spec_invalid',
+      'restored_in_force',
+    ]),
     role: VoiceAgentRoleSchema.optional(),
   })
   .strict();
@@ -263,3 +272,27 @@ export const PublishVoiceAgentResultSchema = z.union([
   publishProvider.extend({ fallback: PublishRoleResultSchema.optional() }),
 ]);
 export type PublishVoiceAgentResult = z.infer<typeof PublishVoiceAgentResultSchema>;
+
+// Die vorige veröffentlichte Fassung des Bestell-Agenten wiederherstellen, per Befehl. `no_previous_version`: Es gibt
+// keine frühere, die nicht schon zurückgenommen ist. `lease_lost`: nichts gebucht, weil ein anderer Lauf die Sperre
+// übernahm oder der Agent widerrufen wurde. Ein Fehler des Anbieters: Er hat die frühere Version nicht als
+// veröffentlicht bestätigt; es gilt weiter die bisherige.
+export const RestoreVoiceAgentResultSchema = z.union([
+  z
+    .object({
+      ok: z.literal(true),
+      restored_version: z.number().int().nonnegative(),
+      withdrawn_version: z.number().int().nonnegative(),
+      // Vorlagen-Version der wiederhergestellten Fassung.
+      template_version: z.number().int().positive(),
+    })
+    .strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      error: z.enum(['no_agent', 'not_managed', 'busy', 'lease_lost', 'no_previous_version']),
+    })
+    .strict(),
+  ProviderErrorSchema.strict(),
+]);
+export type RestoreVoiceAgentResult = z.infer<typeof RestoreVoiceAgentResultSchema>;

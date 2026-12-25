@@ -17,6 +17,7 @@ import { seedSignedInSession, type SessionFixture } from './helpers/auth-fixture
 import { movableClock } from './helpers/clock.js';
 import { manualTicker } from './helpers/manual-ticker.js';
 import { clockAt } from './helpers/preview-fixture.js';
+import { accessNameHeader } from './helpers/staff-access-name.js';
 
 // KI-Annahme ueber die Personal-Anmeldung (FA-13, Q15): `GET /api/ai-intake` liefert den Zustand zur Uhr des Servers,
 // mit der Uhrzeit des Servers, `PUT /api/ai-intake` mit `{ enabled }` schaltet. Inhaber und Annahme duerfen beides;
@@ -302,7 +303,11 @@ describe(`${URL} with an operator access session`, () => {
           method: 'GET',
           url: URL,
           remoteAddress: '198.51.100.51',
-          headers: { host: 'app.flovu.test', cookie: await accessTo(tenantId) },
+          headers: {
+            host: 'app.flovu.test',
+            cookie: await accessTo(tenantId),
+            ...accessNameHeader(tenantId, NOON),
+          },
         });
         expect(res.statusCode).toBe(200);
         return AiIntakeReadResponseSchema.parse(res.json()).state;

@@ -17,7 +17,8 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 | DB-Tests, einzelne Datei, ohne `.env` | `pnpm check:throwaway test:db <datei.db.test.ts>` | Docker |
 | Ende-zu-Ende-Tests | `pnpm test:e2e` | DB |
 | Ende-zu-Ende ohne `.env` | `pnpm test:e2e:throwaway [e2e/<datei>.spec.ts[:Zeile]]` | Docker |
-| Abdeckung messen | `pnpm test:coverage` | DB, gut 10 min |
+| Abdeckung messen | `pnpm test:coverage` · ohne `.env`: `pnpm check:throwaway test:coverage` | DB bzw. Docker, gut 10 min |
+| Wackeltests aus den GitHub-Läufen | `pnpm flaky [--tage=30]` | angemeldete `gh`-CLI |
 | Datenbank starten / stoppen | `pnpm db:up` · `pnpm db:down` | `.env` |
 | Datenbank löschen und neu aufbauen | `pnpm db:reset` | `.env`, laufender Container |
 | Migration erzeugen / anwenden | `pnpm db:generate` · `pnpm db:migrate` | — / DB |
@@ -34,7 +35,8 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 | Straßenliste | `pnpm streets:import` | DB |
 | Drucker anmelden / Probe-Bon | `pnpm printer:register` · `pnpm demo:bon-probe` | nur Sirat, DB / — |
 | Zustellung neu anstoßen | `pnpm dispatch:requeue` | DB |
-| Telefon-KI-Agent verwalten | `pnpm voice:register-agent` · `sync-agent` · `publish-agent` · `revoke-agent` · `measure-menu` | Skill `fluvo-voice` |
+| Telefon-KI-Agent verwalten | `pnpm voice:register-agent` · `sync-agent` · `publish-agent` · `restore-agent` · `revoke-agent` · `measure-menu` | Skill `fluvo-voice` |
+| Prüfstand der Telefon-KI | `pnpm voice:bench` | Trockenlauf mit Fällen, Zahl und Kosten; echter Lauf nur mit Sirats Obergrenze (`retell-ai/pruefstand/README.md`) |
 | Image prüfen / zeigen | `pnpm check:image` · `pnpm image:serve` | Docker / DB |
 | Türsteher prüfen / zeigen | `pnpm check:proxy` · `pnpm proxy:serve` | Docker / DB |
 | Server-Aufstellung prüfen / zeigen | `pnpm check:server` · `check:server-stack` · `server:serve` | Docker |
@@ -97,6 +99,7 @@ Reihenfolge: erst `pnpm format`, dann `pnpm check`. `pnpm check` ist die ganze K
 Was sich nicht aus dem Namen ergibt:
 
 - **`pnpm lint`** enthält die Größenbremse: höchstens 20 Verzweigungen und 150 Zeilen je Funktion im Quellcode. Ältere Überschreitungen sind in `tools/lint-limits/frozen-limits.mjs` eingefroren und dürfen nur sinken; nach einer Zerlegung schreibt `node tools/lint-limits/measure.mjs` die Liste neu.
+- **`pnpm lint`** hält außerdem Tests von der Auslastung des Rechners frei (`tools/lint-limits/test-clocks.mjs`), siehe „Rot, obwohl nichts kaputt ist“.
 - Werkzeuge und Hooks (`tools/`, `.claude/`, JavaScript) haben keine Typ- und keine Formatprüfung; ESLint fängt dort nur grobe Fehler wie unbekannte Namen.
 - **`pnpm check:traces`** verbietet in Code und Tests Spuren der Arbeitsweise (AP-Nummern, Fragenummern wie `F12`, Prüfrunden, Phasen, Namen). Erlaubt bleiben ADR, Qn, FA-/TU-Nummern und Migrationen. Umfang: `tools/process-traces/process-traces.mjs`.
 - **`pnpm check:migrations`** hält Umbauten der Datenbank hinzufügend (siehe „Migrationen“).
@@ -118,6 +121,7 @@ Was sich nicht aus dem Namen ergibt:
 - Anderer Port: `FLOVU_E2E_PORT=4179 pnpm test:e2e` (Git Bash) bzw. `$env:FLOVU_E2E_PORT='4179'; pnpm test:e2e` (PowerShell); gilt auch für `test:e2e:throwaway`.
 - Bricht der Lauf nach Sekunden mit einem Hinweis auf den Browser ab, fehlt der Browser zur neuen Playwright-Fassung: `pnpm exec playwright install chromium`.
 - In der CI läuft `.github/workflows/e2e.yml` wöchentlich, von Hand und bei Pull Requests, die Paket-Fassungen, die Specs, die Playwright-Einstellung, die Tablet- oder Betreiber-App oder die Wegwerf-Datenbank ändern. Die genaue Pfadliste steht nur in `tools/merge-gate/merge-gate.mjs` (`E2E_PATHS`); der Vorab-Job `e2e-changes` wendet sie an, der Job `e2e-gate` meldet in jedem Fall ein Ergebnis.
+- WebKit, die Grundlage von Safari: `E2E_BROWSER=webkit` fährt nur die Auswahl aus `tools/e2e/e2e-browser.mjs`; vorher `pnpm exec playwright install webkit`. WebKit nimmt die Sitzungs-Cookies nur über https an, deshalb steht dort ein TLS-Vorsatz mit Wegwerf-Zertifikat vor dem Server (`tools/e2e/tls-front.mjs`); er belegt den Port über dem des Servers und braucht `openssl`, unter Windows also die Git-Bash. In der CI läuft das wöchentlich (`weekly.yml`).
 
 > `pnpm test:e2e`, `pnpm demo`, `pnpm seed` und `pnpm test:db` teilen sich **dieselbe** lokale Datenbank und setzen sie zurück: nie gleichzeitig. Nach jedem Seed gilt ein vorher notierter Geräte-Code nicht mehr; ein Vorführ-Tablet neu einrichten.
 
@@ -127,6 +131,20 @@ Was sich nicht aus dem Namen ergibt:
 - Migrationen müssen lückenlos sein. Hält ein anderer Zweig eine kleinere Nummer, nennt der Befehl ihn: erst dessen Stand einmischen, dann `pnpm db:generate`.
 - **`pnpm backlog`** baut die Übersicht aus den Köpfen der AP-Dateien. Sie liegt nicht im Repo; Start-Text, Statuszeile und Cockpit lesen dieselben Dateien (`tools/work-packages/`).
 - Ältere Zweige ändern noch die Tabelle in `docs/arbeitspakete/README.md`. Beim Konflikt mit `main` gilt die Fassung von `main`: `git checkout origin/main -- docs/arbeitspakete/README.md`. Was in der eigenen Zeile stand, gehört in den Kopf der AP-Datei.
+
+### Prüf-Nachweis und offene Fragen vor dem Merge
+
+Der Merge-Wächter mergt nur, wenn jeder nötige Fachprüfer den Stand ohne Blocker gesehen hat. Welche nötig sind, steht einmal als Daten in `.claude/hooks/lib/reviewers.json`.
+
+1. `node tools/review-proof/cli.mjs plan` nennt den Stand (auch vor dem Einchecken) und die Prüfer. Erst danach die Prüfer starten.
+2. `… post <PR> <Stand> <Prüfer>=ok …` schreibt das Ergebnis als Kommentar an den Pull Request, bei Befunden `=blocker`. `ok` braucht einen Lauf aus derselben Sitzung nach diesem Stand (laut Protokoll der Hooks). Kommt danach etwas dazu, das den Prüfer angeht, gilt er wieder als offen.
+3. `… adopt <PR> <PR> …` übernimmt Nachweise in einen Sammel-Pull-Request.
+
+- Als neu zählt, was von `main` samt den geprüften Commits abweicht: späterer Code und von Hand gelöste Konflikte, nicht das bloße Einmischen von `main`.
+- Ein Blocker gilt, bis derselbe Prüfer einen späteren Commit freigibt; noch einmal fragen reicht nicht.
+- Ohne Nachweis gehen reine Doku und Commits, die Dependabot selbst geschrieben hat; was jemand dazulegt, braucht Prüfer.
+- Außerdem bleibt liegen, was in Sirats Namen entscheidet: Eine offene Frage verschwindet oder gilt als beantwortet, oder eine neue Zeile in ADRs, Arbeitspaketen oder Fragen behauptet „Sirat, <Datum>“ oder „Status: angenommen“. Der Wächter zitiert die Stelle; stimmt sie, mergt Sirat selbst. Freigaben zum Bauen und Verschobenes zählen nicht.
+- Grenzen: Beides schützt vor Vergessen, nicht vor Absicht; alle Sitzungen teilen sich ein GitHub-Konto. Belegt ist nur, dass der Prüfer in dieser Sitzung lief, nicht wofür. Ändert jemand den Inhalt neben einem alten Vermerk „Sirat, <Datum>“, fällt das nicht auf, ebenso wenig ein frei formulierter Satz: Erkannt wird, wo zwei von dreien beieinanderstehen, nämlich sein Name, ein Entscheidungswort und ein Datum.
 
 ### Schutz von `main`
 
@@ -145,7 +163,20 @@ Die Befehle gelten aus dem Wurzelordner des Repos:
 
 ### Abdeckung (Coverage)
 
-`pnpm test:coverage` misst alle drei Testprojekte (`unit`, `db`, `web-staff`) und endet rot unter den Schwellen aus `vitest.config.ts` (`coverage`). Nicht Teil von `pnpm check`.
+`pnpm test:coverage` misst alle drei Testprojekte (`unit`, `db`, `web-staff`) und endet rot unter den Schwellen aus `vitest.config.ts` (`coverage`). Nicht Teil von `pnpm check`: In der CI misst `.github/workflows/weekly.yml` jeden Sonntag auf `main`, von Hand über Actions → Weekly und bei Pull Requests, die die Schwellen ändern. Der Lauf ist keine Pflicht für den Merge; rot heißt ansehen.
+
+### Rot, obwohl nichts kaputt ist
+
+Ein Test hat genau eine Uhr: seine Zeitgrenze in Vitest oder Playwright. Sie soll nur einen Hänger melden. Eine zweite, knappere Uhr macht den Test auf einem vollen Rechner rot. ESLint verbietet deshalb in Tests:
+
+- **eine eigene Frist am Kindprozess** (`spawnSync(…, { timeout })`, `AbortSignal.timeout(…)`, `setTimeout(() => child.kill())`). Stattdessen `spawn` mit dem `signal` des Tests: `it('…', async ({ signal }) => …)`; Vorlagen sind `apps/api/test/helpers/run-script.ts` und `tools/deploy-check/bash-runner.test-support.mjs`. `spawnSync` hält auch die Zeitgrenze des Tests an und taugt nur für kurze Befehle.
+- **eine gemessene Dauer** (`Date.now() - start`). Rechenaufwand misst `process.threadCpuUsage()` (`cpuUsage()` zählt fremde Testdateien im selben Prozess mit); eine Frist prüft man über die Reihenfolge der Ereignisse oder eine hereingereichte Uhr (`manual-deadline.ts`, `call-lock-race.ts` in `apps/api/test/helpers/`, für einen eigenen Prozess `.claude/hooks/test/slow-clock.mjs`).
+
+Umwege über Variablen und Hüllen (`promisify(execFile)`) sieht die Regel nicht. Dauert ein Test wirklich lange, bekommt er selbst eine höhere Grenze.
+
+**`pnpm flaky`** nennt Tests, die in den GitHub-Läufen erst rot und auf demselben Commit dann grün waren, mit Tag und Lauf. Fehlt ein Protokoll, sagt die Liste, dass sie unvollständig ist, und der Befehl endet rot. Ein Eintrag ist ein Fehler im Test oder in der App: Ursache suchen, nicht wiederholen lassen.
+
+**Absturz unter Windows.** „Worker exited unexpectedly“ mit Code 3221226505 und ohne weitere Meldung heißt: Die genannte Testdatei ist abgestürzt und nicht geprüft. Neu laufen lassen; andere rote Tests im selben Lauf bleiben rot. Node 24.0 bis 24.15 stürzt unter Windows selten ab, wenn ein Programm eine Verbindung zum eigenen Rechner öffnet, zum Beispiel zur Testdatenbank; behoben ab 24.16 ([nodejs/node#62561](https://github.com/nodejs/node/pull/62561)). Abhilfe ist eine neuere Fassung derselben Linie: `winget show --id OpenJS.NodeJS.LTS --versions` nennt sie, `winget install --id OpenJS.NodeJS.LTS --version <24.x>` holt sie. CI und Server laufen unter Linux und sind nicht betroffen.
 
 ---
 
@@ -367,7 +398,7 @@ Node, PostGIS und Traefik (der Türsteher) stehen mit Tag und Digest fest. Depen
 | Traefik | `deploy/server/compose.yml` | ist vollständig; `proxy.yml` und `server.yml` prüfen die vorgeschlagene Fassung |
 | PostGIS | `docker-compose.yml`, `deploy/server/compose.yml`, `Dockerfile`, `ci.yml`, `image-build.yml` | ändert nur die zwei Compose-Dateien und ist rot, bis die übrigen nachgezogen sind; die Meldung nennt jede Zeile |
 
-- **Ausgeliefert** werden Türsteher und Datenbank mit der neuen `compose.yml`: Der nächste Deploy startet beide mit dem neuen Image. Deshalb nur im Wartungsfenster.
+- **Ausgeliefert** werden Türsteher und Datenbank mit der neuen `compose.yml`: Der nächste Deploy startet beide mit dem neuen Image, die Datenbank schon beim Schritt „Sichern“, also vor der Sicherung. Deshalb nur im Wartungsfenster, und vorher noch mit der alten `compose.yml` sichern. `rollback.sh` stellt keines der beiden Images zurück.
 - **Ein neues PostGIS-Image kann ein anderes Betriebssystem mitbringen,** mit neuem Tag fast immer, aber auch unter demselben. Unter dem Bestand ändert sich dann die Sortierung von Text, und Indizes darauf können falsch werden. Vor dem Merge klären: `REINDEX` samt `ALTER DATABASE … REFRESH COLLATION VERSION`, die Fassung von `age` im `Dockerfile` und ein Rückspielen der Sicherung (`pnpm check:restore`). Das ist ein eigenes Arbeitspaket; bis dahin den Vorschlag offen lassen.
 - **Neues PostgreSQL** schlägt Dependabot nicht vor: Der Bestand zieht dabei mit Abzug und Rückspielen um.
 
@@ -429,13 +460,13 @@ Voraussetzung: Debian mit Docker, `ufw`, automatischen Sicherheits-Updates und Z
    Dann `scp $env:TEMP\flovu-deploy.tar.gz deploy\server\host\prepare-server.sh <kurzname>:prep/` und `ssh -t <kurzname> "sudo bash ~/prep/prepare-server.sh <rechnername> <age-öffentlicher-schlüssel> ~/prep/flovu-deploy.tar.gz <betreiber-name>"`. Am Ende steht `VORBEREITUNG-FERTIG`. `<betreiber-name>` ist der eigene Rechnername des Betreiber-Bereichs ([betrieb-betreiber-bereich.md](betrieb-betreiber-bereich.md)); Pflicht, solange er in `server.env` fehlt, sonst bricht das Skript ab, bevor es etwas ändert. Unter `/srv/flovu` entstehen `app`, `secrets` (frisch erzeugte Passwörter, Rechte 600), `state`, `releases`, `acme` und `server.env`. **Wiederholbar:** ersetzt nur `app`; Geheimnisse und `server.env` bleiben und müssen zu Rechnername und age-Schlüssel passen. Liegen im laufenden `proxy/dynamic` von Hand angelegte Dateien, bricht es vor dem Tausch ab und nennt sie; `--drop-proxy-files` als erstes Argument verwirft sie bewusst. Welche Werte übereinstimmen müssen: `deploy/server/secrets.example/`.
 10. **Plattenwarnung:** Der Timer aus Schritt 4 meldet stündlich die Belegung an den Wächter (ADR 0060). Beim Wächter eine eigene Prüfung je Umgebung anlegen (Zeitraum und Nachfrist je 1 Stunde). Adressen ablegen (Befehl einfügen, dann Ping-Adresse kopieren, dann Enter):
     `$u = "$(Get-Clipboard)".Trim(); if ($u -like 'https://*') { "FLOVU_DISK_WATCH_URL=$u", "FLOVU_DISK_WATCH_FAIL_URL=$u/fail" | ssh <kurzname> "umask 077; tr -d '\r' > /srv/flovu/secrets/disk-watch.env" } else { 'Keine https-Adresse in der Zwischenablage' }; $u = $null`
-    Prüfen: `ssh <kurzname> /usr/local/bin/flovu-disk-watch` zeigt „Platte in Ordnung …“; Läufe des Timers mit `sudo journalctl -u flovu-disk-watch.service -n 20 --no-pager`. Schwelle wahlweise `FLOVU_DISK_WATCH_MAX_PERCENT=<1–99>` (Vorgabe 85); zur Probe kurz auf 1 setzen und wieder entfernen.
+    Prüfen: `ssh <kurzname> /usr/local/bin/flovu-disk-watch` zeigt „Platte in Ordnung …“ („nicht gezählt“: Adresse falsch oder Eintrag beim Wächter gelöscht); Läufe des Timers mit `sudo journalctl -u flovu-disk-watch.service -n 20 --no-pager`. Schwelle wahlweise `FLOVU_DISK_WATCH_MAX_PERCENT=<1–99>` (Vorgabe 85); zur Probe kurz auf 1 setzen und wieder entfernen.
 11. **Zweiter Ort und Wächter (`backup.env`, `app.env`)** mit `deploy/server/host/set-secret.sh`: `scp deploy\server\host\set-secret.sh <kurzname>:`, dann `ssh <kurzname> "chmod 700 ~/set-secret.sh"`.
     - Aufruf: `<wert> | ssh <kurzname> "~/set-secret.sh <app|backup> FLOVU_NAME"`, Ausgabe nur `NAME gesetzt (<n> Zeichen)`. **Nie mit `sudo`**, Aufrufe nacheinander, genau eine Zeile, nur ASCII ohne `$` und Anführungszeichen.
     - Geheime Werte aus KeePassXC, nie über Zwischenablage oder Chat: `$v = & "C:\Program Files\KeePassXC\keepassxc-cli.exe" show -a Password <datenbank.kdbx> "<Eintrag>"; $v | ssh <kurzname> "~/set-secret.sh backup FLOVU_BACKUP_S3_SECRET_ACCESS_KEY"; $v = $null` (Zugangsschlüssel mit `-a UserName`, Ping-Adressen mit `-a URL`). Nach Strg+C `Remove-Variable v`.
     - `backup.env` (Regeln: `apps/backup/src/config.ts`): `FLOVU_BACKUP_S3_ENDPOINT`, `…_REGION`, `…_BUCKET`, wahlweise `…_PREFIX`, `…_ACCESS_KEY_ID`, `…_SECRET_ACCESS_KEY` (Anlegen-Zugang, nie der Lese-Zugang); `FLOVU_BACKUP_HEARTBEAT_URL` und `…_FAIL_URL`; `FLOVU_BACKUP_REGISTER_HEARTBEAT_URL` und `…_FAIL_URL` (**ohne sie startet `backup serve` bei `s3` nicht**); zuletzt `FLOVU_BACKUP_STORAGE=s3` statt `local-only`.
     - `app.env` (Meldeweg): `FLOVU_ERROR_REPORT_MODE=watcher`, `FLOVU_ERROR_REPORT_URL` (Ping-Adresse mit `/fail`), `FLOVU_ERROR_REPORT_RESET_URL` (ohne `/fail`), wahlweise `FLOVU_ERROR_REPORT_CONTENT` (`technical` oder `status_only`) und `FLOVU_ERROR_REPORT_HEARTBEAT_URL` (tägliches Lebenszeichen, eigener Eintrag beim Wächter: Abstand 1 Tag, Nachfrist 6 Stunden; braucht die Reset-Adresse).
-    - `app.env` (Telefon-KI, Regeln: `apps/api/src/voice-env.ts`): `FLOVU_RETELL_API_KEYS` und `FLOVU_RETELL_SOURCE_IPS` nur zusammen; `FLOVU_RETELL_ADMIN_API_KEY` ist ein eigener Schlüssel, ohne ihn ist nur der Abgleich aus. Zur Probe `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS` (1 bis 6000, nur für Test-Restaurants), danach wieder `6000`. Vorher das Skript neu kopieren, eine alte Fassung lehnt die Namen ab.
+    - `app.env` (Telefon-KI, Regeln: `apps/api/src/voice-env.ts`): `FLOVU_RETELL_API_KEYS` und `FLOVU_RETELL_SOURCE_IPS` nur zusammen; `FLOVU_RETELL_ADMIN_API_KEY` ist ein eigener Schlüssel, ohne ihn sind Abgleich, Nachkontrolle der Anrufe und Ausfall-Wächter aus. Zur Probe `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS` (1 bis 6000, nur für Test-Restaurants), danach wieder `6000`. Vorher das Skript neu kopieren, eine alte Fassung lehnt die Namen ab.
       - Kommt ein Wert über die Leitung leer an, in einer angemeldeten Sitzung unsichtbar eingeben. Erst diese Zeile mit Enter, dann den Schlüssel, dann Enter: `read -rs v; printf '%s\n' "$v" | ~/set-secret.sh app FLOVU_RETELL_ADMIN_API_KEY; unset v`.
       - **Ein ungültiger Wert hält das ganze Programm an, für alle Restaurants:** Das Skript prüft nur die Zeichen, die Regeln prüft erst der Start. Darum die gemeldete Zeichenzahl vergleichen, außerhalb der Öffnungszeit neu erstellen und mit `<dc> ps app` auf `healthy` prüfen. Rückweg: `sed -i '/^FLOVU_RETELL_/d;/^FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS=/d' /srv/flovu/secrets/app.env` (nie mit `sudo`, nicht neben `set-secret.sh`), dann neu erstellen.
       - Der Rückweg schaltet nur die Eingänge auf unserem Server ab. Soll die KI keine Anrufe mehr annehmen, zuerst die Rufumleitung abschalten bzw. die Nummer vom Agenten lösen. Bei Verdacht auf einen bekannt gewordenen Schlüssel ihn bei Retell widerrufen.
@@ -451,14 +482,15 @@ docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu
 
 Migrationen und Betreiber-Skripte laufen im kurzlebigen Container `ops`: `<dc> run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/<skript>.ts …` mit `migrate`, `create-tenant`, `onboard`, `register-printer`, `requeue-dispatch`, `streets-import`. Kommt die Eingabe per Leitung, mit `-T`. Die Ausgabe sieht nur der Aufrufer, nie das Protokoll des Servers.
 
-**Telefon-KI anlegen, abgleichen, veröffentlichen** (ADR 0064 Nachtrag 2026-12-14): Diese zwei Befehle rufen Retell und laufen deshalb im laufenden Server-Container; `ops` hat keinen Ausgang ins Internet. Schlüssel und Rechnername kommen aus der Umgebung des Containers, nie auf die Befehlszeile.
+**Telefon-KI anlegen, abgleichen, veröffentlichen** (ADR 0064 Nachträge 2026-12-14 und 2026-12-25): Diese drei Befehle rufen Retell und laufen deshalb im laufenden Server-Container; `ops` hat keinen Ausgang ins Internet. Schlüssel und Rechnername kommen aus der Umgebung des Containers, nie auf die Befehlszeile.
 
 ```bash
 <dc> exec -e FLOVU_OPS_CONTEXT=server-container app node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/sync-voice-agent.ts --tenant <Tenant-ID> --create
 <dc> exec -e FLOVU_OPS_CONTEXT=server-container app node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/publish-voice-agent.ts --tenant <Tenant-ID>
+<dc> exec -e FLOVU_OPS_CONTEXT=server-container app node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/restore-voice-agent.ts --tenant <Tenant-ID>
 ```
 
-Der erste legt nur einen Entwurf an (spätere Abgleiche ohne `--create`), der zweite schaltet ihn live. Alle anderen Betreiber-Skripte bleiben im Container `ops`.
+Der erste legt nur einen Entwurf an (spätere Abgleiche ohne `--create`), der zweite schaltet ihn live. **Der dritte ist der Rückweg:** Er stellt die vorige veröffentlichte Fassung des Bestell-Agenten wieder her, nachdem Retell sie als veröffentlicht bestätigt hat; der nächste Anruf bekommt sie. Jeder weitere Aufruf geht noch eine Fassung zurück. Danach geht nichts von selbst live; `publish-voice-agent` ersetzt die wiederhergestellte Fassung nur mit `--replace-restored` (ohne den Schalter veröffentlicht er nur den Notfall-Agenten und sagt das). Den Notfall-Agenten nimmt er nicht zurück: Eine alte Fassung trüge womöglich eine alte Durchstellnummer; dort Einstellung berichtigen, abgleichen, veröffentlichen. Alle anderen Betreiber-Skripte bleiben im Container `ops`.
 
 **Probe-Meldung an den Wächter** (ADR 0060), im laufenden Server-Container, weil nur er `app.env` hat:
 `<dc> exec app node --import ./apps/api/demo/enable-ts.mjs apps/api/src/watcher-probe.ts`
@@ -504,6 +536,7 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
    `gh run view <lauf-id> --log | Select-String -Pattern 'ghcr\.io/[a-z0-9/._-]+@sha256:[0-9a-f]{64}' -AllMatches | % { $_.Matches.Value } | Sort-Object -Unique`
    Daraus `$env:TEMP\<commit>.env` mit genau drei Zeilen `FLOVU_APP_IMAGE=…`, `FLOVU_OPS_IMAGE=…`, `FLOVU_BACKUP_IMAGE=…` (je `<repo>@sha256:<digest>`), dann `scp $env:TEMP\<commit>.env <kurzname>:/srv/flovu/releases/`.
 3. **Ändert sich `deploy/server`,** zuerst Archiv und `prepare-server.sh` neu (Schritt 9 oben). Geänderte Dateien unter `proxy/` liest der Türsteher erst nach `…/deploy/server/recreate-proxy.sh` (Einstellungen wie in Schritt 4; prüft vorher `FLOVU_OPERATOR_ALLOW`, nie `<dc> up … proxy`), unter `postgres/` die Datenbank erst nach `<dc> up -d --force-recreate db` (nur im Wartungsfenster). Ändert sich ein Netz, schließt Docker den Türsteher ohne feste Adresse wieder an, die App antwortet dann mit 403: `recreate-proxy.sh` (meldet es, die Restaurants antworten nicht, trotzdem weiter), mit `docker network inspect fluvo_edge` prüfen, dass er auf `10.157.1.2` steht, und noch einmal ausliefern ([AP-186](arbeitspakete/AP-186-auslieferung-netz-aenderung.md)). Ein Zurückrollen startet die vorige Fassung mit der neuen `compose.yml`.
+   **Ändert sich `deploy/server/host/disk-watch.sh`,** legt es weder `prepare-server.sh` noch `deploy.sh` auf den Server. Im Ordner mit dem gewählten Commit: `scp deploy\server\host\disk-watch.sh <kurzname>:prep/`, dann `ssh -t <kurzname> "tr -d '\r' < ~/prep/disk-watch.sh > ~/prep/flovu-disk-watch && sudo install -o root -g root -m 755 ~/prep/flovu-disk-watch /usr/local/bin/flovu-disk-watch"`. Prüfen: `(Get-FileHash deploy\server\host\disk-watch.sh).Hash` und `ssh <kurzname> "sha256sum /usr/local/bin/flovu-disk-watch"` zeigen dieselbe Prüfsumme (Groß- und Kleinschreibung egal), dann zeigt `ssh <kurzname> /usr/local/bin/flovu-disk-watch` „Platte in Ordnung …“.
 4. **Ausliefern:**
    `ssh <kurzname> "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env /srv/flovu/app/deploy/server/deploy.sh /srv/flovu/releases/<commit>.env"`
    **Zurückrollen** ebenso mit `…/deploy/server/rollback.sh` ohne Release-Datei. Beide Einstellungen sind Pflicht; `~/.profile` gilt nur für angemeldete Sitzungen, nicht für `ssh <kurzname> "…"`.
@@ -524,7 +557,7 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
 - Vorab abgelehnt: alte Einstellungsnamen und aktiver swap.
 - **Aufräumen:** Nach Erfolg bleiben die laufende Fassung, die vorige und eine davor; ältere Images von Programm, Betreiber-Container und Sicherung entfernt das Skript (`docker image rm`, ohne Zwang). Die Reihenfolge kommt nur aus `deploy.log`; fremde Images und solche, die ein Container benutzt, bleiben. Scheitert es, endet der Lauf mit „Fertig mit Warnung … Aufräumen prüfen“, die neue Fassung läuft; von Hand: Notfallplan Fall D. Nach einem Fehlschlag und beim Zurückrollen wird nichts gelöscht.
 - **Abgebrochener Wechsel:** Bricht ein Lauf zwischen Start und Eintrag ab (Signal, volle Platte), bleibt `release.switching` im Zustandsordner, und `status.sh` meldet `Stand: offen …`. Abhilfe: Ursache beheben (Platz), dann denselben `deploy.sh`-Aufruf mit derselben Release-Datei wiederholen; er räumt die Datei weg. Nicht zurückrollen: `release.previous.env` ist dann eine Fassung zu alt. Brach ein Rückweg ab, vorher mit `docker compose ps` nachsehen, welche Fassung läuft.
-- **Zurückrollen spielt die Datenbank nie zurück.** Die vorige Fassung muss mit der umgebauten Datenbank laufen; das Skript warnt mit der Zahl der Migrationen. Sobald es Rückruf-Zettel gibt, nicht mehr vor AP-221 zurückrollen ([ADR 0074](decisions/0074-rueckruf-zettel-im-kern.md), „Ausrollen“).
+- **Zurückrollen spielt die Datenbank nie zurück.** Die vorige Fassung muss mit der umgebauten Datenbank laufen; das Skript warnt mit der Zahl der Migrationen. Sobald es Rückruf-Zettel gibt, nicht mehr vor AP-221 zurückrollen ([ADR 0074](decisions/0074-rueckruf-zettel-im-kern.md), „Ausrollen“). **Kam mit der neuen Fassung auch eine neue Vorlage der Telefon-KI live:** zuerst die KI-Annahme ausschalten, dann `restore-voice-agent` je Restaurant, zehn Minuten warten (so lange gelten Angebote), dann den Server zurückrollen und wieder einschalten. Fassungen vor Migration 0074 nennen Retell keine Fassung; dort entscheidet Retell, welche ein Anruf bekommt, und der Rückweg schützt nicht: KI-Annahme ausschalten.
 - **`COMPOSE_PROJECT_NAME` in der Betreiber-Shell nie setzen:** Die Fassung landete in einem fremden Projekt neben der laufenden.
 - `FLOVU_CORS_ORIGINS` nennt nur die Adresse der eigenen Umgebung.
 - `--no-pull` und `--allow-swap` sind nur für Wegwerf-Server.

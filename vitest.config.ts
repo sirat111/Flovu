@@ -76,6 +76,7 @@ export default defineConfig({
             'tools/osm-streets/**/*.test.ts',
             // Erfassungsvorlage und Umwandler Excel → CSV, ohne Dateisystem.
             'tools/onboard-sheet/**/*.test.ts',
+            'tools/voice-bench/**/*.test.ts',
             // Hilfen der Ende-zu-Ende-Konfiguration (Port-Auflösung), rein und ohne Netz.
             'tools/e2e/**/*.test.ts',
             // Startprobe des Test-Browsers vor dem Ende-zu-Ende-Lauf, am Ersatz ohne echten Browser.
@@ -107,6 +108,9 @@ export default defineConfig({
             'tools/merge-gate/**/*.test.mjs',
             // Kurzprüfung vor dem Hochladen und die Reihenfolge der Prüfkette, in Wegwerf-Repos.
             'tools/quick-check/**/*.test.mjs',
+            // Wackeltests aus den Protokollen der GitHub-Läufe, ohne Netz.
+            'tools/flaky-tests/**/*.test.mjs',
+            'tools/review-proof/**/*.test.mjs',
             // Aufstellung des Servers (Compose-Ausgabe, pg_hba, Host-Dateien), ohne Docker.
             'tools/server-check/**/*.test.mjs',
             // Deploy- und Rückroll-Befehl mit falschem docker, swapon und flock, ohne Docker.

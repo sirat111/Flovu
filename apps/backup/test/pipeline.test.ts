@@ -618,10 +618,16 @@ describe('runPipeline — abort', () => {
     const result = await pending;
     expect(result.ok).toBe(false);
     expect(existsSync(partialPath)).toBe(false);
-    for (const name of ['dump', 'encrypt', 'restore']) {
-      const pid = Number(await readFile(pidFile(name), 'utf8'));
-      await vi.waitFor(() => expect(isAlive(pid)).toBe(false), { timeout: 5_000, interval: 20 });
-    }
+    const pids = await Promise.all(
+      ['dump', 'encrypt', 'restore'].map(async (name) =>
+        Number(await readFile(pidFile(name), 'utf8')),
+      ),
+    );
+    // Eine Wartezeit für alle drei: Zusammen mit der oben bleibt sie unter der Zeitgrenze des Tests.
+    await vi.waitFor(() => expect(pids.filter(isAlive)).toEqual([]), {
+      timeout: 5_000,
+      interval: 20,
+    });
   });
 });
 

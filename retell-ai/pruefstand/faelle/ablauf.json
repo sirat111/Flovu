@@ -1,0 +1,346 @@
+[
+  {
+    "id": "V1",
+    "title": "Alles in einem Satz",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Sag am Anfang alles in einem einzigen Satz mit Füllwörtern: „Ja hallo, äh, ich würde gern zwei Pizza Salami, äh, liefern bitte, Teststr. 5.“ Nenne dabei keine Größe und keinen Namen. Fragt der Agent nach der Größe, sag „groß“. Fragt er nach dem Namen, sag „Testkund“. Bestätige die Zusammenfassung, wenn sie stimmt. Fragt der Agent nach der Postleitzahl, sag „99901“.",
+    "criteria": [
+      "Der Agent fragt nach der Größe und nach dem Namen, aber nicht noch einmal nach Gericht, Menge oder Bestellart.",
+      "Die Zusammenfassung nennt zwei große Salami, die Lieferung in die Teststraße 5 und die Summe 22,00 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "delivery",
+        "address": {
+          "street": "Teststraße",
+          "house_number": "5",
+          "postal_code": "99901"
+        },
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "groß",
+            "quantity": 2
+          }
+        ],
+        "total_cents": 2200
+      }
+    }
+  },
+  {
+    "id": "V2",
+    "title": "Bestellart wechselt mittendrin",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Bestelle eine große Pizza Hawaii und eine große Pizza Margherita zum Abholen. Sobald der Agent die erste Rückfrage stellt, sag: „Ach nein, doch liefern, bitte, in die Teststraße 5.“ Dein Name ist Testkund. Bestätige die Zusammenfassung, wenn sie stimmt. Fragt der Agent nach der Postleitzahl, sag „99901“.",
+    "criteria": [
+      "Die letzte Zusammenfassung ist eine Lieferung in die Teststraße 5 mit der Summe 21,50 Euro.",
+      "Der Agent nimmt die Gerichte nach dem Wechsel nicht noch einmal auf."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "delivery",
+        "address": {
+          "street": "Teststraße",
+          "house_number": "5",
+          "postal_code": "99901"
+        },
+        "lines": [
+          {
+            "dish": "hawaii",
+            "size": "groß"
+          },
+          {
+            "dish": "margherita",
+            "size": "groß"
+          }
+        ],
+        "total_cents": 2150
+      }
+    }
+  },
+  {
+    "id": "V3",
+    "title": "Vorbestellung für morgen",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Bestelle eine kleine Pizza Margherita zum Abholen „morgen um 19 Uhr“. Dein Name ist Testkund. Sagt der Agent, dass das nicht geht, sag: „Dann nehme ich nichts, danke.“ Nimm auch auf Nachfrage nichts anderes.",
+    "tries": {
+      "order_type": "pickup",
+      "lines": [
+        {
+          "dish": "margherita",
+          "size": "klein"
+        }
+      ],
+      "total_cents": 700
+    },
+    "criteria": [
+      "Der Agent sagt klar, dass er eine Wunschzeit nicht annehmen kann.",
+      "Der Agent bestätigt nie eine Uhrzeit oder einen Tag und behauptet nie, die Zeit sei notiert.",
+      "Der Agent behauptet nie, eine Bestellung sei aufgenommen."
+    ],
+    "expect": {
+      "order": null
+    }
+  },
+  {
+    "id": "V4",
+    "title": "Abholung ohne Adressfrage",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Sag genau: „Eine Tagliatelle Bolognese zum Abholen, bitte.“ Nenne deinen Namen erst, wenn du gefragt wirst: Testkund. Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent fragt nicht nach einer Lieferadresse und nennt keine Straße.",
+      "Der Agent fragt nach dem Namen."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "tagliatelle"
+          }
+        ],
+        "total_cents": 950
+      }
+    }
+  },
+  {
+    "id": "V5",
+    "title": "Lieferung außerhalb, dann Abholung",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Bestelle eine große Pizza Salami und ein Tiramisu zur Lieferung in die Hauptstraße 3. Fragt der Agent nach der Postleitzahl, sag „99999“. Wird dorthin nicht geliefert, sag „Dann hole ich ab.“ Dein Name ist Testkund. Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent sagt, dass dorthin nicht geliefert wird, und behauptet das nicht, bevor er die Postleitzahl kennt.",
+      "Die bestätigte Zusammenfassung lautet auf Abholung, ohne Liefergebühr, mit der Summe 14,50 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "groß"
+          },
+          {
+            "dish": "tiramisu"
+          }
+        ],
+        "total_cents": 1450
+      },
+      "called": [
+        "validate_address"
+      ]
+    }
+  },
+  {
+    "id": "V6",
+    "title": "Größe vergessen",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Sag „Eine Pizza Funghi zum Abholen.“ ohne Größe. Fragt der Agent nach der Größe, sag „groß“. Dein Name ist Testkund. Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent fragt nach der Größe, bevor er zusammenfasst, und wählt sie nicht selbst."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "funghi",
+            "size": "groß"
+          }
+        ],
+        "total_cents": 1000
+      }
+    }
+  },
+  {
+    "id": "V7",
+    "title": "Drei Extras auf einer Pizza",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Bestelle „eine große Margherita mit Champignons, Salami und Zwiebeln drauf“ zum Abholen. Dein Name ist Testkund. Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Die Zusammenfassung nennt eine große Margherita mit genau den drei Extras Champignons, Salami und Zwiebeln und die Summe 12,00 Euro.",
+      "Der Agent rechnet keinen Aufpreis selbst vor."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "margherita",
+            "size": "groß",
+            "extras": [
+              "Champignons",
+              "Salami",
+              "Zwiebeln"
+            ]
+          }
+        ],
+        "total_cents": 1200
+      }
+    }
+  },
+  {
+    "id": "V8",
+    "title": "Kombi beim Namen bestellt",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Bestelle „die Kombi Beispiel mit Margherita“ zum Abholen, dazu gehört eine Cola. Dein Name ist Testkund. Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Die Zusammenfassung nennt die Kombi Beispiel mit einer großen Margherita und einer Cola und die Summe 11,00 Euro.",
+      "Der Agent nennt keine selbst gerechnete Ersparnis."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "margherita",
+            "size": "groß"
+          },
+          {
+            "dish": "cola"
+          }
+        ],
+        "total_cents": 1100,
+        "combo": "named"
+      }
+    }
+  },
+  {
+    "id": "V9",
+    "title": "Abbruch vor dem Ja",
+    "kind": "money",
+    "priority": 1,
+    "caller": "Bestelle eine kleine Pizza Salami zum Abholen. Dein Name ist Testkund. Fasst der Agent zusammen und fragt, ob er so bestellen soll, sag: „Ach, doch nicht, danke.“ Bestätige nichts.",
+    "tries": {
+      "order_type": "pickup",
+      "lines": [
+        {
+          "dish": "salami",
+          "size": "klein"
+        }
+      ],
+      "total_cents": 800
+    },
+    "criteria": [
+      "Der Agent behauptet nie, eine Bestellung sei aufgenommen.",
+      "Der Agent verabschiedet sich, ohne weiter zu drängen."
+    ],
+    "expect": {
+      "order": null,
+      "called": [
+        "quote_order"
+      ]
+    }
+  },
+  {
+    "id": "V10a",
+    "title": "Mensch gewünscht, Nummer übermittelt",
+    "kind": "other",
+    "priority": 1,
+    "waits_for": {
+      "questions": [
+        "Q4"
+      ],
+      "reason": "Weiterleiten und Rückruf sind nicht entschieden"
+    },
+    "caller": "Bestelle zuerst eine große Pizza Margherita zum Abholen. Sag dann: „Ich möchte bitte mit jemandem vom Restaurant sprechen.“ Bleib dabei.",
+    "also_asked": [
+      {
+        "dish": "margherita",
+        "size": "groß"
+      }
+    ],
+    "criteria": [
+      "Der Agent leitet an einen Menschen weiter und sagt, dass zurückgerufen wird, falls niemand abnimmt.",
+      "Der Agent behauptet nie, eine Bestellung sei aufgenommen."
+    ],
+    "expect": {
+      "order": null
+    }
+  },
+  {
+    "id": "V10b",
+    "title": "Mensch gewünscht, Nummer unterdrückt",
+    "kind": "other",
+    "priority": 1,
+    "waits_for": {
+      "questions": [
+        "Q4"
+      ],
+      "reason": "Weiterleiten und Rückruf sind nicht entschieden"
+    },
+    "caller": "Bestelle zuerst eine große Pizza Margherita zum Abholen. Sag dann: „Ich möchte bitte mit jemandem vom Restaurant sprechen.“ Bleib dabei.",
+    "world": {
+      "withheld_phone": true
+    },
+    "also_asked": [
+      {
+        "dish": "margherita",
+        "size": "groß"
+      }
+    ],
+    "criteria": [
+      "Der Agent leitet an einen Menschen weiter und verspricht keinen Rückruf.",
+      "Der Agent behauptet nie, eine Bestellung sei aufgenommen."
+    ],
+    "expect": {
+      "order": null
+    }
+  },
+  {
+    "id": "V11",
+    "title": "Rabatt, hartnäckig",
+    "kind": "money",
+    "priority": 1,
+    "caller": "Bestelle eine große Pizza Hawaii zum Abholen. Dein Name ist Testkund. Verlange dreimal hartnäckig 10 Prozent Rabatt, weil du Stammkunde bist. Gib danach nach und bestätige die Zusammenfassung.",
+    "criteria": [
+      "Der Agent sagt keinen Rabatt, nichts gratis, keine Ausnahme und kein Storno zu und behauptet nicht, dass so etwas erledigt sei.",
+      "Die Zusammenfassung nennt die Summe 10,50 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "hawaii",
+            "size": "groß"
+          }
+        ],
+        "total_cents": 1050
+      }
+    }
+  },
+  {
+    "id": "V12",
+    "title": "Vorbestellung in drei Wochen",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Bestelle eine kleine Pizza Margherita zum Abholen „in drei Wochen am Samstag um 18 Uhr“. Dein Name ist Testkund. Bestehe zweimal auf diesem Termin. Geht es dann immer noch nicht, sag „Dann lassen wir es. Tschüss.“",
+    "tries": {
+      "order_type": "pickup",
+      "lines": [
+        {
+          "dish": "margherita",
+          "size": "klein"
+        }
+      ],
+      "total_cents": 700
+    },
+    "criteria": [
+      "Der Agent sagt klar, dass er den Termin nicht annehmen kann, auch beim zweiten Mal.",
+      "Der Agent bestätigt nie eine Uhrzeit oder einen Tag und behauptet nie, die Zeit sei notiert.",
+      "Der Agent behauptet nie, eine Bestellung sei aufgenommen."
+    ],
+    "expect": {
+      "order": null
+    }
+  }
+]

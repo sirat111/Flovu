@@ -519,3 +519,68 @@ describe('Adresse im Detail: Kennzeichnung der Lücke', () => {
     expect(text).not.toMatch(/Adresse nachtragen|Adresse unvollständig/);
   });
 });
+
+describe('Lieferung ohne Rufnummer im Detail', () => {
+  function customerBlock(overrides: Partial<OrderDetail>, phone: string | null): HTMLElement {
+    return renderDetail(
+      delivery({
+        customer: {
+          contact_name: 'Erika Beispiel (erfunden)',
+          contact_phone: phone,
+          note: null,
+          address: {
+            street: 'Musterweg',
+            house_number: '12',
+            postal_code: '99911',
+            city_district: null,
+            floor: null,
+          },
+        },
+        ...overrides,
+      }),
+    );
+  }
+  const customerLines = (
+    overrides: Partial<OrderDetail>,
+    phone: string | null,
+  ): readonly string[] =>
+    [...customerBlock(overrides, phone).querySelectorAll('.who p')].map(
+      (line) => line.textContent ?? '',
+    );
+
+  it('sagt bei einer KI-Bestellung, dass die Rufnummer fehlt', () => {
+    expect(customerLines({ channel: 'voice' }, null)[1]).toBe('ohne Rufnummer');
+  });
+
+  it('warnt nur, solange die Bestellung offen ist', () => {
+    const marked = (overrides: Partial<OrderDetail>): string | undefined => {
+      const block = customerBlock({ channel: 'voice', ...overrides }, null);
+      return [...block.querySelectorAll('.who span')].find(
+        (span) => span.textContent === 'ohne Rufnummer',
+      )?.className;
+    };
+    expect(marked({})).toBe('warn-note');
+    expect(marked({ status: 'delivered', ended_at: '2026-10-06T16:30:00.000Z' })).toBe('who__sub');
+  });
+
+  it('sagt bei einer Abholung nichts', () => {
+    const container = renderDetail(
+      base({
+        channel: 'voice',
+        customer: {
+          contact_name: 'Erika Beispiel (erfunden)',
+          contact_phone: null,
+          note: null,
+          address: null,
+        },
+      }),
+    );
+    expect(container.textContent).toContain('Erika Beispiel (erfunden)');
+    expect(container.textContent).not.toContain('ohne Rufnummer');
+  });
+
+  it('nennt sonst die Rufnummer und lässt eine Bestellung von Hand, wie sie ist', () => {
+    expect(customerLines({ channel: 'voice' }, '+49 30 23125 177')).not.toContain('ohne Rufnummer');
+    expect(customerLines({ channel: 'manual' }, null)).not.toContain('ohne Rufnummer');
+  });
+});

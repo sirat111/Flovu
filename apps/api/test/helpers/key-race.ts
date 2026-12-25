@@ -32,7 +32,7 @@ async function pidOf(tx: Tx): Promise<number> {
 
 // Wartet, bis irgendeine Verbindung an einer Sperre der Verbindung `holder` haengt, oder bis `stopped()` sagt, dass
 // niemand mehr darauf wartet.
-async function untilBlockedBy(
+export async function untilBlockedBy(
   migrator: DbClient,
   holder: number,
   stopped: () => boolean,

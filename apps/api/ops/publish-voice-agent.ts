@@ -21,8 +21,8 @@ try {
     {
       assertRuntimeEnv,
       pingRuntime: pingDatabase,
-      publish: (tenantId, config) =>
-        publishVoiceAgentForTenant(tenantId, voiceAgentSyncDepsOf(config)),
+      publish: (tenantId, config, options) =>
+        publishVoiceAgentForTenant(tenantId, voiceAgentSyncDepsOf(config), options),
     },
     { out: write(process.stdout), err: write(process.stderr) },
   );

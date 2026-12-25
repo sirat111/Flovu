@@ -12,3 +12,21 @@ export const STAFF_ACCESS_PAGE_PATHS = {
   throttled: '/zugriff/zu-viele-versuche',
   failed: '/zugriff/stoerung',
 } as const;
+
+// Zu welchem Zugriff ein Fenster der Restaurant-App gehört (ADR 0075, Nachtrag 2026-12-25). Cookies gelten im ganzen
+// Browser: Geht der Betreiber in einem zweiten Fenster in ein anderes Restaurant, trägt auch das erste dessen Cookie.
+// Die App nennt deshalb im Zugriff mit jeder Anfrage in dieser Kopfzeile den Zugriff, den sie anzeigt, und der Server
+// vergleicht ihn mit seiner Sitzung. Nur Gegenprobe: Das Restaurant einer Anfrage kommt allein aus der Sitzung, und die
+// Angabe öffnet nichts. Kein Geheimnis; beide Werte stehen in der Sitzungsabfrage.
+export const STAFF_ACCESS_NAME_HEADER = 'x-flovu-staff-access';
+
+export function staffAccessNameOf(access: {
+  readonly tenant_id: string;
+  readonly access_started_at: string;
+}): string {
+  return `${access.tenant_id}/${access.access_started_at}`;
+}
+
+// Antworten der Gegenprobe, die sonst kein Weg benutzt: Die Anfrage nennt einen anderen Zugriff als die Sitzung des
+// Browsers (412), oder eine Anfrage im Zugriff nennt keinen (428). In beiden Fällen ist nichts geschehen.
+export const STAFF_ACCESS_REFUSED_STATUS = { otherAccess: 412, notNamed: 428 } as const;

@@ -14,6 +14,7 @@ import {
   RETELL_END_ALREADY_ORDERED,
   RETELL_END_NOT_COMPLETED,
   RETELL_END_ORDER_UNCLEAR,
+  RETELL_ORDER_REJECTED_TEXT,
   SavedOrderQuoteCheckSchema,
   type CreateOrderCheck,
   type RetellCustomTool,
@@ -130,12 +131,15 @@ interface PortOptions {
   readonly checked?: Awaited<ReturnType<OrderCheckPort['checkMenuItem']>>;
   readonly saved?: Awaited<ReturnType<OrderCheckPort['saveQuote']>>;
   readonly expectsName?: boolean;
+  // Unterdrückte Rufnummer.
+  readonly withoutNumber?: boolean;
   readonly created?: Awaited<ReturnType<OrderCheckPort['createOrder']>> | 'throws';
 }
 
 function portWith(options: PortOptions): OrderCheckPort {
   return {
     checkMenuItem: async () => options.checked ?? unused(),
+    isRestaurantPhone: async () => false,
     expectsContactName: async (orderType) =>
       options.expectsName === true ? true : expectsContactName(orderType, false),
     checkDeliveryAddress: async () => unused(),
@@ -179,7 +183,8 @@ const FAILED = Symbol('failure');
 type Delivered = unknown;
 
 async function answerOf(name: string, args: unknown, options: PortOptions): Promise<Delivered> {
-  const answer = await handleFunctionCall({ name, args }, CTX, {
+  const ctx = options.withoutNumber === true ? { ...CTX, callerPhone: null } : CTX;
+  const answer = await handleFunctionCall({ name, args }, ctx, {
     checks: portWith(options),
     report: () => undefined,
     elapsedMs: () => 0,
@@ -422,6 +427,20 @@ interface QuoteCase {
   readonly expected: Expected;
 }
 
+// Eine Bestellung mit so vielen verschiedenen Gerichten, dass sie nicht in eine Zusammenfassung passt.
+const manyLines = (count: number): SavedQuoteOk => ({
+  ...SAVED_PICKUP,
+  lines: Array.from({ length: count }, (_, index) => ({
+    ...LINE,
+    item_index: index,
+    item_name: `Pizza Probe Nummer ${index + 1} (erfunden)`,
+    quantity: 1,
+    line_total_cents: 1000,
+  })),
+  subtotal_cents: count * 1000,
+  total_cents: count * 1000,
+});
+
 const quoteRejected = (saved: SavedOrderQuoteCheck, node: string): Omit<QuoteCase, 'label'> => ({
   args: PICKUP,
   options: { saved },
@@ -566,9 +585,24 @@ const QUOTE_CASES: readonly QuoteCase[] = [
         reopens_at: null,
         timezone: 'Europe/Berlin',
       },
-      NODE.hintBack,
+      NODE.endClosed,
     ),
+    expected: {
+      node: NODE.endClosed,
+      hears: (answer) =>
+        `${String(fieldOf(answer, 'say'))} Die Bestellung kann ich deshalb nicht mehr annehmen. Es ist nichts bestellt. Auf Wiederhören!`,
+    },
   },
+  ...[14, 30].map((count): QuoteCase => ({
+    label: `a saved quote of ${count} dishes, which is read in parts`,
+    args: PICKUP,
+    options: { saved: manyLines(count) },
+    expected: {
+      node: count === 14 ? NODE.part3 : NODE.part5,
+      hears: (answer) =>
+        `${String(fieldOf(answer, `summary_parts.${String(fieldOf(answer, 'summary_parts.start'))}`))} Stimmt das so weit?`,
+    },
+  })),
   {
     label: 'an item not on the menu',
     ...quoteRejected(
@@ -727,6 +761,12 @@ const QUOTE_CASES: readonly QuoteCase[] = [
       node: NODE.summary,
       hears: (answer) => `${String(fieldOf(answer, 'summary'))} Soll ich das so bestellen?`,
     },
+  },
+  {
+    label: 'a delivery without any phone number',
+    args: DELIVERY,
+    options: { withoutNumber: true },
+    expected: { node: NODE.quoteAsk, hears: serverSay },
   },
   {
     label: 'a wished combo that is not offered now',
@@ -974,7 +1014,9 @@ const ORDER_CASES: readonly OrderCase[] = [
   ...ORDER_REJECTION_REASONS.map((reason): OrderCase => ({
     label: `rejected by the core with ${reason}`,
     created: { outcome: 'order_rejected', next_step: 'hand_to_human', reason },
-    expected: endWith(NODE.endNotCompleted, RETELL_END_NOT_COMPLETED),
+    // Kein Ende: Der Gast hört, dass noch nichts bestellt ist, das Angebot wird neu gerechnet, und dessen Antwort nennt
+    // den Grund.
+    expected: { node: NODE.quoteRejected, hears: () => RETELL_ORDER_REJECTED_TEXT },
   })),
   {
     label: 'invalid arguments',
@@ -1023,6 +1065,40 @@ async function afterRequote(): Promise<Variables> {
 describe('the edges after create_order', () => {
   const orderNode = callerOf(ORDER_TOOL);
 
+  // Zwischen Vorlesen und Ja ausverkauft: Der Gast hört den Grund und kann ein anderes Gericht wählen, statt dass das
+  // Gespräch ohne Erklärung endet.
+  it('says that nothing is ordered yet and why, when a dish sold out before the yes', async () => {
+    const rejected = await answerOf(
+      'create_order',
+      { quote_id: QUOTE_ID },
+      {
+        created: {
+          outcome: 'order_rejected',
+          next_step: 'hand_to_human',
+          reason: 'item_unavailable',
+        },
+      },
+    );
+    const rejectedVars = afterAnswer(await beforeOrder(), ORDER_TOOL, rejected);
+    const quote = landing(flow, orderNode, rejectedVars);
+    // „Einen Moment, ich gebe die Bestellung durch.“ steht noch im Raum: Legte der Gast jetzt auf, hielte er den Rest
+    // sonst für bestellt.
+    expect(heard(quote, rejectedVars)).toMatch(/noch nichts bestellt|bestellt ist noch nichts/i);
+    const answer = await answerOf('quote_order', PICKUP, {
+      saved: {
+        outcome: 'item_rejected',
+        next_step: 'offer_alternative',
+        error: 'item_unavailable',
+        item_index: 0,
+      },
+    });
+    const vars = afterAnswer(await beforeOrder(), QUOTE_TOOL, answer);
+    const node = landing(flow, quote, vars);
+    expect(node.id).toBe(NODE.hintBack);
+    expect(heard(node, vars)).toMatch(/nicht verfügbar.*\?$/);
+    expect(edgesOf(node).map((edge) => edge.destination_node_id)).toEqual([NODE.take]);
+  });
+
   it.each(ORDER_CASES)('$label', async ({ args, created, expected }) => {
     const answer = await answerOf(
       'create_order',
@@ -1033,7 +1109,9 @@ describe('the edges after create_order', () => {
       const vars = afterAnswer(before, ORDER_TOOL, answer);
       const node = landing(flow, orderNode, vars);
       expect(node.id).toBe(expected.node);
-      expect(node.type === 'end' || node.id === NODE.requote).toBe(true);
+      expect(
+        node.type === 'end' || [NODE.requote, NODE.quoteRejected].some((id) => id === node.id),
+      ).toBe(true);
       const spoken = heard(node, vars);
       expect(spoken).toBe(expected.hears?.(answer));
       expect(spoken ?? '').not.toMatch(PROMISE);

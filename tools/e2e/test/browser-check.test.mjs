@@ -30,6 +30,22 @@ describe('checkBrowser', () => {
     expect(result.message).toContain('pnpm exec playwright install chromium');
   });
 
+  it('nennt für WebKit dessen Ordner und Nachlade-Befehl', async () => {
+    const result = await checkBrowser({
+      launch: async () => {
+        throw new Error(
+          "browserType.launch: Executable doesn't exist at /home/someone/.cache/ms-playwright/webkit-2311/pw_run.sh",
+        );
+      },
+      version: '1.65.1',
+      browser: 'webkit',
+    });
+
+    expect(result.message).toContain('(webkit-2311)');
+    expect(result.message).toContain('pnpm exec playwright install webkit');
+    expect(result.message).not.toContain('someone');
+  });
+
   it('gibt keinen Pfad mit Benutzerordner aus', async () => {
     const result = await checkBrowser({
       launch: async () => {

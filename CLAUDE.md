@@ -9,13 +9,13 @@ flovu ist eine KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kl
 - **Jarvis** (`.claude/agents/jarvis.md`) ist der Generalagent und Sirats einziger Ansprechpartner. Die Hauptsitzung läuft als Jarvis (`settings.json` → `"agent": "jarvis"`). Er nimmt Arbeitspakete entgegen oder plant sie ([docs/arbeitspakete/](docs/arbeitspakete/README.md)), wählt Agenten und Skills aus, prüft und berichtet. Fachagenten reden nicht direkt mit Sirat, sie liefern an Jarvis.
 - **Business Brain** (`C:\Users\sirat\Business_Brain\Business_Brain`) ist Sirats Geschäftswissen: Idee, Annahmen mit Status, Preise, Wettbewerb, Recht. Einstieg über `index.md`. Von hier aus **nur lesen** — ein Hook blockiert Schreibzugriffe. Nichts daraus nach außen geben (Websuche, Artifacts, externe Dienste, Commit-Nachrichten) — und nichts davon ins öffentliche Repo.
 
-- **GitHub:** https://github.com/sirat111/Flovu.git (`origin`, Hauptzweig `main`) ist das zentrale, **öffentliche** Repo für allen Code, die Doku und dieses Operating System. Commit und Push nur auf Sirats Ansage — siehe `.claude/rules/git.md`.
+- **GitHub:** https://github.com/sirat111/Flovu.git (`origin`, Hauptzweig `main`) ist das zentrale, **öffentliche** Repo. Commit und Push nur auf Sirats Ansage — siehe `.claude/rules/git.md`.
 
 ## Arbeitsmodus
 
 - **Discovery-Phase, jetzt als Durchstich-Spur (ADR 0014, 2026-09-23):** implementieren zuerst, Konzept fallweise nebenbei — Architekturbild, K5-Ausschnitt und K3 vor dem ersten Kern-Code. Produktionscode nur, wenn Sirat es für die jeweilige Aufgabe ausdrücklich ansagt. Ohne Ansage: planen, dokumentieren, Fragen klären.
 - Aktueller Bauschritt und Status: [docs/roadmap.md](docs/roadmap.md).
-- Ungeklärtes steht in [docs/open-questions.md](docs/open-questions.md). **Nicht raten** — so bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
+- Ungeklärtes steht in [docs/open-questions.md](docs/open-questions.md). Nur was von der Antwort abhängt (im Zweifel hängt es ab), wird **nicht gebaut**, auch nicht bei „du darfst das bauen“: Sirat fragen, mit Empfehlung.
 - Sprache: Doku und Kommunikation Deutsch, Code und Bezeichner Englisch.
 
 ## Verbindlichkeitsstufen

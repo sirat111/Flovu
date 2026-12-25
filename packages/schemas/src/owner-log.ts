@@ -16,13 +16,15 @@ import { VariantMovedSchema } from './menu-size-commands.js';
 import { MenuImportCountsSchema } from './menu-import.js';
 import { OrderTypeSchema } from './order-type.js';
 import { RetentionMonthsChangeSchema } from './retention.js';
+import { TenantContactChangedPayloadSchema } from './tenant-contact.js';
 
 // Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): wer wann was an Karte, Zeiten, Zonen und Personen
 // geaendert hat, und was an Bestellungen geschah, das der Inhaber nachsehen will: Storno, Aenderung, „nicht
 // abgeholt“ (ohne Uebergabe beendet), ein Gesamtpreis von Hand (ADR 0048) und das „Gesehen“ des Inhabers an einer
-// unvollstaendig gespeicherten Bestellung (ADR 0041). Nie quittiert, geliefert, uebergeben
-// oder schlicht angelegt; nie Anmeldungen, Einladungen oder Kassen-Ereignisse. Dazu Beginn und Ende jedes Zugriffs des
-// Betreibers auf den Betrieb (ADR 0075 Punkt 4). Hier steht die eine Zuordnung Ereignisart → Bereich.
+// unvollstaendig gespeicherten Bestellung (ADR 0041). Nie, dass das eigene Personal quittiert, liefert, uebergibt
+// oder schlicht anlegt; nie Anmeldungen, Einladungen oder Kassen-Ereignisse. Vom Betreiber dagegen steht alles darin
+// (ADR 0075 Punkt 4): Beginn und Ende jedes Zugriffs und jede Handlung im Betrieb. Hier steht die eine Zuordnung
+// Ereignisart → Bereich.
 
 export const OwnerLogAreaSchema = z.enum([
   'orders',
@@ -35,14 +37,33 @@ export const OwnerLogAreaSchema = z.enum([
 ]);
 export type OwnerLogArea = z.infer<typeof OwnerLogAreaSchema>;
 
+// Schritte an einer Bestellung, die nur dann im Protokoll stehen, wenn der Betreiber sie getan hat. Vom eigenen Personal
+// kommen sie bei jeder Bestellung vor und verdeckten dort, was der Inhaber nachsehen will.
+export const OwnerLogOperatorStepSchema = OrderEventTypeSchema.extract([
+  'order.acknowledged',
+  'order.delivered',
+  'order.handed_over',
+  'order.note_changed',
+  'order.time_changed',
+  'order.delivery_address_completed',
+  'order.reprint_decision',
+  'order.reprinted',
+  'order.changed_bon_requested',
+  'consent.recorded',
+]);
+export type OwnerLogOperatorStep = z.infer<typeof OwnerLogOperatorStepSchema>;
+
+// Fehlt hier eine Ereignisart, kann der Betreiber sie nicht schreiben (`appendOrderEvent`): Er handelt nie, ohne dass
+// der Inhaber es sieht.
 export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'order.cancelled',
   'order.amended',
   'order.ended_unpaid',
-  // Nur mit Gesamtpreis von Hand (`manual_total: true` in der Payload); eine gewoehnliche Anlage steht nicht darin.
+  // Von Personal und Telefon-KI nur mit Gesamtpreis von Hand (`manual_total: true` in der Payload), vom Betreiber jede.
   'order.created',
   // Der Inhaber hat den Hinweis auf eine unvollstaendig gespeicherte Bestellung als gesehen markiert (ADR 0041).
   'order.incomplete_reviewed',
+  ...OwnerLogOperatorStepSchema.options,
   'menu_item.created',
   'menu_item.archived',
   'menu_item.restored',
@@ -97,6 +118,8 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'offer_holiday.removed',
   // Loeschfristen geaendert (ADR 0066 Abschnitt 6): nur alte und neue Monate.
   'tenant.retention_changed',
+  // Adresse oder Telefon des Restaurants geaendert: nur welche Felder.
+  'tenant.contact_changed',
   // Der Betreiber geht in den Betrieb oder verlaesst ihn (ADR 0075 Punkt 4, Entscheidung 6).
   'operator.entered',
   'operator.left',
@@ -111,6 +134,16 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'order.ended_unpaid': 'orders',
   'order.created': 'orders',
   'order.incomplete_reviewed': 'orders',
+  'order.acknowledged': 'orders',
+  'order.delivered': 'orders',
+  'order.handed_over': 'orders',
+  'order.note_changed': 'orders',
+  'order.time_changed': 'orders',
+  'order.delivery_address_completed': 'orders',
+  'order.reprint_decision': 'orders',
+  'order.reprinted': 'orders',
+  'order.changed_bon_requested': 'orders',
+  'consent.recorded': 'orders',
   'menu_item.created': 'menu',
   'menu_item.archived': 'menu',
   'menu_item.restored': 'menu',
@@ -166,6 +199,7 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'offer_holiday.removed': 'menu',
   // Eine Frist ist eine Zeitangabe wie Abholzeit und Oeffnungszeiten.
   'tenant.retention_changed': 'hours_zones',
+  'tenant.contact_changed': 'hours_zones',
   'operator.entered': 'operator_access',
   'operator.left': 'operator_access',
   'voice_intake.switched': 'ki_stop',
@@ -177,6 +211,10 @@ export function ownerLogTypesOf(area?: OwnerLogArea): OwnerLogEventType[] {
     (type) => area === undefined || OWNER_LOG_AREA[type] === area,
   );
 }
+
+// Wonach sich das Protokoll auf einen Handelnden einschraenken laesst: heute nur der Betreiber.
+export const OwnerLogActorFilterSchema = HistoryActorKindSchema.extract(['operator']);
+export type OwnerLogActorFilter = z.infer<typeof OwnerLogActorFilterSchema>;
 
 // Feste Obergrenze je Seite; die Uebersicht fragt weniger.
 export const OWNER_LOG_PAGE_LIMIT = 50;
@@ -332,8 +370,18 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       ...OrderCombosShape,
     })
     .strict(),
-  // Angelegt mit Gesamtpreis von Hand; der Betrag steht nur in der Lese-Ansicht der Bestellung.
-  z.object({ type: z.literal('order.created'), ...OrderEntryShape, ...OrderCombosShape }).strict(),
+  // Angelegt, mit oder ohne Gesamtpreis von Hand; der Betrag steht nur in der Lese-Ansicht der Bestellung. Ein Server
+  // von vorher nennt nur Anlagen mit Gesamtpreis von Hand und kennt das Feld nicht: Fehlt es, war es so eine.
+  z
+    .object({
+      type: z.literal('order.created'),
+      ...OrderEntryShape,
+      manual_total: z.boolean().default(true),
+      ...OrderCombosShape,
+    })
+    .strict(),
+  // Ein Schritt des Betreibers an einer Bestellung: nur die Bestellung, nie Notiz, Zeit, Adresse oder Antwort.
+  z.object({ type: OwnerLogOperatorStepSchema, ...OrderEntryShape }).strict(),
   // Als gesehen markiert: nur die Bestellung, nie die Problemart oder Kundendaten.
   z.object({ type: z.literal('order.incomplete_reviewed'), ...OrderEntryShape }).strict(),
   z
@@ -566,6 +614,13 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       to_minutes: MinutesSchema,
     })
     .strict(),
+  // Kontaktdaten des Restaurants: nur welche Felder, nie ein Wert.
+  z
+    .object({
+      type: z.literal('tenant.contact_changed'),
+      fields: TenantContactChangedPayloadSchema.shape.fields,
+    })
+    .strict(),
   // Je Loeschfrist alte und neue Monate, `null`, wenn diese Frist unveraendert blieb.
   z
     .object({
@@ -724,10 +779,12 @@ export const OwnerLogResponseSchema = z
   .strict();
 export type OwnerLogResponse = z.infer<typeof OwnerLogResponseSchema>;
 
-// Query von `GET /owner-log`. `before_at` und `before_id` nur zusammen; `role` filtert nach der Rolle der Person.
+// Query von `GET /owner-log`. `before_at` und `before_id` nur zusammen; `role` filtert nach der Rolle der Person,
+// `actor` auf alles, was der Betreiber getan hat.
 export const OwnerLogQuerySchema = z
   .object({
     area: OwnerLogAreaSchema.optional(),
+    actor: OwnerLogActorFilterSchema.optional(),
     role: UserRoleSchema.optional(),
     before_at: OwnerLogCursorSchema.shape.at.optional(),
     before_id: OwnerLogCursorSchema.shape.id.optional(),
@@ -745,8 +802,8 @@ export type OwnerLogQuery = z.infer<typeof OwnerLogQuerySchema>;
 // wie dort (`GET /orders/:id/history`), je Schritt dazu die handelnde Person wie im Protokoll (ADR 0052, nur fuer den
 // Inhaber).
 
-// Schritte des Verlaufs, die auch im Protokoll stehen: Storno, Aenderung, Ende ohne Uebergabe und eine Anlage mit
-// Gesamtpreis von Hand. Nur bei ihnen nennt die Lese-Ansicht die Person mit Namen (ADR 0052, Nachtrag
+// Schritte des Verlaufs, mit denen auch eine Person im Protokoll steht: Storno, Aenderung, Ende ohne Uebergabe und eine
+// Anlage mit Gesamtpreis von Hand. Nur bei ihnen nennt die Lese-Ansicht die Person mit Namen (ADR 0052, Nachtrag
 // 2026-11-10); alle anderen Schritte nur mit Art und Rolle.
 export function isOwnerLogStep(step: OrderHistoryEntry): boolean {
   switch (step.type) {

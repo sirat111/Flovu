@@ -26,6 +26,7 @@ import { sleepUntilAborted, type VoiceOptions } from '../src/routes/voice-retell
 import { parseServerEnv } from '../src/server-env.js';
 import { voiceInputsOf } from '../src/voice-env.js';
 import { movableClock } from './helpers/clock.js';
+import { manualDeadline } from './helpers/manual-deadline.js';
 import {
   RETELL_EVENTS_URL,
   RETELL_FUNCTIONS_URL,
@@ -91,23 +92,6 @@ function endingAtMost(limitMs: number): (ms: number, signal: AbortSignal) => Pro
 
 // Eine Frist, die nie endet.
 const neverEnding = (): Promise<void> => new Promise<void>(() => undefined);
-
-// Eine Frist, die der Test ablaufen laesst, sobald die Arbeit an der Stelle ist, die er pruefen will.
-function manualDeadline(): {
-  readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
-  expire(): void;
-} {
-  const pending: Array<() => void> = [];
-  return {
-    sleep: () =>
-      new Promise<void>((resolve) => {
-        pending.push(resolve);
-      }),
-    expire: () => {
-      for (const resolve of pending.splice(0)) resolve();
-    },
-  };
-}
 
 function settle(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));

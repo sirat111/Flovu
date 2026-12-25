@@ -29,7 +29,7 @@ import {
   parseVoiceEnv,
   voiceInputsOf,
 } from './voice-env.js';
-import { voiceModuleOptionsOf } from './voice-sync-deps.js';
+import { voiceBackgroundOf } from './voice-sync-deps.js';
 import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
@@ -98,6 +98,10 @@ if (refusal !== undefined) {
   process.exit(1);
 }
 
+// Verwaltung und Anrufliste beim Telefon-Anbieter: nur mit eigenem Schlüssel.
+const voiceBackground =
+  voiceAdminConfig === undefined ? undefined : voiceBackgroundOf(voiceAdminConfig);
+
 // Das eine Modulverzeichnis für Verteiler und Takte; die Takte der Telefon-KI (Abgleich, Drift-Abgleich, Abgleich der
 // Anrufe) nur mit Verwaltungs-Schlüssel und Rechnernamen, sonst markiert das Modul nur. Die Module melden über den
 // Meldeweg der App (ADR 0060); den gibt es erst mit der App, gemeldet wird aber erst, wenn die Schleifen nach `ready`
@@ -108,7 +112,7 @@ const registry = createModuleRegistry({
       app.errorReport.server(...args);
     },
   },
-  ...(voiceAdminConfig === undefined ? {} : { voice: voiceModuleOptionsOf(voiceAdminConfig) }),
+  ...(voiceBackground === undefined ? {} : { voice: voiceBackground.module }),
 });
 
 const tls =
@@ -127,6 +131,16 @@ const app = buildApp({
   quoteCleanup: { initialDelayMs: 0, intervalMs: 60_000 },
   // Waechter-Takt des Drucks (ADR 0060): alle halbe Minute; ein Bon wartet ab zwei Minuten auf eine Meldung.
   printWatch: { initialDelayMs: 30_000, intervalMs: 30_000 },
+  // Waechter ueber den Telefon-Anbieter (ADR 0060): eine Probe alle fuenf Minuten, Meldung ab drei Fehlschlaegen in Folge.
+  ...(voiceBackground === undefined
+    ? {}
+    : {
+        voiceProviderWatch: {
+          initialDelayMs: 60_000,
+          intervalMs: 5 * 60_000,
+          probe: voiceBackground.probe,
+        },
+      }),
   // Live-Meldung (ADR 0076): lauscht auf einer eigenen Datenbank-Verbindung und nimmt offene Leitungen der Tablets an.
   live: {},
   // Fehler-Meldeweg (ADR 0060): „nur Protokoll“ ohne Einstellung, sonst Protokoll plus Nachricht an den Waechter.

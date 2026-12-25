@@ -2,7 +2,6 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   NextStepSchema,
   RETELL_AGENT_NAME,
-  RETELL_EVENTS_PATH,
   RETELL_FUNCTION_TIMEOUT_MARGIN_MS,
   RETELL_FUNCTIONS_PATH,
   RETELL_GREETING,
@@ -11,7 +10,6 @@ import {
   RETELL_MENU_DISH_PREFIX,
   RETELL_MENU_SIZE_PREFIX,
   RETELL_PATIENT_RECOGNITION_NODE_IDS,
-  RETELL_PRIVACY_TEXT,
   RETELL_SETUP_LIMITS,
   RETELL_SETUP_RULES,
   RetellModelSchema,
@@ -26,10 +24,17 @@ import {
 import { ORDER_RULES } from './check-order.js';
 import {
   type Check,
-  contactMemoryOff,
   edgesOf,
+  freeOfPhoneNumbers,
+  freeOfTestValues,
+  isPlainServerUrl,
+  PRIVACY_ANSWER_TEXT,
+  PRIVACY_NOTICE_TEXT,
+  SHARED_RULES,
+  startNodeOf,
   stringsOf,
   toolRefsOf,
+  urlOf,
   VARIABLE,
 } from './check-shared.js';
 
@@ -51,21 +56,10 @@ const RETELL_BUILTIN_VARIABLES: ReadonlySet<string> = new Set([
   'direction',
 ]);
 
-// Werte des Prüfstands, die in keiner echten Einrichtung stehen dürfen (texte.md §6).
-const STUDIO_TEST_VALUES: readonly string[] = [
-  'Pizzeria Testa',
-  'Testkund',
-  'Teststraße',
-  'stub.invalid',
-];
-
 const TRANSFER_NUMBER = /\{\{\s*transfer_number\s*\}\}/;
 // Ein Betrag: ein Währungswort oder -zeichen (€, EUR, Euro, Cent, CHF) oder eine Zahl mit zwei Nachkommastellen
 // („8,50“, „2.50“). Die KI nennt Beträge nur als Satz des Servers (Regel 5).
 const PRICE = /€|\bEUR\b|\bEuro\b|\bCent\b|\bCHF\b|\b\d+[.,]\d{2}\b/i;
-// Eine Rufnummer: „+“ oder führende Null, dann mindestens sechs weitere Ziffern, wahlweise mit Leerzeichen, „/“, „-“
-// oder Klammern dazwischen („030 23125 001“, „+49 30 23125 001“, „0049-30-…“, „+49 (0)30 …“).
-const PHONE = /(?:\+|\b0)\d(?:[ /()-]{0,3}\d){5,}/;
 // Ein Versprechen, zu verbinden oder zurückzurufen.
 const HANDOVER_PROMISE = /verbinde|verbunden|zurückruf|ruft Sie[^.]*zurück/i;
 // Ein Satz des Servers als Variable im festen Text (`{{quote_say}}` und Ähnliches).
@@ -123,44 +117,8 @@ const waitsAsTemplate = (node: RetellNode): boolean =>
     ? node.responsiveness === LIMITS.listeningResponsiveness
     : node.responsiveness === undefined;
 
-function startNodeOf(flow: RetellFlow): RetellNode | undefined {
-  return flow.nodes.find((node) => node.id === flow.start_node_id);
-}
-
-function urlOf(value: string): URL | undefined {
-  try {
-    return new URL(value);
-  } catch {
-    return undefined;
-  }
-}
-
-// Eine feste Adresse des Servers: https, ohne Zugangsdaten, Abfrage, Anker und Platzhalter, mit genau diesem Pfad.
-function isPlainServerUrl(value: string, path: string): boolean {
-  if (value.includes('{') || value.includes('}')) return false;
-  const url = urlOf(value);
-  return (
-    url !== undefined &&
-    url.protocol === 'https:' &&
-    url.username === '' &&
-    url.password === '' &&
-    url.search === '' &&
-    url.hash === '' &&
-    url.pathname === path
-  );
-}
-
 const restaurantNameOf = (flow: RetellFlow): string =>
   flow.default_dynamic_variables['restaurant_name'] ?? '';
-
-// Der freigegebene Datenschutz-Text S27/S28 mit einem eingesetzten Restaurantnamen, sonst wörtlich. Welcher Name, prüft
-// diese Regel nicht; sonst schlüge sie zugleich mit einer anderen Regel an, sobald der Name falsch ist.
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const PRIVACY_PATTERN = RETELL_PRIVACY_TEXT.split('{{restaurant_name}}')
-  .map(escaped)
-  .join('[^\\n]+');
-const PRIVACY_NOTICE_TEXT = new RegExp(`^${PRIVACY_PATTERN} $`);
-const PRIVACY_ANSWER_TEXT = new RegExp(`^${PRIVACY_PATTERN}$`);
 
 // Die Texte der Vorlage, die die KI liest oder spricht, ohne eingesetzte Werte: ohne die Hörhilfe-Listen, ohne die
 // Adressen des Servers, und in den Standardwerten ohne den Namen des Restaurants. Ein Restaurant namens „Euro-Döner“
@@ -197,6 +155,8 @@ function spokenTexts(flow: RetellFlow): string[] {
 
 // Je Regel: Ist sie eingehalten?
 const RULES: Readonly<Record<RetellSetupRule, Check>> = {
+  // Gilt ebenso für den Notfall-Agenten.
+  ...SHARED_RULES,
   greeting: ({ flow, agent }) => {
     const start = startNodeOf(flow);
     return (
@@ -208,8 +168,6 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
       !('begin_message' in agent)
     );
   },
-  greeting_interruption: ({ flow }) => startNodeOf(flow)?.interruption_sensitivity === 0,
-  flex_mode: ({ flow }) => flow.flex_mode !== true,
   // Leer oder genau S27 mit einem Restaurantnamen; danach folgt in S1 ohne Leerzeichen „Was darf es sein?“.
   privacy_notice: ({ flow }) => {
     const notice = flow.default_dynamic_variables['privacy_notice'];
@@ -221,14 +179,6 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
     const answer = flow.default_dynamic_variables['privacy_answer'];
     return answer === undefined || PRIVACY_ANSWER_TEXT.test(answer);
   },
-  transfer_mode: ({ flow }) =>
-    flow.nodes
-      .filter((node) => node.type === 'transfer_call')
-      .every(
-        (node) =>
-          node.transfer_option?.type === 'cold_transfer' &&
-          node.transfer_option.cold_transfer_mode === 'sip_refer',
-      ),
   // Kein wörtlicher Satz verspricht zu verbinden oder zurückzurufen; kein Satz des Servers (der das ankündigen kann) wird
   // ohne Antwort des Gastes direkt vor dem Ende gesprochen; ein Prompt, der `say` vorlesen lässt, nimmt die Übergabe
   // (`hand_to_human`) davon aus.
@@ -276,10 +226,6 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
     );
     return !promises && !serverSentenceBeforeEnd && !serverSentenceOnAnyAnswer && !readsEverySay;
   },
-  data_storage: ({ agent }) =>
-    agent.data_storage_setting === LIMITS.dataStorageSetting &&
-    agent.data_storage_retention_days <= LIMITS.dataStorageRetentionDays,
-  contact_memory: contactMemoryOff,
   max_call_duration: ({ agent }) => agent.max_call_duration_ms <= LIMITS.maxCallDurationMs,
   silence: ({ agent }) =>
     agent.reminder_trigger_ms <= LIMITS.reminderTriggerMs &&
@@ -332,11 +278,6 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
     LIMITS.guardrailOutputTopics.every((topic) =>
       agent.guardrail_config.output_topics.includes(topic),
     ),
-  webhook: ({ agent }) =>
-    agent.webhook_events.length === LIMITS.webhookEvents.length &&
-    LIMITS.webhookEvents.every((event) => agent.webhook_events.includes(event)) &&
-    isPlainServerUrl(agent.webhook_url, RETELL_EVENTS_PATH) &&
-    (agent.post_call_analysis_data ?? []).length === 0,
   transfer_number_scope: ({ flow, agent }) => {
     const outside = {
       ...flow,
@@ -368,14 +309,8 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
         (name) =>
           RETELL_BUILTIN_VARIABLES.has(name) || Object.hasOwn(flow.default_dynamic_variables, name),
       ),
-  test_value: (setup) =>
-    !stringsOf(setup)
-      .map(withoutMenuNameLines)
-      .some((s) => STUDIO_TEST_VALUES.some((value) => s.includes(value))),
-  phone_number: (setup) =>
-    !stringsOf(setup)
-      .map(withoutMenuNameLines)
-      .some((s) => PHONE.test(s)),
+  test_value: (setup) => freeOfTestValues(stringsOf(setup).map(withoutMenuNameLines)),
+  phone_number: (setup) => freeOfPhoneNumbers(stringsOf(setup).map(withoutMenuNameLines)),
   // Die Namen der Karte stehen nur im Aufnahme-Knoten und tragen keine geschweiften Klammern: Ein `{{…}}` aus einem Namen
   // ergäbe eine Retell-Variable (wie bei der Hörhilfe, R14). Anderswo machten sie jede Anfrage länger, im globalen Prompt
   // die an jedem Knoten.

@@ -14,6 +14,7 @@ Hier entsteht der Gesprächsablauf (Conversation Flow) der Telefon-KI: entworfen
 | `wissen/entscheidungen.md` | E1 … En: offen / entschieden (endgültig wird es erst per ADR) | ja |
 | `wissen/erkenntnisse.md` | Was die Tests gelehrt haben (Regeln für jeden künftigen Ablauf) | ja |
 | `flow/<name>/` | ein Ablauf: `build.mjs` (Bauplan), `faelle.mjs` (Testfälle), `ids.json` (Retell-IDs) | ja |
+| `pruefstand/` | **Prüfstand mit der echten Vorlage** (`pnpm voice:bench`): Gesprächsfälle, Freigabe-Zahl, Kosten; siehe [README](pruefstand/README.md) | ja (Läufe nicht) |
 | `ergebnisse/<name>/` | eine Datei je Simulationslauf: bestanden/durchgefallen, Begründung, Notizen | ja |
 | `transkripte/<name>/<lauf>/` | vollständige Gesprächsverläufe (`.txt` lesbar, `.json` roh) | **nein** — können später Personendaten enthalten |
 | `doku/` | Spiegel der kompletten Retell-Doku (364 Seiten, `INDEX.md`, `_stand.txt`) | **nein** — gehört Retell, jederzeit neu ladbar |
@@ -21,7 +22,10 @@ Hier entsteht der Gesprächsablauf (Conversation Flow) der Telefon-KI: entworfen
 
 ## Befehle
 
+Ob die Vorlage des Produkts ihre Gespräche richtig führt, prüft nur `pnpm voice:bench` ([Prüfstand](pruefstand/README.md)). `simulieren.mjs` prüft die eigenen Entwürfe unter `flow/`, nicht die Vorlage des Produkts; es bleibt für Versuche im Studio.
+
 ```
+pnpm voice:bench                                                     Prüfstand, Trockenlauf mit Kosten
 node retell-ai/werkzeuge/doku-sync.mjs                               Retell-Doku neu spiegeln
 node retell-ai/flow/pizzeria-testa/build.mjs --update                Ablauf-Entwurf bei Retell aktualisieren
 node retell-ai/werkzeuge/simulieren.mjs pizzeria-testa               alle Testfälle einmal
@@ -37,6 +41,6 @@ Der Retell-Schlüssel kommt aus der Benutzer-Umgebungsvariable `RETELL_API_KEY` 
 ## Regeln für diesen Ordner
 
 - **Keine Geheimnisse**, keine Geschäftszahlen aus dem Business Brain, kein Name des Piloten („der Pilot“). Testdaten sind erfunden (Pizzeria Testa, Teststraße).
-- **Ohne Rückfrage:** lesen, Entwürfe mit „TEST“ im Namen anlegen und ändern, Simulationen.
-- **Nur nach Sirats Ja:** veröffentlichen, Telefonnummern kaufen/importieren/umhängen, löschen, Konto- oder Budget-Einstellungen, echte Anrufe oder Web-Calls (kosten Minuten).
+- **Ohne Rückfrage:** lesen, Entwürfe mit „TEST“ im Namen anlegen und ändern, Simulationen eigener Entwürfe.
+- **Nur nach Sirats Ja:** ein echter Lauf des Prüfstands (mit seiner Obergrenze), veröffentlichen, Telefonnummern kaufen/importieren/umhängen, löschen, Konto- oder Budget-Einstellungen, echte Anrufe oder Web-Calls (kosten Minuten).
 - Gesprächsverläufe echter Anrufe nie in Git, nie in Artifacts.

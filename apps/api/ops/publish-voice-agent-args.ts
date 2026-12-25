@@ -6,7 +6,7 @@ import { checkDatabaseHost } from './local-database.js';
 // Schalter, doppelte Angaben und Reste werden abgelehnt statt ignoriert.
 
 export type ParsedPublishVoiceAgentArgs =
-  | { readonly ok: true; readonly tenantId: string }
+  | { readonly ok: true; readonly tenantId: string; readonly replaceRestored: boolean }
   | { readonly ok: false; readonly error: 'usage' | 'remote_host' | 'invalid_ops_context' }
   | {
       readonly ok: false;
@@ -16,8 +16,9 @@ export type ParsedPublishVoiceAgentArgs =
     };
 
 export const PUBLISH_VOICE_AGENT_USAGE = [
-  'Aufruf: pnpm voice:publish-agent --tenant <Tenant-ID>',
+  'Aufruf: pnpm voice:publish-agent --tenant <Tenant-ID> [--replace-restored]',
   '  veröffentlicht den abgeglichenen Entwurf der Telefon-KI dieses Restaurants bei Retell; ab dann nehmen Anrufe ihn',
+  '  --replace-restored: auch dann, wenn beim Bestell-Agenten eine mit voice:restore-agent wiederhergestellte Fassung gilt',
 ].join('\n');
 
 const TenantIdSchema = z.uuid();
@@ -26,7 +27,7 @@ function readSwitches(argv: readonly string[]) {
   try {
     return parseArgs({
       args: [...argv],
-      options: { tenant: { type: 'string' } },
+      options: { tenant: { type: 'string' }, 'replace-restored': { type: 'boolean' } },
       strict: true,
       allowPositionals: false,
       tokens: true,
@@ -57,5 +58,17 @@ export function parsePublishVoiceAgentArgs(
 
   const tenantId = TenantIdSchema.safeParse(tenant);
   if (!tenantId.success) return { ok: false, error: 'invalid_input', fields: ['tenant'] };
-  return { ok: true, tenantId: tenantId.data };
+  return {
+    ok: true,
+    tenantId: tenantId.data,
+    replaceRestored: read.values['replace-restored'] === true,
+  };
+}
+
+// Der Rückweg (`voice:restore-agent`) nimmt dieselben Angaben, aber nicht den Schalter zum Ersetzen.
+export function parseRestoreVoiceAgentArgs(
+  ...input: Parameters<typeof parsePublishVoiceAgentArgs>
+): ParsedPublishVoiceAgentArgs {
+  const parsed = parsePublishVoiceAgentArgs(...input);
+  return parsed.ok && parsed.replaceRestored ? { ok: false, error: 'usage' } : parsed;
 }

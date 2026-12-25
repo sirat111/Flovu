@@ -9,7 +9,8 @@ export const LOCAL_RULES = JSON.parse(readFileSync(new URL('./high-risk-paths.js
 const MAX_LISTED_FILES = 3000;
 
 const GLOB_PARTS = { '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*' };
-const toPattern = (glob) =>
+/** Ein Pfadmuster als regulärer Ausdruck: `**` über Ordner hinweg, `*` innerhalb eines Namens. */
+export const globPattern = (glob) =>
   new RegExp(
     `^${glob.replace(/[.+^${}()|[\]\\?]/g, '\\$&').replace(/\*\*\/|\*\*|\*/g, (part) => GLOB_PARTS[part])}$`,
   );
@@ -98,7 +99,7 @@ function weakenedChecks(files) {
 
 /** Alle Gründe, warum ein Mensch vor dem Merge hinsehen muss; leer heißt: der Wächter darf mergen. */
 export function highRiskReasons({ files, rules, changedManifests }) {
-  const compiled = Object.entries(rules).map(([reason, globs]) => [reason, globs.map(toPattern)]);
+  const compiled = Object.entries(rules).map(([reason, globs]) => [reason, globs.map(globPattern)]);
   const found = [];
   for (const file of files) {
     for (const path of [file.path, file.previous]) {

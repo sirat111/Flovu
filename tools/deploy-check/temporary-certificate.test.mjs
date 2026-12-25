@@ -29,6 +29,10 @@ const it = base.extend({
     await use({
       run: (...args) =>
         server.run(join(copy, 'temporary-certificate.sh'), args, { env: ENV }),
+      removeWithin: (seconds) =>
+        server.run(join(copy, 'temporary-certificate.sh'), ['remove'], {
+          env: { ...ENV, FLOVU_DEPLOY_WAIT_SECONDS: String(seconds) },
+        }),
       files: () => readdirSync(dynamic).sort(),
       read: (name) => readFileSync(join(dynamic, name), 'utf8'),
       mode: (name) => statSync(join(dynamic, name)).mode & 0o777,
@@ -169,8 +173,8 @@ describe('temporary-certificate.sh remove', SUITE, () => {
     w.expectLeakFree(result.output);
   });
 
-  // Der Türsteher liest den Ordner nur beim Start: Lägen die Dateien dann noch da, antwortete er weiter damit, und das
-  // Lebenszeichen wäre grün ohne echtes Zertifikat.
+  // Der Türsteher liest den Ordner nur beim Start: Lägen die Dateien dann noch da, antwortete er weiter damit und
+  // bestellte kein echtes Zertifikat.
   it('has removed the files before the proxy starts again', async ({ server, cert }) => {
     await created(server, cert);
     server.control('exit-up', '1');
@@ -200,6 +204,43 @@ describe('temporary-certificate.sh remove', SUITE, () => {
     const again = await cert.run('remove');
     expect(again.code, again.output).toBe(0);
     expect(w.of('up')).toHaveLength(1);
+  });
+
+  // Gleich nach dem Start nimmt der Türsteher kurz Verbindungen mit einem eigenen Ersatz-Zertifikat an und reicht sie
+  // schon ans Programm durch. Eine Antwort allein beweist deshalb noch kein echtes Zertifikat.
+  it('waits for a trusted certificate although the way through the proxy already answers', async ({
+    server,
+    cert,
+    w,
+  }) => {
+    await created(server, cert);
+    server.control('leak', `${LEAK_MARKER}\n`);
+    server.control('untrusted-certificate', '1');
+    const result = await cert.removeWithin(60);
+    expect(result.code, result.output).toBe(0);
+    expect(result.output).toMatch(/Fertig: .*Zertifikat der Zertifikatsstelle/);
+    expect(w.of('health')).toHaveLength(2);
+    // Warten heißt abfragen: Jeder Neustart des Türstehers bestellte erneut bei der Zertifikatsstelle.
+    expect(w.of('up')).toHaveLength(1);
+    expect(w.workSteps().at(-1)).toBe('health');
+    w.expectLeakFree(result.output);
+  });
+
+  it('fails after the time limit when the proxy only ever shows an untrusted certificate', async ({
+    server,
+    cert,
+    w,
+  }) => {
+    await created(server, cert);
+    server.control('leak', `${LEAK_MARKER}\n`);
+    server.control('untrusted-certificate', 'always');
+    const result = await cert.removeWithin(1);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toMatch(/Abbruch: Kein echtes Zertifikat: .*Adresse/);
+    expect(result.output).toMatch(/fünf Fehlversuche/);
+    expect(result.output).not.toMatch(/Fertig/);
+    expect(w.of('up')).toHaveLength(1);
+    w.expectLeakFree(result.output);
   });
 
   it('only deletes the files when no release runs yet', async ({ server, cert }) => {

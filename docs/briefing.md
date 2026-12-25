@@ -10,7 +10,7 @@ genau weiß, *was* flovu ist und *wie* es technisch umgesetzt wird.
 - **[FEST]** = im Vault entschieden. Nicht neu diskutieren, nicht „verbessern".
 - **[STACK]** = Technologie-Empfehlung des Agenten vom 2026-09-18 (nicht quellenbelegt, Allgemeinwissen).
   Gilt als Arbeitsgrundlage, solange Sirat nichts anderes sagt. Abweichen nur mit Begründung und Rückfrage.
-- **[OFFEN]** = ungeklärt. Nicht raten — so bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
+- **[OFFEN]** = ungeklärt. Nicht raten: Was von der Antwort abhängt (im Zweifel hängt es ab), wird nicht gebaut, sondern Sirat gefragt; das Übrige so bauen, dass beide Antworten möglich bleiben.
 
 > **Arbeitsmodus:** Das Vault ist in der Discovery-Phase („kein Produktionscode, solange nicht
 > ausdrücklich verlangt"). Code wird erst geschrieben, wenn Sirat es für die jeweilige Aufgabe

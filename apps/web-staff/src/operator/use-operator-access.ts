@@ -2,10 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatc
 import {
   OPERATOR_CUSTOMERS_PATH,
   OperatorReturnUrlSchema,
+  staffAccessNameOf,
   type OperatorSessionInfo,
 } from '@fluvo/schemas';
 import type { AuthApi } from '../api/auth';
 import type { EndAccessResult, StaffAccessApi } from '../api/staff-access';
+import { nameStaffAccess, onStaffAccessRefused } from '../api/staff-access-name';
 import type { Action, State } from '../app-state';
 import { withholdClientErrorReports } from '../error-report/client-error-report';
 import { OWNER_PATH, ownerAreaEntry, pathForView } from '../view-url';
@@ -66,7 +68,7 @@ function returnUrlOf(url: string | undefined, tenantId: string | null): string |
 
 // Wie weit das Ende des angezeigten Zugriffs ist. `ending`: „Zugriff beenden“ läuft, dessen Antwort entscheidet;
 // `expired_while_ending`: währenddessen kam eine 401, scheitert das Beenden, ist der Zugriff trotzdem vorbei; `over`: die
-// Seite „Zugriff beendet“ steht, und dabei bleibt es.
+// Seite dazu steht (beendet, abgelaufen oder in diesem Fenster nicht mehr gültig), und dabei bleibt es.
 type EndPhase = 'idle' | 'ending' | 'expired_while_ending' | 'over';
 
 export interface OperatorAccess {
@@ -105,6 +107,46 @@ function useNoReturnAfterRestore(state: State, dispatch: Dispatch<Action>): void
   }, [returningPage, dispatch]);
 }
 
+// Hinein mit eigenem Eintrag samt Marke des Zugriffs, damit Zurück zwischen den Seiten des Bereichs wechselt; hinaus
+// (Logo, Zurück hinter die erste Seite) zur Übersicht der Annahme.
+function useAreaSwitch(
+  accessStartedAt: string | null,
+  dispatch: Dispatch<Action>,
+): Pick<OperatorAccess, 'toOwner' | 'toAnnahme'> {
+  const toOwner = useCallback(() => {
+    if (accessStartedAt === null) return;
+    window.history.pushState(ownerAreaEntry(accessStartedAt), '', OWNER_PATH);
+    dispatch({ type: 'operator_area', area: 'owner' });
+  }, [accessStartedAt, dispatch]);
+  const toAnnahme = useCallback(() => {
+    window.history.replaceState(null, '', pathForView('orders'));
+    dispatch({ type: 'operator_area', area: 'annahme' });
+  }, [dispatch]);
+  return { toOwner, toAnnahme };
+}
+
+// Was der angezeigte Zugriff an jeder Anfrage dieses Fensters ändert.
+function useAccessOfThisWindow(state: State): void {
+  const session = state.screen === 'operator' ? state.session : null;
+  // Jede nennt den Zugriff. Vor den übrigen Wirkungen, damit schon das erste Laden der Ansichten ihn nennt. Steht nach dem
+  // Ende dessen Seite da, gilt der letzte weiter: Ein Speichern in mehreren Anfragen kann noch laufen, und ohne Angabe
+  // gölte sein nächster Schritt dem, was jetzt im Browser läuft.
+  const accessName = session === null ? null : staffAccessNameOf(session);
+  const over = state.screen === 'access_page';
+  useLayoutEffect(() => {
+    if (!over) nameStaffAccess(accessName);
+  }, [accessName, over]);
+  useLayoutEffect(() => () => nameStaffAccess(null), []);
+  // Der Fehler-Meldeweg ruht, solange der Zugriff angezeigt wird: Der Server wiese jede Meldung ab (403), auch wenn der
+  // Merker beim Start fehlte und der Meldeweg deshalb eingerichtet ist.
+  const operatorShown = session !== null;
+  useEffect(() => {
+    if (!operatorShown) return;
+    withholdClientErrorReports(true);
+    return () => withholdClientErrorReports(false);
+  }, [operatorShown]);
+}
+
 export function useOperatorAccess(
   ports: OperatorAccessPorts,
   state: State,
@@ -134,14 +176,7 @@ export function useOperatorAccess(
     if (shownKey !== null && shownKey !== shownRef.current) endPhaseRef.current = 'idle';
     shownRef.current = shownKey;
   });
-  // Der Fehler-Meldeweg ruht, solange der Zugriff angezeigt wird: Der Server wiese jede Meldung ab (403), auch wenn der
-  // Merker beim Start fehlte und der Meldeweg deshalb eingerichtet ist.
-  const operatorShown = state.screen === 'operator';
-  useEffect(() => {
-    if (!operatorShown) return;
-    withholdClientErrorReports(true);
-    return () => withholdClientErrorReports(false);
-  }, [operatorShown]);
+  useAccessOfThisWindow(state);
   // Endet der Zugriff, steht seine eigene Seite da, nie die Anmeldung des Restaurants; gelöscht wird nichts, denn der
   // Zugriff hat nichts abgelegt. Die Adresse trägt die Seite, damit ein Neuladen sie wieder zeigt; den Rückweg trägt sie
   // nicht, der bleibt im Arbeitsspeicher.
@@ -168,8 +203,11 @@ export function useOperatorAccess(
         leaveTo(returnTo);
         return;
       }
-      const settle = () => clearStaffAccessMark(writeCookie);
-      void staffAccess.endAccess().then(settle, settle);
+      // Läuft im Browser schon ein anderer Zugriff, gehört der Merker ihm.
+      const settle = (result?: EndAccessResult) => {
+        if (result?.status !== 'other_access') clearStaffAccessMark(writeCookie);
+      };
+      void staffAccess.endAccess().then(settle, () => settle());
     },
     [staffAccess, writeCookie, showAccessPage, leaveTo],
   );
@@ -188,9 +226,21 @@ export function useOperatorAccess(
     expire(null);
   }, [expire]);
 
+  // Im Browser läuft ein anderer Zugriff als der angezeigte, oder eine Person hat sich angemeldet: Der Server hat die
+  // Anfrage abgelehnt, bevor etwas geschah. Dieses Fenster sagt es und bleibt stehen, statt still das andere Restaurant zu
+  // zeigen. Aufgeräumt wird nichts, Cookies und Merker gehören dem, was jetzt läuft. Das gilt auch im Fenster einer Person,
+  // in deren Browser der Betreiber inzwischen in einen Betrieb gegangen ist.
+  const showOtherAccess = useCallback(() => {
+    if (endPhaseRef.current === 'over') return;
+    endPhaseRef.current = 'over';
+    showAccessPage('other_access');
+  }, [showAccessPage]);
+  useEffect(() => onStaffAccessRefused(showOtherAccess), [showOtherAccess]);
+
   // Sitzungsprüfung bei der Rückkehr: 401 beendet den Zugriff, sonst gelten Zeiten und Geschäftstag des Servers. Ohne
-  // Antwort bleibt alles stehen. Wechselt die Art der Sitzung, das Restaurant oder der Zugriff (etwa aus einem anderen
-  // Tab), beginnt die App neu und der Start entscheidet; sonst stünden Balken und Daten verschiedener Zugriffe da.
+  // Antwort bleibt alles stehen. Einen anderen Zugriff meldet der Server als Ablehnung (`showOtherAccess`); ein Server von
+  // vor dieser Gegenprobe nennt ihn in der Antwort, dann beginnt die App neu und der Start entscheidet. Sonst stünden
+  // Balken und Daten verschiedener Zugriffe da.
   const onAccessCheck = useCallback(
     (session: SessionCheck) => {
       if (session.status === 'unauthenticated') accessExpired();
@@ -206,10 +256,10 @@ export function useOperatorAccess(
   );
 
   // Zum spätesten Ende fragt die App einmal die Sitzung, statt selbst aufzuräumen: Cookies gelten im ganzen Browser, und
-  // in einem anderen Tab kann längst ein neuer Zugriff laufen, den das Aufräumen dieses Tabs beendete. Erst eine 401 ist
-  // das Ende; ein anderer Zugriff beginnt neu. Der Server setzt das späteste Ende fest auf Beginn + 60 Minuten und kennt
-  // den Zugriff danach nicht mehr; kennt er denselben doch noch, steht der Zeitgeber nur zur Absicherung neu, auch bei
-  // gleicher Restzeit, statt zu verstummen. Sonst fragt der Zugriff im Leerlauf nichts.
+  // in einem anderen Tab kann längst ein neuer Zugriff laufen. Erst eine 401 ist das Ende. Der Server setzt das späteste
+  // Ende fest auf Beginn + 60 Minuten und kennt den Zugriff danach nicht mehr; kennt er denselben doch noch, steht der
+  // Zeitgeber nur zur Absicherung neu, auch bei gleicher Restzeit, statt zu verstummen. Sonst fragt der Zugriff im
+  // Leerlauf nichts.
   const [endRound, setEndRound] = useState(0);
   const checkAtEnd = useCallback(() => {
     const shown = shownRef.current;
@@ -237,7 +287,7 @@ export function useOperatorAccess(
   // Erst wenn der Server den Zugriff beendet hat oder keinen mehr kennt, steht die Seite da. Scheitert es, bleibt der
   // Balken und sagt es; niemand soll glauben, der Zugriff sei vorbei. Der Ref fängt einen Doppeltipp im selben Takt.
   // Steht inzwischen ein anderer Zugriff da (aus einem anderen Tab), sagt die Antwort über ihn nichts und zählt nicht.
-  // 403: Im Browser ist nur noch eine Person angemeldet; die App beginnt neu wie bei jedem Wechsel der Sitzung.
+  // Ist im Browser inzwischen eine Person angemeldet (403) oder läuft ein anderer Zugriff (412), sagt es dieses Fenster.
   // Ist der Zugriff vorbei, führt die App zur Seite des Restaurants im Betreiber-Bereich zurück, auch wenn er schon
   // abgelaufen war (401) oder währenddessen ablief und das Beenden danach scheiterte: Der Nutzer hat selbst beendet.
   // Die Seite „Zugriff beendet“ steht vorher in Adresse und Verlauf: Sie bleibt, wenn es keinen gültigen Rückweg gibt,
@@ -256,9 +306,8 @@ export function useOperatorAccess(
         result = { status: 'error' };
       }
       if (shownRef.current !== shown) return;
-      if (result.status === 'person_session') {
-        endPhaseRef.current = 'idle';
-        dispatch({ type: 'restart' });
+      if (result.status === 'person_session' || result.status === 'other_access') {
+        showOtherAccess();
         return;
       }
       // Beendet oder schon vorbei: Der Server hat dabei aufgeräumt.
@@ -275,19 +324,9 @@ export function useOperatorAccess(
       endPhaseRef.current = 'idle';
       dispatch({ type: 'end_access_failed' });
     })();
-  }, [staffAccess, showAccessPage, expire, dispatch, returnUrl, leaveTo]);
+  }, [staffAccess, showAccessPage, showOtherAccess, expire, dispatch, returnUrl, leaveTo]);
 
-  // Hinein mit eigenem Eintrag samt Marke des Zugriffs, damit Zurück zwischen den Seiten des Bereichs wechselt; hinaus
-  // (Logo, Zurück hinter die erste Seite) zur Übersicht der Annahme.
-  const toOwner = useCallback(() => {
-    if (accessStartedAt === null) return;
-    window.history.pushState(ownerAreaEntry(accessStartedAt), '', OWNER_PATH);
-    dispatch({ type: 'operator_area', area: 'owner' });
-  }, [accessStartedAt, dispatch]);
-  const toAnnahme = useCallback(() => {
-    window.history.replaceState(null, '', pathForView('orders'));
-    dispatch({ type: 'operator_area', area: 'annahme' });
-  }, [dispatch]);
+  const { toOwner, toAnnahme } = useAreaSwitch(accessStartedAt, dispatch);
 
   return {
     showAccessPage,

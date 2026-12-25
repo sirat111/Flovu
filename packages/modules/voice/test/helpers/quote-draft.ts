@@ -2,8 +2,16 @@ import { SavedQuoteDraftSchema, type QuoteOrderArgs, type SavedQuoteDraft } from
 
 // Was ein Testdoppel des Ports zu den Argumenten von `quote_order` ablegt. Die gemerkte Adresse kennt es nicht und nimmt
 // eine feste, erkennbar unechte.
-export function draftOfCall(args: QuoteOrderArgs): SavedQuoteDraft {
-  const contact = args.contact_name === undefined ? {} : { contact_name: args.contact_name };
+export function draftOfCall(
+  args: QuoteOrderArgs,
+  callerPhone: string | null = null,
+): SavedQuoteDraft {
+  const phone = callerPhone ?? args.contact_phone;
+  const contact = {
+    ...(phone === undefined ? {} : { contact_phone: phone }),
+    ...(args.contact_name === undefined ? {} : { contact_name: args.contact_name }),
+    ...(args.note === undefined ? {} : { note: args.note }),
+  };
   if (args.order_type !== 'delivery') {
     return SavedQuoteDraftSchema.parse({
       order_type: args.order_type,

@@ -82,7 +82,8 @@ describe('tenantCheckPort', () => {
       next_step: 'proceed',
       street: 'Portweg (erfunden)',
     });
-    expect(await port.checkDeliveryAddress({ postal_code: POSTAL_A })).toMatchObject({
+    const unasked = { postalCodeConfirmed: false };
+    expect(await port.checkDeliveryAddress({ postal_code: POSTAL_A }, unasked)).toMatchObject({
       outcome: 'in_area',
     });
   });
@@ -94,7 +95,8 @@ describe('tenantCheckPort', () => {
       next_step: 'offer_alternative',
     });
     expect(await port.checkOpeningState(ctx)).toMatchObject({ outcome: 'closed' });
-    expect(await port.checkDeliveryAddress({ postal_code: POSTAL_A })).toEqual({
+    const unasked = { postalCodeConfirmed: false };
+    expect(await port.checkDeliveryAddress({ postal_code: POSTAL_A }, unasked)).toEqual({
       outcome: 'outside_area',
       next_step: 'offer_alternative',
     });
@@ -114,6 +116,24 @@ describe('tenantCheckPort', () => {
         ),
       ),
     ).toMatchObject({ outcome: 'item_rejected', error: 'not_found', item_index: 0 });
+  });
+});
+
+// „Eigene Nummer“ gilt je Restaurant: Verglichen mit der eines anderen fiele einem Gast sonst seine Rufnummer weg.
+describe('tenantCheckPort: the own number of a restaurant', () => {
+  it('is only the one of the restaurant the port is bound to', async () => {
+    for (const [tenantId, phone] of [
+      [a, '030 23125 062'],
+      [b, '030 23125 063'],
+    ] as const) {
+      await runAsTenant(migrator, tenantId, () =>
+        migrator.query('update tenants set phone = $1 where id = $2', [phone, tenantId]),
+      );
+    }
+
+    expect(await tenantCheckPort(a).isRestaurantPhone('+49 30 23125 062')).toBe(true);
+    expect(await tenantCheckPort(b).isRestaurantPhone('+49 30 23125 062')).toBe(false);
+    expect(await tenantCheckPort(b).isRestaurantPhone('+49 30 23125 063')).toBe(true);
   });
 });
 

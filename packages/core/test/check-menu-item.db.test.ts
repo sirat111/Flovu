@@ -1365,6 +1365,88 @@ describe('checkMenuItem: extras and removed ingredients', () => {
     }
   });
 
+  // Ein Extra gibt es je Gericht einmal. „Doppelt Schinken“ fragt nach dem einen, statt alle Extras aufzuzählen.
+  it('asks for the extra once when the guest wants more of it', async () => {
+    const top = shop.topped;
+    const base = { item_id: top.itemId, variant_id: top.small } as const;
+    for (const extra of ['doppelt Trüffelöl', 'Trüffelöl doppelt', 'zwei mal extra Trüffelöl']) {
+      expect(await check({ ...base, extras: [extra] }), extra).toMatchObject({
+        outcome: 'extra_unknown',
+        next_step: 'ask_extra',
+        once_only: true,
+        candidates: [{ option_id: top.truffle, name: 'Trüffelöl' }],
+      });
+    }
+  });
+
+  // Hat der Gast das Extra schon und will mehr davon, bleibt es bei einem; das Ergebnis sagt es, damit er nicht denkt, es
+  // komme doppelt.
+  it('says that it stays at one when the extra is already chosen or named twice', async () => {
+    const top = shop.topped;
+    const base = { item_id: top.itemId, variant_id: top.small } as const;
+    for (const wish of [
+      { extras: ['doppelt Trüffelöl'], option_ids: [top.truffle] },
+      { extras: ['Trüffelöl', 'doppelt Trüffelöl'] },
+      { extras: ['Trüffelöl', 'extra Trüffelöl'] },
+    ]) {
+      expect(await check({ ...base, ...wish }), JSON.stringify(wish.extras)).toMatchObject({
+        outcome: 'found',
+        option_ids: [top.truffle],
+        once_only: true,
+      });
+    }
+    for (const wish of [
+      { extras: ['Trüffelöl'], option_ids: [top.truffle] },
+      { option_ids: [top.truffle] },
+      { without: ['Zwiebeln', 'keine Zwiebeln'] },
+      { extras: ['doppelt Käse'], option_ids: [top.cheeseDouble] },
+    ]) {
+      const answer = await check({ ...base, ...wish });
+      expect(answer.outcome, JSON.stringify(wish)).toBe('found');
+      expect(answer, JSON.stringify(wish)).not.toHaveProperty('once_only');
+    }
+  });
+
+  it('asks for the doubled extra when the menu has one, in whatever words the guest wants more', async () => {
+    const top = shop.topped;
+    for (const extra of ['doppelt Käse', 'zweimal Käse', 'mehr Käse', 'zwei mal extra Käse']) {
+      const answer = await check({ item_id: top.itemId, variant_id: top.small, extras: [extra] });
+      expect(answer, extra).toMatchObject({
+        outcome: 'extra_unknown',
+        candidates: [{ option_id: top.cheeseDouble, name: 'extra Käse doppelt' }],
+      });
+      expect(answer, extra).not.toHaveProperty('once_only');
+    }
+  });
+
+  // „Und noch Trüffelöl“ heißt meist „auch noch“. Nur wer es schon hat, will damit mehr davon.
+  it('takes „noch“ for more of it only when the extra is already chosen', async () => {
+    const top = shop.topped;
+    const base = { item_id: top.itemId, variant_id: top.small, extras: ['noch Trüffelöl'] };
+    const added = await check(base);
+    expect(added).toMatchObject({
+      outcome: 'extra_unknown',
+      candidates: [{ option_id: top.truffle, name: 'Trüffelöl' }],
+    });
+    expect(added).not.toHaveProperty('once_only');
+    expect(await check({ ...base, option_ids: [top.truffle] })).toMatchObject({
+      outcome: 'found',
+      option_ids: [top.truffle],
+      once_only: true,
+    });
+  });
+
+  it('knows no amount of something the dish does not have, nor of an ingredient to leave out', async () => {
+    const top = shop.topped;
+    const base = { item_id: top.itemId, variant_id: top.small } as const;
+    const unknown = await check({ ...base, extras: ['doppelt Ananas'] });
+    expect(unknown).toMatchObject({ outcome: 'extra_unknown' });
+    expect(unknown).not.toHaveProperty('once_only');
+    expect(await check({ ...base, without: ['doppelt Zwiebeln'] })).toMatchObject({
+      outcome: 'part_not_offered',
+    });
+  });
+
   // Ein Wortanfang innerhalb eines zusammengesetzten Worts ordnet nie still zu, sondern fragt mit Ja oder Nein nach.
   it('asks yes or no when the name only starts a compound word of the menu', async () => {
     const many = shop.manyIngredients;

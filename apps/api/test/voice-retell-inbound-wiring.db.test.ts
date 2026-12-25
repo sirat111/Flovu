@@ -1,16 +1,26 @@
+import { randomUUID } from 'node:crypto';
 import { setTenantTransferPhone } from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
 import {
   closeQuietly,
   connectMigrator,
   fakeProviderId,
+  runAsTenant,
   seedOpeningHours,
   seedTenant,
   seedVoiceAgent,
   voiceCallDecisionOf,
   type DbClient,
 } from '@fluvo/db/testing';
-import { setAiIntake } from '@fluvo/module-voice';
+import {
+  createVoiceAgent,
+  publishVoiceAgent,
+  restoreVoiceAgent,
+  setAiIntake,
+  syncVoiceAgent,
+  type VoiceAgentSyncDeps,
+} from '@fluvo/module-voice';
+import { createFakeAgentAdmin } from '@fluvo/module-voice/testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, type BuildAppOptions } from '../src/app.js';
@@ -51,7 +61,8 @@ interface Shop {
   readonly fallbackAgent: string;
 }
 
-async function newShop(): Promise<Shop> {
+// Mit `withOrderAgent: false` legt der Test den Bestell-Agenten selbst an.
+async function newShop(opts: { readonly withOrderAgent?: boolean } = {}): Promise<Shop> {
   label += 1;
   const tenantId = (
     await seedTenant(migrator, { name: `Test-Pizzeria Verdrahtung ${label} (erfunden)` })
@@ -61,8 +72,13 @@ async function newShop(): Promise<Shop> {
   }
   return {
     tenantId,
-    orderAgent: (await seedVoiceAgent(migrator, tenantId)).providerAgentId,
-    fallbackAgent: (await seedVoiceAgent(migrator, tenantId, { role: 'fallback' })).providerAgentId,
+    orderAgent:
+      opts.withOrderAgent === false
+        ? ''
+        : (await seedVoiceAgent(migrator, tenantId, { publishedVersion: 3 })).providerAgentId,
+    fallbackAgent: (
+      await seedVoiceAgent(migrator, tenantId, { role: 'fallback', publishedVersion: 1 })
+    ).providerAgentId,
   };
 }
 
@@ -146,22 +162,19 @@ async function atTime<T>(
   }
 }
 
-const byOrderAgent = (shop: Shop, transferNumber: string) => ({
+const byOrderAgent = (shop: Shop, version = 3) => ({
   answer: {
     call_inbound: {
       override_agent_id: shop.orderAgent,
-      dynamic_variables: expect.objectContaining({
-        transfer_number: transferNumber,
-        open_until: '22:00',
-        caller_number_known: 'ja',
-      }),
+      override_agent_version: version,
+      dynamic_variables: { quote_id: '' },
     },
   },
   decision: 'accept_order',
 });
 
 const byFallbackAgent = (shop: Shop) => ({
-  answer: { call_inbound: { override_agent_id: shop.fallbackAgent } },
+  answer: { call_inbound: { override_agent_id: shop.fallbackAgent, override_agent_version: 1 } },
   decision: 'accept_fallback',
 });
 
@@ -174,12 +187,12 @@ afterAll(async () => {
 });
 
 describe('the inbound call before pickup, wired as at the start of the server', () => {
-  it('switched on and open: the order agent takes the call and knows the second number', async () => {
+  it('switched on and open: the order agent takes the call', async () => {
     const shop = await newShop();
     await setNumber(shop, NUMBER_A);
     await switchAi(shop, true);
     expect(await atTime(OPEN, (app, clock) => callTo(app, clock, shop))).toEqual(
-      byOrderAgent(shop, NUMBER_A),
+      byOrderAgent(shop),
     );
   });
 
@@ -188,7 +201,7 @@ describe('the inbound call before pickup, wired as at the start of the server', 
     await setNumber(shop, NUMBER_A);
     await switchAi(shop, true);
     await atTime(OPEN, async (app, clock) => {
-      expect(await callTo(app, clock, shop)).toEqual(byOrderAgent(shop, NUMBER_A));
+      expect(await callTo(app, clock, shop)).toEqual(byOrderAgent(shop));
       await switchAi(shop, false);
       expect(await callTo(app, clock, shop)).toEqual(byFallbackAgent(shop));
     });
@@ -227,17 +240,58 @@ describe('the inbound call before pickup, wired as at the start of the server', 
     await switchAi(a, true);
     await atTime(OPEN, async (app, clock) => {
       // B hat noch nichts gesetzt.
-      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a, NUMBER_A));
+      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a));
       expect(await callTo(app, clock, b)).toEqual({ answer: EMPTY, decision: 'empty' });
 
       await setNumber(b, NUMBER_B);
-      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a, NUMBER_A));
+      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a));
       expect(await callTo(app, clock, b)).toEqual(byFallbackAgent(b));
 
       await switchAi(b, true);
       await switchAi(a, false);
       expect(await callTo(app, clock, a)).toEqual(byFallbackAgent(a));
-      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b, NUMBER_B));
+      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b));
+    });
+  });
+
+  it('after the previous version is restored, the very next call hears it; B keeps its own', async () => {
+    const a = await newShop({ withOrderAgent: false });
+    const b = await newShop();
+    for (const shop of [a, b]) {
+      await setNumber(shop, NUMBER_A);
+      await switchAi(shop, true);
+    }
+    const deps: VoiceAgentSyncDeps = {
+      admin: createFakeAgentAdmin(),
+      serverBaseUrl: 'https://fluvo-test.invalid',
+      autoPublish: 'off',
+      now: () => OPEN,
+      newLeaseToken: () => randomUUID(),
+    };
+    const created = await createVoiceAgent(deps, a.tenantId);
+    if (!created.ok) throw new Error(`Testaufbau: Anlegen scheiterte (${created.error})`);
+    const managed = { ...a, orderAgent: created.provider_agent_id };
+    await atTime(OPEN, async (app, clock) => {
+      // Noch nie veroeffentlicht: Der Notfall-Agent nimmt an.
+      expect(await callTo(app, clock, managed)).toEqual(byFallbackAgent(managed));
+      expect(await publishVoiceAgent(deps, a.tenantId)).toMatchObject({ published_version: 0 });
+      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, 0));
+
+      await runAsTenant(migrator, a.tenantId, () =>
+        migrator.query('update tenants set name = $1 where id = $2', [
+          `Test-Pizzeria Umbenannt ${label} (erfunden)`,
+          a.tenantId,
+        ]),
+      );
+      expect(await syncVoiceAgent(deps, a.tenantId, { trigger: 'command' })).toMatchObject({
+        ok: true,
+      });
+      expect(await publishVoiceAgent(deps, a.tenantId)).toMatchObject({ published_version: 1 });
+      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, 1));
+
+      expect(await restoreVoiceAgent(deps, a.tenantId)).toMatchObject({ restored_version: 0 });
+      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, 0));
+      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b));
     });
   });
 
@@ -253,9 +307,25 @@ describe('the inbound call before pickup, wired as at the start of the server', 
         event: 'voice.call_inbound',
         tenant_id: shop.tenantId,
         decision: 'accept_order',
+        agent_version: 3,
       }),
     );
     expect(lines.join('\n')).not.toContain('23125');
+  });
+
+  it('the log tells closed from switched off', async () => {
+    const shop = await newShop();
+    await setNumber(shop, NUMBER_A);
+    const reasonAt = async (now: Date): Promise<unknown> => {
+      const lines: string[] = [];
+      await atTime(now, (app, clock) => callTo(app, clock, shop), { log: collectingLog(lines) });
+      return logEntries(lines).find((e) => e['event'] === 'voice.call_inbound')?.['reason'];
+    };
+    await switchAi(shop, true);
+    expect(await reasonAt(CLOSED)).toBe('closed');
+    await switchAi(shop, false);
+    expect(await reasonAt(CLOSED)).toBe('ai_inactive');
+    expect(await reasonAt(OPEN)).toBe('ai_inactive');
   });
 
   it('a switch that cannot be read is an error, never read as off or on', async () => {

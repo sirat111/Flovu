@@ -62,9 +62,14 @@ import {
   createOperatorHostSplit,
   isApiPath,
   isOperatorHost,
+  pathOf,
   type Area,
 } from './operator/host-split.js';
-import { writeCustomerAccessAudit } from './operator/customer-access-audit.js';
+import {
+  writeCustomerAccessAudit,
+  writeCustomerAccessRequest,
+} from './operator/customer-access-audit.js';
+import type { CustomerAccessOptions } from './operator/customer-access.js';
 import { expectedOrigin, operatorRoutes } from './operator/routes.js';
 import {
   createOperatorSessionStore,
@@ -85,7 +90,7 @@ import {
 } from './plugins/security-headers.js';
 import { nullMailProvider } from './mail/null-mail-provider.js';
 import { pairedAccessAudit, writeRestaurantAccessLog } from './restaurant-access-log.js';
-import { authRoutes } from './routes/auth.js';
+import { authRoutes, type AuthRoutesOptions } from './routes/auth.js';
 import { businessDayRoutes } from './routes/business-days.js';
 import { clientErrorRoutes } from './routes/client-errors.js';
 import { cloudPrntRoutes } from './routes/cloudprnt.js';
@@ -122,6 +127,10 @@ import {
   type VoiceOptions,
   type VoiceRetellRoutesOptions,
 } from './routes/voice-retell.js';
+import {
+  createVoiceProviderWatch,
+  type VoiceProviderWatchSettings,
+} from './voice-provider-watch.js';
 import type { ThrottleProfile } from './server-env.js';
 import {
   createStaffAccessEndWriter,
@@ -133,6 +142,7 @@ import {
 } from './staff-access/before-access-check.js';
 import { createStaffAccessEnding, type StaffAccessEnding } from './staff-access/end-of-access.js';
 import { staffAccessEndRoute } from './staff-access/end-route.js';
+import { createLeaveStaffAccess } from './staff-access/leave-access.js';
 import { liveStaffAccess } from './staff-access/live-access.js';
 import { createOperatorSessionGoneEnd } from './staff-access/operator-session-gone.js';
 import {
@@ -294,6 +304,8 @@ export interface BuildAppOptions {
   readonly quoteCleanup?: QuoteCleanupOptions;
   // Ohne Angabe laeuft kein Waechter-Takt des Drucks, aus demselben Grund.
   readonly printWatch?: PrintWatchOptions;
+  // Ohne Angabe laeuft kein Waechter ueber den Telefon-Anbieter, aus demselben Grund.
+  readonly voiceProviderWatch?: VoiceProviderWatchSettings;
   // Live-Meldung (ADR 0076). Ohne Angabe lauscht niemand, und die offene Leitung antwortet 503, aus demselben Grund.
   readonly live?: LiveOptions;
   // Takte der Module (ADR 0056 Punkt 5). Ohne Angabe laeuft keiner, aus demselben Grund.
@@ -356,6 +368,8 @@ export interface OperatorCustomerAccessOptions {
   // Restaurants (ADR 0075 Punkt 4); nur fuer Tests ohne Datenbank. Ohne Angabe schreibt der Betreiber-Ordner als
   // `fluvo_operator` und danach der Restaurant-Weg unter `withTenant`.
   readonly audit?: StaffAccessAuditWrite;
+  // Ersetzt das Schreiben der Anfrage nach einem Zugriff ins Betreiber-Protokoll; nur fuer Tests.
+  readonly recordRequest?: CustomerAccessOptions['recordRequest'];
   // Aufraeum-Takt der abgelaufenen Zugriffs-Sitzungen. Er gehoert zum Schalter und laeuft immer, wenn der Zugriff an
   // ist; ohne Angabe mit `DEFAULT_STAFF_ACCESS_SWEEP_INTERVAL_MS`.
   readonly sweep?: StaffAccessSweepOptions;
@@ -1161,6 +1175,24 @@ function registerStaffAccessRedeem(
   });
 }
 
+// Ist der Zugriff an, beendet das An- und Abmelden einer Person einen, der im selben Browser noch laeuft.
+function authRoutesOptions(
+  signIn: AuthRoutesOptions,
+  staffAccess: StaffAccessWiring | undefined,
+  beforeAccessCheck: BeforeAccessCheck | undefined,
+): AuthRoutesOptions {
+  if (staffAccess === undefined) return signIn;
+  return {
+    ...signIn,
+    leaveStaffAccess: createLeaveStaffAccess({
+      store: staffAccess.store,
+      ending: staffAccess.ending,
+      now: () => signIn.deps.now(),
+      ...(beforeAccessCheck === undefined ? {} : { beforeAccessCheck }),
+    }),
+  };
+}
+
 // „Zugriff beenden“ unter dem Restaurant-Namen, nur wenn der Zugriff an ist; eigener Kontext, damit die Haken und der
 // Formular-Parser des Einloese-Wegs hier nicht gelten.
 function registerStaffAccessEnd(
@@ -1258,6 +1290,7 @@ function registerOperatorRoutes(
           customerAccess: {
             redeemUrl: `${staffAccess.restaurantOrigin}${STAFF_ACCESS_REDEEM_URL_PATH}`,
             issueTicket: (target) => staffAccess.store.issueTicket(target, deps.now()),
+            recordRequest: operator.customerAccess?.recordRequest ?? writeCustomerAccessRequest,
           },
         }),
   });
@@ -1296,6 +1329,10 @@ function registerStaticApps(app: FastifyInstance, options: BuildAppOptions): voi
   }
 }
 
+// `hasRoute` liest einen Pfad als Routen-Muster und wirft bei einem ungueltigen. Keine gebaute Datei traegt diese Zeichen
+// im Namen.
+const ROUTE_PATTERN_CHARS = /[:*]/;
+
 // Unter diesem Pfad legt der Bau die Teil-Dateien der App ab; eine Seite der App beginnt nie so.
 const APP_PARTS_PATH = '/assets/';
 
@@ -1313,7 +1350,7 @@ function appShellDir(
     return undefined;
   }
   const operator = options.operator;
-  const path = request.url.split('?', 1)[0] ?? '';
+  const path = pathOf(request.url);
   if (operator !== undefined && isOperatorHost(request, operator.host)) {
     const last = path.slice(path.lastIndexOf('/') + 1);
     return last.includes('.') ? undefined : operator.staticDir;
@@ -1321,6 +1358,7 @@ function appShellDir(
   if (options.staticDir === undefined || path.startsWith(APP_PARTS_PATH)) return undefined;
   const operatorFile =
     operator?.staticDir !== undefined &&
+    !ROUTE_PATTERN_CHARS.test(path) &&
     app.hasRoute({ method: 'GET', url: path, constraints: { [AREA_CONSTRAINT]: 'operator' } });
   return operatorFile ? undefined : options.staticDir;
 }
@@ -1432,14 +1470,13 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.register(
     async (api) => {
       api.register(healthRoutes, { deps, throttle: healthThrottle });
-      api.register(authRoutes, { deps, throttle, throttleByIp: throttleSignInByIp });
+      const signIn = { deps, throttle, throttleByIp: throttleSignInByIp };
+      api.register(authRoutes, authRoutesOptions(signIn, staffAccess, beforeAccessCheck));
       api.register(sessionRoutes, sessionRoutesOptions(api, deps, staffAccess));
       api.register(clientErrorRoutes, { deps, throttle: clientErrorThrottle, point: errorReport });
       api.register(invitationRoutes, {
-        deps,
+        ...signIn,
         mail: deps.mail ?? nullMailProvider,
-        throttle,
-        throttleByIp: throttleSignInByIp,
         rejectedOperatorKeys,
         rejectedOperatorKeyWarning,
       });
@@ -1535,7 +1572,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 }
 
 // Die Hintergrund-Schleifen im Serverprozess, je nur mit ihrer Option: Verteiler, Loeschfrist-Durchsicht,
-// Aufraeum-Takt der Angebote, Waechter-Takt des Drucks und die Takte der Module. Verteiler und Takte teilen sich das
+// Aufraeum-Takt der Angebote, Waechter ueber Druck und Telefon-Anbieter und die Takte der Module. Verteiler und Takte teilen sich das
 // Modulverzeichnis der App.
 function registerBackgroundLoops(
   app: FastifyInstance,
@@ -1560,6 +1597,9 @@ function registerBackgroundLoops(
   }
   if (options.printWatch !== undefined) {
     registerPrintWatchLoop(app, deps, options.printWatch, errorReport);
+  }
+  if (options.voiceProviderWatch !== undefined) {
+    registerVoiceProviderWatch(app, deps, options.voiceProviderWatch, errorReport);
   }
 }
 
@@ -1592,6 +1632,27 @@ function registerPrintWatchLoop(
   });
   app.addHook('onClose', async () => {
     await loop.stop();
+  });
+}
+
+// Startet mit `ready` und endet mit `close`; die Uhr ist die der App.
+function registerVoiceProviderWatch(
+  app: FastifyInstance,
+  deps: ApiDeps,
+  settings: VoiceProviderWatchSettings,
+  errorReport: ErrorReportPoint,
+): void {
+  const watch = createVoiceProviderWatch({
+    ...settings,
+    now: () => deps.now(),
+    log: app.log,
+    report: errorReport,
+  });
+  app.addHook('onReady', async () => {
+    watch.start();
+  });
+  app.addHook('onClose', async () => {
+    watch.stop();
   });
 }
 

@@ -13,7 +13,7 @@ import { axeBothSchemes, LOCK_REASON, shot } from './betreiber-im-betrieb.js';
 // der Kundenseite über die erneute Code-Abfrage in die Restaurant-App, dort durchgehend der Hinweisbalken und die
 // Bestellungen: Was der Server erlaubt, geht wie beim Personal und steht als „Betreiber“ im Verlauf; das Übrige ist mit
 // Grund gesperrt. Nichts auf dem Rechner abgelegt, kein Ausfall-Stand eines anderen Restaurants,
-// Beginn und Ende im Betreiber-Protokoll, „Zugriff beenden“, ein Ende von der Betreiber-Seite und ein zweites Einlösen
+// Anfrage, Beginn und Ende im Betreiber-Protokoll, „Zugriff beenden“, ein Ende von der Betreiber-Seite und ein zweites Einlösen
 // desselben Tickets. Keine festen Wartezeiten — nur Warten auf Zustand. Restaurants, Konten und Bestellungen sind
 // erfunden.
 
@@ -343,6 +343,7 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
     expect(session.status).toBe(200);
     expect(session.body).toMatchObject({ access: 'operator', tenant_id: seedTenantId });
     expect(accessAuditOf(entered.login)).toEqual([
+      { action: 'operator.customer_access_requested', customer: seedTenantId },
       { action: 'operator.customer_access_started', customer: seedTenantId },
     ]);
 
@@ -542,6 +543,7 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
     expect(left).not.toContain(MARK_COOKIE);
     expect(left).not.toContain(ACCESS_COOKIE);
     expect(accessAuditOf(entered.login)).toEqual([
+      { action: 'operator.customer_access_requested', customer: seedTenantId },
       { action: 'operator.customer_access_started', customer: seedTenantId },
       { action: 'operator.customer_access_ended', customer: seedTenantId },
     ]);
@@ -631,6 +633,7 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
     expect(await page.evaluate(async () => (await fetch('/api/session')).status)).toBe(401);
     await shot(page, 'abgelaufen');
     expect(accessAuditOf(entered.login).map((entry) => entry.action)).toEqual([
+      'operator.customer_access_requested',
       'operator.customer_access_started',
       'operator.customer_access_ended',
     ]);
@@ -685,7 +688,7 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
     expect(page.url()).not.toContain(entered.ticket);
   });
 
-  test('die Seiten zu einem gescheiterten Einlösen sind direkt aufrufbar und ohne axe-Verstöße', async ({
+  test('die Seiten rund um den Zugriff sind direkt aufrufbar und ohne axe-Verstöße', async ({
     page,
     baseURL,
   }) => {
@@ -694,6 +697,11 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
       { path: '/zugriff/abgewiesen', title: 'Zugriff nicht möglich', name: 'abgewiesen' },
       { path: '/zugriff/zu-viele-versuche', title: 'Zu viele Versuche', name: 'zu-viele' },
       { path: '/zugriff/stoerung', title: 'Zugriff gerade gestört', name: 'stoerung' },
+      {
+        path: '/zugriff/anderes-fenster',
+        title: 'Dieses Fenster gilt nicht mehr',
+        name: 'anderes-fenster',
+      },
     ];
     for (const target of pages) {
       await page.goto(`${origin}${target.path}`);

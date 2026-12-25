@@ -27,6 +27,7 @@ import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
 import { OwnerPages } from './owner/OwnerPages';
 import { createWorkHolds } from './pwa/work-holds';
 import { isOwnerAreaEntryOf, OWNER_PATH, ownerAreaEntry, pathForOwnerView } from './view-url';
+import { historySettled } from '../test/history-settle';
 
 // Inhaberbereich (ADR 0050 Punkt 4, 5): Person und PIN wie die Annahme, die Rolle kommt vom Server. Der
 // Eintritt ersetzt eine Annahme-Sitzung, das Verlassen über das Logo beendet die Inhaber-Sitzung. Der Inhalt
@@ -324,6 +325,8 @@ describe('Inhaber anmelden', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zutat speichern' }));
 
     await screen.findByRole('heading', { name: 'Inhaber anmelden' });
+    // Das offene Blatt nimmt beim Aushängen seinen Eintrag im Verlauf zurück.
+    await historySettled();
     expect(screen.getByText('Bitte neu anmelden.')).toBeDefined();
   });
 

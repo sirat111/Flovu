@@ -126,7 +126,7 @@ describe('createS3RegisterClient', () => {
       lockMode: 'COMPLIANCE' as const,
     };
     const storage = s3RegisterStorage(settings, createS3RegisterClient(settings, TIMEOUTS));
-    const started = Date.now();
+    // Ohne die Fristen des Clients käme nie ein Ergebnis, und der Test liefe in seine Zeitgrenze.
     const result = await storage.put({
       name: '0000000000000000042-0123456789abcdef.age',
       body: Buffer.from('sealed'),
@@ -134,6 +134,5 @@ describe('createS3RegisterClient', () => {
       retainUntil: new Date('2026-12-04T10:00:00Z'),
     });
     expect(result.ok).toBe(false);
-    expect(Date.now() - started).toBeLessThan(10_000);
   });
 });

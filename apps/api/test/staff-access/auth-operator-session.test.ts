@@ -18,6 +18,7 @@ import {
   STAFF_ACCESS_IDLE_MS,
   type StaffAccessStore,
 } from '../../src/staff-access/session-store.js';
+import { accessNameHeader } from '../helpers/staff-access-name.js';
 import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Sitzungsart „Betreiber im Betrieb" im Restaurant-Sitzungs-Hook (ADR 0075 Punkt 2, Nachtrag 2026-12-14 Punkt 2, 4
@@ -178,7 +179,7 @@ describe('requireSession with an operator access session', () => {
       const res = await app.inject({
         method: 'GET',
         url: '/probe',
-        headers: { cookie: accessCookie(session) },
+        headers: { cookie: accessCookie(session), ...accessNameHeader(RESTAURANT_A, START) },
       });
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({
@@ -202,7 +203,7 @@ describe('requireSession with an operator access session', () => {
       const res = await app.inject({
         method: 'HEAD',
         url: '/probe',
-        headers: { cookie: accessCookie(session) },
+        headers: { cookie: accessCookie(session), ...accessNameHeader(RESTAURANT_A, START) },
       });
       expect(res.statusCode).toBe(200);
     } finally {
@@ -219,7 +220,7 @@ describe('requireSession with an operator access session', () => {
       const res = await app.inject({
         method: 'GET',
         url: '/owner-only',
-        headers: { cookie: accessCookie(session) },
+        headers: { cookie: accessCookie(session), ...accessNameHeader(RESTAURANT_A, START) },
       });
       expect(res.statusCode).toBe(200);
       expect(reached).toContain('GET /owner-only');
@@ -272,7 +273,7 @@ describe('requireSession with an operator access session', () => {
       const read = await app.inject({
         method: 'GET',
         url: '/scoped',
-        headers: { cookie: accessCookie(session) },
+        headers: { cookie: accessCookie(session), ...accessNameHeader(RESTAURANT_A, START) },
       });
       expect(read.statusCode).toBe(200);
     } finally {
@@ -289,7 +290,7 @@ describe('requireSession with an operator access session', () => {
       const res = await app.inject({
         method: 'POST',
         url: '/leave',
-        headers: { cookie: accessCookie(session) },
+        headers: { cookie: accessCookie(session), ...accessNameHeader(RESTAURANT_A, START) },
         payload: {},
       });
       expect(res.statusCode).toBe(200);
@@ -310,7 +311,7 @@ describe('requireSession with an operator access session', () => {
       const fresh = await app.inject({
         method: 'GET',
         url: '/probe',
-        headers: { cookie: accessCookie(session) },
+        headers: { cookie: accessCookie(session), ...accessNameHeader(RESTAURANT_A, START) },
       });
       expect(fresh.statusCode).toBe(200);
       reached.length = 0;
@@ -319,7 +320,7 @@ describe('requireSession with an operator access session', () => {
       const expired = await app.inject({
         method: 'GET',
         url: '/probe',
-        headers: { cookie: accessCookie(session) },
+        headers: { cookie: accessCookie(session), ...accessNameHeader(RESTAURANT_A, START) },
       });
       const none = await app.inject({ method: 'GET', url: '/probe' });
       expect(expired.statusCode).toBe(401);
@@ -353,7 +354,7 @@ describe('requireSession with an operator access session', () => {
       const ok = await app.inject({
         method: 'GET',
         url: '/probe',
-        headers: { cookie: accessCookie(live) },
+        headers: { cookie: accessCookie(live), ...accessNameHeader(RESTAURANT_B, START) },
       });
       expect(ok.statusCode).toBe(200);
       for (const value of [ended, ticket]) {
@@ -381,14 +382,14 @@ describe('requireSession with an operator access session', () => {
       const on = await switchedOn.app.inject({
         method: 'GET',
         url: '/probe',
-        headers: { cookie: accessCookie(session) },
+        headers: { cookie: accessCookie(session), ...accessNameHeader(RESTAURANT_A, START) },
       });
       expect(on.statusCode).toBe(200);
 
       const res = await app.inject({
         method: 'GET',
         url: '/probe',
-        headers: { cookie: accessCookie(session) },
+        headers: { cookie: accessCookie(session), ...accessNameHeader(RESTAURANT_A, START) },
       });
       expect(res.statusCode).toBe(401);
       expect(res.json()).toEqual(UNAUTHORIZED);
@@ -433,7 +434,7 @@ describe('requireSession with an operator access session', () => {
       const res = await app.inject({
         method: 'GET',
         url: '/throttle-key',
-        headers: { cookie: accessCookie(session) },
+        headers: { cookie: accessCookie(session), ...accessNameHeader(RESTAURANT_A, START) },
       });
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual(throttleKeyOf(operatorAuth(ACCOUNT, RESTAURANT_A, START)));
@@ -455,7 +456,11 @@ describe('requireSession with access sessions for two restaurants', () => {
       const read = await app.inject({
         method: 'GET',
         url: `/probe?tenantId=${RESTAURANT_B}&tenant_id=${RESTAURANT_B}`,
-        headers: { cookie: accessCookie(forA), 'x-tenant-id': RESTAURANT_B },
+        headers: {
+          cookie: accessCookie(forA),
+          'x-tenant-id': RESTAURANT_B,
+          ...accessNameHeader(RESTAURANT_A, START),
+        },
       });
       expect(read.statusCode).toBe(200);
       expect(read.json()).toMatchObject({ tenantId: RESTAURANT_A, accountId: ACCOUNT });
@@ -463,7 +468,11 @@ describe('requireSession with access sessions for two restaurants', () => {
       const write = await app.inject({
         method: 'POST',
         url: '/leave',
-        headers: { cookie: accessCookie(forA), 'x-tenant-id': RESTAURANT_B },
+        headers: {
+          cookie: accessCookie(forA),
+          'x-tenant-id': RESTAURANT_B,
+          ...accessNameHeader(RESTAURANT_A, START),
+        },
         payload: { tenantId: RESTAURANT_B, tenant_id: RESTAURANT_B, accountId: OTHER_ACCOUNT },
       });
       expect(write.statusCode).toBe(200);
@@ -472,7 +481,7 @@ describe('requireSession with access sessions for two restaurants', () => {
       const other = await app.inject({
         method: 'GET',
         url: `/probe?tenantId=${RESTAURANT_A}`,
-        headers: { cookie: accessCookie(forB) },
+        headers: { cookie: accessCookie(forB), ...accessNameHeader(RESTAURANT_B, START) },
       });
       expect(other.statusCode).toBe(200);
       expect(other.json()).toMatchObject({ tenantId: RESTAURANT_B, accountId: OTHER_ACCOUNT });

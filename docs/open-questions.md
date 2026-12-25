@@ -2,7 +2,7 @@
 
 Stand: 2026-12-10 · Gepflegt von `doc-updater`.
 
-Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
+Regel: **Nicht raten.** Nur was von der Antwort abhängt (im Zweifel hängt es ab), wird nicht gebaut: Sirat fragen.
 
 Beantwortetes: [open-questions-erledigt.md](open-questions-erledigt.md). Nummern Qn bleiben; neue Fragen bekommen die nächste freie.
 
@@ -472,8 +472,8 @@ Genügen Beginn und Ende ohne Grund? Er gibt Gästedaten selbst ein ([AP-245](ar
 Antwort enthält Rufnummern (AP-218). Deckt der AVV das?
 **Wer:** Anwalt.
 
-### Q120 · Vorgelesenes „ohne Nüsse“ als Allergen-Zusage?
-AP-219, AP-226.
+### Q120 · „Ohne Nüsse“, Allergie-Satz: Allergen-Zusage?
+AP-219, AP-226, AP-284.
 **Wer:** Anwalt.
 
 ### Q111 · Startwerte der Kostensätze

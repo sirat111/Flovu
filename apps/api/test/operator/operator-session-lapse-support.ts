@@ -116,9 +116,12 @@ export async function lapseHarness(
       beforeAccessCheck: check,
     }),
   });
-  app.get('/probe', { preHandler: [app.requireSession] }, async (request) => ({
-    tenantId: authOf(request).tenantId,
-  }));
+  // Wie die Sitzungsabfrage ohne Angabe lesbar: Hier geht es um das Leben der Sitzung.
+  app.get(
+    '/probe',
+    { preHandler: [app.requireSession], config: { readableWithoutAccessName: true } },
+    async (request) => ({ tenantId: authOf(request).tenantId }),
+  );
   await app.register(staffAccessRedeemRoute, {
     prefix: STAFF_ACCESS_PREFIX,
     store,

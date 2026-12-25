@@ -18,9 +18,12 @@ import {
 // Sitzung, dann ein Einmal-Ticket fuer genau ein Restaurant. Den Speicher der Tickets kennt dieser Ordner nicht; die
 // Einhaengestelle reicht das Ausstellen als Funktion herein. Ticket, Code und Konto stehen in keiner Logzeile.
 
-export interface CustomerAccessTicket {
+export interface CustomerAccessRequest {
   readonly accountId: string;
   readonly tenantId: string;
+}
+
+export interface CustomerAccessTicket extends CustomerAccessRequest {
   readonly credentialsMark: string;
 }
 
@@ -28,6 +31,9 @@ export interface CustomerAccessOptions {
   // Ganze Adresse des Einloese-Wegs unter dem Restaurant-Namen.
   readonly redeemUrl: string;
   readonly issueTicket: (target: CustomerAccessTicket) => string;
+  // Schreibt die Anfrage ins Betreiber-Protokoll, nach dem bestaetigten Code und vor dem Ticket. Ein Wurf heisst, es
+  // gibt kein Ticket: Kein Zugriff ohne Spur.
+  readonly recordRequest: (request: CustomerAccessRequest) => Promise<void>;
 }
 
 export interface CustomerAccessDeps extends CustomerAccessOptions {
@@ -72,10 +78,11 @@ export function createCustomerAccess(deps: CustomerAccessDeps): CustomerAccessEn
         await endSession(request, accountId);
         return { ok: false, reason: 'session_ended' };
       }
-      // Zwischen dieser Pruefung und dem Ausstellen liegt kein Warten.
+      if (!isStillSignedIn(request, session)) return { ok: false, reason: 'session_ended' };
+      await deps.recordRequest({ accountId, tenantId });
+      // Noch einmal, weil das Schreiben Zeit brauchte: Zwischen dieser Pruefung und dem Ausstellen liegt kein Warten.
       if (!isStillSignedIn(request, session)) return { ok: false, reason: 'session_ended' };
       const ticket = deps.issueTicket({ accountId, tenantId, credentialsMark });
-      // Im Protokoll steht erst der Beginn; loest niemand das Ticket ein, bliebe sonst keine Spur.
       request.log.info(
         { event: 'operator.customer_access_ticket_issued', tenant_id: tenantId },
         'operator access: ticket issued',

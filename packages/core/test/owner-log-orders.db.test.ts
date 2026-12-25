@@ -22,7 +22,12 @@ import {
   seedUser,
   type DbClient,
 } from '@fluvo/db/testing';
-import { OwnerLogResponseSchema, OwnerOrderViewSchema, ownerLogTypesOf } from '@fluvo/schemas';
+import {
+  OwnerLogOperatorStepSchema,
+  OwnerLogResponseSchema,
+  OwnerOrderViewSchema,
+  ownerLogTypesOf,
+} from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import { createReceivedOrder } from './helpers/received-order.js';
@@ -214,7 +219,12 @@ describe('readOwnerLog with orders', () => {
         area: 'orders',
         actor: janaActor,
         warning_confirmed: false,
-        change: { type: 'order.created', order: { id: manual, number: '0371' }, combos: [] },
+        change: {
+          type: 'order.created',
+          order: { id: manual, number: '0371' },
+          manual_total: true,
+          combos: [],
+        },
       },
     ]);
     // Die Zeilen oben sind vollstaendig verglichen: kein Feld fuer Betrag oder Kundendaten. Dazu die Texte selbst;
@@ -595,7 +605,8 @@ describe('order events of the owner log: query, index and schema agree', () => {
   const typesIn = (text: string): string[] =>
     [...new Set(text.match(/order\.[a-z_]+/g) ?? [])].sort();
 
-  it('reads exactly the order types of the area, the same the partial index covers', async () => {
+  // Die Schritte, die nur vom Betreiber ins Protokoll kommen, liest ein eigener Teil der Abfrage ueber seinen Teilindex.
+  it('reads exactly the order types of the restaurant itself, the same the partial index covers', async () => {
     const tenant = await seedTenant(migrator, { name: 'Test-Pizzeria Abgleich (erfunden)' });
     const statements = await withTenant(tenant.id, async (tx) => {
       const recorded = recordStatements(tx);
@@ -604,7 +615,10 @@ describe('order events of the owner log: query, index and schema agree', () => {
     });
     const query = statements.find((text) => text.includes('from order_events'));
     expect(query).toBeDefined();
-    const expected = [...ownerLogTypesOf('orders')].sort();
+    const operatorOnly: readonly string[] = OwnerLogOperatorStepSchema.options;
+    const expected = ownerLogTypesOf('orders')
+      .filter((type) => !operatorOnly.includes(type))
+      .sort();
     expect(typesIn(query ?? '')).toEqual(expected);
 
     const index = await migrator.query<{ indexdef: string }>(

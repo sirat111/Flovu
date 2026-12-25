@@ -130,7 +130,8 @@ const LISTS = [
     list: 'open overview',
     status: 'received',
     pending: true,
-    itemKeys: OPEN_ITEM_KEYS,
+    // Die Bestellungen dieser Datei tragen keine Rufnummer; nur die offene Liste sagt das.
+    itemKeys: [...OPEN_ITEM_KEYS, 'without_phone'].sort(),
     read: readOpen,
     schema: OpenOrdersResponseSchema,
   },

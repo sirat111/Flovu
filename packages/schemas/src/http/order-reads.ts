@@ -224,7 +224,15 @@ export function refineAddressPending(
 }
 
 export const OpenOrderListItemSchema = z
-  .object({ ...OrderListBaseShape })
+  .object({
+    ...OrderListBaseShape,
+    // Eine Lieferung ohne Rufnummer: Findet der Fahrer den Gast nicht, kann ihn niemand anrufen. Die Nummer selbst steht
+    // nie in einer Liste (ADR 0038). Fehlt das Feld, ist eine da, oder die Bestellart braucht keine.
+    without_phone: z.literal(true).optional(),
+    // Bestellnummer einer frueheren Bestellung mit derselben Rufnummer und demselben Inhalt, kurz davor eingegangen. Ein
+    // Hinweis fuer die Annahme, kein Urteil: Der Gast kann dasselbe auch zweimal wollen.
+    possible_duplicate_of: z.string().min(1).optional(),
+  })
   .strict()
   .superRefine((v, ctx) => {
     refineListCustomer(v, ctx);

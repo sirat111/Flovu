@@ -31,7 +31,7 @@ const it = base.extend({
   host: async ({}, use) => {
     const host = createHost();
     await use(host);
-    host.cleanUp();
+    await host.cleanUp();
   },
 });
 
@@ -148,7 +148,9 @@ describe('disk-watch.sh, report', SUITE, () => {
     await host.run();
     const { args, stdin } = onlyReport(host);
     const options = `${args.join(' ')}\n${stdin}`;
-    expect(options).toMatch(/max-time|(^|\s)-m\s/);
+    expect(options).toMatch(/(?<!retry-)max-time|(^|\s)-m\s/);
+    // Sonst wartet curl vor der Wiederholung so lange, wie die Gegenseite mit Retry-After verlangt.
+    expect(options).toMatch(/--retry-max-time[ =\n][1-9]/);
     expect(options).toMatch(/retry/);
     expect(options).not.toMatch(/location|(^|\s)-L(\s|$)/);
   });
@@ -254,6 +256,78 @@ describe('disk-watch.sh, report', SUITE, () => {
       expectNoLeak(host, result.output);
     },
   );
+
+  // Der Wächter antwortet auch dann mit 200, wenn er den Ruf nicht zählt; nur der Text verrät es.
+  it.for([
+    ['a deleted entry', 'OK (not found)'],
+    ['too many calls', 'OK (rate limited)'],
+    ['a deleted entry with a line break', 'OK (not found)\n'],
+    ['an empty answer', ''],
+    ['some other page', '<html>\n<p>OK</p>\n</html>\n'],
+    ['a second line below the confirmation', 'OK\nnicht gefunden\n'],
+  ])('fails when the watcher answers 200 with %s', async ([, answer], { host }) => {
+    host.control('answer', answer);
+    const result = await host.run();
+    expect(result.code).not.toBe(0);
+    expect(result.output).toMatch(/nicht gezählt/);
+    expect(result.output).not.toMatch(/Platte in Ordnung/);
+    expect(result.output).not.toMatch(/not found|rate limited|html/);
+    expectNoLeak(host, result.output);
+  });
+
+  it('fails when the watcher answers 200 with a very long page', async ({ host }) => {
+    host.control('answer', `OK${' '.repeat(5000)}x`);
+    const result = await host.run();
+    expect(result.code).not.toBe(0);
+    expect(result.output).toMatch(/PLATTENWARNUNG ABBRUCH/);
+    expectNoLeak(host, result.output);
+  });
+
+  it('fails when the watcher does not count the warning about a full disk', async ({ host }) => {
+    host.setDf(dfLine({ percent: '91%' }));
+    host.control('answer', 'OK (not found)');
+    const result = await host.run();
+    expect(result.code).not.toBe(0);
+    expect(onlyReport(host).urls[0]).toBe(FAIL_URL);
+    expect(result.output).toMatch(/91[\s\S]*nicht gezählt/);
+    expectNoLeak(host, result.output);
+  });
+
+  it('fails when the watcher does not count the report about an unreadable fill level', async ({
+    host,
+  }) => {
+    host.control('exit-df', '1');
+    host.setDf();
+    host.control('answer', 'OK (not found)');
+    const result = await host.run();
+    expect(result.code).not.toBe(0);
+    expect(result.output).toMatch(/nicht lesbar[\s\S]*nicht gezählt/);
+    expectNoLeak(host, result.output);
+  });
+
+  it.for(['OK', 'OK\n', 'OK\r\n'])('accepts the confirmation %j', async (answer, { host }) => {
+    host.control('answer', answer);
+    const result = await host.run();
+    expect(result.code, result.output).toBe(0);
+    expect(result.output).toMatch(/Platte in Ordnung/);
+  });
+
+  it('blames the connection, not the entry, when the watcher is unreachable', async ({ host }) => {
+    host.control('exit-curl', '6');
+    const result = await host.run();
+    expect(result.code).not.toBe(0);
+    expect(result.output).not.toMatch(/nicht gezählt/);
+  });
+
+  // curl endet mit Fehler (Zeitgrenze, abgerissen), obwohl „OK“ und 200 schon da waren.
+  it('fails when the answer breaks off after the confirmation', async ({ host }) => {
+    host.control('exit-curl', '28');
+    host.control('http-code', '200');
+    host.control('answer', 'OK');
+    const result = await host.run();
+    expect(result.code).not.toBe(0);
+    expect(result.output).not.toMatch(/Platte in Ordnung/);
+  });
 
   it('reports to the failure address when df lists no real file system', async ({ host }) => {
     host.setDf(dfLine({ type: 'tmpfs', percent: '1%', mount: '/run' }));

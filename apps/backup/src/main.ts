@@ -15,7 +15,7 @@ import {
 import { runDecrypt } from './decrypt.ts';
 import { fileFailureMark } from './failure-mark.ts';
 import { runFetch } from './fetch.ts';
-import { httpHeartbeat, offHeartbeat, type Heartbeat } from './heartbeat.ts';
+import { httpHeartbeat, offHeartbeat, type Heartbeat, type WatcherEntry } from './heartbeat.ts';
 import type { HeartbeatSettings } from './config.ts';
 import { connectRegisterSource } from './database/register-source.ts';
 import { runAgeBytes } from './register/age.ts';
@@ -52,9 +52,10 @@ function storageFor(config: BackupConfig): BackupStorage {
   );
 }
 
-function heartbeatFor(settings: HeartbeatSettings, log: Log): Heartbeat {
+function heartbeatFor(watcher: WatcherEntry, settings: HeartbeatSettings, log: Log): Heartbeat {
   if (settings.kind === 'off') return offHeartbeat();
   return httpHeartbeat({
+    watcher,
     okUrl: settings.okUrl,
     failUrl: settings.failUrl,
     fetch,
@@ -84,7 +85,7 @@ function registerFor(config: BackupConfig, log: Log): RegisterLoop | undefined {
       }),
     storage: s3RegisterStorage(config.storage, createS3RegisterClient(config.storage)),
     state: fileStateStore(config.dir),
-    heartbeat: heartbeatFor(config.register.heartbeat, log),
+    heartbeat: heartbeatFor('register', config.register.heartbeat, log),
     log,
     lockSeconds: config.retention.lockSeconds,
     alarmSeconds: config.register.alarmSeconds,
@@ -123,7 +124,7 @@ function deps(config: BackupConfig, log: Log, stop: AbortSignal): ServiceDeps {
         signal: AbortSignal.any([stop, AbortSignal.timeout(RUN_TIMEOUT_MS)]),
       }),
     storage: storageFor(config),
-    heartbeat: heartbeatFor(config.heartbeat, log),
+    heartbeat: heartbeatFor('backup', config.heartbeat, log),
     failureMark: fileFailureMark(config.dir),
     fs: {
       list: (dir) => readdir(dir),

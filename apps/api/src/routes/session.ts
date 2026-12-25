@@ -38,7 +38,7 @@ export interface SessionRoutesOptions {
 export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (app, opts) => {
   app.addHook('preHandler', app.requireSession);
 
-  app.get('/session', async (request, reply) => {
+  app.get('/session', { config: { readableWithoutAccessName: true } }, async (request, reply) => {
     const auth = authOf(request);
     const now = opts.deps.now();
     if (auth.kind === 'operator') {

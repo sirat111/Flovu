@@ -16,7 +16,8 @@ import { operatorAccounts } from './operator-accounts.js';
 // wenn das Restaurant verschwindet.
 //
 // Mit dem Zugriff auf den Betrieb eines Kunden (ADR 0075 Punkt 4, Migration 0065): Beginn und Ende nennen ebenfalls
-// das Restaurant. Die Liste der Handlungen und die der Kunden-Handlungen nennen nun die CHECKs aus Migration 0065.
+// das Restaurant, ebenso die Anfrage davor (Migration 0075). Die Liste der Handlungen und die der Kunden-Handlungen
+// nennen nun die CHECKs aus Migration 0075.
 //
 // Mit den Rechnungsdaten (ADR 0071, Nachtrag 2026-12-16, Migration 0067): `changed_fields` nennt die Namen der geaenderten
 // Felder, genau bei dieser Handlung, nie einen Wert. Der zweite CHECK weist auch die leere Liste, NULL als Eintrag, eine
@@ -49,11 +50,11 @@ export const operatorAuditLog = pgTable(
     index('operator_audit_log_account_action_seq_idx').on(t.accountId, t.action, t.seq),
     check(
       'operator_audit_log_action_ck',
-      sql`action in ('operator.account_created', 'operator.password_reset', 'operator.totp_reset', 'operator.account_unlocked', 'operator.account_disabled', 'operator.signed_in', 'operator.signed_out', 'operator.locked', 'operator.sign_in_unknown_login', 'operator.sign_in_wrong_password', 'operator.sign_in_wrong_code', 'operator.sign_in_paused', 'operator.sign_in_locked', 'operator.sign_in_disabled', 'operator.sign_in_key_mismatch', 'operator.price_list_versioned', 'operator.contract_versioned', 'operator.billing_details_changed', 'operator.customer_access_started', 'operator.customer_access_ended')`,
+      sql`action in ('operator.account_created', 'operator.password_reset', 'operator.totp_reset', 'operator.account_unlocked', 'operator.account_disabled', 'operator.signed_in', 'operator.signed_out', 'operator.locked', 'operator.sign_in_unknown_login', 'operator.sign_in_wrong_password', 'operator.sign_in_wrong_code', 'operator.sign_in_paused', 'operator.sign_in_locked', 'operator.sign_in_disabled', 'operator.sign_in_key_mismatch', 'operator.price_list_versioned', 'operator.contract_versioned', 'operator.billing_details_changed', 'operator.customer_access_requested', 'operator.customer_access_started', 'operator.customer_access_ended')`,
     ),
     check(
       'operator_audit_log_customer_ck',
-      sql`(action in ('operator.contract_versioned', 'operator.billing_details_changed', 'operator.customer_access_started', 'operator.customer_access_ended')) = (customer_tenant_id is not null)`,
+      sql`(action in ('operator.contract_versioned', 'operator.billing_details_changed', 'operator.customer_access_requested', 'operator.customer_access_started', 'operator.customer_access_ended')) = (customer_tenant_id is not null)`,
     ),
     check(
       'operator_audit_log_changed_fields_ck',

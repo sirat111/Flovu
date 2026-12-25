@@ -21,6 +21,7 @@ describe('access pages', () => {
   it('keeps the end pages of the app and round-trips them', () => {
     expect(accessPageOf(pathForAccessPage('ended'))).toBe('ended');
     expect(accessPageOf(pathForAccessPage('expired'))).toBe('expired');
+    expect(accessPageOf(pathForAccessPage('other_access'))).toBe('other_access');
     expect(accessPageOf(`${pathForAccessPage('ended')}/`)).toBe('ended');
   });
 

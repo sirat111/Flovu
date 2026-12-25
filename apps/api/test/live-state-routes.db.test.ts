@@ -24,6 +24,7 @@ import {
   seedReprintRestaurant,
   type ReprintRestaurant,
 } from './helpers/reprint-route-fixture.js';
+import { accessNameHeader } from './helpers/staff-access-name.js';
 import { redeemTicket } from './helpers/staff-access-redeem.js';
 
 // `GET /api/live/state` (ADR 0076): Das Annahme-Tablet fragt alle paar Sekunden, ob sich etwas geaendert hat, was klingelt
@@ -384,10 +385,14 @@ describe('GET /api/live/state', () => {
       const other = await withOperatorArea.inject({
         method: 'GET',
         url: '/api/callback-tickets',
-        headers: { cookie },
+        headers: { cookie, ...accessNameHeader(shop.tenantId, NOW) },
       });
       expect(other.statusCode).toBe(200);
-      const answer = await get(cookie, withOperatorArea);
+      const answer = await withOperatorArea.inject({
+        method: 'GET',
+        url: URL,
+        headers: { cookie, ...accessNameHeader(shop.tenantId, NOW) },
+      });
       expect([answer.statusCode, answer.json()]).toEqual([403, { error: 'forbidden' }]);
     } finally {
       await withOperatorArea.close();

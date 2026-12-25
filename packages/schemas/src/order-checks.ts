@@ -9,6 +9,7 @@ import {
   ItemIndexSchema,
   MAX_CHOICE_GROUPS,
   MAX_CONTACT_NAME_LENGTH,
+  MAX_CONTACT_PHONE_LENGTH,
   MAX_ORDER_POSITIONS,
   MAX_POSITION_OPTIONS,
   MAX_POSITION_REMOVALS,
@@ -79,6 +80,8 @@ export const NextStepSchema = z.enum([
   'ask_district',
   'ask_name',
   'ask_street',
+  // Ohne uebermittelte Nummer: nach einer Rufnummer fragen.
+  'ask_phone',
   // Die Bestellung waere als Kombi guenstiger: den Hinweis sagen und fragen, ob der Gast das Angebot nimmt.
   'offer_combo',
   'offer_alternative',
@@ -151,12 +154,13 @@ export const CheckMenuItemArgsSchema = z
 export type CheckMenuItemArgs = z.infer<typeof CheckMenuItemArgsSchema>;
 
 // Aus dem Entwurf der Rechnung abgeleitet: Positionen nur als IDs. Ohne Handsumme (die darf nur eine Person setzen,
-// ADR 0048), ohne Positionen einer Kombi (die ordnet der Server zu, ADR 0065) und ohne Wunschzeit (Vorbestellung gehoert nicht zum ersten
-// Gespraechsumfang). Das Ablegen eines Angebots (ADR 0070) braucht dazu den Namen und bei Lieferung die volle Adresse;
-// nie die Rufnummer, die setzt der Server, und nie eine Summe oder eine Kennung des Servers.
+// ADR 0048), ohne Positionen einer Kombi (die ordnet der Server zu, ADR 0065) und ohne Wunschzeit (Vorbestellung gehoert
+// nicht zum ersten Gespraechsumfang). Das Ablegen eines Angebots (ADR 0070) braucht dazu den Namen und bei Lieferung die
+// volle Adresse; nie eine Summe oder eine Kennung des Servers. Die Rufnummer setzt der Server; nur wenn keine
+// uebermittelt ist, zaehlt die genannte (`contact_phone`).
 const PERSON_ONLY = { manual_total_cents: true, combos: true, requested_time: true } as const;
 // Wahlen, Extras und Zutaten, die weg sollen, kommen als ID aus `check_menu_item` (Treffer oder Rueckfrage) bzw.
-// `ask_choice`. Notizen sind nicht Teil dieser Stufe: Freitext an der Position nimmt die Rechnung von der KI nicht an.
+// `ask_choice`. Einen Freitext gibt es nur einmal je Bestellung (`SpokenNoteSchema`), nie an der Position.
 const NOT_OFFERED_YET = { note: true } as const;
 const VoicePositionsSchema = orderPositionsSchema(
   CreateOrderItemSchema.omit(NOT_OFFERED_YET).strict(),
@@ -165,6 +169,16 @@ const VoicePositionsSchema = orderPositionsSchema(
 // den Anrufer: Der Handler bereinigt ihn und fragt nach, statt den Aufruf abzulehnen. Steuer- und unsichtbare Zeichen
 // scheitern hier schon.
 const SpokenNameSchema = z.string().max(MAX_CONTACT_NAME_LENGTH).regex(NO_CONTROL_OR_FORMAT_CHARS);
+// Ein Hinweis des Gastes, der nichts kostet („bitte beim Nachbarn klingeln“): die Notiz der Bestellung, die auf dem Bon
+// steht. Kuerzer als die Notiz der Annahme, weil der Gast sie in der Zusammenfassung ganz hoert.
+export const MAX_SPOKEN_NOTE_LENGTH = 140;
+const SpokenNoteSchema = singleLineText(MAX_SPOKEN_NOTE_LENGTH);
+// Die Rufnummer, wie die KI sie verstanden hat. Ob sie waehlbar ist, prueft der Handler und fragt nach, statt den Aufruf
+// abzulehnen.
+const SpokenPhoneSchema = z
+  .string()
+  .max(MAX_CONTACT_PHONE_LENGTH)
+  .regex(NO_CONTROL_OR_FORMAT_CHARS);
 // Die volle Lieferadresse; fehlt Strasse oder Hausnummer, fragt der Handler danach.
 const VoiceAddressSchema = DeliveryAddressWithGapsSchema;
 // Hoechstens so viele Kombis nennt ein Aufruf.
@@ -179,6 +193,8 @@ export type ComboAnswer = z.infer<typeof ComboAnswerSchema>;
 const VOICE_FIELDS = {
   items: VoicePositionsSchema,
   contact_name: SpokenNameSchema.optional(),
+  contact_phone: SpokenPhoneSchema.optional(),
+  note: SpokenNoteSchema.optional(),
   combos: z.array(WishedComboSchema).max(MAX_WISHED_COMBOS).readonly().optional(),
   combo_answer: ComboAnswerSchema.optional(),
 };
@@ -371,6 +387,8 @@ export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
       option_names: z.array(Name).max(MAX_POSITION_OPTIONS).readonly(),
       removed_ingredient_ids: RemovedIdsSchema,
       removed_names: z.array(Name).max(MAX_POSITION_REMOVALS).readonly(),
+      // Der Gast wollte von einem Extra mehr, das er schon hat; es bleibt bei einem.
+      once_only: z.literal(true).optional(),
     })
     .strict()
     // Je ID genau ein Name, in derselben Reihenfolge; jedes Teil hoechstens einmal.
@@ -395,6 +413,8 @@ export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
       ...PartQuestionShape,
       spoken_index: spokenIndex(MAX_POSITION_OPTIONS),
       candidates: z.array(ExtraCandidateSchema).min(1).max(MAX_EXTRA_CANDIDATES).readonly(),
+      // Der Gast wollte mehr davon („doppelt Salami“); ein Extra gibt es je Gericht nur einmal.
+      once_only: z.literal(true).optional(),
     })
     .strict()
     .superRefine((question, ctx) => {
@@ -574,10 +594,11 @@ function rejectedLine<S extends NextStep, E extends z.ZodType>(next_step: S, err
     .strict();
 }
 const RejectedLineSchema = z.discriminatedUnion('error', [
+  // `item_name`: das Gericht, wenn es noch auf der Karte steht; „die 2. Position“ sagt dem Gast am Telefon wenig.
   rejectedLine(
     'offer_alternative',
     OrderLinesErrorSchema.extract(['not_found', 'item_unavailable']),
-  ),
+  ).extend({ item_name: Name.optional() }),
   // Die Gruppen, die noch keine oder mehr als eine Wahl haben, mit den IDs fuer die Antwort.
   z
     .object({
@@ -763,6 +784,9 @@ const QUOTE_NOT_SAVED = [
   ...QUOTE_REJECTIONS,
   z.object({ outcome: z.literal('name_missing'), next_step: z.literal('ask_name') }).strict(),
   z.object({ outcome: z.literal('street_missing'), next_step: z.literal('ask_street') }).strict(),
+  // Eine Lieferung ohne uebermittelte und ohne brauchbare genannte Rufnummer. Die KI fragt hoechstens zweimal; danach
+  // geht die Bestellung ohne Nummer durch.
+  z.object({ outcome: z.literal('phone_missing'), next_step: z.literal('ask_phone') }).strict(),
   // Statt des Angebots, hoechstens einmal je Gespraech: Als Kombi kosteten dieselben Gerichte `saving_cents` weniger.
   // Bestellen laesst sich daraus nichts; nach der Antwort des Gastes ruft die KI `quote_order` noch einmal auf.
   z
@@ -884,6 +908,14 @@ export const AddressCheckSchema = z.discriminatedUnion('outcome', [
   z
     .object({ outcome: z.literal('street_not_found'), next_step: z.literal('ask_postal_code') })
     .strict(),
+  // Das eigene Liefergebiet kennt die Strasse nur unter anderen PLZ als der genannten: vermutlich falsch verstanden.
+  z
+    .object({
+      outcome: z.literal('street_elsewhere'),
+      next_step: z.literal('ask_postal_code'),
+      postal_codes: z.array(DELIVERY_PLACE.postal_code).min(1).max(MAX_PLACE_CANDIDATES).readonly(),
+    })
+    .strict(),
 ]);
 export type AddressCheck = z.infer<typeof AddressCheckSchema>;
 
@@ -939,9 +971,49 @@ const RememberedAddressOfferSchema = z.discriminatedUnion('outcome', [
 export const MAX_SPOKEN_LENGTH = 200;
 const SpokenSchema = z.string().min(1).max(MAX_SPOKEN_LENGTH);
 
-// Die Zusammenfassung eines abgelegten Angebots, die die KI vor dem Ja vorliest: hoechstens so viele Zeichen.
-export const MAX_SUMMARY_LENGTH = 600;
+// Die Zusammenfassung eines abgelegten Angebots, die die KI vor dem Ja vorliest: hoechstens so viele Zeichen. Name,
+// Adresse und Hinweis passen zusammen immer hinein.
+export const MAX_SUMMARY_LENGTH = 900;
 const SummarySchema = z.string().min(1).max(MAX_SUMMARY_LENGTH);
+
+// Eine grosse Bestellung liest die KI vor der Zusammenfassung in Teilen vor, damit kein Gericht ungehoert bleibt. Die
+// Nummer eines Teils zaehlt herunter: `part_1` ist der letzte vor der Zusammenfassung. So fuehrt im Gespraechsablauf jeder
+// Teil fest zum naechsten, ohne zu zaehlen. `start` nennt, womit das Vorlesen beginnt: ein Wort statt einer Zahl, weil der
+// Anbieter Werte als Text vergleicht. Alle Felder stehen immer da, ein ungenutztes leer: Der Anbieter behielte sonst den
+// Text des vorigen Angebots.
+export const SUMMARY_PART_NUMBERS = [1, 2, 3, 4, 5, 6] as const;
+export type SummaryPartNumber = (typeof SUMMARY_PART_NUMBERS)[number];
+export const SUMMARY_STARTS = [
+  'summary',
+  'part_1',
+  'part_2',
+  'part_3',
+  'part_4',
+  'part_5',
+  'part_6',
+] as const;
+export type SummaryStart = (typeof SUMMARY_STARTS)[number];
+export const MAX_SUMMARY_PART_LENGTH = 600;
+const SummaryPartSchema = z.string().max(MAX_SUMMARY_PART_LENGTH);
+export const SummaryPartsSchema = z
+  .object({
+    start: z.enum(SUMMARY_STARTS),
+    part_1: SummaryPartSchema,
+    part_2: SummaryPartSchema,
+    part_3: SummaryPartSchema,
+    part_4: SummaryPartSchema,
+    part_5: SummaryPartSchema,
+    part_6: SummaryPartSchema,
+  })
+  .strict()
+  .refine(
+    (parts) =>
+      SUMMARY_PART_NUMBERS.every(
+        (part) => (parts[`part_${part}`] !== '') === part <= SUMMARY_STARTS.indexOf(parts.start),
+      ),
+    { message: 'exactly the parts from the start on are spoken', path: ['start'] },
+  );
+export type SummaryParts = z.infer<typeof SummaryPartsSchema>;
 
 // Ein abgelehntes Argument nur mit Pfad und Code, nie mit dem Wert.
 const CheckIssueSchema = z
@@ -975,7 +1047,7 @@ export const OrderCheckAnswerSchema = z.union([
     (answer) => (answer.say === '') === (answer.result.outcome === 'combo_found'),
     { message: 'only a combo found has nothing to say', path: ['say'] },
   ),
-  // Nur ein abgelegtes Angebot traegt die Zusammenfassung; `say` bleibt ein kurzer Satz.
+  // Nur ein abgelegtes Angebot traegt die Zusammenfassung und die Teile davor; `say` bleibt ein kurzer Satz.
   z
     .object({
       ok: z.literal(true),
@@ -983,6 +1055,7 @@ export const OrderCheckAnswerSchema = z.union([
       result: SavedQuoteOkSchema,
       say: SpokenSchema,
       summary: SummarySchema,
+      summary_parts: SummaryPartsSchema,
     })
     .strict(),
   // Genau dann, wenn das Ergebnis an einen Menschen uebergibt (Obergrenze, abgeschlossener Tag, Ablehnung ohne

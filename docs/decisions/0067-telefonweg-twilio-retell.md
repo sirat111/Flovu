@@ -245,3 +245,15 @@ Höchste vergebene Nummer in `open-questions.md` ist Q99, die Kandidaten beginne
 - Wenn die Telefonie-Strecke die Kostenampel über 0,15 €/Min drückt (Q9, Q106).
 - Wenn die Voice-Plattform gewechselt wird (Vapi oder eigener Stack) → SIP-Ziel neu, Nummern bleiben bei Twilio.
 - Vor dem ersten Restaurant nach dem Piloten (TKG, Bundle je Restaurant, Ortsnetz).
+
+## Nachtrag 2026-12-25: Angaben vor dem Abheben, abgeschlossener Tag (zu §4a, AP-283)
+
+**Status: angenommen (Sirat, 2026-12-25).**
+
+- **Nur, was die Vorlage benutzt.** Die Antwort trägt als Variable nur noch `quote_id` (leer), sonst nichts. `caller_number_known` entfällt: Keine Vorlage las es. Eine neue Angabe kommt erst dazu, wenn die Vorlage sie braucht.
+- **Agent und Version.** Zu `override_agent_id` gehört immer `override_agent_version` (ADR 0068, Nachtrag 2026-12-25). Neuer Grund für den Notfall-Agenten nach Schritt 5: Der Bestell-Agent hat keine veröffentlichte Fassung.
+- **Tag abgeschlossen = geschlossen.** `checkOpeningState` im Kern behandelt einen abgeschlossenen laufenden Geschäftstag wie „geschlossen“ und nennt die nächste Öffnung danach. Der Anruf geht damit an den Notfall-Agenten (Fall 3), statt erst nach der ganzen Bestellung an `day_closed` zu scheitern. `createOrder` prüft weiter selbst. Ein Fenster, das über die Tagesgrenze hinausläuft, gilt danach wieder als offen; als nächste Öffnung nennt die Auskunft aber erst den Beginn des nächsten Fensters.
+- **Frist.** Gewinnt die Frist von 1 s, steht je Anruf eine Zeile `voice.inbound_deadline` im Protokoll, und einmal je Fenster geht eine Meldung hinaus.
+- **Flut-Bremse.** Auch ein Ende-Ereignis mit unbrauchbaren Zeiten gibt seinen Platz frei; die Antwort bleibt 400.
+
+Q15 und Q83 bleiben offen.

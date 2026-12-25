@@ -59,6 +59,11 @@ export const orderEvents = pgTable(
       .where(
         sql`order_id is null or type in ('order.cancelled', 'order.amended', 'order.ended_unpaid', 'order.incomplete_reviewed') or (type = 'order.created' and payload @> '{"manual_total": true}'::jsonb)`,
       ),
+    // Traegt den Betreiber im Inhaber-Protokoll: jedes seiner Ereignisse, auch an Bestellungen, nach Zeit rueckwaerts
+    // (ADR 0075 Punkt 4). Die Bedingung steht Wort fuer Wort so in der Abfrage (`readOwnerLog`).
+    index('order_events_tenant_operator_idx')
+      .on(t.tenantId, t.occurredAt, t.id)
+      .where(sql`actor like 'operator:%'`),
     // Macht doppelte und nachgereichte Offline-Aktionen wirkungslos.
     uniqueIndex('order_events_tenant_idempotency_uq')
       .on(t.tenantId, t.idempotencyKey)

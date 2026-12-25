@@ -59,3 +59,16 @@ Eine rote Kette zeigte bisher nur ihren ersten Fund, Billiges kam nach Teurem, u
 2. **`pnpm check:quick`** prüft nur, was sich gegenüber `origin/main` geändert hat, ohne Tests, mit allen Funden auf einmal. Ein Hook startet ihn vor jedem `git push` eines Agenten. Das Tor vor „fertig“ und vor dem Commit bleibt `pnpm check`.
 3. **Im Zweifel:** Stürzt die Kurzprüfung selbst ab, wird angehalten: Die Inhalte prüft danach niemand mehr, und das Repo ist öffentlich. Stürzt nur ein Werkzeug ab oder läuft die Zeit ab, wird gemeldet und durchgelassen: Diesen Teil prüft die CI, ohne die kein Merge geht.
 4. **ESLint** prüft auch `tools/` und `.claude/` auf grobe Fehler. Typen und Format bleiben dort außen vor: Es wäre ein Umbau fast aller Dateien.
+
+## Nachtrag 2026-12-25 — Prüf-Nachweis und offene Fragen vor dem Merge
+
+- **Status:** angenommen (Sirat, 2026-12-25)
+
+Grüne CI sagt nichts darüber, ob ein Prüfer die Änderung gesehen hat und ob eine festgehaltene Entscheidung wirklich von Sirat stammt. Der Merge-Wächter prüft deshalb zusätzlich:
+
+1. **Prüf-Nachweis:** Er mergt nur, wenn alle nötigen Fachprüfer den Stand ohne Blocker gesehen haben. Die Zuordnung Datei → Prüfer steht nur in `.claude/hooks/lib/reviewers.json`.
+2. **Ort: Kommentar am Pull Request**, geschrieben von `tools/review-proof`, gelesen nur vom Konto des Repos. Verworfen: der Text des Pull Requests (jede Bearbeitung überschreibt ihn), eine Datei im Zweig (jeder Eintrag wäre ein neuer Commit samt CI-Lauf) und ein Commit-Status (nicht sichtbar, was geprüft wurde). Der Kommentar ist öffentlich und nennt deshalb nur „keine Blocker“ oder „Blocker offen“.
+3. **Frische:** Neu ist, was von `main` samt den geprüften Commits abweicht. Einmischen von `main` zählt nicht, ein von Hand gelöster Konflikt schon.
+4. **Entscheidungen:** Verschwindet eine offene Frage, gilt sie als beantwortet oder behauptet eine neue Zeile eine Entscheidung von Sirat, zitiert der Wächter die Stelle und lässt liegen.
+
+**Grenze:** Schutz vor Vergessen, nicht vor Absicht; alle Sitzungen teilen sich ein Konto. GitHub selbst erzwingt den Nachweis nicht, von Hand lässt sich weiter ohne ihn mergen.

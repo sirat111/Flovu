@@ -15,7 +15,8 @@ export type VoiceRequestHeaders = Readonly<Record<string, string | readonly stri
 
 // Ein gelesenes Anruf-Ereignis mit dem Namen, den der Anbieter ihm gibt (`other`, wenn der Name nicht wie ein
 // Ereignisname aussieht), und ob der Adapter den Namen kennt; oder der feste Grund, warum es unbrauchbar ist, samt gepruefter Anruf-ID, wenn es eine gibt.
-// Beides darf in eine Logzeile; nichts davon ist ein Wert aus dem Gespraech.
+// Beides darf in eine Logzeile; nichts davon ist ein Wert aus dem Gespraech. `ended_call`: Das unbrauchbare Ereignis war ein
+// Ende mit lesbaren Kennungen; der Anruf ist also vorbei, auch wenn sich keine Dauer festhalten laesst.
 export type VoiceCallEventReading =
   | {
       readonly ok: true;
@@ -27,6 +28,10 @@ export type VoiceCallEventReading =
       readonly ok: false;
       readonly reason: VoiceCallEventRejection;
       readonly call_id: string | null;
+      readonly ended_call: {
+        readonly provider_call_id: string;
+        readonly provider_agent_id: string;
+      } | null;
     };
 
 export interface VoiceProvider {

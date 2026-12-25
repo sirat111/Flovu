@@ -17,9 +17,9 @@ import {
 } from '@fluvo/db/testing';
 import type { ErrorReport } from '@fluvo/schemas';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { performance } from 'node:perf_hooks';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, type BuildAppOptions } from '../src/app.js';
+import { answerBeforeLockWaitOf } from './helpers/call-lock-race.js';
 import { movableClock } from './helpers/clock.js';
 import {
   RETELL_EVENTS_URL,
@@ -45,8 +45,8 @@ const TS = T0.getTime();
 const START_MS = Date.parse('2026-12-01T09:58:00.000Z');
 const END_MS = START_MS + 120_000;
 const NAME = 'Testkund';
-// Eine Wartestelle von 2 s und Spielraum; mit der frueheren Frist von 3 s kaeme das 503 erst danach.
-const BUSY_ANSWER_LIMIT_MS = 2_800;
+// Zwischen der Frist des Anruf-Endes (2 s) und der frueheren (3 s).
+const LOCK_WAIT_LIMIT_MS = 2_500;
 
 let migrator: DbClient;
 let tenantA: string;
@@ -270,7 +270,7 @@ describe('voice_calls.order_id is never moved or cleared', () => {
 });
 
 describe('POST /api/voice/retell/events — call_ended waits at most 2 s for a held call', () => {
-  it('answers 503 busy within its own lock wait of 2 s', async () => {
+  it('answers 503 busy before a lock wait of 3 s runs out', async () => {
     const app = buildVoiceApp();
     const callId = fakeProviderId('call_end_two_s');
     await quoted(app, callId);
@@ -282,13 +282,11 @@ describe('POST /api/voice/retell/events — call_ended waits at most 2 s for a h
         callId,
       ]);
 
-      const startedAt = performance.now();
-      const res = await ended(app, callId);
-      const elapsed = performance.now() - startedAt;
+      const held = { migrator, holder, tenantId: tenantA, providerCallId: callId };
+      const res = await answerBeforeLockWaitOf(LOCK_WAIT_LIMIT_MS, held, () => ended(app, callId));
 
       expect(res.statusCode).toBe(503);
       expect(res.json()).toEqual({ error: 'busy' });
-      expect(elapsed).toBeLessThan(BUSY_ANSWER_LIMIT_MS);
     } finally {
       await holder.query('rollback').catch(() => undefined);
       await closeQuietly(holder);

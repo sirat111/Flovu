@@ -18,7 +18,7 @@ Pfade ohne Präfix meinen `apps/web-staff/src/`. Hier steht nur, was fast jede A
 
 ## Später — nicht bauen ohne Ansage
 
-Aktions-Warteschlange (Outbox) mit Nachspielen und optimistischer Anzeige, Background Sync, Küchendisplay, Fahrer-PWA, lokaler Bon-Druck aus der PWA (Skill `fluvo-printing`), dauerhafte Ablage von Entwürfen (Q75), TSE bei Ausfall (Q2). Berührt eine Aufgabe das: stoppen, Sirat fragen.
+Aktions-Warteschlange (Outbox) mit Nachspielen und optimistischer Anzeige, Background Sync, Küchendisplay, Fahrer-PWA, lokaler Bon-Druck aus der PWA (Skill `fluvo-printing`), dauerhafte Ablage von Entwürfen (Q75), TSE bei Ausfall (Q2). Was davon abhängt (im Zweifel hängt es ab), nicht bauen: Sirat fragen.
 
 ## Regeln
 

@@ -1,6 +1,6 @@
 # Image des fluvo-Servers samt gebauter Tablet-App (ADR 0059 Frage 3). Drei Ziele:
 #   app     der Server, so läuft er im Betrieb, samt Betreiber-App und Konto-Befehl des Betreiber-Bereichs, dazu die
-#           zwei Befehle der Telefon-KI, die Retell rufen
+#           drei Befehle der Telefon-KI, die Retell rufen
 #   ops     Laufzeit-Pakete wie app, dazu Migrationen und die Betreiber-Skripte samt Umbau-Läufer — für
 #           kurzlebige Umbau- und Betreiber-Container (ADR 0059 Fragen 7 und 10, ADR 0064); keine
 #           Entwicklungswerkzeuge: der Umbau-Läufer nutzt den Migrator aus drizzle-orm, nicht drizzle-kit.
@@ -45,6 +45,7 @@ COPY packages/modules/printing/package.json packages/modules/printing/
 COPY packages/modules/voice/package.json packages/modules/voice/
 COPY tools/osm-streets/package.json tools/osm-streets/
 COPY tools/onboard-sheet/package.json tools/onboard-sheet/
+COPY tools/voice-bench/package.json tools/voice-bench/
 
 # --- alle Abhängigkeiten (nur für den Bau der Tablet-App) -------------------------------------------
 FROM manifests AS deps
@@ -92,7 +93,7 @@ COPY apps/api/ops/operator-account.ts apps/api/ops/operator-account-args.ts apps
 COPY --from=web-build /app/apps/web-staff/dist apps/web-staff/dist
 # Die Betreiber-App liefert nur der laufende Server aus, nicht das Umbau-Image.
 COPY --from=web-operator-build /app/apps/web-operator/dist apps/web-operator/dist
-# Nur die zwei Befehle der Telefon-KI, die Retell rufen: Der Betreiber-Container hat keinen Ausgang ins Internet.
+# Nur die drei Befehle der Telefon-KI, die Retell rufen: Der Betreiber-Container hat keinen Ausgang ins Internet.
 # Die Liste steht auch in tools/image-check/image-check.mjs (VOICE_AGENT_COMMAND_FILES); ein Test hält beide gleich.
 COPY apps/api/ops/local-database.ts \
     apps/api/ops/ops-output.ts \
@@ -100,7 +101,10 @@ COPY apps/api/ops/local-database.ts \
     apps/api/ops/publish-voice-agent-args.ts \
     apps/api/ops/publish-voice-agent-write.ts \
     apps/api/ops/publish-voice-agent.ts \
+    apps/api/ops/restore-voice-agent-write.ts \
+    apps/api/ops/restore-voice-agent.ts \
     apps/api/ops/run-publish-voice-agent.ts \
+    apps/api/ops/run-restore-voice-agent.ts \
     apps/api/ops/run-sync-voice-agent.ts \
     apps/api/ops/sync-voice-agent-args.ts \
     apps/api/ops/sync-voice-agent-write.ts \

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { OwnerLogActorSchema, type OwnerLogActor, type OwnerLogChange } from '@fluvo/schemas';
+import {
+  OwnerLogActorSchema,
+  OwnerLogOperatorStepSchema,
+  type OwnerLogActor,
+  type OwnerLogChange,
+  type OwnerLogOperatorStep,
+  type TenantContactField,
+} from '@fluvo/schemas';
 import { formatBusinessDay, formatCents } from '../orders/format';
 import {
   ownerLogDay,
@@ -421,9 +428,18 @@ describe('ownerLogText for an order', () => {
         combos: [],
       }),
     ).toBe('Bestellung 0412 geändert (Fassung 3), Gesamtpreis von Hand entfallen');
-    expect(sentence({ type: 'order.created', order, combos: [] })).toBe(
+    expect(sentence({ type: 'order.created', order, manual_total: true, combos: [] })).toBe(
       'Gesamtpreis von Bestellung 0412 von Hand gesetzt',
     );
+  });
+
+  it('names which contact data of the restaurant changed, never the value', () => {
+    const contact = (...fields: TenantContactField[]) =>
+      sentence({ type: 'tenant.contact_changed', fields });
+    expect(contact('phone')).toBe('Telefon des Restaurants geändert');
+    expect(contact('street_line')).toBe('Adresse des Restaurants geändert');
+    expect(contact('street_line', 'postal_code', 'city')).toBe('Adresse des Restaurants geändert');
+    expect(contact('street_line', 'phone')).toBe('Adresse und Telefon des Restaurants geändert');
   });
 
   it('says so when the number cannot be read', () => {
@@ -431,13 +447,68 @@ describe('ownerLogText for an order', () => {
     expect(sentence({ type: 'order.cancelled', order: gone, reason: 'fehleingabe' })).toBe(
       'Eine Bestellung storniert: Fehleingabe oder doppelt angelegt',
     );
-    expect(sentence({ type: 'order.created', order: gone, combos: [] })).toBe(
+    expect(sentence({ type: 'order.created', order: gone, manual_total: true, combos: [] })).toBe(
       'Gesamtpreis einer Bestellung von Hand gesetzt',
     );
   });
 
+  // Vom eigenen Personal steht eine schlichte Anlage nicht im Protokoll, vom Betreiber schon.
+  it('says of a plain order only that it was placed', () => {
+    expect(sentence({ type: 'order.created', order, manual_total: false, combos: [] })).toBe(
+      'Bestellung 0412 angelegt',
+    );
+    expect(
+      sentence({
+        type: 'order.created',
+        order: { ...order, number: null },
+        manual_total: false,
+        combos: ['Familienkombi (erfunden)'],
+      }),
+    ).toBe('Eine Bestellung angelegt, mit Kombi Familienkombi (erfunden)');
+  });
+
+  const STEPS: Readonly<Record<OwnerLogOperatorStep, readonly [string, string]>> = {
+    'order.acknowledged': ['Bestellung 0412 quittiert', 'Eine Bestellung quittiert'],
+    'order.delivered': ['Bestellung 0412: Geliefert', 'Eine Bestellung: Geliefert'],
+    'order.handed_over': ['Bestellung 0412: Übergeben', 'Eine Bestellung: Übergeben'],
+    'order.note_changed': ['Notiz von Bestellung 0412 geändert', 'Notiz einer Bestellung geändert'],
+    'order.time_changed': ['Zeit von Bestellung 0412 geändert', 'Zeit einer Bestellung geändert'],
+    'order.delivery_address_completed': [
+      'Adresse von Bestellung 0412 nachgetragen',
+      'Adresse einer Bestellung nachgetragen',
+    ],
+    'order.reprint_decision': [
+      'Frage nach einem neuen Bon beantwortet: Bestellung 0412',
+      'Frage nach einem neuen Bon beantwortet: eine Bestellung',
+    ],
+    'order.reprinted': [
+      'Bon von Bestellung 0412 nachgedruckt',
+      'Bon einer Bestellung nachgedruckt',
+    ],
+    'order.changed_bon_requested': [
+      'Geänderten Bon von Bestellung 0412 angefordert',
+      'Geänderten Bon einer Bestellung angefordert',
+    ],
+    'consent.recorded': [
+      'Frage „Adresse merken?“ beantwortet: Bestellung 0412',
+      'Frage „Adresse merken?“ beantwortet: eine Bestellung',
+    ],
+  };
+
+  it.each(OwnerLogOperatorStepSchema.options)(
+    'has a sentence for the step %s of the operator, and opens its order',
+    (type) => {
+      const [numbered, unnumbered] = STEPS[type];
+      expect(sentence({ type, order })).toBe(numbered);
+      expect(sentence({ type, order: { ...order, number: null } })).toBe(unnumbered);
+      expect(ownerLogOrderId({ type, order })).toBe(order.id);
+    },
+  );
+
   it('gives the order to open only for a row of an order', () => {
-    expect(ownerLogOrderId({ type: 'order.created', order, combos: [] })).toBe(order.id);
+    expect(ownerLogOrderId({ type: 'order.created', order, manual_total: true, combos: [] })).toBe(
+      order.id,
+    );
     expect(ownerLogOrderId({ type: 'menu_item.archived', item: 'Pizza Hawaii' })).toBeNull();
   });
 });

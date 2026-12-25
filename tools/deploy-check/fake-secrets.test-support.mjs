@@ -5,12 +5,12 @@
 //   ctl/flock-held   `flock -n` meldet die Sperre als gehalten (Exit 1)
 //   ctl/grep-fails   `grep` endet mit 2 wie bei einem Lesefehler, ohne Ausgabe
 // Jeder Aufruf der falschen Programme steht als `name|argumente` in ctl/calls.log.
-import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findBash, posix, scriptSearchPath } from './bash.mjs';
+import { bashRunner } from './bash-runner.test-support.mjs';
 import { withoutSbin } from './fake-server.test-support.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -90,6 +90,7 @@ export function createSecretsHost() {
     FLOVU_SECRETS_DIR: bashPath(secrets),
   };
 
+  const scripts = bashRunner(BASH);
   return {
     secrets,
     control(name, text = '') {
@@ -118,28 +119,8 @@ export function createSecretsHost() {
     run(args, stdin, extraEnv = {}) {
       // Ohne Skript endete Bash mit 127 — eine Ablehnung wäre dann schon „bestanden“.
       if (!existsSync(SET_SECRET)) throw new Error(`Skript fehlt: ${posix(SET_SECRET)}`);
-      return new Promise((resolvePromise, reject) => {
-        const child = spawn(BASH, [posix(SET_SECRET), ...args], {
-          cwd: dir,
-          env: { ...env, ...extraEnv },
-          stdio: ['pipe', 'pipe', 'pipe'],
-        });
-        let output = '';
-        child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
-        child.stderr.setEncoding('utf8').on('data', (chunk) => (output += chunk));
-        const timer = setTimeout(() => child.kill(), 60_000);
-        child.on('error', reject);
-        child.on('close', (code) => {
-          clearTimeout(timer);
-          resolvePromise({ code, output });
-        });
-        // Bricht das Skript vor dem Lesen ab, ist die Leitung schon zu; das ist kein Testfehler.
-        child.stdin.on('error', () => {});
-        child.stdin.end(stdin);
-      });
+      return scripts.run([posix(SET_SECRET), ...args], { cwd: dir, env: { ...env, ...extraEnv }, stdin });
     },
-    cleanUp() {
-      rmSync(dir, { recursive: true, force: true });
-    },
+    cleanUp: () => scripts.cleanUp(dir),
   };
 }

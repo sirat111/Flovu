@@ -127,6 +127,13 @@ Der Lader `apps/api/demo/enable-ts.mjs` gehört zu `apps/api`; `apps/backup` sol
 - **Ein echter Fehlschlag bleibt rot:** Ein gescheiterter Lauf, auch ein `once` mit gescheiterter Startprüfung, hinterlässt die Datei `last-run.failed` im Sicherungsordner. Solange sie da ist, meldet der Start kein „gut“; erst ein erfolgreicher Lauf entfernt sie. Lässt sich die Datei nicht lesen, meldet der Start ebenfalls kein „gut“.
 - **Grenzen:** „Gut“ beim Start stützt sich auf den Dateinamen der letzten Sicherung und auf `last-run.failed`. Lässt sich die Datei nicht schreiben (`failure_mark_write_failed`), vergisst ein Neustart den Fehlschlag. Das „Gut“ stellt außerdem die Uhr des Wächters neu: Bleibt der nächste Lauf danach ganz stumm, kommt der Alarm bis zu einen Tag später. Ein Lauf, der scheitert, alarmiert weiter sofort. Das Hochladen hat keine Zeitgrenze; hängt es, fällt das erst dem Wächter auf.
 
+*Nachtrag 2026-12-25 (AP-286, Status: angenommen (Sirat, 2026-12-25)):* Ein Lebenszeichen gilt nur als angekommen, wenn der Wächter es bestätigt.
+
+- **Regel:** Es zählt allein ein 2xx mit genau „OK“ als Antwort. Bei einem gelöschten Eintrag oder zu vielen Rufen antwortet der Wächter ebenfalls mit 200 und sagt es nur im Text. Alles andere, auch eine leere Antwort oder eine Umleitung, steht als `heartbeat_failed` im Protokoll; `watcher` nennt den Eintrag (`backup` oder `register`), `reason: not_counted` heißt „geantwortet, aber nicht gezählt“. Adresse und Antworttext erscheinen nie.
+- **Strenger als der Server** ([ADR 0060](0060-fehler-meldeweg-ohne-sentry.md), Nachtrag 2026-12-24): Dort löste ein Irrtum einen Fehlalarm aus. Bei Sicherung und Register kostet er nur eine Protokollzeile, bei der Plattenwarnung einen gescheiterten Lauf.
+- **Gilt für** Sicherung, Löschregister und Plattenwarnung. Am Ergebnis einer Sicherung ändert eine gescheiterte Meldung nichts; die Plattenwarnung endet dann mit Fehler.
+- **Grenzen:** Einen gelöschten Eintrag sieht nur, wer ins Protokoll schaut; der Wächter selbst schweigt dann. Wie er auf Rufe an einen pausierten Eintrag antwortet, ist nicht geprüft.
+
 ## D6 · Basis-Image des Sicherungs-Containers
 
 `pg_dump` und `pg_restore` müssen zur Hauptversion des Servers passen (heute PostgreSQL 17, Image in `docker-compose.yml` nach Digest gepinnt). Das Node-Image (`node:24-bookworm-slim`) bringt kein `pg_dump` 17 mit.

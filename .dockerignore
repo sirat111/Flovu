@@ -12,6 +12,7 @@
 !packages/modules/*/package.json
 !tools/osm-streets/package.json
 !tools/onboard-sheet/package.json
+!tools/voice-bench/package.json
 
 # Server: TypeScript-Quellen, Lader, Betreiber-Skripte (für ops, zwei davon auch für app; flach im Ordner).
 !apps/api/src/**/*.ts

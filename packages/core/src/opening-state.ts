@@ -87,6 +87,17 @@ export async function resolveOpeningState(
   return { open: false, reopens_at: opening === null ? null : opening.toISOString() };
 }
 
+// Der naechste Fensterbeginn ab `from`, `from` eingeschlossen; `null` wie bei `nextOpeningAt`.
+export async function resolveOpeningFrom(
+  tx: Tx,
+  timezone: string,
+  from: Date,
+): Promise<string | null> {
+  const { windows, closures } = await readOpeningRules(tx, timezone, from);
+  const justBefore = new Date(from.getTime() - 1);
+  return nextOpeningAt(justBefore, timezone, windows, closures)?.toISOString() ?? null;
+}
+
 // Wie `resolveOpeningState`, dazu bis wann das laufende Fenster geht (Uhrzeit des Restaurants). Fuer die
 // Inhaber-Uebersicht: „Geoeffnet bis 23:00“. Ein Fenster vom Vorabend ueber Mitternacht traegt mit seinem Ende.
 export async function resolveOpeningNow(tx: Tx, timezone: string, now: Date): Promise<OpeningNow> {

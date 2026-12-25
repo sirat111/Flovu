@@ -1,9 +1,8 @@
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { WatcherMessageSchema } from '@fluvo/schemas';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { PROBE_LINES, runWatcherProbe } from '../src/error-report/probe.js';
 import { SERVER_VERSION, testUuid } from './helpers/error-report.js';
+import { SCRIPT_TEST_TIMEOUT_MS, runScript } from './helpers/run-script.js';
 
 // Probe-Meldung über den echten Meldeweg (ADR 0060): mit genau den Einstellungen des Servers geht eine
 // erkennbare Nachricht `probe` an den Wächter. Eine feste Zeile sagt, ob er sie angenommen hat (Exit 0),
@@ -460,22 +459,17 @@ describe('watcher probe: no watcher configured', () => {
 });
 
 describe('watcher probe: entry in the server image', () => {
-  const root = fileURLToPath(new URL('../../..', import.meta.url));
+  it(
+    'runs from the server sources and exits 2 without a watcher',
+    async ({ signal }) => {
+      const result = await runScript(['apps/api/src/watcher-probe.ts'], {
+        env: { FLOVU_ERROR_REPORT_MODE: 'log' },
+        signal,
+      });
 
-  it('runs from the server sources and exits 2 without a watcher', () => {
-    const env: NodeJS.ProcessEnv = { FLOVU_ERROR_REPORT_MODE: 'log' };
-    for (const name of ['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP']) {
-      const value = process.env[name];
-      if (value !== undefined) env[name] = value;
-    }
-
-    const result = spawnSync(
-      process.execPath,
-      ['--import', './apps/api/demo/enable-ts.mjs', 'apps/api/src/watcher-probe.ts'],
-      { cwd: root, env, encoding: 'utf8', timeout: 60_000 },
-    );
-
-    expect(result.status).toBe(2);
-    expect(result.stdout.trim()).toBe(PROBE_LINES.logOnly);
-  });
+      expect(result.status).toBe(2);
+      expect(result.stdout.trim()).toBe(PROBE_LINES.logOnly);
+    },
+    SCRIPT_TEST_TIMEOUT_MS,
+  );
 });

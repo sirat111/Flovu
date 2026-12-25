@@ -57,3 +57,8 @@ export function customerKeyOf(phone: string, keys: TenantPhoneKeys): string | nu
 export function isOwnNumber(phone: string, keys: TenantPhoneKeys): boolean {
   return isOwnKey(phoneKeyOf(phone, keys.rule), keys);
 }
+
+// Ob eine uebermittelte Nummer die des Restaurants selbst ist und deshalb zu keinem Gast gehoert (Q104).
+export async function isRestaurantPhone(tx: Tx, phone: string): Promise<boolean> {
+  return isOwnNumber(phone, await readTenantPhoneKeys(tx));
+}

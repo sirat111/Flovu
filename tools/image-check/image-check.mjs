@@ -109,9 +109,9 @@ const SOURCE_PACKAGES = `(?:${WORKSPACE_PACKAGES.filter((d) => d.startsWith('pac
   .join('|')})`;
 const SOURCE_TREE = '(?:[^/]+/)*[^/]+\\.ts';
 
-// Die Befehle der Telefon-KI, die Retell rufen (`voice:sync-agent`, `voice:publish-agent`), mit allen Dateien, die
-// sie brauchen. Sie liegen auch im Programm-Image: Nur das Programm hat auf dem Server einen Ausgang ins Internet
-// und den Verwaltungs-Schlüssel. Beide arbeiten als Laufzeitrolle, nie als Migrator.
+// Die Befehle der Telefon-KI, die Retell rufen (`voice:sync-agent`, `voice:publish-agent`, `voice:restore-agent`), mit allen
+// Dateien, die sie brauchen. Sie liegen auch im Programm-Image: Nur das Programm hat auf dem Server einen Ausgang ins Internet
+// und den Verwaltungs-Schlüssel. Alle arbeiten als Laufzeitrolle, nie als Migrator.
 export const VOICE_AGENT_COMMAND_FILES = [
   'apps/api/ops/local-database.ts',
   'apps/api/ops/ops-output.ts',
@@ -119,7 +119,10 @@ export const VOICE_AGENT_COMMAND_FILES = [
   'apps/api/ops/publish-voice-agent-args.ts',
   'apps/api/ops/publish-voice-agent-write.ts',
   'apps/api/ops/publish-voice-agent.ts',
+  'apps/api/ops/restore-voice-agent-write.ts',
+  'apps/api/ops/restore-voice-agent.ts',
   'apps/api/ops/run-publish-voice-agent.ts',
+  'apps/api/ops/run-restore-voice-agent.ts',
   'apps/api/ops/run-sync-voice-agent.ts',
   'apps/api/ops/sync-voice-agent-args.ts',
   'apps/api/ops/sync-voice-agent-write.ts',
