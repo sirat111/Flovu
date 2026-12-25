@@ -1,8 +1,9 @@
 import type { OperatorContractResponse } from '@fluvo/schemas/operator-contract';
 import { useCallback } from 'react';
 import { Link } from '../../../router';
+import { useAfterSave } from '../../../unsaved-input';
 import { formatDay } from '../../price-list/words';
-import { Failure, RETRY_HINT } from '../Failure';
+import { Failure, RETRY_HINT, StaleNote } from '../Failure';
 import { useLoaded } from '../use-loaded';
 import { loadContract, type ContractResult } from './api';
 import { ContractHistory } from './ContractHistory';
@@ -111,9 +112,15 @@ export function ContractBlock({ tenantId }: { readonly tenantId: string }) {
     },
     [tenantId],
   );
-  const { state, retry } = useLoaded(load, UNAVAILABLE, `${FAILED} ${RETRY_HINT}`);
+  const { state, stale, retry, refresh } = useLoaded(load, UNAVAILABLE, `${FAILED} ${RETRY_HINT}`);
+  useAfterSave(refresh);
 
   if (state.kind === 'loading') return <p className="op-quiet">Vertrag wird geladen …</p>;
   if (state.kind !== 'ok') return <Failure title={FAILED} onRetry={retry} />;
-  return <Summary tenantId={tenantId} contract={state.contract} />;
+  return (
+    <>
+      <StaleNote stale={stale} onRetry={retry} />
+      <Summary tenantId={tenantId} contract={state.contract} />
+    </>
+  );
 }

@@ -26,7 +26,7 @@ function useUpdateFlag(read: (status: UpdateStatus) => () => boolean): boolean {
   );
 }
 
-function useUpdateNotes() {
+export function useUpdateNotes() {
   const waiting = useUpdateFlag((status) => status.waitingWhileBusy);
   const reloadSoon = useUpdateFlag((status) => status.reloadSoon);
   const stuck = useUpdateFlag((status) => status.stuck);

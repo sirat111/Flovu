@@ -136,8 +136,9 @@ const ALLOWED = {
     new RegExp(`^${SOURCE_PACKAGES}/src/${SOURCE_TREE}$`),
     /^apps\/api\/demo\/(?:enable-ts|ts-extension-resolver)\.mjs$/,
     // Genau das, was der Bau der Tablet-App erzeugt, an seinem Ort; der Ordner wird öffentlich ausgeliefert.
-    /^apps\/web-staff\/dist\/(?:index\.html|manifest\.webmanifest|sw\.js|workbox-[0-9a-f]+\.js)$/,
-    /^apps\/web-staff\/dist\/assets\/[^/]+\.(?:js|css|woff2)$/,
+    // Neben Seite, Skript und Stil liegt je eine verdichtete Fassung (ADR 0035, Nachtrag).
+    /^apps\/web-staff\/dist\/(?:manifest\.webmanifest|(?:index\.html|sw\.js|workbox-[0-9a-f]+\.js)(?:\.br|\.gz)?)$/,
+    /^apps\/web-staff\/dist\/assets\/[^/]+\.(?:woff2|(?:js|css)(?:\.br|\.gz)?)$/,
     /^apps\/web-staff\/dist\/icons\/[^/]+\.png$/,
     // Die gebaute Betreiber-App (ADR 0071): nur Seite und Bündel, kein Service Worker, kein Manifest.
     /^apps\/web-operator\/dist\/index\.html$/,

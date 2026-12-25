@@ -3,6 +3,7 @@ import type { CallbackTicketView, DeliveryPlace } from '@fluvo/schemas';
 import type { CallbackTicketsApi } from '../api/callback-tickets';
 import type { NewOrderApi } from '../api/new-order';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
+import { useOrderPages } from '../late/use-order-pages';
 import { DEFAULT_ORDER_TYPE, type DraftsStore } from '../new-order/use-drafts-store';
 import type { ShellLive } from '../live/use-shell-live';
 import { useWriteLock } from '../operator/write-lock';
@@ -29,8 +30,13 @@ export interface TakeOverOptions {
   readonly fullText: string;
 }
 
+const PAGE_LOADING_TEXT = '„Neue Bestellung“ lädt noch. Bitte gleich noch einmal tippen.';
+const PAGE_FAILED_TEXT =
+  '„Neue Bestellung“ hat nicht geladen und wird neu geholt. Bitte gleich noch einmal tippen. Hilft das nicht, dieses Blatt schließen und „Neue Bestellung“ öffnen.';
+
 // „In Annahme übernehmen“. Ist das Tablet voll, bleibt die Übersicht stehen, und das Blatt nennt den Grund. Die Meldung
-// auf `/neu` sagt, was der Zettel nicht weiß.
+// auf `/neu` sagt, was der Zettel nicht weiß. Übernommen wird erst, wenn die Seite der Eingabe da ist: Eine Eingabe, die
+// niemand sehen kann, hielte sonst die neue Fassung auf, die sie brächte.
 export function useTakeOver({
   openFilled,
   makeRoom,
@@ -39,8 +45,13 @@ export function useTakeOver({
   fullText,
 }: TakeOverOptions): OverviewCallbacks['onTakeOver'] {
   const canResolve = useWriteLock() === null;
+  const { state: page, load } = useOrderPages();
   return useCallback(
     (ticket: CallbackTicketView, places: readonly DeliveryPlace[] | null): string | null => {
+      if (page.kind !== 'ready') {
+        load();
+        return page.kind === 'failed' ? PAGE_FAILED_TEXT : PAGE_LOADING_TEXT;
+      }
       let place: FilledPlace = 'none';
       const fill = () =>
         openFilled(ticket.ticket_id, ticket.draft?.order_type ?? DEFAULT_ORDER_TYPE, (empty) => {
@@ -60,7 +71,7 @@ export function useTakeOver({
       announce(freed === null ? taken : `${freed} ${taken}`, result.draftId);
       return null;
     },
-    [openFilled, makeRoom, show, announce, fullText, canResolve],
+    [openFilled, makeRoom, show, announce, fullText, canResolve, page.kind, load],
   );
 }
 

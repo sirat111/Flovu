@@ -1,7 +1,8 @@
 import { StoredPriceListVersionSchema } from '@fluvo/schemas/operator-price-list';
 import { useId } from 'react';
 import { Link } from '../../router';
-import { Failure, RETRY_HINT } from '../customers/Failure';
+import { useAfterSave } from '../../unsaved-input';
+import { Failure, RETRY_HINT, StaleNote } from '../customers/Failure';
 import { useLoaded } from '../customers/use-loaded';
 import { loadPriceList, type PriceListResult } from './api';
 import { NewVersionPage } from './NewVersionPage';
@@ -23,18 +24,34 @@ function NotFound() {
 
 function Version({ id }: { readonly id: string }) {
   const headingId = useId();
-  const { state, retry } = useLoaded(loadPriceList, UNAVAILABLE, `${FAILED} ${RETRY_HINT}`);
+  const { state, stale, retry, refresh } = useLoaded(
+    loadPriceList,
+    UNAVAILABLE,
+    `${FAILED} ${RETRY_HINT}`,
+  );
+  useAfterSave(refresh);
 
   if (state.kind === 'loading') return <p className="op-quiet">Fassung wird geladen …</p>;
   if (state.kind !== 'ok') return <Failure title={FAILED} onRetry={retry} />;
   const version = state.versions.find((candidate) => candidate.id === id);
-  if (version === undefined) return <NotFound />;
+  const staleNote = <StaleNote stale={stale} onRetry={retry} />;
+  if (version === undefined) {
+    return (
+      <>
+        {staleNote}
+        <NotFound />
+      </>
+    );
+  }
   const word = statusWord(version);
   return (
-    <section className="op-block" aria-labelledby={headingId}>
-      <h2 id={headingId}>{word.charAt(0).toUpperCase() + word.slice(1)}</h2>
-      <Terms terms={version} />
-    </section>
+    <>
+      {staleNote}
+      <section className="op-block" aria-labelledby={headingId}>
+        <h2 id={headingId}>{word.charAt(0).toUpperCase() + word.slice(1)}</h2>
+        <Terms terms={version} />
+      </section>
+    </>
   );
 }
 

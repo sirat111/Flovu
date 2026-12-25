@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LiveRegions, useAnnouncer } from './announcer';
 import { checkSession, type SessionCheck } from './session/api';
+import { endAnnouncement, type SessionEnd } from './session/end';
 import { Shell } from './Shell';
 import { SignInPage } from './SignInPage';
 import { StartStatusPage } from './StartStatusPage';
 import { useDocumentTitle } from './title';
+import {
+  combined,
+  useAfterSave,
+  useBrowserQuestion,
+  watchInput,
+  type InputFate,
+} from './unsaved-input';
 
 // Betreiber-App (ADR 0071 Punkt 2): Beim Start eine Sitzungsabfrage; ohne bestätigte Sitzung die Anmeldung, sonst
 // die Hülle. Sagt der Server beim Start nichts Verlässliches, steht das da, mit einem Knopf zum erneuten Fragen.
@@ -14,11 +22,15 @@ import { useDocumentTitle } from './title';
 type View =
   | { readonly kind: 'checking'; readonly focusHeading: boolean }
   | { readonly kind: 'unreachable'; readonly focusHeading: boolean }
-  | { readonly kind: 'sign-in'; readonly expired: boolean; readonly focusHeading: boolean }
+  // `ended`: wie die Sitzung davor zu Ende ging; `null`: Es gab in dieser Seite noch keine.
+  | {
+      readonly kind: 'sign-in';
+      readonly ended: SessionEnd | null;
+      readonly focusHeading: boolean;
+    }
   | { readonly kind: 'shell'; readonly focusHeading: boolean };
 
 const TOAST_MS = 4000;
-const EXPIRED_TEXT = 'Bitte neu anmelden. Deine Sitzung ist abgelaufen oder wurde beendet.';
 const UNREACHABLE_TEXT = 'Server nicht erreichbar. Bitte später erneut versuchen.';
 
 // Den Titel der Hülle bestimmt ihre aktuelle Seite.
@@ -37,8 +49,9 @@ export function OperatorApp() {
   const [attempt, setAttempt] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const announcer = useAnnouncer();
-  const { say, shout } = announcer;
+  const { say, shout, hush } = announcer;
   const recheckRunning = useRef(false);
+  useBrowserQuestion();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -50,7 +63,7 @@ export function OperatorApp() {
         if (controller.signal.aborted) return;
         if (state === 'signed-in') setView({ kind: 'shell', focusHeading: retried });
         else if (state === 'signed-out') {
-          setView({ kind: 'sign-in', expired: false, focusHeading: retried });
+          setView({ kind: 'sign-in', ended: null, focusHeading: retried });
         } else {
           setView({ kind: 'unreachable', focusHeading: retried });
           if (retried) shout(UNREACHABLE_TEXT);
@@ -66,6 +79,47 @@ export function OperatorApp() {
   }, [say]);
 
   const inShell = view.kind === 'shell';
+  // Zählt die Anmeldungen: Eine späte Antwort aus der Sitzung davor beendet nicht die neue.
+  const [session, setSession] = useState(0);
+  // Der Stand schon vor dem Zeichnen. `end` ist `null`, solange die Sitzung läuft; `read` sagt auch danach noch, was aus
+  // der Eingabe wurde.
+  const live = useRef<{ session: number; end: (SessionEnd & { read: () => InputFate }) | null }>({
+    session,
+    end: null,
+  });
+  const showEnd = useCallback(
+    (expired: boolean, read: () => InputFate): void => {
+      const again = live.current.end !== null;
+      const ended: SessionEnd = { expired, input: read() };
+      live.current.end = { ...ended, read };
+      setView({ kind: 'sign-in', ended, focusHeading: true });
+      // Danach gehört die Region der Anmelde-Seite.
+      if (!again) hush();
+      say(endAnnouncement(ended, again));
+    },
+    [say, hush],
+  );
+  // Mehrere Wege können das Ende zugleich melden; gewechselt und angesagt wird nur einmal.
+  const running = useCallback(
+    (): boolean => session === live.current.session && live.current.end === null,
+    [session],
+  );
+  const onSessionLost = useCallback(
+    (known: InputFate = 'none'): void => {
+      if (!running()) return;
+      const read = watchInput();
+      showEnd(true, () => combined([known, read()]));
+    },
+    [running, showEnd],
+  );
+  // Beim Ende lief noch ein Speichern: Jetzt steht fest, was mit der Eingabe ist.
+  useAfterSave(
+    useCallback((): void => {
+      const { end } = live.current;
+      if (end !== null && end.read() !== end.input) showEnd(end.expired, end.read);
+    }, [showEnd]),
+  );
+
   useEffect(() => {
     if (!inShell) return undefined;
     const controller = new AbortController();
@@ -75,10 +129,7 @@ export function OperatorApp() {
       try {
         // Nur ein klares 401 beendet die Hülle; schweigt das Netz oder geht etwas schief, bleibt sie stehen.
         const state = await checkSession(controller.signal).catch(UNCLEAR);
-        if (state === 'signed-out' && !controller.signal.aborted) {
-          setView({ kind: 'sign-in', expired: true, focusHeading: true });
-          say(EXPIRED_TEXT);
-        }
+        if (state === 'signed-out' && !controller.signal.aborted) onSessionLost();
       } finally {
         recheckRunning.current = false;
       }
@@ -94,7 +145,7 @@ export function OperatorApp() {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', onFocus);
     };
-  }, [inShell, say]);
+  }, [inShell, onSessionLost]);
 
   useDocumentTitle(view.kind === 'shell' ? null : TITLES[view.kind]);
 
@@ -105,27 +156,20 @@ export function OperatorApp() {
   }, [toast]);
 
   const onSignedIn = useCallback(() => {
+    live.current = { session: live.current.session + 1, end: null };
+    setSession(live.current.session);
     setView({ kind: 'shell', focusHeading: true });
     say('Angemeldet.');
   }, [say]);
 
-  const onSignedOut = useCallback(() => {
-    setView({ kind: 'sign-in', expired: false, focusHeading: true });
-    say('Abgemeldet.');
-    setToast('Abgemeldet.');
-  }, [say]);
-
-  // Mehrere Wege können zugleich 401 melden; gewechselt und angesagt wird nur einmal, solange die Hülle steht.
-  const shellShown = useRef(false);
-  useEffect(() => {
-    shellShown.current = inShell;
-  }, [inShell]);
-  const onSessionLost = useCallback(() => {
-    if (!shellShown.current) return;
-    shellShown.current = false;
-    setView({ kind: 'sign-in', expired: true, focusHeading: true });
-    say(EXPIRED_TEXT);
-  }, [say]);
+  const onSignedOut = useCallback(
+    (read: () => InputFate) => {
+      if (!running()) return;
+      showEnd(false, read);
+      setToast('Abgemeldet.');
+    },
+    [running, showEnd],
+  );
 
   return (
     <>
@@ -138,7 +182,7 @@ export function OperatorApp() {
       ) : null}
       {view.kind === 'sign-in' ? (
         <SignInPage
-          expired={view.expired}
+          ended={view.ended}
           focusHeading={view.focusHeading}
           onSignedIn={onSignedIn}
           say={say}

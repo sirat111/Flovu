@@ -44,6 +44,7 @@ Aktions-Warteschlange (Outbox) mit Nachspielen und optimistischer Anzeige, Backg
 | Verbindung, Störungshinweise | `connectivity/` |
 | Lese-Stand für den Ausfall | `outage/` |
 | Service Worker, Fassung, Update | `pwa/`, `vite.config.ts` |
+| Nachgeladene Seiten, Meldung bei fehlendem Teil | `late/` (`referenz/app-update.md`) |
 | Übersicht `/`: Liste, Detailblatt, Befehle | `orders/` |
 | „Heute“ `/heute`: Tagesliste, Suche, Nachdruck | `today/` |
 | „Neue Bestellung“ `/neu` | `new-order/` (`order-draft.ts`, `NewOrderPage.tsx`) |

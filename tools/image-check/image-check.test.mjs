@@ -367,6 +367,25 @@ describe('findForbiddenPaths', () => {
     expect(findForbiddenPaths(dist, 'app')).toEqual([]);
   });
 
+  it('allows the compressed copies next to scripts, styles and the page, and nothing else compressed', () => {
+    const places = ['index.html', 'sw.js', 'workbox-2fbc6a65.js', 'assets/index-C_V5v_hd.js'];
+    const copies = [...places, 'assets/style-RVKo8PWY.css'].flatMap((file) => [
+      `/app/apps/web-staff/dist/${file}.br`,
+      `/app/apps/web-staff/dist/${file}.gz`,
+    ]);
+    expect(findForbiddenPaths(copies, 'app')).toEqual([]);
+    expect(findForbiddenPaths(copies, 'ops')).toEqual([]);
+    const others = [
+      '/app/apps/web-staff/dist/report.br',
+      '/app/apps/web-staff/dist/assets/kunden.gz',
+      '/app/apps/web-staff/dist/assets/kunden.csv.gz',
+      '/app/apps/web-staff/dist/assets/nunito-latin-400.woff2.br',
+      '/app/apps/web-staff/dist/assets/index-C_V5v_hd.js.br.gz',
+      '/app/apps/web-operator/dist/index.html.br',
+    ];
+    expect(findForbiddenPaths(others, 'app')).toEqual(others);
+  });
+
   it('allows the hashed bundles, fonts and symbols at their build places', () => {
     const built = [
       '/app/apps/web-staff/dist/index.html',
