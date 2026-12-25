@@ -114,6 +114,10 @@ body {
 .op-content .empty {
   margin: 0;
 }
+/* Meldungen der Hülle stehen bündig mit der Seite darunter. */
+.op-content > .notes {
+  padding: 0;
+}
 .empty__ic {
   width: var(--space-6);
   height: var(--space-6);

@@ -239,6 +239,15 @@ export function startForm(
   return { form, source: list === null ? { kind: 'none' } : listOrigin(today, list, null) };
 }
 
+// Unterscheidet sich das Formular vom Stand beim Öffnen? Auch ein Preis zählt, dessen Modul gerade abgewählt ist.
+export function differs(form: ContractForm, start: ContractForm): boolean {
+  return (
+    form.status !== start.status ||
+    OPTIONAL_MODULES.some((module) => form.booked[module] !== start.booked[module]) ||
+    FIELD_ORDER.some((id) => form.values[id] !== start.values[id])
+  );
+}
+
 export interface DayChange {
   readonly form: ContractForm;
   // `null`: Die Quelle bleibt, wie sie ist.

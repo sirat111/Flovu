@@ -1,7 +1,9 @@
 import { PriceListDateSchema } from '@fluvo/schemas/operator-price-list';
 import { useId, useState, type FormEvent } from 'react';
+import { InputForm } from '../../InputForm';
 import { usePageHooks } from '../../page-hooks';
 import { Failure } from '../customers/Failure';
+import type { PriceListResult } from './api';
 import { Field } from './Field';
 import { DATE_INVALID } from './form-values';
 import { Terms } from './Terms';
@@ -24,15 +26,17 @@ function sentenceFor(state: DayState, today: string): string {
 export function DayPricesBlock({
   today,
   initial,
+  list,
 }: {
   readonly today: string;
   readonly initial: DayPrices;
+  readonly list: PriceListResult;
 }) {
   const id = useId();
   const dayId = `${id}-on`;
   const headingId = `${id}-title`;
   const { focusHeading } = usePageHooks();
-  const { state, show } = useDayPrices(initial);
+  const { state, asked, show } = useDayPrices(initial, list);
   const [day, setDay] = useState(initial.on);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,19 +47,19 @@ export function DayPricesBlock({
       document.getElementById(dayId)?.focus();
       return;
     }
-    void show(day);
+    show(day);
   };
   const retry = (on: string): void => {
     // Der Knopf verschwindet mit der Meldung; der Fokus geht deshalb an die Überschrift der Seite.
     focusHeading();
-    void show(on);
+    show(on);
   };
 
   return (
     <section className="op-block" aria-labelledby={headingId}>
       <h2 id={headingId}>Preise am Stichtag</h2>
-      {/* `post`: Auch ohne laufendes Skript geriete der Stichtag nicht in die Adresse. */}
-      <form className="op-day" method="post" noValidate onSubmit={ask}>
+      {/* Steht im Feld ein anderer Tag als der zuletzt gefragte, ginge er beim Weggehen verloren. */}
+      <InputForm className="op-day" changed={day !== asked} onSubmit={ask}>
         <Field
           id={dayId}
           label="Stichtag"
@@ -70,7 +74,7 @@ export function DayPricesBlock({
         <button type="submit" className="btn">
           Anzeigen
         </button>
-      </form>
+      </InputForm>
       {/* Steht immer da, damit Vorleser den Satz zu einem neuen Stichtag hören; Beträge stehen außerhalb. */}
       <p className="op-quiet" role="status">
         {sentenceFor(state, today)}

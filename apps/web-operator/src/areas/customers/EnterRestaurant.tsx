@@ -2,6 +2,7 @@ import type { OperatorCustomerAccessResponse } from '@fluvo/schemas/operator-cus
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { CodeField, codeFrom, codeProblem } from '../../fields';
 import { ClockIcon, ErrorIcon } from '../../icons';
+import { InputForm } from '../../InputForm';
 import { usePageHooks } from '../../page-hooks';
 import { requestEntry, type EntryResult } from './api';
 
@@ -165,7 +166,7 @@ function CodeForm({
   readonly onUnavailable: () => void;
   readonly onTicket: (entry: OperatorCustomerAccessResponse) => void;
 }) {
-  const { shout, sessionLost } = usePageHooks();
+  const { leave, shout, sessionLost } = usePageHooks();
   const [value, setValue] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -181,6 +182,10 @@ function CodeForm({
     },
     [],
   );
+
+  // Einmal abgeschickt, ist der Code verbraucht und nichts mehr zu verlieren. Das Ticket verlässt danach die Seite; der
+  // Browser soll dabei nicht nach dem Code fragen.
+  const changed = value !== '' && !busy;
 
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
@@ -223,10 +228,9 @@ function CodeForm({
   };
 
   return (
-    <form
+    <InputForm
       className="form op-enter-form"
-      method="post"
-      noValidate
+      changed={changed}
       aria-labelledby={FORM_TITLE_ID}
       onSubmit={(event) => void submit(event)}
     >
@@ -256,7 +260,7 @@ function CodeForm({
         >
           {busy ? 'Wird geprüft …' : 'Betrieb öffnen'}
         </button>
-        <button type="button" className="btn op-submit" onClick={onCancel}>
+        <button type="button" className="btn op-submit" onClick={() => leave(changed, onCancel)}>
           Abbrechen
         </button>
       </div>
@@ -264,7 +268,7 @@ function CodeForm({
       <p className="visually-hidden" role="status">
         {busy ? 'Wird geprüft.' : ''}
       </p>
-    </form>
+    </InputForm>
   );
 }
 
