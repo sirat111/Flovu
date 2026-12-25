@@ -228,7 +228,7 @@ $tc bash /srv/flovu/app/deploy/server/temporary-certificate.sh create
 ssh $s "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env /srv/flovu/app/deploy/server/deploy.sh /srv/flovu/releases/$r"
 ```
 
-Erwartet: „Sicherung fertig.“, „Umbau fertig: 0 Migration(en) angewandt.“ und „Fertig: … läuft und antwortet durch den Türsteher“. Das Skript sichert zuerst die zurückgespielte Datenbank (in der Übung nur auf dem Server) und prüft das Lebenszeichen durch den Türsteher. Meldet es „Erste Fassung nicht gesund; Dienste angehalten“: Meldete Schritt 6.4 „Fertig“? Wenn nicht, nachholen und diesen Befehl wiederholen. Sonst anhalten, das Ergebnis aufs Übungs-Blatt; die Übung endet hier mit Schritt 9.
+Erwartet: „Sicherung fertig.“, „Umbau fertig: 0 Migration(en) angewandt.“ und „Fertig: … läuft und antwortet durch den Türsteher“, als letzte Zeile `Stand: Auslieferung …`; sie in deine Notiz auf dem PC übernehmen, nicht ins Repo. Das Skript sichert zuerst die zurückgespielte Datenbank (in der Übung nur auf dem Server) und prüft das Lebenszeichen durch den Türsteher. Meldet es „Erste Fassung nicht gesund; Dienste angehalten“: Meldete Schritt 6.4 „Fertig“? Wenn nicht, nachholen und diesen Befehl wiederholen. Sonst anhalten, das Ergebnis aufs Übungs-Blatt; die Übung endet hier mit Schritt 9.
 
 ## 7a · Zugänge nachholen (nur Ernstfall, vor dem Umstellen der Adresse)
 

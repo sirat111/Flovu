@@ -10,6 +10,8 @@
 # Migrationen angewandt, warnt er mit ihrer Zahl: Die vorige Fassung läuft dann auf der umgebauten
 # Datenbank, was nur trägt, weil Umbauten nur hinzufügen. Wird die vorige Fassung nicht gesund, startet er
 # die bisherige wieder und lässt die Zustandsdateien, wie sie waren.
+# Nach Erfolg ist die letzte Zeile `Stand: Rückweg <Zeit> app=… ops=… backup=…`, wie in deploy.log. Gelöscht wird hier nie
+# etwas.
 set -euo pipefail
 
 here="${BASH_SOURCE[0]%/*}"
@@ -50,10 +52,13 @@ elif ((SINCE > 0)); then
   warn "Seit der vorigen Fassung $SINCE Migration(en) angewandt. Datenbank bleibt umgebaut; die vorige Fassung muss damit laufen — Umbauten sind nur hinzufügend."
 fi
 
+begin_switch rollback "$PREV_APP" "$PREV_OPS" "$PREV_BACKUP" ||
+  die 'Zustandsordner nicht beschreibbar (Platte voll?). Die laufende Fassung bleibt, nichts gestartet.'
 if ! start_release "$previous"; then
-  log_line rollback fehler "$PREV_APP" "$PREV_OPS" "$PREV_BACKUP" 0
+  log_failure rollback "$PREV_APP" "$PREV_OPS" "$PREV_BACKUP" 0
   warn 'Vorige Fassung nicht gesund oder ohne Lebenszeichen; starte die bisherige wieder.'
   if start_release "$current"; then
+    end_switch
     die "Rückroll gescheitert; bisherige Fassung app=$CUR_APP läuft wieder."
   fi
   die 'Rückroll gescheitert, bisherige Fassung auch nicht gesund. Einzelheiten: docker compose ps, docker compose logs app.'
@@ -61,10 +66,13 @@ fi
 
 write_release "$current" "$PREV_APP" "$PREV_OPS" "$PREV_BACKUP"
 write_release "$previous" "$CUR_APP" "$CUR_OPS" "$CUR_BACKUP"
+# Wie in deploy.sh: Lässt sich die Zeile nicht schreiben, endet der Lauf hier, und der Wechsel bleibt offen.
 log_line rollback ok "$PREV_APP" "$PREV_OPS" "$PREV_BACKUP" 0
+end_switch
 say_operator_allow_state
 if ((OPERATOR_WARNINGS > 0)); then
   say "Fertig mit Warnung: app=$PREV_APP läuft und antwortet durch den Türsteher. Betreiber-Bereich prüfen (WARNUNG oben)."
 else
   say "Fertig: app=$PREV_APP läuft und antwortet durch den Türsteher."
 fi
+state_line rollback "$LOGGED_AT" "$PREV_APP" "$PREV_OPS" "$PREV_BACKUP"

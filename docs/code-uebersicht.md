@@ -145,7 +145,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 - **Pilot- und Ernstfall-Werkzeuge:** `tools/db-guard/` schützt Pilotdaten vor `pnpm db:reset`; die **Ernstfall-Probe** (`pnpm check:restore`) spielt eine Sicherung probehalber zurück.
 - **Paket (Image):** `Dockerfile` packt `app` (Server samt Tablet- und Betreiber-App), `ops` (Migrationen, Betreiber-Befehle) und `backup`, ohne Zugangsdaten; GitHub legt sie nach jedem Merge in die **private Registry**.
 - **Der Türsteher** (`deploy/proxy/`, Traefik): einziger Eingang von außen; setzt **HSTS**, erzwingt HTTPS, bremst je Absender.
-- **Server und Ausliefern** (`deploy/server/`): `compose.yml`: Bauplan aller Container; Ports öffnet nur der Türsteher. `deploy.sh`/`rollback.sh` bringen eine Fassung hoch oder zurück.
+- **Server und Ausliefern** (`deploy/server/`): `compose.yml`: Bauplan aller Container; Ports öffnet nur der Türsteher. `deploy.sh`/`rollback.sh` liefern aus oder zurück, `status.sh` nennt die laufende Fassung.
 - **Vorführung:** `pnpm demo` und Varianten, auch für Drucker, Betreiber-App und (`pnpm demo:voice-inbound:throwaway`) Entscheidung vor dem Abheben.
 
 ---

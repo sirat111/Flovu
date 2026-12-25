@@ -53,10 +53,10 @@ Meldet ein Befehl `command not found` oder `invalid option`, fehlt diese Zeile i
 Verbindlich ist nur der Server, nicht die Unterlagen:
 
 ```powershell
-ssh flovu-prod "tail -n 3 /srv/flovu/state/deploy.log; $dc exec -T app printenv FLOVU_APP_VERSION"
+ssh flovu-prod "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state /srv/flovu/app/deploy/server/status.sh; $dc exec -T app printenv FLOVU_APP_VERSION"
 ```
 
-Die letzte Zeile ist die laufende Fassung (Anfang der Commit-Nummer), darüber stehen die letzten Auslieferungen aus `deploy.log`, die jüngste unten, mit Zeit (UTC, im Winter eine Stunde weniger als deine Uhr) und `ok` oder `fehler`. Ohne Server: In der App steht „Fassung …“ in der Leiste.
+Die Zeile `Stand: …` nennt die laufende Fassung, ob sie per Auslieferung oder Rückweg kam, und seit wann (UTC, im Winter eine Stunde weniger als deine Uhr); sie muss zur letzten Zeile in deiner Notiz passen. Steht „Danach gescheitert“ darüber, ging die letzte Auslieferung schief. Die letzte Zeile ist der Anfang der Commit-Nummer. Eine `WARNUNG`: Jarvis Bescheid sagen. `Stand: offen …`: Eine Auslieferung oder ein Rückweg läuft gerade oder brach mittendrin ab; dann nichts zurückrollen. Steht dort „No such file“, läuft noch eine Fassung ohne diesen Befehl; dann `ssh flovu-prod "tail -n 3 /srv/flovu/state/deploy.log"`, die jüngste Zeile steht unten, mit `ok` oder `fehler`. Ohne Server: In der App steht „Fassung …“ in der Leiste.
 
 ## Fall A · flovu ist nicht erreichbar
 
@@ -73,7 +73,7 @@ Die letzte Zeile ist die laufende Fassung (Anfang der Commit-Nummer), darüber s
    - `Could not resolve host`: Öffnet sich auch keine andere Seite, ist es dein eigenes Internet; Handy-Netz nehmen. Sonst Fall I, Domain. Meldung zum Zertifikat: Fall G.
    - Alles andere: weiter mit Schritt 3.
 3. Dienste ansehen: `ssh flovu-prod "docker ps --format '{{.Names}} {{.Status}}'"`. Es müssen fünf sein, sie heißen `fluvo-app-1` und so weiter; für `restart` gilt der kurze Name in der Mitte. `app`, `db` und `backup-probe` zeigen `healthy`; `proxy` (Türsteher) und `backup` zeigen nur `Up …`, sie haben keine eigene Prüfung. Fehlt einer oder steht `Restarting` oder `unhealthy` da, ist er der Fehler.
-4. **War in der letzten Stunde ein Update?** Zuerst „Welche Fassung läuft?“ (oben) ansehen. Steht in der jüngsten Zeile aus `deploy.log` `deploy fehler`, läuft meist schon wieder die alte Fassung: **nicht** zurückrollen, Schritt 5. Nur bei `deploy ok`, und **genau einmal**, zurück auf die vorige Fassung: `ssh flovu-prod "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env /srv/flovu/app/deploy/server/rollback.sh"`. Am Ende steht „Fertig …“. Ein zweiter Lauf brächte die kaputte Fassung zurück. Endet es anders: Schritt 5. Die Datenbank geht dabei nicht zurück.
+4. **War in der letzten Stunde ein Update?** Zuerst „Welche Fassung läuft?“ (oben) ansehen. Steht dort „Danach gescheitert“ mit `deploy fehler`, läuft meist schon wieder die alte Fassung: **nicht** zurückrollen, Schritt 5. Ebenso bei `Stand: offen`: Ein Rückweg landete eine Fassung zu weit hinten. Nur bei `Stand: Auslieferung` ohne Fehlschlag danach, und **genau einmal**, zurück auf die vorige Fassung: `ssh flovu-prod "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env /srv/flovu/app/deploy/server/rollback.sh"`. Am Ende stehen „Fertig …“ und `Stand: Rückweg …`. Ein zweiter Lauf brächte die kaputte Fassung zurück. Endet es anders: Schritt 5. Die Datenbank geht dabei nicht zurück.
 5. Sonst den Dienst aus Schritt 3 neu starten, im Zweifel die App: `ssh flovu-prod "$dc restart app"` (ebenso `proxy` oder `db`). **Eine Minute warten**, dann Schritt 2. Hilft das nicht, den ganzen Server: `ssh -t flovu-prod "sudo reboot"` (fragt nach dem sudo-Passwort aus KeePassXC), nach zwei Minuten Schritt 2.
 6. Kommst du per SSH gar nicht hin: Status-Seite und Kundenbereich von netcup (Server läuft? Netzstörung?), dort neu starten oder den Support anrufen.
 
@@ -100,7 +100,7 @@ Kein Notfall für das Restaurant. Am selben Tag erledigen.
 
 ## Fall D · Festplatte fast voll
 
-Kein Notfall, aber vor dem Abendgeschäft erledigen: Eine volle Platte stoppt Datenbank und Sicherung. Meist sind es alte Fassungen von flovu; jede Auslieferung lässt eine liegen.
+Kein Notfall, aber vor dem Abendgeschäft erledigen: Eine volle Platte stoppt Datenbank und Sicherung. Alte Fassungen von flovu räumt jede gelungene Auslieferung selbst weg; es bleiben die laufende, die vorige und eine davor. Endete die letzte mit einer WARNUNG zum Aufräumen, helfen Schritt 2 und 3.
 
 1. Nachsehen: `ssh flovu-prod "df -h / && df -i / && docker system df"`. In den beiden Zeilen mit `/` am Ende zählt die Prozentzahl; die zweite ist die Zahl der Dateien, auch sie löst die Nachricht aus. **Läuft gerade eine Auslieferung, erst deren Ende abwarten.**
 2. **Anzeigen, was weg darf.** Der Befehl nennt alle Fassungen außer der laufenden und der vorigen und löscht noch nichts:

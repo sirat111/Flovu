@@ -387,7 +387,7 @@ Auf dem Server läuft flovu als Aufstellung aus sieben Diensten (Türsteher, Pro
 - `pnpm check:server` prüft die Dateien statisch.
 - `pnpm check:server-stack` stellt alles mit Wegwerf-Geheimnissen auf und prüft Gesundheit, Rollen und Netzgrenzen.
 - `pnpm server:serve` lässt die Aufstellung laufen, Strg+C räumt ab.
-- `pnpm check:deploy` prüft `deploy.sh` und `rollback.sh` gegen zwei Fassungen, dazu den ersten Start mit `temporary-certificate.sh` und den Wechsel zum echten Zertifikat (Attrappe der Zertifikatsstelle). `pnpm check:restore` prüft den Rückspiel-Weg samt Löschregister auf zwei Wegwerf-Servern.
+- `pnpm check:deploy` prüft `deploy.sh`, `rollback.sh` und `status.sh` gegen mehrere Fassungen samt Aufräumen, dazu den ersten Start mit `temporary-certificate.sh` und den Wechsel zum echten Zertifikat (Attrappe der Zertifikatsstelle). `pnpm check:restore` prüft den Rückspiel-Weg samt Löschregister auf zwei Wegwerf-Servern.
 
 `check:server-stack`, `check:deploy` und `check:restore` belegen dieselben festen Netze: **nie gleichzeitig**.
 
@@ -498,6 +498,7 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
 4. **Ausliefern:**
    `ssh <kurzname> "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env /srv/flovu/app/deploy/server/deploy.sh /srv/flovu/releases/<commit>.env"`
    **Zurückrollen** ebenso mit `…/deploy/server/rollback.sh` ohne Release-Datei. Beide Einstellungen sind Pflicht; `~/.profile` gilt nur für angemeldete Sitzungen, nicht für `ssh <kurzname> "…"`.
+   Nach Erfolg ist die letzte Zeile `Stand: Auslieferung …` bzw. `Stand: Rückweg …` (Zeit in UTC, die drei Images): in die eigene Notiz auf dem PC übernehmen, nicht ins Repo. Den Stand jederzeit, nur lesend: `ssh <kurzname> "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state /srv/flovu/app/deploy/server/status.sh"`.
 5. **Restaurant ohne Kunden-Ordner anlegen** (Ausnahme), per `ssh -t <kurzname>`:
    `<dc> run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts --name "<Name>" --timezone Europe/Berlin --cutoff 04:00 --invite`
    Der Befehl fragt nach der zweiten Nummer zum Durchstellen; eintippen, Enter. Den Link gleich einlösen und nie in eine Agenten-Sitzung einfügen. Regulär richtet `pnpm onboard` ein Restaurant ein (Abschnitt oben).
@@ -512,6 +513,8 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
 
 - Die Sicherung muss `run_succeeded` melden (nur beim ersten Deployment genügt `run_skipped_empty`), der Umbau mit „Umbau fertig: N …“ enden. Sonst startet keine neue Fassung.
 - Vorab abgelehnt: alte Einstellungsnamen und aktiver swap.
+- **Aufräumen:** Nach Erfolg bleiben die laufende Fassung, die vorige und eine davor; ältere Images von Programm, Betreiber-Container und Sicherung entfernt das Skript (`docker image rm`, ohne Zwang). Die Reihenfolge kommt nur aus `deploy.log`; fremde Images und solche, die ein Container benutzt, bleiben. Scheitert es, endet der Lauf mit „Fertig mit Warnung … Aufräumen prüfen“, die neue Fassung läuft; von Hand: Notfallplan Fall D. Nach einem Fehlschlag und beim Zurückrollen wird nichts gelöscht.
+- **Abgebrochener Wechsel:** Bricht ein Lauf zwischen Start und Eintrag ab (Signal, volle Platte), bleibt `release.switching` im Zustandsordner, und `status.sh` meldet `Stand: offen …`. Abhilfe: Ursache beheben (Platz), dann denselben `deploy.sh`-Aufruf mit derselben Release-Datei wiederholen; er räumt die Datei weg. Nicht zurückrollen: `release.previous.env` ist dann eine Fassung zu alt. Brach ein Rückweg ab, vorher mit `docker compose ps` nachsehen, welche Fassung läuft.
 - **Zurückrollen spielt die Datenbank nie zurück.** Die vorige Fassung muss mit der umgebauten Datenbank laufen; das Skript warnt mit der Zahl der Migrationen. Sobald es Rückruf-Zettel gibt, nicht mehr vor AP-221 zurückrollen ([ADR 0074](decisions/0074-rueckruf-zettel-im-kern.md), „Ausrollen“).
 - **`COMPOSE_PROJECT_NAME` in der Betreiber-Shell nie setzen:** Die Fassung landete in einem fremden Projekt neben der laufenden.
 - `FLOVU_CORS_ORIGINS` nennt nur die Adresse der eigenen Umgebung.
