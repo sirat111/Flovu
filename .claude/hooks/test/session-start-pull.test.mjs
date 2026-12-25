@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { delimiter, join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -164,18 +164,19 @@ describe('session start: a pull that takes too long', () => {
 });
 
 describe('session start: a git that never answers', () => {
-  // Endet spätestens nach 20 Sekunden von selbst, falls niemand sie freigibt.
-  const hangUntil = (file) => `i=0; while [ ! -e "${file}" ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done`;
+  // Hängt, solange die Datei da ist, also auch nicht über das Aufräumen hinaus; höchstens 20 Sekunden.
+  const hangWhile = (file) => `i=0; while [ -e "${file}" ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done`;
 
   it('costs only the state of the repo, not the whole text', () => {
     const { base, main } = clonedRepo();
-    const [worktree, release] = [join(base, 'worktree'), join(base, 'release')];
+    const [worktree, hold] = [join(base, 'worktree'), join(base, 'hold')];
     git(main, 'worktree', 'add', '-q', '-b', 'feat/mine', worktree);
     git(main, 'config', 'extensions.worktreeConfig', 'true');
-    git(worktree, 'config', '--worktree', 'core.fsmonitor', `${hangUntil(release.replaceAll('\\', '/'))}; :`);
+    git(worktree, 'config', '--worktree', 'core.fsmonitor', `${hangWhile(hold.replaceAll('\\', '/'))}; :`);
+    writeFileSync(hold, '');
 
     const { output, ms } = start(main, { cwd: worktree });
-    writeFileSync(release, '');
+    rmSync(hold);
 
     expect(ms).toBeLessThan(HOOK_TIMEOUT_MS);
     expect(output).toContain('Hauptordner: auf dem Stand von main.');
@@ -186,13 +187,14 @@ describe('session start: a git that never answers', () => {
   // Unter Windows lässt sich dem Hook kein eigenes `git` unterschieben.
   it.skipIf(process.platform === 'win32')('costs only the word on the main folder, not the whole text', () => {
     const { base, main } = clonedRepo();
-    const [release, bin] = [join(base, 'release'), join(base, 'bin')];
-    write(bin, 'git', `#!/bin/sh\ncase "$*" in *'worktree list'*) ${hangUntil(release)};; esac\nPATH="$REAL_PATH" exec git "$@"\n`);
+    const [hold, bin] = [join(base, 'hold'), join(base, 'bin')];
+    write(bin, 'git', `#!/bin/sh\ncase "$*" in *'worktree list'*) ${hangWhile(hold)};; esac\nPATH="$REAL_PATH" exec git "$@"\n`);
     chmodSync(join(bin, 'git'), 0o755);
+    writeFileSync(hold, '');
     const env = { PATH: `${bin}${delimiter}${process.env.PATH}`, REAL_PATH: process.env.PATH };
 
     const { output, ms } = start(main, { env });
-    writeFileSync(release, '');
+    rmSync(hold);
 
     expect(ms).toBeLessThan(HOOK_TIMEOUT_MS);
     expect(output).toContain('ACHTUNG: Der Stand des Hauptordners fehlt');
