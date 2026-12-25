@@ -3,7 +3,7 @@
 // jedem Fall einzeln. Diese Probe startet ihn einmal vorab und bricht sofort mit dem Nachlade-Befehl ab.
 // Aufgerufen über browser-check-cli.mjs; hier nur die prüfbare Logik.
 
-const INSTALL_COMMAND = 'pnpm exec playwright install chromium';
+const INSTALL_COMMAND = 'pnpm exec playwright install';
 
 /**
  * Erste Zeile einer Fehlermeldung ohne Pfade: Was vor `ms-playwright` oder im Benutzerordner steht,
@@ -21,7 +21,7 @@ function describeError(error, homeDir) {
  * Startet den Browser über `launch` und schließt ihn wieder.
  * Ergebnis: `{ ok: true }` oder `{ ok: false, message }` mit einer Meldung für Menschen.
  */
-export async function checkBrowser({ launch, version, homeDir = '' }) {
+export async function checkBrowser({ launch, version, homeDir = '', browser: name = 'chromium' }) {
   let browser;
   try {
     browser = await launch();
@@ -29,12 +29,12 @@ export async function checkBrowser({ launch, version, homeDir = '' }) {
     const text = error instanceof Error ? error.message : String(error);
     if (text.includes("Executable doesn't exist")) {
       // Nur der Ordnername, nicht der ganze Pfad: der enthält den Benutzerordner.
-      const folder = /(chromium[\w-]*-\d+)/.exec(text)?.[1];
+      const folder = /((?:chromium|webkit)[\w-]*-\d+)/.exec(text)?.[1];
       return {
         ok: false,
         message:
           `Der Test-Browser für Playwright ${version} fehlt${folder ? ` (${folder})` : ''}.\n` +
-          `Nachladen mit: ${INSTALL_COMMAND}\n` +
+          `Nachladen mit: ${INSTALL_COMMAND} ${name}\n` +
           'Danach den Lauf erneut starten.',
       };
     }

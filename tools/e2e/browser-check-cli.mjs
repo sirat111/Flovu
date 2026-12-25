@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
 import { checkBrowser } from './browser-check.mjs';
+import { e2eBrowserFrom } from './e2e-browser.mjs';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
 assertNoLegacyEnv(process.env);
@@ -15,9 +16,11 @@ const require = createRequire(import.meta.url);
 const { version } = JSON.parse(
   readFileSync(require.resolve('@playwright/test/package.json'), 'utf8'),
 );
-const { chromium } = await import('@playwright/test');
+const browser = e2eBrowserFrom(process.env);
+const playwright = await import('@playwright/test');
 const result = await checkBrowser({
-  launch: () => chromium.launch({ timeout: LAUNCH_TIMEOUT_MS }),
+  launch: () => playwright[browser].launch({ timeout: LAUNCH_TIMEOUT_MS }),
+  browser,
   version,
   homeDir: homedir(),
 });

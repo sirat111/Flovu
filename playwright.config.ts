@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
+import { e2eBrowserFrom, WEBKIT_SPECS } from './tools/e2e/e2e-browser.mjs';
 import { e2ePortFrom } from './tools/e2e/e2e-port.js';
 import { OPERATOR_E2E_HOST } from './tools/e2e/operator-env.mjs';
 import { assertNoLegacyEnv } from './tools/legacy-env/legacy-env.mjs';
@@ -42,7 +43,8 @@ const serveCommand = [
 ].join(' && ');
 
 // ADR 0035 D8: Playwright gegen den echten Server ohne TLS auf 127.0.0.1 (Chromium
-// behandelt Loopback als sicheren Kontext -> Secure-Cookie + Service Worker). Nur Chromium.
+// behandelt Loopback als sicheren Kontext -> Secure-Cookie + Service Worker). Alle Faelle laufen nur
+// in Chromium; WebKit nur auf Wunsch und nur mit einer Auswahl (tools/e2e/e2e-browser.mjs).
 // `webServer` setzt die Testdaten neu und startet die Betriebsschale (siehe serveCommand).
 // Port wählbar über FLOVU_E2E_PORT, damit der Lauf neben einem Vorführ-Server auf 4178 starten kann.
 const PORT = e2ePortFrom(process.env);
@@ -50,6 +52,23 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 const OPERATOR_BASE_URL = `http://${OPERATOR_E2E_HOST}:${PORT}`;
 // Nur der Dateiname zählt: Playwright vergleicht den ganzen Pfad, und ein Ordner darüber kann selbst „betreiber-“ heißen.
 const OPERATOR_SPECS = /[\\/]betreiber-[^\\/]*\.spec\.ts$/;
+
+const CHROMIUM_PROJECTS = [
+  { name: 'chromium', testIgnore: OPERATOR_SPECS, use: { ...devices['Desktop Chrome'] } },
+  {
+    // Derselbe Server unter dem Betreiber-Namen.
+    name: 'betreiber',
+    testMatch: OPERATOR_SPECS,
+    use: { ...devices['Desktop Chrome'], baseURL: OPERATOR_BASE_URL },
+  },
+];
+const WEBKIT_PROJECTS = [
+  {
+    name: 'webkit',
+    testMatch: WEBKIT_SPECS.map((file) => `**/${file}`),
+    use: { ...devices['Desktop Safari'] },
+  },
+];
 
 export default defineConfig({
   testDir: './e2e',
@@ -73,15 +92,7 @@ export default defineConfig({
     // misst, sähe helle Schrift auf heller Fläche. Mit „weniger Bewegung“ entfällt die Überblendung (bausteine.css).
     contextOptions: { reducedMotion: 'reduce' },
   },
-  projects: [
-    { name: 'chromium', testIgnore: OPERATOR_SPECS, use: { ...devices['Desktop Chrome'] } },
-    {
-      // Derselbe Server unter dem Betreiber-Namen.
-      name: 'betreiber',
-      testMatch: OPERATOR_SPECS,
-      use: { ...devices['Desktop Chrome'], baseURL: OPERATOR_BASE_URL },
-    },
-  ],
+  projects: e2eBrowserFrom(process.env) === 'webkit' ? WEBKIT_PROJECTS : CHROMIUM_PROJECTS,
   webServer: {
     command: serveCommand,
     url: BASE_URL,

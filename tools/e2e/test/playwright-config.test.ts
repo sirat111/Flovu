@@ -26,4 +26,22 @@ describe('playwright.config', () => {
 
     expect(config.use?.baseURL).toBe('http://127.0.0.1:4178');
   });
+
+  it('läuft ohne Angabe nur mit Chromium', async () => {
+    vi.stubEnv('E2E_BROWSER', undefined);
+    vi.resetModules();
+    const { default: config } = await import('../../../playwright.config.js');
+
+    expect(config.projects?.map(({ name }) => name)).toEqual(['chromium', 'betreiber']);
+  });
+
+  it('läuft mit E2E_BROWSER=webkit nur mit WebKit und nur mit der Auswahl', async () => {
+    vi.stubEnv('E2E_BROWSER', 'webkit');
+    vi.resetModules();
+    const { default: config } = await import('../../../playwright.config.js');
+
+    expect(config.projects?.map(({ name }) => name)).toEqual(['webkit']);
+    expect(config.projects?.[0]?.use?.defaultBrowserType).toBe('webkit');
+    expect(config.projects?.[0]?.testMatch).toContain('**/neue-bestellung.spec.ts');
+  });
 });
