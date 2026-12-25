@@ -29,11 +29,14 @@ import {
   type FakeAgentAdmin,
   type FakeAgentAdminCall,
 } from '@fluvo/module-voice/testing';
-import type { AgentSpec, VoiceAutoPublish } from '@fluvo/schemas';
+import type { AgentSpec, ErrorReport, VoiceAutoPublish } from '@fluvo/schemas';
 import { publishVoiceAgentForTenant } from '../ops/publish-voice-agent-write.js';
+import { restoreVoiceAgentForTenant } from '../ops/restore-voice-agent-write.js';
 import { revokeVoiceAgentForTenant } from '../ops/revoke-voice-agent-write.js';
 import { runSyncVoiceAgent } from '../ops/run-sync-voice-agent.js';
 import { syncVoiceAgentForTenant } from '../ops/sync-voice-agent-write.js';
+import { buildApp } from '../src/app.js';
+import { defaultDeps } from '../src/deps.js';
 import type { DemoUi, Migrator } from './demo-fixtures.js';
 
 // Abschnitt „Anrufmanager KI: Abgleich mit Retell“ der Vorführung (ADR 0068), ohne Retell-Konto: Retell ist eine
@@ -45,8 +48,10 @@ import type { DemoUi, Migrator } from './demo-fixtures.js';
 // Namensänderung; eine neue Server-Adresse oder ein neuer Restaurantname nie von selbst, ein gescheitertes
 // Veröffentlichen holt der Takt nach seinem Rückzug nach. „Gerade nicht verfügbar“ ruft Retell nicht; Fehler führen zu Rückzug
 // nach `next_attempt_at` und nach sechs Versuchen zu `failed` mit einer Meldung, ein geteilter Live-Ablauf sofort; von
-// zwei gleichzeitigen Abgleichen schreibt nur einer; Restaurant B bleibt unberührt; die tägliche Prüfung findet auch einen
-// neuen Restaurantnamen, für den es kein Ereignis gibt; nach dem Widerruf ruht der Abgleich. Einige Schritte stoßen den
+// zwei gleichzeitigen Abgleichen schreibt nur einer; ein Befehl stellt die vorige veröffentlichte Fassung wieder her;
+// Restaurant B bleibt unberührt; die tägliche Prüfung findet auch einen
+// neuen Restaurantnamen, für den es kein Ereignis gibt; nach dem Widerruf ruht der Abgleich. Zum Schluss
+// meldet der Wächter über den Anbieter einen Ausfall. Einige Schritte stoßen den
 // Abgleich wie der Befehl von Hand an. Alles erfunden; der Server liegt unter `.invalid`.
 
 const SERVER = 'https://flovu-demo.invalid';
@@ -66,6 +71,7 @@ const METHOD_LABELS: Readonly<Record<FakeAgentAdminCall['method'], string>> = {
   writeDraft: 'Entwurf schreiben',
   publish: 'veröffentlichen',
   readBack: 'zurücklesen',
+  checkPublished: 'frühere Fassung prüfen',
   checkLive: 'live prüfen',
 };
 
@@ -548,8 +554,37 @@ export async function demoVoiceAgentSync(migrator: Migrator, ui: DemoUi): Promis
     'Der erste schreibt, der zweite meldet busy und schreibt nichts',
   );
 
-  // 11. Restaurant B.
-  ui.print('\n   11. Restaurant B:');
+  // 11. Rückweg: die vorige veröffentlichte Fassung wieder live, danach wieder vorwärts.
+  ui.print('\n   11. Die neue Fassung taugt nicht; zurück zur vorigen (pnpm voice:restore-agent):');
+  const liveBeforeRestore = (await syncState(migrator, a))['published_version'];
+  const restored = await restoreVoiceAgentForTenant(a, deps());
+  showCalls();
+  if (!restored.ok) throw new Error('Vorführung: Wiederherstellen scheiterte');
+  ui.check(
+    restored.withdrawn_version === liveBeforeRestore &&
+      restored.restored_version < restored.withdrawn_version &&
+      (await syncState(migrator, a))['published_version'] === restored.restored_version,
+    `Version ${restored.restored_version} gilt wieder statt Version ${restored.withdrawn_version}; der nächste Anruf hört sie, bei Retell ist nichts geändert`,
+  );
+  const heldBack = await syncVoiceAgent(deps('data_only'), a, { trigger: 'automatic' });
+  ui.check(
+    heldBack.ok &&
+      (await syncState(migrator, a))['published_version'] === restored.restored_version,
+    'Von selbst geht jetzt nichts live, auch nicht mit data_only',
+  );
+  const refused = await publishVoiceAgentForTenant(a, deps());
+  const forward = await publishVoiceAgentForTenant(a, deps(), { replaceRestored: true });
+  showCalls();
+  ui.check(
+    !refused.ok &&
+      refused.error === 'restored_in_force' &&
+      forward.ok &&
+      (await syncState(migrator, a))['published_version'] === forward.published_version,
+    'Vorwärts geht es erst wieder per Befehl und nur mit Ansage (pnpm voice:publish-agent --replace-restored)',
+  );
+
+  // 12. Restaurant B.
+  ui.print('\n   12. Restaurant B:');
   const touchedB = admin.calls.slice(callsBeforeB).filter((call) => call.agentId === agentB);
   ui.check(touchedB.length === 0, 'Kein einziger Aufruf für den Agenten von B');
   ui.check(
@@ -557,9 +592,9 @@ export async function demoVoiceAgentSync(migrator: Migrator, ui: DemoUi): Promis
     'Abgleich-Stand von B unverändert',
   );
 
-  // 12. Tägliche Prüfung: neuer Restaurantname ohne Ereignis, nicht automatisch live.
+  // 13. Tägliche Prüfung: neuer Restaurantname ohne Ereignis, nicht automatisch live.
   ui.print(
-    '\n   12. A heißt jetzt „Pizzeria Abgleich A Neu (erfunden)“ — dafür gibt es kein Kartenereignis; Schalter data_only:',
+    '\n   13. A heißt jetzt „Pizzeria Abgleich A Neu (erfunden)“ — dafür gibt es kein Kartenereignis; Schalter data_only:',
   );
   mode = 'data_only';
   await change(migrator, a, 'update tenants set name = $1 where id = $2', [
@@ -594,8 +629,8 @@ export async function demoVoiceAgentSync(migrator: Migrator, ui: DemoUi): Promis
   );
   mode = 'off';
 
-  // 13. Widerruf.
-  ui.print('\n   13. Der Agent von A wird widerrufen (pnpm voice:revoke-agent):');
+  // 14. Widerruf.
+  ui.print('\n   14. Der Agent von A wird widerrufen (pnpm voice:revoke-agent):');
   const revoked = await revokeVoiceAgentForTenant(a, agentA, clock);
   ui.check(revoked.ok && revoked.status === 'revoked', 'Agent von A widerrufen');
   ui.check(
@@ -612,4 +647,60 @@ export async function demoVoiceAgentSync(migrator: Migrator, ui: DemoUi): Promis
     'Nach dem Widerruf ruht der Abgleich: kein Agent, kein Aufruf bei Retell',
   );
   ui.print(`\n   Aufrufe bei Retell insgesamt: ${admin.calls.length}`);
+
+  await showProviderOutage(ui, clock);
+}
+
+// 15. Ausfall des Anbieters: der echte Wächter des Servers mit gestellter Uhr, der Anbieter ist eine Attrappe.
+async function showProviderOutage(ui: DemoUi, from: Date): Promise<void> {
+  ui.print('\n   15. Retell fällt ganz aus; der Wächter fragt alle fünf Minuten nach:');
+  let now = from;
+  let answers = true;
+  let next: (() => Promise<void>) | undefined;
+  const reports: ErrorReport[] = [];
+  const app = buildApp({
+    deps: { ...defaultDeps(), now: () => now },
+    errorReporter: () => ({ report: (report) => void reports.push(report) }),
+    voiceProviderWatch: {
+      initialDelayMs: minutes(1),
+      intervalMs: minutes(5),
+      probe: {
+        provider: 'retell',
+        check: () =>
+          Promise.resolve(answers ? { ok: true } : ({ ok: false, error: 'server_error' } as const)),
+      },
+      ticker: {
+        schedule(tick) {
+          next = tick;
+          return () => {
+            next = undefined;
+          };
+        },
+      },
+    },
+  });
+  const probeAfterFiveMinutes = async (): Promise<number> => {
+    now = after(now, minutes(5));
+    await next?.();
+    return reports.length;
+  };
+  try {
+    await app.ready();
+    answers = false;
+    const single = await probeAfterFiveMinutes();
+    answers = true;
+    await probeAfterFiveMinutes();
+    ui.check(single === 0 && reports.length === 0, 'Ein einzelner Aussetzer: keine Meldung');
+    answers = false;
+    const down = now;
+    while (reports.length === 0 && minutesAfter(down, now) < 30) await probeAfterFiveMinutes();
+    ui.check(
+      reports.length === 1 && reports[0]?.kind === 'server.voice_provider_down',
+      `Ausfall: Meldung an den Meldeweg nach ${minutesAfter(down, now)} Minuten, beim dritten Fehlschlag in Folge`,
+    );
+    for (let i = 0; i < 12; i += 1) await probeAfterFiveMinutes();
+    ui.check(reports.length === 1, 'Eine Stunde später: keine zweite Meldung, nur Logzeilen');
+  } finally {
+    await app.close();
+  }
 }

@@ -654,6 +654,9 @@ describe('OwnerClosing: Abschließen', () => {
     expect(dialog.textContent).toContain(
       'Erledigte Bestellungen lassen sich nicht mehr stornieren.',
     );
+    expect(dialog.textContent).toContain(
+      'Neue Bestellungen sind für diesen Tag nicht mehr möglich, auch nicht über die KI am Telefon.',
+    );
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tag abschließen' }));
 
     const heading = await screen.findByRole('heading', {

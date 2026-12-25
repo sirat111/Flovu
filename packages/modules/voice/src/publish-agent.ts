@@ -38,14 +38,21 @@ type PublishStart<S> =
       readonly token: string;
     };
 
+export interface PublishVoiceAgentOptions {
+  // Eine per Befehl wiederhergestellte frühere Fassung durch den Entwurf ersetzen. Ohne diese Ansage bleibt sie in
+  // Kraft: Sonst schaltete, wer nur den Notfall-Agenten veröffentlichen will, die zurückgenommene Fassung wieder live.
+  readonly replaceRestored?: boolean;
+}
+
 export async function publishVoiceAgent(
   deps: VoiceAgentSyncDeps,
   tenantId: string,
+  options: PublishVoiceAgentOptions = {},
 ): Promise<PublishVoiceAgentResult> {
-  const order = await publishRole(deps, orderBinding(deps), tenantId);
+  const order = await publishRole(deps, orderBinding(deps), tenantId, options);
   const fallback = fallbackBinding(deps);
   if (fallback === undefined) return order;
-  const fallbackResult = await publishRole(deps, fallback, tenantId);
+  const fallbackResult = await publishRole(deps, fallback, tenantId, options);
   return combinePublishResults(order, fallbackResult);
 }
 
@@ -64,6 +71,7 @@ async function publishRole<S>(
   deps: VoiceAgentSyncDeps,
   binding: AgentRoleBinding<S>,
   tenantId: string,
+  options: PublishVoiceAgentOptions,
 ): Promise<PublishVoiceAgentResult> {
   const now = deps.now();
   const start = await withTenant(tenantId, async (tx): Promise<PublishStart<S>> => {
@@ -72,6 +80,9 @@ async function publishRole<S>(
       return { kind: 'done', result: { ok: false, error: locked.error } };
     }
     const { agent, row } = locked;
+    if (row.rolled_back && options.replaceRestored !== true) {
+      return { kind: 'done', result: { ok: false, error: 'restored_in_force' } };
+    }
     // Veröffentlicht wird nur, was abgeglichen ist und dem Soll von jetzt entspricht. Lässt sich die Einrichtung nicht
     // mehr bauen, ist der Abgleich aufgegeben, wie bei einem Abgleich per Befehl.
     const spec = await specOrInvalid(tx, binding);

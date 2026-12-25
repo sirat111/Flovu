@@ -9,8 +9,9 @@ import {
 // Kennungen, Status, Zeiten, Dauer und dem Grund des Endes als festem Code. Keine Rufnummer, keine Variablen, keine
 // Kosten, kein Transkript (Regel 8). Grundlage des Abgleichs der Anrufe gegen `voice_calls`.
 
-// `ended`: Das Gespraech ist vorbei. `ongoing`: Es laeuft noch. `other`: angemeldet, nicht verbunden oder mit Fehler.
-export const VOICE_CALL_HISTORY_STATUSES = ['ended', 'ongoing', 'other'] as const;
+// `ended`: Das Gespraech ist vorbei. `ongoing`: Es laeuft noch. `failed`: nicht verbunden oder mit Fehler abgebrochen.
+// `other`: nur angemeldet oder ein Status, den flovu nicht kennt.
+export const VOICE_CALL_HISTORY_STATUSES = ['ended', 'ongoing', 'failed', 'other'] as const;
 export const VoiceCallHistoryStatusSchema = z.enum(VOICE_CALL_HISTORY_STATUSES);
 export type VoiceCallHistoryStatus = z.infer<typeof VoiceCallHistoryStatusSchema>;
 

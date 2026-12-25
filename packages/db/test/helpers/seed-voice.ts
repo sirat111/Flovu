@@ -19,6 +19,8 @@ export async function seedVoiceAgent(
     readonly revokedAt?: Date;
     // Ohne Angabe der Standard der Tabelle (`order`).
     readonly role?: string;
+    // Mit Angabe steht auch ein Abgleich-Stand dazu, der diese Version als veröffentlicht führt.
+    readonly publishedVersion?: number;
   } = {},
 ): Promise<{ readonly id: string; readonly providerAgentId: string }> {
   const id = randomUUID();
@@ -30,6 +32,12 @@ export async function seedVoiceAgent(
       [id, tenantId, providerAgentId, opts.revokedAt ?? null, opts.role ?? null],
     );
   });
+  if (opts.publishedVersion !== undefined) {
+    await seedVoiceAgentSync(migrator, tenantId, id, {
+      draftVersion: opts.publishedVersion,
+      publishedVersion: opts.publishedVersion,
+    });
+  }
   return { id, providerAgentId };
 }
 
@@ -92,6 +100,9 @@ export interface SeedVoiceAgentSyncOptions {
   readonly templateVersion?: number;
   readonly desiredFingerprint?: string;
   readonly syncedFingerprint?: string | null;
+  // Zuletzt veröffentlichte Version samt ihrer übrigen Angaben (erfunden); ohne Angabe nie veröffentlicht.
+  readonly publishedVersion?: number;
+  readonly publishedFingerprint?: string;
 }
 
 // Ein Abgleich-Stand (`voice_agent_syncs`) zu einem Agenten, als Eigentuemer unter dem Tenant der Zeile.
@@ -104,12 +115,14 @@ export async function seedVoiceAgentSync(
   const id = randomUUID();
   const providerFlowId = opts.providerFlowId ?? fakeProviderId('conversation_flow_test');
   const desired = opts.desiredFingerprint ?? fakeFingerprint('a');
+  const published = opts.publishedVersion ?? null;
   await runAsTenant(migrator, tenantId, async () => {
     await migrator.query(
       `insert into voice_agent_syncs
          (id, tenant_id, voice_agent_id, provider_flow_id, draft_version, template_version,
-          desired_fingerprint, synced_fingerprint, status)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          desired_fingerprint, synced_fingerprint, status, published_version, published_fingerprint,
+          published_template_version, published_frame_fingerprint, published_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
       [
         id,
         tenantId,
@@ -120,6 +133,11 @@ export async function seedVoiceAgentSync(
         desired,
         opts.syncedFingerprint === undefined ? desired : opts.syncedFingerprint,
         opts.status ?? 'synced',
+        published,
+        published === null ? null : (opts.publishedFingerprint ?? desired),
+        published === null ? null : (opts.templateVersion ?? 1),
+        published === null ? null : fakeFingerprint('f'),
+        published === null ? null : new Date('2026-12-01T08:00:00.000Z'),
       ],
     );
   });
@@ -223,4 +241,26 @@ export async function seedDueVoiceSync(
     );
   });
   return { id, voiceAgentId: agent.id };
+}
+
+export interface VoicePublicationRow {
+  readonly version: number;
+  readonly fingerprint: string;
+  readonly template_version: number;
+  readonly withdrawn: boolean;
+}
+
+// Die festgehaltenen veröffentlichten Fassungen eines Restaurants, gelesen unter dessen Tenant, älteste Version zuerst.
+export async function voicePublicationsOf(
+  migrator: Client,
+  tenantId: string,
+): Promise<readonly VoicePublicationRow[]> {
+  return runAsTenant(migrator, tenantId, async () => {
+    const res = await migrator.query<VoicePublicationRow>(
+      `select version, fingerprint, template_version, withdrawn_at is not null as withdrawn
+         from voice_agent_publications where tenant_id = $1 order by version`,
+      [tenantId],
+    );
+    return res.rows;
+  });
 }

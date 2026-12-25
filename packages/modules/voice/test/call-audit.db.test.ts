@@ -795,6 +795,110 @@ describe('the call audit', () => {
     ]);
   });
 
+  // Gescheitert beim Anbieter (Status `error` oder `not_connected`): Ein Ende-Ereignis kommt dafuer nicht sicher, und eine
+  // Dauer gibt es nicht. Ohne eigene Zeile wuesste sonst niemand, dass ein Gast nicht durchkam.
+  it('failed calls only the provider knows are counted and reported once per run as call_failed', async () => {
+    const r = rig();
+    const { t, agentId } = await restaurant(r);
+    const callIds = [1, 2, 3].map(() => fakeProviderId('call_audit'));
+    for (const [i, callId] of callIds.entries()) {
+      r.history.addCall(
+        entry(agentId, callId, at(-hours(i + 1)), 0, 'failed', {
+          kind: 'provider_error',
+          code: 'speech_recognition',
+        }),
+      );
+    }
+
+    const summary = await passAt(r, T0);
+
+    expect(noticesOf(summary, t)).toEqual(['call_failed']);
+    expect(summary.logs).toEqual([
+      expect.objectContaining({ tenantId: t, level: 'warn', code: 'call_failed', count: 3 }),
+    ]);
+    // Nur gemeldet: Ohne Dauer entsteht keine Zeile, die Abrechnung bleibt unberuehrt.
+    expect(await voiceCallsOf(migrator, t)).toEqual([]);
+    const handedOver = JSON.stringify([summary.notices, summary.logs]);
+    for (const callId of callIds) expect(handedOver).not.toContain(callId);
+  });
+
+  it('a failed call without a start is counted too', async () => {
+    const r = rig();
+    const { t, agentId } = await restaurant(r);
+    r.history.leakNext([
+      { ...entry(agentId, fakeProviderId('call_audit'), T0, 0, 'failed'), started_at: null },
+    ]);
+
+    const summary = await passAt(r, T0);
+
+    expect(noticesOf(summary, t)).toEqual(['call_failed']);
+    expect(summary.logs).toEqual([
+      expect.objectContaining({ tenantId: t, level: 'warn', code: 'call_failed', count: 1 }),
+    ]);
+  });
+
+  it('a failed call whose end is known or that was rejected before pickup is not counted', async () => {
+    const r = rig();
+    const { t, agentId } = await restaurant(r);
+    const ended = await startedCall(t, agentId, at(-hours(3)));
+    const end = entry(agentId, ended, at(-hours(3)), 20);
+    await recordCallEndedDiscardingQuotes(t, endedEventOf(end));
+    const rejected = await rejectedCall(t, at(-hours(2)));
+    r.history.addCall(entry(agentId, ended, at(-hours(3)), 0, 'failed'));
+    r.history.addCall(entry(agentId, rejected, at(-hours(2)), 0, 'failed'));
+    expect(noticesOf(await passAt(r, T0), t)).toEqual([]);
+  });
+
+  it('a call fluvo answered and that then failed counts as call_failed, not as an unknown end', async () => {
+    const r = rig();
+    const { t, agentId } = await restaurant(r);
+    const failed = await startedCall(t, agentId, at(-minutes(50)));
+    r.history.addCall(entry(agentId, failed, at(-minutes(50)), 0, 'failed'));
+
+    const summary = await passAt(r, T0);
+
+    expect(noticesOf(summary, t)).toEqual(['call_failed']);
+    expect(summary.logs).toEqual([
+      expect.objectContaining({ tenantId: t, level: 'warn', code: 'call_failed', count: 1 }),
+    ]);
+  });
+
+  it("a failed call of another restaurant's agent never counts here, also if the provider returns it", async () => {
+    // Jede Anfrage bekommt dieselben Eintraege, gleich fuer wessen Agenten sie fragt.
+    const calls: VoiceCallHistoryEntry[] = [];
+    const r = rig(async () => ({ ok: true, calls, truncated: false }));
+    const a = await restaurant(r);
+    const b = await restaurant(r);
+    const foreign = entry(b.agentId, fakeProviderId('call_audit'), at(-hours(2)), 0, 'failed');
+    calls.push(foreign, { ...foreign, started_at: null });
+
+    const summary = await passAt(r, T0);
+
+    expect(noticesOf(summary, a.t)).toEqual([]);
+    expect(noticesOf(summary, b.t)).toEqual(['call_failed']);
+  });
+
+  it('a row of another restaurant explains no failed call here, and it stays unchanged', async () => {
+    const r = rig();
+    const a = await restaurant(r);
+    const b = await restaurant(r);
+    const shared = await startedCall(a.t, a.agentId, at(-hours(2)));
+    await recordCallEndedDiscardingQuotes(
+      a.t,
+      endedEventOf(entry(a.agentId, shared, at(-hours(2)), 60)),
+    );
+    r.history.addCall(entry(b.agentId, shared, at(-hours(2)), 0, 'failed'));
+    const aBefore = await voiceCallsOf(migrator, a.t);
+
+    const summary = await passAt(r, T0);
+
+    expect(noticesOf(summary, b.t)).toEqual(['call_failed']);
+    expect(noticesOf(summary, a.t)).toEqual([]);
+    expect(await voiceCallsOf(migrator, a.t)).toEqual(aBefore);
+    expect(await voiceCallsOf(migrator, b.t)).toEqual([]);
+    expect(JSON.stringify(summary)).not.toContain(shared);
+  });
+
   it('a call that cannot be booked is book_failed; the others are booked, the checked time stops before it', async () => {
     const r = rig();
     const { t, agentId } = await restaurant(r);

@@ -8,13 +8,17 @@ import {
   findForbiddenPaths,
 } from './image-check.mjs';
 
-// Anlegen, Abgleichen und Veröffentlichen der Telefon-KI rufen Retell. Der Betreiber-Container hat keinen Ausgang
-// ins Internet, das Programm schon; deshalb liegen genau diese beiden Befehle auch im Programm-Image und laufen dort
+// Anlegen, Abgleichen, Veröffentlichen und Wiederherstellen der Telefon-KI rufen Retell. Der Betreiber-Container hat keinen Ausgang
+// ins Internet, das Programm schon; deshalb liegen genau diese Befehle auch im Programm-Image und laufen dort
 // per `exec`. Jedes andere Betreiber-Skript bleibt dem Umbau-Image vorbehalten.
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path) => readFileSync(`${ROOT}${path}`, 'utf8');
 
-const ENTRIES = ['apps/api/ops/sync-voice-agent.ts', 'apps/api/ops/publish-voice-agent.ts'];
+const ENTRIES = [
+  'apps/api/ops/sync-voice-agent.ts',
+  'apps/api/ops/publish-voice-agent.ts',
+  'apps/api/ops/restore-voice-agent.ts',
+];
 
 /** Alle Dateien unter apps/api/ops, die die Einstiege über relative Importe brauchen, auch mittelbar. */
 function neededOpsFiles(entries) {
@@ -46,11 +50,11 @@ function copiedOpsFiles(dockerfile, stage) {
 }
 
 describe('the commands for the phone agent in the program image', () => {
-  it('lists exactly the files both commands need', () => {
+  it('lists exactly the files the commands need', () => {
     expect([...VOICE_AGENT_COMMAND_FILES].sort()).toEqual(neededOpsFiles(ENTRIES));
   });
 
-  it('copies every file both commands need into the program image', () => {
+  it('copies every file the commands need into the program image', () => {
     expect(copiedOpsFiles(read('Dockerfile'), 'app-files')).toEqual(
       expect.arrayContaining(neededOpsFiles(ENTRIES)),
     );
@@ -76,7 +80,7 @@ describe('the commands for the phone agent in the program image', () => {
     },
   );
 
-  it('has the image check start both commands, only for the program image', () => {
+  it('has the image check start each command, only for the program image', () => {
     const cli = read('tools/image-check/cli.mjs');
     for (const entry of ENTRIES) expect(cli).toContain(`['${entry}', `);
     const appBranch = /if \(target === 'app'\) \{([^}]*)\} else \{/.exec(cli.slice(cli.indexOf('async function main(')));

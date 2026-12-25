@@ -145,6 +145,7 @@ const ENTRIES = [
   'apps/api/ops/revoke-voice-agent.ts',
   'apps/api/ops/sync-voice-agent.ts',
   'apps/api/ops/publish-voice-agent.ts',
+  'apps/api/ops/restore-voice-agent.ts',
   'apps/api/ops/requeue-dispatch.ts',
   'apps/api/ops/streets-import.ts',
   'apps/api/ops/operator-account.ts',

@@ -122,6 +122,10 @@ import {
   type VoiceOptions,
   type VoiceRetellRoutesOptions,
 } from './routes/voice-retell.js';
+import {
+  createVoiceProviderWatch,
+  type VoiceProviderWatchSettings,
+} from './voice-provider-watch.js';
 import type { ThrottleProfile } from './server-env.js';
 import {
   createStaffAccessEndWriter,
@@ -294,6 +298,8 @@ export interface BuildAppOptions {
   readonly quoteCleanup?: QuoteCleanupOptions;
   // Ohne Angabe laeuft kein Waechter-Takt des Drucks, aus demselben Grund.
   readonly printWatch?: PrintWatchOptions;
+  // Ohne Angabe laeuft kein Waechter ueber den Telefon-Anbieter, aus demselben Grund.
+  readonly voiceProviderWatch?: VoiceProviderWatchSettings;
   // Live-Meldung (ADR 0076). Ohne Angabe lauscht niemand, und die offene Leitung antwortet 503, aus demselben Grund.
   readonly live?: LiveOptions;
   // Takte der Module (ADR 0056 Punkt 5). Ohne Angabe laeuft keiner, aus demselben Grund.
@@ -1535,7 +1541,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 }
 
 // Die Hintergrund-Schleifen im Serverprozess, je nur mit ihrer Option: Verteiler, Loeschfrist-Durchsicht,
-// Aufraeum-Takt der Angebote, Waechter-Takt des Drucks und die Takte der Module. Verteiler und Takte teilen sich das
+// Aufraeum-Takt der Angebote, Waechter ueber Druck und Telefon-Anbieter und die Takte der Module. Verteiler und Takte teilen sich das
 // Modulverzeichnis der App.
 function registerBackgroundLoops(
   app: FastifyInstance,
@@ -1560,6 +1566,9 @@ function registerBackgroundLoops(
   }
   if (options.printWatch !== undefined) {
     registerPrintWatchLoop(app, deps, options.printWatch, errorReport);
+  }
+  if (options.voiceProviderWatch !== undefined) {
+    registerVoiceProviderWatch(app, deps, options.voiceProviderWatch, errorReport);
   }
 }
 
@@ -1592,6 +1601,27 @@ function registerPrintWatchLoop(
   });
   app.addHook('onClose', async () => {
     await loop.stop();
+  });
+}
+
+// Startet mit `ready` und endet mit `close`; die Uhr ist die der App.
+function registerVoiceProviderWatch(
+  app: FastifyInstance,
+  deps: ApiDeps,
+  settings: VoiceProviderWatchSettings,
+  errorReport: ErrorReportPoint,
+): void {
+  const watch = createVoiceProviderWatch({
+    ...settings,
+    now: () => deps.now(),
+    log: app.log,
+    report: errorReport,
+  });
+  app.addHook('onReady', async () => {
+    watch.start();
+  });
+  app.addHook('onClose', async () => {
+    watch.stop();
   });
 }
 

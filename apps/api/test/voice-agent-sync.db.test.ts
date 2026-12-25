@@ -16,6 +16,7 @@ import { createVoiceAgent, syncVoiceAgent, type VoiceAgentSyncDeps } from '@fluv
 import { createFakeAgentAdmin, type FakeAgentAdmin } from '@fluvo/module-voice/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { publishVoiceAgentForTenant } from '../ops/publish-voice-agent-write.js';
+import { restoreVoiceAgentForTenant } from '../ops/restore-voice-agent-write.js';
 import { syncVoiceAgentForTenant } from '../ops/sync-voice-agent-write.js';
 
 // Schreibwege von `pnpm voice:sync-agent` und `pnpm voice:publish-agent` gegen echtes PostgreSQL als `fluvo_app`, Retell
@@ -76,6 +77,10 @@ describe('the write paths of the voice agent commands', () => {
       ok: false,
       error: 'tenant_not_found',
     });
+    expect(await restoreVoiceAgentForTenant(unknown, depsOf(admin))).toEqual({
+      ok: false,
+      error: 'tenant_not_found',
+    });
     expect(admin.calls).toEqual([]);
   });
 
@@ -119,6 +124,34 @@ describe('the write paths of the voice agent commands', () => {
     expect(
       admin.calls.filter((c) => c.agentId === createdB.provider_agent_id).map((c) => c.method),
     ).toEqual(['createAgent', 'readBack']);
+  });
+
+  it('restore names the previous published version again; restaurant B keeps its own', async () => {
+    const admin = createFakeAgentAdmin();
+    const a = await seedRestaurant('Trattoria Rueckweg A (erfunden)');
+    const b = await seedRestaurant('Trattoria Rueckweg B (erfunden)');
+    const versions = new Map<string, unknown[]>();
+    for (const t of [a, b]) {
+      const created = await createVoiceAgent(depsOf(admin), t);
+      if (!created.ok) throw new Error('Testaufbau: Agent nicht angelegt');
+      await publishVoiceAgentForTenant(t, depsOf(admin));
+      const first = (await voiceAgentRowsOf(migrator, t)).syncs[0]?.['published_version'];
+      await runAsTenant(migrator, t, async () => {
+        await migrator.query('update menu_items set name = $1', ['Pizza Neu (erfunden)']);
+      });
+      await syncVoiceAgentForTenant(t, depsOf(admin));
+      await publishVoiceAgentForTenant(t, depsOf(admin));
+      const second = (await voiceAgentRowsOf(migrator, t)).syncs[0]?.['published_version'];
+      expect(second).not.toBe(first);
+      versions.set(t, [first, second]);
+    }
+
+    expect(await restoreVoiceAgentForTenant(a, depsOf(admin))).toMatchObject({ ok: true });
+
+    const liveOf = async (t: string) =>
+      (await voiceAgentRowsOf(migrator, t)).syncs[0]?.['published_version'];
+    expect(await liveOf(a)).toBe(versions.get(a)?.[0]);
+    expect(await liveOf(b)).toBe(versions.get(b)?.[1]);
   });
 
   it('the command brings a given-up sync back', async () => {

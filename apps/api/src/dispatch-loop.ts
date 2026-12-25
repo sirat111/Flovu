@@ -49,7 +49,7 @@ export interface DispatchLoop {
 const DEFAULT_CLOSE_TIMEOUT_MS = 5_000;
 
 // `tick` faengt jeden Fehler selbst ab (siehe `runOnce`) und wird deshalb nicht weiter behandelt.
-const timerTicker: Ticker = {
+export const timerTicker: Ticker = {
   schedule(tick, delayMs) {
     const handle = setTimeout(() => void tick(), delayMs);
     return () => clearTimeout(handle);

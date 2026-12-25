@@ -1,5 +1,5 @@
 import { safeFailureSummary } from '@fluvo/db/maintenance';
-import { TRANSIENT_READ_ERRORS } from '@fluvo/module-voice';
+import { TRANSIENT_READ_ERRORS, type PublishVoiceAgentOptions } from '@fluvo/module-voice';
 import type { PublishVoiceAgentResult, VoiceAgentRole } from '@fluvo/schemas';
 import type { VoiceAdminConfig } from '../src/voice-env.js';
 import { DATABASE_HOST_MESSAGES, isTestEnvironment } from './local-database.js';
@@ -20,7 +20,11 @@ export type PublishVoiceAgentForTenantResult =
 export interface PublishVoiceAgentPorts {
   assertRuntimeEnv(env: Env): void;
   pingRuntime(): Promise<void>;
-  publish(tenantId: string, config: VoiceAdminConfig): Promise<PublishVoiceAgentForTenantResult>;
+  publish(
+    tenantId: string,
+    config: VoiceAdminConfig,
+    options: PublishVoiceAgentOptions,
+  ): Promise<PublishVoiceAgentForTenantResult>;
 }
 
 export interface PublishVoiceAgentIo {
@@ -83,6 +87,8 @@ function publishRefusalCore(code: PublishRefusal, role?: VoiceAgentRole): string
       return `Der ${agentWord(role)} ist von Hand eingetragen und hat keinen Abgleich-Stand. ${nothing}`;
     case 'not_synced':
       return `Der Entwurf ist nicht abgeglichen. Erst pnpm voice:sync-agent, dann erneut. ${nothing}`;
+    case 'restored_in_force':
+      return `Es gilt eine mit pnpm voice:restore-agent wiederhergestellte frühere Fassung. ${nothing} Soll der Entwurf sie ersetzen, den Befehl mit --replace-restored aufrufen.`;
     case 'busy':
       return `Ein Abgleich läuft gerade. Später erneut versuchen. ${nothing}`;
     case 'lease_lost':
@@ -187,7 +193,9 @@ export async function runPublishVoiceAgent(
 
   let result: PublishVoiceAgentForTenantResult;
   try {
-    result = await ports.publish(args.tenantId, admin.config);
+    result = await ports.publish(args.tenantId, admin.config, {
+      replaceRestored: args.replaceRestored,
+    });
   } catch (error) {
     // Riss die Verbindung erst beim Buchen, kann Retell trotzdem veröffentlicht haben; ein zweiter Lauf sagt es.
     io.err(

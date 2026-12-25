@@ -244,8 +244,13 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
   // Der Eingang vor dem Abheben gibt es nur mit seinen Naehten; sonst antwortet der 404 des Servers.
   if (voice.inbound !== undefined) {
     const inbound = voice.inbound;
-    const transferGate = createKeyedCountingGate(60_000, 1_000);
+    const setupGates = {
+      transfer_phone_missing: createKeyedCountingGate(60_000, 1_000),
+      agent_unpublished: createKeyedCountingGate(60_000, 1_000),
+      agent_missing: createKeyedCountingGate(60_000, 1_000),
+    };
     const inboundErrorGate = createCountingGate(60_000);
+    const inboundDeadlineGate = createCountingGate(60_000);
     const inboundUnusableGate = createCountingGate(60_000);
     app.post(
       RETELL_CALL_INBOUND_PATH,
@@ -257,8 +262,9 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
             inbound,
             flood,
             floodLimit: DEFAULT_INBOUND_FLOOD_LIMIT,
-            transferGate,
+            setupGates,
             errorGate: inboundErrorGate,
+            deadlineGate: inboundDeadlineGate,
             unusableGate: inboundUnusableGate,
             sleep,
             deadlineMs: INBOUND_DEADLINE_MS,

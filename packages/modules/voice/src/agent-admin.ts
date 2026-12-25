@@ -6,7 +6,7 @@ import type {
 } from '@fluvo/schemas';
 
 // Verwaltung eines Agenten beim Telefon-Anbieter (Regel 10, ADR 0068), ohne Anbieter-Formen: anlegen, Entwurf schreiben,
-// veröffentlichen, zurücklesen. Jeder Aufruf schickt den vollständigen Soll-Stand aus der `AgentSpec`, nie eine
+// veröffentlichen, zurücklesen. Jedes Schreiben schickt den vollständigen Soll-Stand aus der `AgentSpec`, nie eine
 // Teiländerung. Erwartbare Fehler kommen als Code zurück, nie geworfen und nie mit einem Text des Anbieters. Aufgerufen
 // wird nur außerhalb einer Datenbank-Transaktion.
 
@@ -89,6 +89,12 @@ export interface VoiceAgentAdmin<S = AgentSpec> {
     ref: VoiceAgentRef,
     version: number,
     spec: S,
+  ): Promise<VoiceAgentAdminResult<Record<never, never>>>;
+  // Ist genau diese Version beim Anbieter veröffentlicht und zeigt auf den Ablauf dieses Agenten? Nur lesend, ohne
+  // Vergleich mit dem Soll. Sonst `verify_mismatch`.
+  checkPublished(
+    ref: VoiceAgentRef,
+    version: number,
   ): Promise<VoiceAgentAdminResult<Record<never, never>>>;
   // Prüft, was live ist, nur lesend: Keine neuere Version ist veröffentlicht, diese Version ist es, und sie liest sich
   // zurück wie die Gegenprobe. Ändert beim Anbieter nichts.

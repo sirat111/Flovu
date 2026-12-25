@@ -199,3 +199,7 @@ Die Auslagerungsdatei (swap) auf dem Server ist **aus oder verschlüsselt**, wei
 **Verworfen.** `docker image prune -a` oder `docker system prune`: träfe fremde Images und solche, die ein angehaltener Container hält. Reihenfolge nach dem Alter der Images: Eine wieder ausgelieferte frühere Fassung trüge ihr altes Datum.
 
 **Nachweis.** Einheitstests in `tools/deploy-check` (Nachbau des Servers) und `pnpm check:deploy` mit fünf Fassungen gegen echtes Docker.
+
+## Nachtrag 2026-12-25 — Dritter Befehl der Telefon-KI im Programm-Container (zum Nachtrag 2026-12-14)
+
+**Status: vorgeschlagen.** `restore-voice-agent` (ADR 0068, Nachtrag 2026-12-25) fragt Retell und läuft deshalb wie `sync-voice-agent` und `publish-voice-agent` im laufenden Programm-Container, mit denselben Grenzen. `VOICE_AGENT_COMMAND_FILES` ist um genau seine Dateien erweitert.

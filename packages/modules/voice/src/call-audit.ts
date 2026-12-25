@@ -23,12 +23,15 @@ import { reachedNewOverdueStep } from './overdue.js';
 //    Bestellung), `max_duration` und `provider_error` (Grund des Endes).
 //  - Beendet, aber ohne Dauer oder Ende: nichts geaendert, Meldung `entry_incomplete`. Einen unlesbaren Eintrag
 //    ueberspringt der Adapter; ihre Zahl meldet `entry_invalid`.
+//  - Gescheitert beim Anbieter und hier unbekannt oder ohne Ende: nur gezaehlt, Meldung `call_failed` (ein Gast kam womoeglich nicht
+//    durch). Ohne Dauer entsteht keine Zeile. In der Stunde Ueberlappung zaehlt derselbe Anruf im naechsten Lauf noch
+//    einmal: lieber doppelt gemeldet als einen spaet eingetragenen verpasst.
 //  - Die Anruf-ID gehoert einem anderen Restaurant: nichts geaendert, Meldung `foreign_call` (die Minute gehoerte dem
 //    falschen Restaurant).
 //  - Laesst sich ein Anruf nicht buchen (nicht wegen einer Sperre), bleiben die uebrigen gebucht: Meldung `book_failed`,
 //    und das Gepruefte endet vor seinem Beginn, damit der naechste Lauf ihn wieder versucht.
 //  - Eigene Zeile ohne Ende, im Zeitraum begonnen (ohne Beginn: im Zeitraum angelegt), die der Anbieter nicht als
-//    beendet fuehrt: nur Meldung `end_unknown`. Ein Anruf dauert beim Anbieter hoechstens 10 Minuten und der Zeitraum
+//    beendet oder gescheitert fuehrt: nur Meldung `end_unknown`. Ein Anruf dauert beim Anbieter hoechstens 10 Minuten und der Zeitraum
 //    endet 15 Minuten vor jetzt: Was dort noch laeuft oder unbekannt ist, hat sein Ende verloren.
 //  - Eintraege fremder Agenten werden verworfen, auch wenn der Anbieter sie faelschlich liefert.
 // Danach gilt der Zeitraum als geprueft und das Restaurant ist in 6 Stunden wieder dran; gebucht wird erst, wenn die
@@ -353,19 +356,33 @@ async function bookListed(
         ),
   );
   const invalid = listed.invalid ?? 0;
+  // Ein gescheiterter Anruf hat womoeglich keinen Beginn; er zaehlt dann zu diesem Lauf.
+  const failed = listed.calls.filter(
+    (entry) =>
+      entry.status === 'failed' &&
+      own.has(entry.provider_agent_id) &&
+      (entry.started_at === null ||
+        (startOf(entry) >= from.getTime() && startOf(entry) <= checkedTo.getTime())),
+  );
+  const failedCalls = await scope.transaction((tx) => withoutOutcome(tx, history.provider, failed));
   const notices: TimerNoticeInput[] = [
     ...(capped ? [{ code: 'window_gap' }] : []),
     ...(invalid > 0 ? [{ code: 'entry_invalid' }] : []),
+    ...(failedCalls.length > 0 ? [{ code: 'call_failed' }] : []),
     ...booked.notices,
   ];
   const logs: TimerLogInput[] = [
     ...(invalid > 0 ? [{ level: 'warn' as const, code: 'entry_invalid', count: invalid }] : []),
+    ...(failedCalls.length > 0
+      ? [{ level: 'warn' as const, code: 'call_failed', count: failedCalls.length }]
+      : []),
     ...booked.logs,
   ];
-  // Nur was der Anbieter als beendet fuehrt, erklaert eine eigene Zeile ohne Ende.
-  const known = new Set(
-    entries.filter((entry) => entry.status === 'ended').map((entry) => entry.provider_call_id),
-  );
+  // Eine eigene Zeile ohne Ende erklaert nur, was der Anbieter als beendet fuehrt oder was schon als gescheitert zaehlt.
+  const known = new Set([
+    ...entries.filter((entry) => entry.status === 'ended').map((entry) => entry.provider_call_id),
+    ...failedCalls,
+  ]);
   const unended = await scope.transaction((tx) =>
     unendedCallsBetween(tx, history.provider, from, checkedTo, listed.truncated),
   );
@@ -403,6 +420,28 @@ async function bookListed(
     ...(logs.length === 0 ? {} : { logs }),
     afterNotices: () => scope.transaction((tx) => bookChecked(tx, checkedTo, dueAt, now)),
   };
+}
+
+// Welche dieser gescheiterten Anrufe fluvo nicht erklaeren kann: ohne eigene Zeile, oder mit einer ohne Ende, also nach
+// unserer Antwort gescheitert. Ein vor dem Abheben abgelehnter Anruf ist gewollt gescheitert und zaehlt nicht.
+async function withoutOutcome(
+  tx: Tx,
+  provider: VoiceCallHistory['provider'],
+  entries: readonly VoiceCallHistoryEntry[],
+): Promise<readonly string[]> {
+  const callIds = [...new Set(entries.map((entry) => entry.provider_call_id))];
+  if (callIds.length === 0) return [];
+  const explained = await tx.execute<{ provider_call_id: string }>(
+    sql`select provider_call_id from voice_calls
+         where tenant_id = ${TENANT} and provider = ${provider}
+           and (ended_at is not null or webhook_decision = 'reject')
+           and provider_call_id in (${sql.join(
+             callIds.map((callId) => sql`${callId}`),
+             sql`, `,
+           )})`,
+  );
+  const ids = new Set(explained.rows.map((row) => row.provider_call_id));
+  return callIds.filter((callId) => !ids.has(callId));
 }
 
 // Je Code hoechstens eine Meldung, in der Reihenfolge des ersten Auftretens; kam ein Code mehrfach vor, nennt eine

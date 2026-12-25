@@ -42,9 +42,10 @@ export {
 } from './auth-resolvers.js';
 // Zuordnung eines Anrufs zum Restaurant ueber die Agent-ID des Anbieters, vor `withTenant` (Migration 0050).
 export {
-  readActiveVoiceAgentIds,
+  readLiveVoiceAgents,
   resolveVoiceAgent,
-  type ActiveVoiceAgentIds,
+  type LiveVoiceAgent,
+  type LiveVoiceAgents,
   type ResolvedVoiceAgent,
 } from './voice-agent-resolver.js';
 // Rundblick des Verteilers: welche Tenants offene Outbox-Zeilen haben, vor `withTenant`.

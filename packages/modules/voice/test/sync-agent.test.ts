@@ -54,6 +54,7 @@ describe('shouldAutoPublish', () => {
     publishedVersion: 0,
     publishedTemplateVersion: 1,
     publishedFrameFingerprint: FRAME,
+    rolledBack: false,
     templateVersion: 1,
     frameFingerprint: FRAME,
   };
@@ -73,6 +74,7 @@ describe('shouldAutoPublish', () => {
       { frameFingerprint: 'b'.repeat(64) },
     ],
     ['the sync was started by command', { trigger: 'command' }],
+    ['a command restored an earlier version', { rolledBack: true }],
   ])('does not publish when %s', (_reason, change) => {
     expect(shouldAutoPublish({ ...ALLOWED, ...change })).toBe(false);
   });

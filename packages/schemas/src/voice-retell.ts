@@ -37,16 +37,22 @@ export const RetellWebhookSchema = z.object({
 });
 export type RetellWebhook = z.infer<typeof RetellWebhookSchema>;
 
-// Die Frage vor dem Abheben `{event:'call_inbound', call_inbound:{...}}`. Nur die drei benoetigten Felder; alles
-// andere (agent_version, to_number und vor allem custom_sip_headers) faellt beim Lesen weg und wird nie gelesen,
-// gespeichert oder geloggt. `from_number` nur, um daraus „ja“/„nein“ abzuleiten; der Wert selbst bleibt draussen
-// (Regel 8). Eine Anruf-ID ausserhalb des Anbieter-Formats oder eine ungueltige Agent-ID macht die Frage unbrauchbar.
+// Nur die Kennungen eines Endes, ohne die Zeiten: So bleibt auch ein Ende, dessen Zeiten unbrauchbar sind, seinem Anruf
+// zuzuordnen.
+export const RetellEndedCallSchema = z.object({
+  event: z.literal('call_ended'),
+  call: z.object({ call_id: ProviderCallIdSchema, agent_id: ProviderAgentIdSchema }),
+});
+export type RetellEndedCall = z.infer<typeof RetellEndedCallSchema>;
+
+// Die Frage vor dem Abheben `{event:'call_inbound', call_inbound:{...}}`. Nur die zwei benoetigten Felder; alles
+// andere (agent_version, beide Rufnummern und vor allem custom_sip_headers) faellt beim Lesen weg und wird nie gelesen,
+// gespeichert oder geloggt (Regel 8). Eine Anruf-ID ausserhalb des Anbieter-Formats oder eine ungueltige Agent-ID macht die Frage unbrauchbar.
 export const RetellInboundSchema = z.object({
   event: z.literal('call_inbound'),
   call_inbound: z.object({
     call_id: ProviderCallIdSchema,
     agent_id: ProviderAgentIdSchema.optional(),
-    from_number: z.unknown(),
   }),
 });
 export type RetellInbound = z.infer<typeof RetellInboundSchema>;
@@ -62,11 +68,15 @@ export const RetellFunctionCallSchema = z.object({
 });
 export type RetellFunctionCall = z.infer<typeof RetellFunctionCallSchema>;
 
-// Eine Seite der Anrufliste (`POST /v3/list-calls`). Die Eintraege prueft der Adapter einzeln
-// (`RetellListCallsItemSchema`): Ein unlesbarer Eintrag macht nicht die ganze Seite unlesbar.
-export const RetellListCallsPageSchema = z.object({
+// Eine Seite einer Liste bei Retell, ohne ihre Eintraege zu lesen.
+export const RetellPageSchema = z.object({
   items: z.array(z.unknown()),
   has_more: z.boolean(),
+});
+
+// Eine Seite der Anrufliste (`POST /v3/list-calls`). Die Eintraege prueft der Adapter einzeln
+// (`RetellListCallsItemSchema`): Ein unlesbarer Eintrag macht nicht die ganze Seite unlesbar.
+export const RetellListCallsPageSchema = RetellPageSchema.extend({
   pagination_key: z.string().min(1).max(1024).optional(),
 });
 export type RetellListCallsPage = z.infer<typeof RetellListCallsPageSchema>;

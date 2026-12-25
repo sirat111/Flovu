@@ -28,6 +28,7 @@ import {
   readFallbackAgentSpec,
   type ReadTransferNumber,
 } from './fallback-agent-spec.js';
+import { keepBookedVersion, ROLLED_BACK } from './publications.js';
 
 // Abgleich der Einrichtung eines Restaurants mit dem Anbieter (ADR 0068): Soll aus Karte und Profil, Ist im
 // Abgleich-Stand `voice_agent_syncs`. Der Anbieter wird nie innerhalb einer Datenbank-Transaktion gerufen. Uhr und
@@ -202,6 +203,8 @@ export type SyncRow = {
   readonly published_fingerprint: string | null;
   readonly published_template_version: number | null;
   readonly published_frame_fingerprint: string | null;
+  // Es gilt eine per Befehl wiederhergestellte frühere Fassung (`restoreVoiceAgent`).
+  readonly rolled_back: boolean;
   readonly status: VoiceAgentSyncStatus;
   readonly change_seq: string;
   readonly attempts: number;
@@ -210,7 +213,7 @@ export type SyncRow = {
 
 const SYNC_COLUMNS = sql`id, provider_flow_id, draft_version, template_version, desired_fingerprint,
   synced_fingerprint, published_version, published_fingerprint, published_template_version,
-  published_frame_fingerprint, status, change_seq::text as change_seq, attempts`;
+  published_frame_fingerprint, ${ROLLED_BACK} as rolled_back, status, change_seq::text as change_seq, attempts`;
 
 // Die Spezifikation von jetzt, oder `spec_invalid`, wenn sie sich aus Profil und Kontext nicht bauen lässt.
 export function specOrInvalid<S>(
@@ -290,7 +293,17 @@ export async function lockSyncRow(
     return { kind: 'refused', error: exists.rows.length > 0 ? 'busy' : 'not_managed' };
   }
   if (row.leased) return { kind: 'refused', error: 'busy' };
-  return { kind: 'locked', agent, row };
+  // Erst unter der Sperre lesen: Die sperrende Abfrage sieht die andere Tabelle noch so, wie sie vor einem Rückweg war,
+  // der gerade eben abschloss, und der Takt schaltete die zurückgenommene Fassung wieder live.
+  const fresh = await tx.execute<{ rolled_back: boolean }>(
+    sql`select ${ROLLED_BACK} as rolled_back from voice_agent_syncs
+         where tenant_id = ${TENANT} and id = ${row.id}`,
+  );
+  return {
+    kind: 'locked',
+    agent,
+    row: { ...row, rolled_back: fresh.rows[0]?.rolled_back ?? row.rolled_back },
+  };
 }
 
 export async function takeLease(tx: Tx, rowId: string, token: string, now: Date): Promise<void> {
@@ -423,16 +436,19 @@ export async function bookPublished(
         ? sql`, status = 'synced', checked_at = ${at(now)}, pending_since = null`
         : sql`, status = 'pending', checked_at = ${at(now)},
               pending_since = coalesce(pending_since, ${at(now)})`;
+  await keepBookedVersion(tx, row.id);
   await tx.execute(
     sql`update voice_agent_syncs
            set published_version = ${row.draft_version}, published_fingerprint = ${row.synced_fingerprint},
                published_template_version = ${row.template_version},
                published_frame_fingerprint = ${frameFingerprint}, published_at = ${at(now)},
+               live_pending_since = null,
                attempts = 0, last_error_code = null, next_attempt_at = null,
                lease_until = null, lease_token = null, hold_count = 0, updated_at = ${at(now)}
                ${state}
          where tenant_id = ${TENANT} and id = ${row.id}`,
   );
+  await keepBookedVersion(tx, row.id);
 }
 
 export const deadlineOf = (start: Date): number => start.getTime() + WRITE_DEADLINE_SECONDS * 1000;
