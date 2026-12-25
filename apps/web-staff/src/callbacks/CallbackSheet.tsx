@@ -15,7 +15,7 @@ import type { OutageCause } from '../connectivity/outage-cause';
 import type { PlacesState } from '../new-order/DeliveryFields';
 import type { MenuState } from '../new-order/MenuPanel';
 import { NO_ENTRIES, entriesByVariant } from '../new-order/menu-entries';
-import { useMenu, usePlaces } from '../new-order/NewOrderPage';
+import { useMenu, usePlaces } from '../new-order/use-menu';
 import { createDraft } from '../new-order/order-draft';
 import { ticketLinesOf } from '../new-order/ticket-lines';
 import { useSheetHistory } from '../new-order/use-sheet-history';

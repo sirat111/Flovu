@@ -5,7 +5,7 @@ import type { AmendOrderOutcome, GetOrderDetailResult } from '../api/orders';
 import { INVISIBLE_CHAR_TEXT } from '../orders/format';
 import type { AddressFieldErrors } from '../new-order/DeliveryFields';
 import { placeSentence } from '../new-order/delivery-format';
-import type { useMenu, usePlaces } from '../new-order/NewOrderPage';
+import type { useMenu, usePlaces } from '../new-order/use-menu';
 import {
   addressFieldOfPath,
   type AddressErrorField,

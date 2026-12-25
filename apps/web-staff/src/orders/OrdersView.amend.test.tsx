@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { historySettled } from '../../test/history-settle';
+import { heldOrderPages } from '../../test/late-pages-double';
 import {
   DeliveryPlacesResponseSchema,
   OrderPreviewResponseSchema,
@@ -23,6 +24,8 @@ import type {
   OrdersApi,
 } from '../api/orders';
 import type { NewOrderApi, PreviewOrderResult } from '../api/new-order';
+import { OrderPagesContext } from '../late/use-order-pages';
+import { WorkHoldsProvider, createWorkHolds } from '../pwa/work-holds';
 import { formatCents } from './format';
 import { OrdersView, type OrdersViewProps } from './OrdersView';
 import { LINE_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
@@ -509,6 +512,74 @@ async function changeAndWaitForTotal(page: HTMLElement): Promise<void> {
   fireEvent.click(moreOf(page));
   await within(page).findByText(SERVER_TOTAL_TEXT);
 }
+
+// Die Ansicht gehört nicht zum Start der App und kommt gleich danach.
+describe('before the page of „Ändern“ has arrived', () => {
+  async function openBeforeArrival() {
+    const pages = heldOrderPages();
+    const holds = createWorkHolds();
+    const apis = makeApis();
+    render(
+      <WorkHoldsProvider value={holds}>
+        <OrderPagesContext value={pages.late}>
+          <OrdersView
+            api={apis.api}
+            timezone="Europe/Berlin"
+            businessDay="2026-10-06"
+            onSessionExpired={() => undefined}
+            amend={{
+              orders: apis.orders,
+              ordering: apis.ordering,
+              previewDelayMs: 0,
+              searchDelayMs: 0,
+            }}
+          />
+        </OrderPagesContext>
+      </WorkHoldsProvider>,
+    );
+    const dialog = await openDetail();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ändern' }));
+    const heading = await screen.findByRole('heading', { name: `Bestellung ${NUMBER} ändern` });
+    return { pages, holds, heading };
+  }
+
+  it('says so, blocks no new version and then shows the order', async () => {
+    const { pages, holds, heading } = await openBeforeArrival();
+    expect(heading.getAttribute('aria-describedby')).toBe(screen.getByText('Einen Moment…').id);
+    expect(document.title).toBe(`Bestellung ${NUMBER} ändern · flovu`);
+    expect(document.activeElement).toBe(heading);
+    expect(holds.isHeld()).toBe(false);
+
+    await pages.arrive();
+    const ticket = await screen.findByRole('list', { name: 'Positionen' });
+    const page = ticket.closest('section');
+    if (page === null) throw new Error('Ansicht fehlt');
+    await changeAndWaitForTotal(page);
+    expect(document.title).toBe(`Bestellung ${NUMBER} ändern · flovu`);
+    expect(holds.isHeld()).toBe(true);
+  });
+
+  it('names the failure, retries on tap and can be left', async () => {
+    const titleBefore = document.title;
+    const { pages, holds } = await openBeforeArrival();
+    await pages.fail();
+    const missing = screen.getByRole('heading', { name: '„Ändern“ lädt gerade nicht.' });
+    expect(document.activeElement).toBe(missing);
+    expect(screen.getByText(/Zettel in der Küche von Hand ergänzen/)).toBeTruthy();
+    expect(holds.isHeld()).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+    expect(await screen.findByText('Einen Moment…')).toBeTruthy();
+    expect(pages.calls()).toBe(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Übersicht' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} ändern` })).toBeNull(),
+    );
+    expect(screen.getByRole('dialog', { name: `Bestellung ${NUMBER}` })).toBeTruthy();
+    expect(document.title).toBe(titleBefore);
+  });
+});
 
 describe('the way in', () => {
   it('an open order shows „Ändern“ and „Notiz ändern“ in the detail sheet', async () => {

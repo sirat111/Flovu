@@ -44,7 +44,7 @@ import {
   stepBackShared,
   whenSettled,
 } from '../new-order/use-sheet-history';
-import { useWorkHold } from '../pwa/work-holds';
+import { useLayerHold } from './use-layer-hold';
 import { useOrderCommands } from './use-order-commands';
 import { useOpenOrders, type DoneToday, type ViewState } from './use-open-orders';
 import {
@@ -351,9 +351,7 @@ export function OrdersView({
     if (addressOrderId !== null && addressOrderId !== selectedId && !addressBusy) closeLayer();
   }, [addressOrderId, addressBusy, selectedId, closeLayer]);
 
-  // Das Detailblatt allein liest nur und kommt nach einem Neuladen aus der Adresse wieder; jede Ebene darauf
-  // (Rückfrage, Storno mit Freitext, Adresse nachtragen) liegt nur im Arbeitsspeicher.
-  useWorkHold(layer !== null);
+  useLayerHold(layer);
   // Jede Ebene ist ein modaler Dialog über Liste und Blatt: Bis sie zu ist, hörte niemand eine Ansage zum Druck.
   useHoldPrintSaid(layer !== null);
 

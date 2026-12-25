@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 import type { AppProps } from './App';
@@ -782,6 +782,10 @@ describe('Entwürfe über den Inhaberbereich hinweg (ADR 0042)', () => {
 describe('Nachladen scheitert', () => {
   it('zeigt einen Fehler mit „Erneut versuchen“ statt eines ewigen Spinners; Logo bleibt', async () => {
     let attempts = 0;
+    let arrive: () => void = () => undefined;
+    const second = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
     const auth = fakeAuth(sessionOf(OWNER));
     atOwnerArea();
     renderApp(auth, {
@@ -789,7 +793,7 @@ describe('Nachladen scheitert', () => {
         attempts += 1;
         return attempts === 1
           ? Promise.reject(new Error('chunk nicht ladbar'))
-          : Promise.resolve({ default: OwnerPages });
+          : second.then(() => ({ default: OwnerPages }));
       },
     });
 
@@ -800,8 +804,13 @@ describe('Nachladen scheitert', () => {
     expect(screen.getByRole('button', { name: /Zur Bereichswahl/ })).toBeDefined();
     expect(screen.queryByText('Einen Moment…')).toBeNull();
 
+    expect(screen.getByRole('button', { name: 'App neu laden' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+    // Der Knopf mit dem Fokus ist weg: Er geht auf den Ladehinweis, nicht ins Leere.
+    const loading = await screen.findByText('Einen Moment…');
+    await waitFor(() => expect(document.activeElement).toBe(loading));
 
+    await act(async () => arrive());
     await findOwnerArea();
     expect(attempts).toBe(2);
   });

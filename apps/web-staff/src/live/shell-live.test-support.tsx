@@ -11,6 +11,8 @@ import type { ListOrdersResult, OrderCommandResult, OrdersApi } from '../api/ord
 import type { NewOrderApi } from '../api/new-order';
 import type { fakeCallbacksApi } from '../callbacks/callback.test-support';
 import type { ConnectionStatus } from '../connectivity/connectivity';
+import type { LateModule } from '../late/late-module';
+import { OrderPagesContext, orderPages, type OrderPages } from '../late/use-order-pages';
 import { newDraftId } from '../new-order/order-draft';
 import { useDraftsStore } from '../new-order/use-drafts-store';
 import { WriteLockProvider } from '../operator/write-lock';
@@ -159,6 +161,8 @@ export interface LiveShellOptions {
   readonly strict?: boolean;
   // Im Betreiber-Zugriff (ADR 0075): alles ändernde gesperrt.
   readonly locked?: boolean;
+  // Die nachgeladenen Seiten; ohne Angabe die echten, vor den Tests geladen.
+  readonly orderPages?: LateModule<OrderPages>;
 }
 
 export async function renderLiveShell(options: LiveShellOptions = {}) {
@@ -199,7 +203,9 @@ export async function renderLiveShell(options: LiveShellOptions = {}) {
     const shell = (
       <WorkHoldsProvider value={holds}>
         <WriteLockProvider locked={options.locked === true}>
-          <ShellWithDrafts {...props} connection={connection} />
+          <OrderPagesContext value={options.orderPages ?? orderPages}>
+            <ShellWithDrafts {...props} connection={connection} />
+          </OrderPagesContext>
         </WriteLockProvider>
       </WorkHoldsProvider>
     );

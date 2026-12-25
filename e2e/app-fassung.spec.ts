@@ -1,9 +1,9 @@
 import { execSync } from 'node:child_process';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { ackButton, acknowledgeAll, inject } from './live-aufbau.js';
+import { readBuiltWorker, type WorkerFile } from './neue-fassung.js';
 
 // Ende-zu-Ende: eine neue App-Fassung kommt auf das laufende Tablet (Q63), mit dem echten Service Worker
 // gegen den echten Server. Die neue Fassung entsteht, indem die gebaute `sw.js` andere Bytes bekommt; nach
@@ -12,7 +12,6 @@ import { ackButton, acknowledgeAll, inject } from './live-aufbau.js';
 // Erfundene Rufnummer.
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
-const SW_FILE = fileURLToPath(new URL('../apps/web-staff/dist/sw.js', import.meta.url));
 
 const PHONE = '+49 30 23125 781';
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -62,15 +61,15 @@ function seedAndRead(): SeedData {
 }
 
 let seed: SeedData;
-let builtWorker = '';
+let worker: WorkerFile;
 
 test.beforeAll(() => {
   seed = seedAndRead();
-  builtWorker = readFileSync(SW_FILE, 'utf8');
+  worker = readBuiltWorker();
 });
 
 test.afterEach(() => {
-  writeFileSync(SW_FILE, builtWorker);
+  worker.restore();
 });
 
 // Anfragen der App an den Server, auf die noch keine Antwort da ist. Ihr Zeitlimit läuft über die Uhr des Browsers:
@@ -162,10 +161,6 @@ async function reloadAfterQuiet(page: Page): Promise<void> {
   await cdp.detach();
 }
 
-function deployNewVersion(): void {
-  writeFileSync(SW_FILE, `${builtWorker}\n// neue Fassung ${String(Date.now())}\n`);
-}
-
 async function signIn(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('textbox').fill(seed.deviceCode);
@@ -229,14 +224,14 @@ async function openPickupWithPhone(page: Page): Promise<void> {
 }
 
 async function versionWaits(page: Page): Promise<void> {
-  deployNewVersion();
+  worker.deployNewVersion();
   await advanceClock(page, CHECK_INTERVAL);
   await expect.poll(() => hasWaitingWorker(page)).toBe(true);
 }
 
 // Die Rückkehr ans Tablet prüft sofort und beginnt die Ruhefrist neu, ohne dass sie abläuft.
 async function startFreshQuiet(page: Page): Promise<void> {
-  deployNewVersion();
+  worker.deployNewVersion();
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect.poll(() => hasWaitingWorker(page)).toBe(true);
 }
@@ -247,7 +242,7 @@ async function failChecks(page: Page, times: number): Promise<void> {
   page.on('console', (message) => {
     if (message.text().includes(CHECK_FAILED)) failed += 1;
   });
-  rmSync(SW_FILE, { force: true });
+  worker.remove();
   for (let round = 1; round <= times; round += 1) {
     await advanceClock(page, CHECK_INTERVAL);
     await expect.poll(() => failed).toBeGreaterThanOrEqual(round);
@@ -369,7 +364,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     await markDocument(page);
 
     // Auch am längst ruhenden Tablet kündigt sich die Fassung erst an.
-    deployNewVersion();
+    worker.deployNewVersion();
     await advanceClock(page, CHECK_INTERVAL);
     await expect(page.locator('.nav__version').getByText(RELOAD_NOTE)).toBeVisible();
     expect(await stillSameDocument(page)).toBe(true);
@@ -398,7 +393,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     await expect(nav.getByText(STUCK_NOTE)).toBeVisible();
     await expect(versionNote(page)).toBeVisible();
 
-    writeFileSync(SW_FILE, builtWorker);
+    worker.restore();
     await advanceClock(page, CHECK_INTERVAL);
     await expect(page.getByText(STUCK_NOTE)).toHaveCount(0);
   });
@@ -419,7 +414,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
 
       // Hier ist die Seite noch unkontrolliert: der Browser aktiviert die neue Fassung ohne Warten, weil kein
       // Client die Registrierung benutzt. Das Neuladen kündigt sich trotzdem an.
-      deployNewVersion();
+      worker.deployNewVersion();
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
       const note = page.locator('.nav__version--alone').getByText(RELOAD_NOTE);
       await expect(note).toBeVisible();

@@ -2,10 +2,10 @@ import { useEffect, type ReactNode } from 'react';
 import type { PrinterState, ReprintNotice } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
 import type { OrderAmendApi } from '../api/orders';
-import { AmendPage } from '../amend/AmendPage';
 import type { OrderChangedBonApi } from '../api/order-changed-bon';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { AddressSheet } from './AddressSheet';
+import { AmendScreen } from './AmendScreen';
 import { CancelSheet } from './CancelSheet';
 import { ConfirmAdvanceDialog } from './ConfirmAdvanceDialog';
 import { NoteSheet } from './NoteSheet';
@@ -145,7 +145,7 @@ export function OrderLayers({
     case 'amend':
       if (amend === undefined) return null;
       return (
-        <AmendPage
+        <AmendScreen
           key={layer.target.id}
           api={amend.ordering}
           order={layer.detail}

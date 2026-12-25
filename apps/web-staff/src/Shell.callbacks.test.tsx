@@ -22,10 +22,12 @@ import {
 } from './callbacks/callback.test-support';
 import { CALLBACK_UNDO_MS } from './callbacks/CallbackUndo';
 import { CALLBACKS_POLL_MS } from './callbacks/use-callback-tickets';
+import { OrderPagesContext, orderPages } from './late/use-order-pages';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore } from './new-order/use-drafts-store';
 import { resetSheetHistoryState } from './new-order/use-sheet-history';
 import { Shell, type ShellProps } from './Shell';
+import { heldOrderPages } from '../test/late-pages-double';
 import { recordLiveTexts } from '../test/live-regions';
 
 // Rückruf-Zettel in der Übersicht (ADR 0074, Prototyp annahme-uebersicht `?state=rueckruf`): Abschnitt „Zurückrufen“
@@ -181,6 +183,7 @@ async function settle(ms = 20): Promise<void> {
 async function renderShell(
   fake: ReturnType<typeof fakeCallbacksApi>,
   orders: readonly OpenOrderListItem[] = [ORDER],
+  pages = orderPages,
 ) {
   const overview = ordersApiWith(orders);
   const props = {
@@ -192,7 +195,9 @@ async function renderShell(
     onSwitchPerson: () => undefined,
     onSessionExpired: () => undefined,
   };
-  const view = render(<ShellWithDrafts {...props} />);
+  const view = render(<ShellWithDrafts {...props} />, {
+    wrapper: ({ children }) => <OrderPagesContext value={pages}>{children}</OrderPagesContext>,
+  });
   await settle();
   return {
     details: overview.details,
@@ -550,6 +555,29 @@ describe('„Erledigt“', () => {
 
 describe('„In Annahme übernehmen“', () => {
   const phoneField = () => screen.getByLabelText<HTMLInputElement>(/Rufnummer/);
+
+  it('übernimmt erst, wenn die Seite der Eingabe da ist, und sagt es im Blatt', async () => {
+    const pages = heldOrderPages();
+    await renderShell(start(listOf([DRAFT_TICKET])), [ORDER], pages.late);
+    await openRow(0);
+    await click(inSheet('In Annahme übernehmen'));
+
+    expect(sheet().textContent).toContain(
+      '„Neue Bestellung“ lädt noch. Bitte gleich noch einmal tippen.',
+    );
+    expect(window.location.pathname).toBe('/');
+    expect(screen.queryByRole('button', { name: /offene Eingabe/i })).toBeNull();
+
+    await pages.fail();
+    await click(inSheet('In Annahme übernehmen'));
+    expect(sheet().textContent).toContain('hat nicht geladen und wird neu geholt');
+    // Der Ausweg steht dabei: Dort gibt es „Neu laden“ und den Weg auf Papier.
+    expect(sheet().textContent).toContain('dieses Blatt schließen und „Neue Bestellung“ öffnen');
+
+    await pages.arrive();
+    await click(inSheet('In Annahme übernehmen'));
+    expect(phoneField().value).toContain('30 23125 001');
+  });
 
   it('öffnet eine neue Eingabe mit Nummer und Gerichten; der Zettel bleibt offen', async () => {
     const fake = start(listOf([DRAFT_TICKET]));

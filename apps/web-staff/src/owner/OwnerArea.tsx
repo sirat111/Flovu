@@ -26,6 +26,9 @@ import type { OrdersApi } from '../api/orders';
 import type { OwnerStaffApi } from '../api/owner-staff';
 import type { OwnerZonesApi } from '../api/owner-zones';
 import type { ConnectionStatus } from '../connectivity/connectivity';
+import { inTime } from '../late/late-module';
+import { PartMissing } from '../late/PartMissing';
+import { focusUnlessElsewhere } from '../late/part-focus';
 import { isOwnStepBack } from '../new-order/use-sheet-history';
 import { BrandButton, NoteIcon } from '../icons';
 import { formatBusinessDay, formatClock } from '../orders/format';
@@ -64,7 +67,7 @@ import type { OwnerPagesProps } from './OwnerPages';
 export type LoadOwnerShell = () => Promise<{ readonly default: ComponentType<OwnerPagesProps> }>;
 
 export const loadOwnerShellChunk: LoadOwnerShell = async () => {
-  const { OwnerPages } = await import('./OwnerPages');
+  const { OwnerPages } = await inTime(import('./OwnerPages'));
   return { default: OwnerPages };
 };
 
@@ -118,23 +121,16 @@ class ChunkBoundary extends Component<
   }
 }
 
-function LoadFailed({ onRetry }: { readonly onRetry: () => void }) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, []);
+const MISSING_TITLE = 'Der Inhaberbereich lädt gerade nicht.';
+
+// Nach der PIN und nach „Erneut versuchen“ ist der Knopf mit dem Fokus weg; er ginge sonst ins Leere.
+function Loading() {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => focusUnlessElsewhere(ref.current), []);
   return (
-    <main className="empty">
-      <h1 ref={headingRef} tabIndex={-1}>
-        Der Inhaberbereich lädt gerade nicht.
-      </h1>
-      <p>Ohne Verbindung geht es erst wieder mit Internet.</p>
-      <div className="empty__acts">
-        <button type="button" className="btn btn--primary btn--big" onClick={onRetry}>
-          Erneut versuchen
-        </button>
-      </div>
-    </main>
+    <p role="status" ref={ref} tabIndex={-1}>
+      Einen Moment…
+    </p>
   );
 }
 
@@ -201,7 +197,10 @@ export function OwnerArea({
   // `lazy` merkt sich ein Scheitern für immer; ein neuer Versuch braucht deshalb eine neue Hülle um den Import.
   const [content, setContent] = useState(() => ({ Shell: lazy(load), attempt: 0 }));
   const { Shell, attempt } = content;
-  const retry = () => setContent({ Shell: lazy(load), attempt: attempt + 1 });
+  const retry = useCallback(
+    () => setContent((last) => ({ Shell: lazy(load), attempt: last.attempt + 1 })),
+    [load],
+  );
   // Ein Blatt des Inhalts ist offen: Kopf, Hinweise und Leiste dahinter sind inert (Dialog-Muster).
   const [covered, setCovered] = useState(false);
 
@@ -314,11 +313,23 @@ export function OwnerArea({
           </div>
         </div>
       ) : null}
-      <ChunkBoundary key={attempt} fallback={<LoadFailed onRetry={retry} />}>
+      <ChunkBoundary
+        key={attempt}
+        fallback={
+          <main className="empty">
+            <PartMissing
+              title={MISSING_TITLE}
+              connection={connection}
+              openIn="Annahme"
+              onRetry={retry}
+            />
+          </main>
+        }
+      >
         <Suspense
           fallback={
             <main className="empty">
-              <p role="status">Einen Moment…</p>
+              <Loading />
             </main>
           }
         >

@@ -17,7 +17,8 @@ const NOTHING: UpdateStatusState = {
 
 export function fakeUpdateStatus(
   initial: Partial<UpdateStatusState> = {},
-): UpdateStatus & { set(next: Partial<UpdateStatusState>): void } {
+): UpdateStatus & { set(next: Partial<UpdateStatusState>): void; needed(): number } {
+  let needed = 0;
   let state: UpdateStatusState = { ...NOTHING, ...initial };
   const listeners = new Set<() => void>();
   return {
@@ -29,6 +30,14 @@ export function fakeUpdateStatus(
     reloadSoon: () => state.reloadSoon,
     announcesReload: () => state.announcesReload,
     stuck: () => state.stuck,
+    needNewVersion: () => {
+      needed += 1;
+      return () => {
+        needed -= 1;
+      };
+    },
+    // So viele Seiten verlangen gerade dringend nach einer neuen Fassung.
+    needed: () => needed,
     set: (next) => {
       state = { ...state, ...next };
       for (const listener of [...listeners]) listener();
