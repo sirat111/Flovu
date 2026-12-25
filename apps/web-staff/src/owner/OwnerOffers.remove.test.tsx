@@ -16,6 +16,7 @@ import {
   type,
   asInput,
 } from './owner-offers.test-support';
+import { answer } from './unsaved-question.test-support';
 
 // Ein Angebot entfernen (Prototyp inhaber-angebote, Zustand „Entfernen“): erst nach einer Rückfrage mit den Folgen;
 // „Zurück“ und Escape führen ins Formular zurück, ohne Eingaben zu verlieren; ein aktives Angebot lässt sich
@@ -108,6 +109,9 @@ describe('OwnerOffers: Entfernen mit Rückfrage', () => {
     renderOffers(api);
     const sheet = await askRemove();
     press(sheet, 'Stattdessen ausschalten');
+    // Der geänderte Name ginge mit dem Blatt verloren.
+    expect(api.setActive).not.toHaveBeenCalled();
+    answer('Verwerfen');
     await waitFor(() => expect(api.setActive).toHaveBeenCalledWith(PIZZATAG, false));
     expect(api.archive).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

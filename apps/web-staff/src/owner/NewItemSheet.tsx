@@ -25,6 +25,7 @@ import { ChoiceChips } from './ChoiceChips';
 import { ingredientFailureText } from './IngredientsSheet';
 import { ALLERGENS, inListOrder, TAX_RATES, toggleAllergen } from './legal-text';
 import { AMOUNT_ERROR, BUSY_WHY, PRICE_MISSING, PRICE_NEEDED, priceLabel } from './menu-text';
+import { useUnsavedGuard } from './use-unsaved-guard';
 import { BlockedLine, SheetReasonScope } from '../operator/write-lock';
 import { SheetHeadRow } from '../SheetHead';
 
@@ -42,6 +43,7 @@ const SIZE_GONE = 'Eine Größe gibt es nicht mehr. Bitte die Preise prüfen.';
 const SIZES_WHY = 'Erst die Größen der Kategorie laden.';
 // Schlüssel des einen Preisfelds einer Kategorie ohne Größen.
 const SINGLE = 'single';
+const DEFAULT_TAX: TaxRate = 'reduced';
 
 interface Errors {
   readonly name?: string;
@@ -66,6 +68,11 @@ export function NewItemSheet(props: ComponentProps<typeof NewItemSheetBody>) {
       <NewItemSheetBody {...props} />
     </SheetReasonScope>
   );
+}
+
+// Etwas ist getippt oder anders gewählt als im leeren Blatt und wird nicht gerade gespeichert.
+function isUnsaved(saving: boolean, typed: readonly string[], chosen: readonly boolean[]): boolean {
+  return !saving && (typed.some((text) => text !== '') || chosen.includes(true));
 }
 
 function NewItemSheetBody({
@@ -102,8 +109,9 @@ function NewItemSheetBody({
   const [key, setKey] = useState(newKey);
   const [name, setName] = useState('');
   const [number, setNumber] = useState('');
-  const [categoryId, setCategoryId] = useState(categories[0]?.id ?? '');
-  const [tax, setTax] = useState<TaxRate>('reduced');
+  const [firstCategory] = useState(categories[0]?.id ?? '');
+  const [categoryId, setCategoryId] = useState(firstCategory);
+  const [tax, setTax] = useState<TaxRate>(DEFAULT_TAX);
   const [allergens, setAllergens] = useState<readonly Allergen[]>([]);
   // Getippter Preis je Größe der Kategorie, ohne Größen unter `SINGLE`.
   const [prices, setPrices] = useState<Readonly<Record<string, string>>>({});
@@ -119,17 +127,11 @@ function NewItemSheetBody({
       ?.focus();
   });
 
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
+  const chosen = [categoryId !== firstCategory, tax !== DEFAULT_TAX, allergens.length > 0];
+  const unsaved = useUnsavedGuard({
+    dirty: isUnsaved(saving, [name, number, ...Object.values(prices)], chosen),
+    onClose,
   });
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCloseRef.current();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
 
   const locked = why ?? (saving ? BUSY_WHY : null) ?? (sizesState === 'ready' ? null : SIZES_WHY);
   // Größen legt die Kategorie fest (ADR 0054); ohne Größen gibt es ein Preisfeld.
@@ -229,7 +231,7 @@ function NewItemSheetBody({
   };
 
   const closeTap = (event: MouseEvent) => {
-    if (guard.counts(event)) onClose();
+    if (guard.counts(event)) unsaved.close();
   };
 
   const fieldError = (id: string, text: string | undefined) =>
@@ -254,6 +256,7 @@ function NewItemSheetBody({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        inert={unsaved.asking}
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
@@ -432,6 +435,7 @@ function NewItemSheetBody({
           {said === null ? null : <span key={said.id}>{said.text}</span>}
         </p>
       </div>
+      {unsaved.question}
     </>
   );
 }

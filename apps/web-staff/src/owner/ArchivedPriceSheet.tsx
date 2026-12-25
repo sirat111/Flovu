@@ -20,6 +20,7 @@ import { ActButton } from './ActButton';
 import { AMOUNT_ERROR, BUSY_WHY, priceLabel } from './menu-text';
 import { BlockedLine, SheetReasonScope } from '../operator/write-lock';
 import { SheetHeadRow } from '../SheetHead';
+import { useUnsavedGuard } from './use-unsaved-guard';
 
 // Blatt „Preis eintragen“ eines von der Karte genommenen Gerichts ohne Preis (Prototyp inhaber-speisekarte, ADR 0054
 // Nachtrag): je Größe seiner Kategorie ein Preis (leer heißt: in dieser Größe nicht bestellbar) oder, ohne Größen, ein
@@ -81,22 +82,18 @@ function ArchivedPriceSheetBody({
   const extraKey = (optionId: string, sizeKey: string) => `${optionId}|${sizeKey}`;
   const extraId = (optionId: string, sizeKey: string) => `${baseId}-x-${optionId}-${sizeKey}`;
   const locked = why ?? (sending ? BUSY_WHY : null);
-  const onCloseRef = useRef(onClose);
-  const sendingRef = useRef(sending);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-    sendingRef.current = sending;
+  const unsaved = useUnsavedGuard({
+    dirty: !sending && [...Object.values(prices), ...Object.values(extras)].some((t) => t !== ''),
+    // Während gesendet wird, bleibt das Blatt stehen.
+    onClose: () => {
+      if (!sending) onClose();
+    },
   });
 
   useEffect(() => {
     const first = fields[0];
     if (first !== undefined) document.getElementById(priceId(first.id))?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !sendingRef.current) onCloseRef.current();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-    // Nur beim Öffnen: der Erstfokus und der eine Tastatur-Abgriff des Blatts.
+    // Nur beim Öffnen: der Erstfokus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -185,7 +182,7 @@ function ArchivedPriceSheetBody({
       onBlocked(BUSY_WHY);
       return;
     }
-    onClose();
+    unsaved.close();
   };
 
   const amountField = (
@@ -246,6 +243,7 @@ function ArchivedPriceSheetBody({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        inert={unsaved.asking}
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
@@ -338,6 +336,7 @@ function ArchivedPriceSheetBody({
           {said === null ? null : <span key={said.id}>{said.text}</span>}
         </p>
       </div>
+      {unsaved.question}
     </>
   );
 }

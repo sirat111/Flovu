@@ -22,8 +22,7 @@ import {
   useWriteLock,
   PageAccessReason,
 } from '../operator/write-lock';
-import { CancelSheet, type EndChoice } from '../orders/CancelSheet';
-import { ConfirmAdvanceDialog } from '../orders/ConfirmAdvanceDialog';
+import type { EndChoice } from '../orders/CancelSheet';
 import {
   alreadyEnded,
   commandFailureOf,
@@ -45,7 +44,13 @@ import { Toast } from '../orders/Toast';
 import { pushSaid } from './said';
 import { pathForOwnerClosing, pathForOwnerView } from '../view-url';
 import { ClosingFigures } from './ClosingFigures';
-import { CloseDaySheet, EndChoiceSheet, type EndChoiceKind } from './ClosingSheets';
+import {
+  CloseDaySheet,
+  EndChoiceSheet,
+  EndConfirmDialog,
+  EndReasonSheet,
+  type EndChoiceKind,
+} from './ClosingSheets';
 import { closingDetail, incompleteTitle } from './incomplete-text';
 import {
   IncompleteNote,
@@ -624,7 +629,7 @@ export function OwnerClosing({
         />
       ) : null}
       {layer?.kind === 'confirm' ? (
-        <ConfirmAdvanceDialog
+        <EndConfirmDialog
           target={layer.target}
           busy={layer.busy}
           failure={layer.failure}
@@ -641,7 +646,7 @@ export function OwnerClosing({
         />
       ) : null}
       {layer?.kind === 'end' ? (
-        <CancelSheet
+        <EndReasonSheet
           kind={layer.endKind}
           target={layer.target}
           detail={null}

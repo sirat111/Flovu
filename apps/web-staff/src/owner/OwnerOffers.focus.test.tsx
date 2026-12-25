@@ -26,6 +26,7 @@ import {
   text,
   type,
 } from './owner-offers.test-support';
+import { answer } from './unsaved-question.test-support';
 
 // Wohin der Fokus nach einer Handlung im Blatt geht (nie ins Leere, nie auf einen löschenden Knopf nach einer
 // Ablehnung), was angesagt wird (nichts doppelt, nichts nach dem Schließen noch einmal) und der Kategorie-Filter als
@@ -174,6 +175,7 @@ describe('OwnerOffers: Fokus nach dem Neuladen der Karte', () => {
   it('springt nicht in ein anderes Blatt, das inzwischen offen ist', async () => {
     const { sheet, later } = await rejectSizeWithSlowMenu();
     press(sheet, 'Zurück');
+    answer('Verwerfen');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const other = await openEdit(PIZZATAG_NAME);
     await waitFor(() => expect(other.contains(document.activeElement)).toBe(true));

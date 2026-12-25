@@ -372,6 +372,20 @@ export function patchOf(form: OfferForm, base: OwnerOffer): OfferPatch {
   };
 }
 
+// Neues Angebot: Ist schon etwas eingetragen oder anders gewählt als im leeren Blatt?
+export function isStarted(form: OfferForm): boolean {
+  return (
+    cleanName(form.name) !== '' ||
+    form.price.trim() !== '' ||
+    form.weekdays.length > 0 ||
+    form.holidays ||
+    !sameSet(form.orderTypes, OrderTypeSchema.options) ||
+    !form.active ||
+    form.mode !== null ||
+    form.items.length > 0
+  );
+}
+
 export function isDirty(form: OfferForm, base: OwnerOffer): boolean {
   if (Object.keys(patchOf(form, base)).length > 0) return true;
   return priceOf(form) === null && form.price.trim() !== euroInputText(base.price_cents);

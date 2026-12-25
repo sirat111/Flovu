@@ -11,6 +11,7 @@ import type { ConnectionStatus } from '../connectivity/connectivity';
 import { renderForPendingEffects } from '../../test/pending-effects';
 import { createWorkHolds, WorkHoldsProvider, type WorkHolds } from '../pwa/work-holds';
 import { OwnerShell } from './OwnerShell';
+import { answer } from './unsaved-question.test-support';
 
 // Inhaberbereich, Seite „Speisekarte“ mit der Zutatenpflege (Prototyp inhaber-speisekarte, ADR 0049 Punkt 8).
 // Gelesen wird über die Karte, geschrieben je Zutat einzeln. Die Euro-Eingabe wird nur zum Senden in Cent
@@ -694,12 +695,13 @@ describe('Zutat ändern', () => {
     await waitFor(() => expect(document.activeElement).toBe(button(`Ändern: ${MUSHROOMS}`)));
   });
 
-  it('bricht ab, ohne etwas zu senden, und bringt den Fokus zurück zur Zeile', async () => {
+  it('bricht nach der Rückfrage ab, ohne etwas zu senden, und bringt den Fokus zurück zur Zeile', async () => {
     const fake = fakeApi();
     renderPage(fake);
     await openEdit();
     type('Ausgleich in €', '9,99');
     fireEvent.click(button('Abbrechen'));
+    answer('Verwerfen');
 
     expect(fake.calls.update).toHaveLength(0);
     expect(readable(row(MUSHROOMS).textContent)).toContain('Ausgleich 1,20 €');

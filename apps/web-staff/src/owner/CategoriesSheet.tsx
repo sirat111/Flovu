@@ -2,7 +2,6 @@ import {
   type ReactNode,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   type DragEvent,
@@ -35,6 +34,7 @@ import {
 import { ActButton } from './ActButton';
 import { BUSY_WHY } from './menu-text';
 import { SheetHeadRow } from '../SheetHead';
+import { useUnsavedGuard } from './use-unsaved-guard';
 
 // Blätter „Kategorien“ und „Größen“ einer Kategorie (Prototyp inhaber-speisekarte, FA-12, ADR 0054), beide eine Liste
 // mit Namen in fester Reihenfolge: anlegen, umbenennen, verschieben und entfernen; was sich unterscheidet, sagen Texte
@@ -130,6 +130,8 @@ interface Problem {
 
 interface Rename {
   readonly id: string;
+  // Name beim Öffnen. Benennt ihn ein anderes Gerät um, hat hier trotzdem niemand etwas geändert.
+  readonly was: string;
   readonly name: string;
   readonly problem: Problem | null;
 }
@@ -192,11 +194,13 @@ interface NameListSheetProps<T extends NameListEntry> {
   // Meldung einer Ablehnung beim Entfernen oder Verschieben an der Zeile.
   readonly rowFailure: (outcome: Failure, entry: T) => string;
   // Weitere Handlung je Zeile (bei Kategorien: ihre Größen). `locked`: warum sie gerade nicht geht (nur ein offenes
-  // Formular sperrt sie, Ansehen geht auch ohne Verbindung); `counts`: der Tipp-Schutz dieses Blatts.
+  // Formular sperrt sie, Ansehen geht auch ohne Verbindung); `counts`: der Tipp-Schutz dieses Blatts; `leave`: führt aus
+  // dem Blatt hinaus und fragt vorher, wenn dabei ein getippter Name verloren ginge.
   readonly extraAction?: (
     entry: T,
     locked: string | null,
     counts: (event: MouseEvent) => boolean,
+    leave: (run: () => void) => void,
   ) => ReactNode;
   readonly why: string | null;
   readonly saving: boolean;
@@ -282,6 +286,17 @@ function NameListSheet<T extends NameListEntry>(props: NameListSheetProps<T>) {
   );
 }
 
+// Zwei Stellen für Getipptes: das Umbenennen einer Zeile (`renamed`) und der neue Name darunter (`added`). Während
+// gespeichert wird, zählt beides nicht als ungespeichert.
+function changedNames(
+  rename: Rename | null,
+  newName: string,
+  saving: boolean,
+): { readonly renamed: boolean; readonly added: boolean } {
+  if (saving) return { renamed: false, added: false };
+  return { renamed: rename !== null && rename.name !== rename.was, added: newName !== '' };
+}
+
 function NameListSheetBody<T extends NameListEntry>({
   entries,
   loadFailed,
@@ -363,31 +378,24 @@ function NameListSheetBody<T extends NameListEntry>({
     pendingFocusRef.current = key;
   };
 
-  // Escape bricht zuerst ein offenes Formular ab, erst danach schließt es das Blatt. Während gespeichert wird, bleibt
-  // das Formular stehen.
-  const escapeRef = useRef<() => void>(onClose);
-  useLayoutEffect(() => {
-    escapeRef.current = () => {
-      if ((rename !== null || ask !== null) && saving) {
-        onBlocked(BUSY_WHY);
-      } else if (rename !== null) {
-        setRename(null);
-        focusSoon(`cat-rename-${rename.id}`);
-      } else if (ask !== null) {
-        setAsk(null);
-        focusSoon(`cat-remove-${ask}`);
-      } else {
-        onClose();
-      }
-    };
+  // Während gespeichert wird, bleibt ein offenes Formular stehen.
+  const cancelForm = () => {
+    if (saving) {
+      onBlocked(BUSY_WHY);
+    } else if (rename !== null) {
+      setRename(null);
+      focusSoon(`cat-rename-${rename.id}`);
+    } else if (ask !== null) {
+      setAsk(null);
+      focusSoon(`cat-remove-${ask}`);
+    }
+  };
+  const changed = changedNames(rename, newName, saving);
+  const unsaved = useUnsavedGuard({
+    dirty: changed.added,
+    onClose,
+    step: { open: (rename ?? ask) !== null, dirty: changed.renamed, cancel: cancelForm },
   });
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') escapeRef.current();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
 
   const locked = why ?? (saving ? BUSY_WHY : null);
   // Im Betreiber-Zugriff (ADR 0075) ohne Befugnis zeigt das Blatt nur; das Feld für einen neuen Namen nimmt nichts an und
@@ -610,7 +618,7 @@ function NameListSheetBody<T extends NameListEntry>({
   };
 
   const closeTap = (event: MouseEvent) => {
-    if (guard.counts(event)) onClose();
+    if (guard.counts(event)) unsaved.close();
   };
 
   const problemText = (problem: Problem, id: string) =>
@@ -683,10 +691,7 @@ function NameListSheetBody<T extends NameListEntry>({
                 focusKey="cat-rename-cancel"
                 counts={guard.counts}
                 onBlocked={onBlocked}
-                onPress={() => {
-                  setRename(null);
-                  focusSoon(`cat-rename-${entry.id}`);
-                }}
+                onPress={() => unsaved.leave(changed.renamed, cancelForm)}
               />
             </div>
           </div>
@@ -718,10 +723,7 @@ function NameListSheetBody<T extends NameListEntry>({
                 focusKey="cat-remove-no"
                 counts={guard.counts}
                 onBlocked={onBlocked}
-                onPress={() => {
-                  setAsk(null);
-                  focusSoon(`cat-remove-${entry.id}`);
-                }}
+                onPress={cancelForm}
               />
             </div>
           </div>
@@ -773,7 +775,7 @@ function NameListSheetBody<T extends NameListEntry>({
             onBlocked={onBlocked}
             onPress={() => {
               setRowError(null);
-              setRename({ id: entry.id, name: entry.name, problem: null });
+              setRename({ id: entry.id, was: entry.name, name: entry.name, problem: null });
               focusSoon(RENAME_FIELD_KEY);
             }}
           />
@@ -794,6 +796,7 @@ function NameListSheetBody<T extends NameListEntry>({
             entry,
             rename !== null || ask !== null ? text.formOpenWhy : null,
             guard.counts,
+            (run) => unsaved.leave(changed.added, run),
           )}
         </div>
       </li>
@@ -819,6 +822,7 @@ function NameListSheetBody<T extends NameListEntry>({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={hintId}
+        inert={unsaved.asking}
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
@@ -919,6 +923,7 @@ function NameListSheetBody<T extends NameListEntry>({
           {said === null ? null : <span key={said.id}>{said.text}</span>}
         </p>
       </div>
+      {unsaved.question}
     </>
   );
 }
@@ -972,7 +977,7 @@ export function CategoriesSheet({
       countOf={countOf}
       removeWhy={(category) => (isFull(category) ? categoryFullText(category.name) : null)}
       rowFailure={(outcome, category) => categoryFailureText(outcome, category.name)}
-      extraAction={(category, locked, counts) => (
+      extraAction={(category, locked, counts, leave) => (
         <ActButton
           // Ohne Größen in der Lesung keine erfundene Null.
           label={category.sizes === undefined ? 'Größen' : `Größen (${category.sizes.length})`}
@@ -982,7 +987,7 @@ export function CategoriesSheet({
           focusKey={`cat-sizes-${category.id}`}
           counts={counts}
           onBlocked={rest.onBlocked}
-          onPress={() => onSizes(category)}
+          onPress={() => leave(() => onSizes(category))}
         />
       )}
     />

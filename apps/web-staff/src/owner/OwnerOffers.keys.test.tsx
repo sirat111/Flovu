@@ -20,6 +20,7 @@ import {
   toastText,
   type,
 } from './owner-offers.test-support';
+import { answer } from './unsaved-question.test-support';
 
 // Ein Idempotenz-Schlüssel gilt nur für dieselbe Absicht. Der Server beantwortet eine Wiederholung unter altem
 // Schlüssel mit Erfolg, ohne zu schreiben; deshalb meldet das Blatt Erfolg erst, wenn die neu geladene Liste ihn zeigt,
@@ -120,6 +121,7 @@ describe('OwnerOffers: Schlüssel gezielt freigeben', () => {
     await waitFor(() => expect(api.getOffers).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(formErrorOf(sheet)).not.toBe(''));
     press(sheet, 'Zurück');
+    answer('Verwerfen');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const created = await openEdit(PASTATAG);
     press(created, 'Angebot entfernen');
@@ -149,6 +151,7 @@ describe('OwnerOffers: Schlüssel gezielt freigeben', () => {
     press(sheet, 'Speichern');
     await waitFor(() => expect(noticeOf(sheet)).not.toBe(''));
     press(sheet, 'Zurück');
+    answer('Verwerfen');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const again = await openEdit(PIZZATAG_OFFER.name);
     type(again, PRICE, '5,50');
@@ -261,6 +264,7 @@ describe('OwnerOffers: getrennte Schlüssel für Anlegen und Ändern', () => {
     press(sheet, 'Anlegen');
     await waitFor(() => expect(formErrorOf(sheet)).not.toBe(''));
     press(sheet, 'Zurück');
+    answer('Verwerfen');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const edit = await openEdit(PIZZATAG_OFFER.name);
     type(edit, PRICE, '5,50');

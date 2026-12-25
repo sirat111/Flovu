@@ -7,6 +7,7 @@ import { CALLBACKS_KEPT_TEXT } from './customer-data-text';
 import { PageButton } from './CustomerDataPanels';
 import { SheetButton, SheetFrame, type StaffSheetCommon } from './StaffSheets';
 import type { RetentionState } from './use-retention';
+import { useUnsavedGuard } from './use-unsaved-guard';
 
 // Abschnitt „Löschfristen“ der Seite „Kundendaten“ (Prototyp inhaber-kundendaten; ADR 0066, „Löschfrist im
 // Inhaber-Bereich“): zwei Fristen, einstellbar sind nur die Monate. Ab wann gezählt wird, steht fest im Code. Wird eine
@@ -197,6 +198,7 @@ export function RetentionSheet({
     <EditStep
       which={which}
       text={text}
+      dirty={!common.busy && text !== String(current)}
       fieldError={fieldError}
       error={error}
       common={common}
@@ -212,6 +214,7 @@ export function RetentionSheet({
 function EditStep({
   which,
   text,
+  dirty,
   fieldError,
   error,
   common,
@@ -220,6 +223,7 @@ function EditStep({
 }: {
   readonly which: RetentionWhich;
   readonly text: string;
+  readonly dirty: boolean;
   readonly fieldError: string | null;
   readonly error: string | null;
   readonly common: StaffSheetCommon;
@@ -227,6 +231,7 @@ function EditStep({
   readonly onSubmit: () => void;
 }) {
   const guard = useSheetTapGuard();
+  const unsaved = useUnsavedGuard({ dirty, onClose: common.onClose });
   const id = useId();
   const onKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter') return;
@@ -243,6 +248,7 @@ function EditStep({
       initialFocus={MONTHS_KEY}
       common={common}
       guard={guard}
+      unsaved={unsaved}
       error={error}
       actions={
         <SheetButton
@@ -314,6 +320,7 @@ function ShortenStep({
   readonly onConfirm: () => void;
 }) {
   const guard = useSheetTapGuard();
+  const unsaved = useUnsavedGuard({ dirty: false, onClose: common.onClose });
   const listId = useId();
   return (
     <SheetFrame
@@ -321,6 +328,7 @@ function ShortenStep({
       initialFocus="sheet-close"
       common={common}
       guard={guard}
+      unsaved={unsaved}
       error={error}
       describedBy={listId}
       actions={

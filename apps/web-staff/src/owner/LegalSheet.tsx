@@ -5,6 +5,7 @@ import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { ActButton } from './ActButton';
 import { BlockedLine, SheetReasonScope } from '../operator/write-lock';
 import { SheetHeadRow } from '../SheetHead';
+import { useUnsavedGuard } from './use-unsaved-guard';
 
 // Warnung vor Allergenen und Steuersatz (Prototyp inhaber-speisekarte, Zustand „Allergen-Warnung“, FA-12): nennt
 // jede Änderung gegenüber dem gespeicherten Stand; erst „Änderung bestätigen“ schickt sie, mit dem Stand, den die
@@ -36,22 +37,14 @@ export function LegalSheet({
   const linesId = useId();
   const backRef = useRef<HTMLButtonElement>(null);
   const guard = useSheetTapGuard();
-  const onBackRef = useRef(onBack);
-  useEffect(() => {
-    onBackRef.current = onBack;
-  });
+  const { close } = useUnsavedGuard({ dirty: false, onClose: onBack });
 
   useEffect(() => {
     backRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onBackRef.current();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
   const backTap = (event: MouseEvent) => {
-    if (guard.counts(event)) onBack();
+    if (guard.counts(event)) close();
   };
 
   return (

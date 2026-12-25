@@ -47,3 +47,12 @@ export async function historySettled(): Promise<void> {
     await waitForHistoryQuiet();
   });
 }
+
+// Die Zurück-Taste des Geräts.
+export async function goBack(): Promise<void> {
+  await act(async () => {
+    window.history.back();
+    await Promise.resolve();
+  });
+  await historySettled();
+}

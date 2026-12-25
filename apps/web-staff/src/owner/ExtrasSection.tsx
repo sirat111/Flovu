@@ -4,7 +4,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
-  type MutableRefObject,
 } from 'react';
 import {
   MAX_MENU_OPTION_NAME_LENGTH,
@@ -21,6 +20,7 @@ import { describedByOf, useWriteLock, useWriteLockReasonId } from '../operator/w
 import { ActButton } from './ActButton';
 import { ingredientFailureText, type IngredientOutcome } from './IngredientsSheet';
 import { AMOUNT_ERROR, BUSY_WHY, hasNoSizes, priceLabel } from './menu-text';
+import { useInnerForm } from './use-unsaved-guard';
 
 // Abschnitt „Extras und Aufpreise“ im Blatt eines Gerichts (Prototyp inhaber-speisekarte, FA-12): je Extra der
 // Aufpreis je Größe, geändert mit dem gemeinsamen „Speichern“ des Blatts; dazu ein Extra anlegen, entfernen und
@@ -140,8 +140,6 @@ export interface ExtrasSectionProps {
   readonly onExtra: (change: ExtraChange) => Promise<ExtraOutcome | null>;
   // Ein Formular oder eine Rückfrage ist offen: Das Blatt zeigt dann kein eigenes „Speichern“.
   readonly onFormChange: (open: boolean) => void;
-  // Escape bricht zuerst das offene Formular ab; `true`: Es war eins offen.
-  readonly escapeRef: MutableRefObject<() => boolean>;
   readonly onFieldKey: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
   // ID des Aufpreisfelds eines Extras, damit das Blatt nach einer Ablehnung dorthin springen kann.
   readonly fieldIdOf: (optionId: string, variantId: string) => string;
@@ -200,6 +198,12 @@ function newForm(): Form {
   };
 }
 
+// Solange etwas gesendet wird, zählt nichts als geändert.
+function isChanged(form: Form | null, anyBusy: boolean): boolean {
+  if (form?.kind !== 'new' || anyBusy) return false;
+  return [form.name, ...Object.values(form.prices)].some((text) => text !== '');
+}
+
 export function ExtrasSection({
   item,
   removed,
@@ -214,7 +218,6 @@ export function ExtrasSection({
   onBlocked,
   onExtra,
   onFormChange,
-  escapeRef,
   onFieldKey,
   fieldIdOf,
   otherFormWhy,
@@ -251,18 +254,13 @@ export function ExtrasSection({
     target.focus();
   });
 
-  const cancel = () => {
-    if (form === null) return;
-    setForm(null);
-    focusSoon(form.kind === 'ask' ? REMOVE_KEY(form.optionId) : ADD_KEY);
-  };
-
-  useEffect(() => {
-    escapeRef.current = () => {
-      if (form === null) return false;
-      cancel();
-      return true;
-    };
+  const cancel = useInnerForm({
+    open: formOpen,
+    dirty: isChanged(form, anyBusy),
+    cancel: () => {
+      setForm(null);
+      focusSoon(form?.kind === 'ask' ? REMOVE_KEY(form.optionId) : ADD_KEY);
+    },
   });
 
   const create = async (f: Extract<Form, { kind: 'new' }>) => {
