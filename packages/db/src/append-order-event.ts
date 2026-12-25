@@ -1,4 +1,11 @@
-import { type OrderEventInput, OrderEventInputSchema } from '@fluvo/schemas';
+import {
+  type Actor,
+  actorKindOf,
+  type OrderEventInput,
+  OrderEventInputSchema,
+  type OrderEventType,
+  OwnerLogEventTypeSchema,
+} from '@fluvo/schemas';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from './pool.js';
@@ -92,6 +99,14 @@ function normalizeSeq(seq: string | number | null): number | null {
   return typeof seq === 'number' ? seq : Number(seq);
 }
 
+// Der Betreiber handelt nie, ohne dass der Inhaber es in seinem Protokoll sieht (ADR 0075 Punkt 4). Eine Art, die dort
+// fehlt, ist mit ihm als Akteur ein Programmierfehler: Eine Route wurde fuer ihn freigeschaltet, ohne dass das Protokoll
+// ihre Ereignisse kennt. Der Wurf bricht die Transaktion ab, die Handlung findet nicht statt.
+function assertSeenByOwner(type: OrderEventType, actor: Actor): void {
+  if (actorKindOf(actor) !== 'operator' || OwnerLogEventTypeSchema.safeParse(type).success) return;
+  throw new Error(`appendOrderEvent: ${type} des Betreibers fehlt im Inhaber-Protokoll`);
+}
+
 export async function appendOrderEvent(
   tx: Tx,
   input: OrderEventInput,
@@ -100,6 +115,7 @@ export async function appendOrderEvent(
   const parsed = OrderEventInputSchema.parse(input);
   const type = parsed.type;
   const actor = parsed.actor;
+  assertSeenByOwner(type, actor);
   // Sonst waere eine Wiederholung mit grossgeschriebener UUID ein anderes Ereignis, und der Advisory-Lock
   // unten traefe einen anderen Schluessel.
   const orderId = parsed.order_id === undefined ? null : canonicalOrderId(parsed.order_id);

@@ -15,6 +15,11 @@ import {
   seedTenant,
   type DbClient,
 } from '@fluvo/db/testing';
+import {
+  OperatorSessionInfoSchema,
+  STAFF_ACCESS_NAME_HEADER,
+  staffAccessNameOf,
+} from '@fluvo/schemas';
 import { buildApp } from '../../src/app.js';
 import { STAFF_ACCESS_COOKIE_NAME } from '../../src/plugins/auth.js';
 import {
@@ -365,11 +370,17 @@ describe('two restaurants', () => {
     const beforeA = await eventsOf(a.tenantId);
 
     const cookie = await enter(h, account, a.tenantId);
+    const access = OperatorSessionInfoSchema.parse((await readSession(h, cookie)).json());
     const order = await h.app.inject({
       method: 'POST',
       url: '/api/orders',
       remoteAddress: SOURCE,
-      headers: { host: RESTAURANT_HOST, 'content-type': 'application/json', cookie },
+      headers: {
+        host: RESTAURANT_HOST,
+        'content-type': 'application/json',
+        cookie,
+        [STAFF_ACCESS_NAME_HEADER]: staffAccessNameOf(access),
+      },
       payload: JSON.stringify({
         order_type: 'takeaway',
         idempotency_key: `access-log-${randomUUID()}`,

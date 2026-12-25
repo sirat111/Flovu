@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { runAsTenant, type DbClient } from '@fluvo/db/testing';
+import { STAFF_ACCESS_NAME_HEADER, staffAccessNameOf } from '@fluvo/schemas';
 import { buildApp, type BuildAppOptions } from '../../src/app.js';
 import type { ApiDeps } from '../../src/deps.js';
 import { STAFF_ACCESS_COOKIE_NAME } from '../../src/plugins/auth.js';
@@ -25,6 +26,8 @@ export interface OperatorAccessApp {
   readonly app: FastifyInstance;
   readonly store: StaffAccessStore;
   readonly deps: ApiDeps;
+  // Je Zugriffs-Cookie der Name des Zugriffs, den die App mit jeder Anfrage nennt.
+  readonly names: Map<string, string>;
 }
 
 // `errorReporter` fängt den Meldeweg ab, etwa um zu zeigen, dass eine abgewiesene Fehlermeldung nichts meldet.
@@ -54,7 +57,7 @@ export function buildAppWithOperatorAccess(
       },
     },
   });
-  return { app, store, deps };
+  return { app, store, deps, names: new Map() };
 }
 
 export interface OperatorAccess {
@@ -64,6 +67,8 @@ export interface OperatorAccess {
   readonly actor: string;
   // Fertiger Cookie-Header-Wert für app.inject({ headers: { cookie } }).
   readonly cookie: string;
+  // Der Name des Zugriffs, wie die App ihn in ihren Anfragen nennt.
+  readonly name: string;
 }
 
 // Ticket anlegen und sofort einlösen; ohne Angabe ein frisches Konto je Zugriff.
@@ -79,22 +84,31 @@ export function openOperatorAccess(
   );
   const redeemed = redeemTicket(h.store, ticket, now);
   if (redeemed === null) throw new Error('test setup: ticket could not be redeemed');
-  return {
-    accountId,
-    tenantId,
-    actor: `operator:${accountId}`,
-    cookie: `${STAFF_ACCESS_COOKIE_NAME}=${redeemed.session}`,
-  };
+  const cookie = `${STAFF_ACCESS_COOKIE_NAME}=${redeemed.session}`;
+  const name = staffAccessNameOf({
+    tenant_id: tenantId,
+    access_started_at: redeemed.access.startedAt.toISOString(),
+  });
+  h.names.set(cookie, name);
+  return { accountId, tenantId, actor: `operator:${accountId}`, cookie, name };
 }
 
+// Eine Anfrage, wie die App sie schickt: im Zugriff des Betreibers mit dem Namen des Zugriffs, sonst ohne. `name` steht
+// für ein Fenster, das einen anderen Zugriff anzeigt als den, dessen Cookie der Browser trägt.
 export function postAs(
   h: OperatorAccessApp,
   cookie: string,
   url: string,
   payload: Record<string, unknown> = {},
   method: 'POST' | 'PUT' = 'POST',
+  name: string | undefined = h.names.get(cookie),
 ): Promise<LightMyRequestResponse> {
-  return h.app.inject({ method, url, headers: { cookie }, payload });
+  return h.app.inject({
+    method,
+    url,
+    headers: { cookie, ...(name === undefined ? {} : { [STAFF_ACCESS_NAME_HEADER]: name }) },
+    payload,
+  });
 }
 
 export interface StoredEvent {

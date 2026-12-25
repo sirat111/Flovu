@@ -1425,22 +1425,25 @@ describe('Personen-Sitzung in einem Tab, der im Betreiber-Zugriff lief', () => {
     expect(reloadPage).toHaveBeenCalledTimes(1);
   });
 
-  // Der Server weist „Zugriff beenden“ mit 403 ab, wenn der Browser nur noch das Cookie einer Person trägt, und löscht
-  // dabei den Merker: Dieser Browser ist nicht mehr im Zugriff, ein erneuter Versuch scheiterte gleich.
-  it('beginnt neu, wenn „Zugriff beenden“ abgewiesen wird, weil im Browser eine Person angemeldet ist', async () => {
+  // Der Server weist „Zugriff beenden“ mit 403 ab, wenn der Browser nur noch das Cookie einer Person trägt: Dieser
+  // Browser ist nicht mehr im Zugriff, ein erneuter Versuch scheiterte gleich. Das Fenster wechselt nicht still in die
+  // App dieser Person (ADR 0075, Nachtrag 2026-12-25).
+  it('sagt, dass das Fenster nicht mehr gilt, wenn beim Beenden im Browser eine Person angemeldet ist', async () => {
     const reloadPage = vi.fn<() => void>();
-    let markSet = true;
-    const h = renderApp({ extra: { reloadPage, readStaffAccessMark: () => markSet } });
+    const h = renderApp({ extra: { reloadPage } });
     await findOverview();
     const sessionsBefore = h.calls.getSession;
     h.endReply = { status: 'person_session' };
     h.reply = { status: 'ok', session: PERSON };
-    markSet = false;
 
     fireEvent.click(within(banner()).getByRole('button', END));
 
-    await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
-    expect(h.calls.getSession).toBeGreaterThan(sessionsBefore);
+    await screen.findByRole('heading', { level: 1, name: 'Dieses Fenster gilt nicht mehr' });
+    expect(screen.getByRole('link', { name: 'Neu laden und weiter' }).getAttribute('href')).toBe(
+      '/',
+    );
+    expect(h.calls.getSession).toBe(sessionsBefore);
+    expect(reloadPage).not.toHaveBeenCalled();
     expect(h.ends.count).toBe(1);
     expect(screen.queryByText(/hat nicht geklappt/)).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Zugriff beendet' })).toBeNull();

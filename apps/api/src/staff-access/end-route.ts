@@ -6,9 +6,8 @@ import {
 } from '../plugins/auth.js';
 import { ipThrottlePreHandler, type IpThrottle } from '../throttle.js';
 import { clearStaffAccessMark, clearStaffAccessMarkAlways } from './access-mark.js';
-import type { BeforeAccessCheck } from './before-access-check.js';
-import type { StaffAccessEnding } from './end-of-access.js';
-import type { StaffAccessStore } from './session-store.js';
+import { namedStaffAccess, refuseOtherStaffAccess } from './access-name.js';
+import { createLeaveStaffAccess, type LeaveStaffAccessOptions } from './leave-access.js';
 
 // „Zugriff beenden“ in der Restaurant-App (ADR 0075 Punkt 2, Nachtrag 2026-12-14 Punkt 2). Der Weg beendet die
 // Zugriffs-Sitzung im Speicher, schreibt ihr Ende ueber die hereingereichte Funktion ins Betreiber-Protokoll und raeumt
@@ -25,26 +24,20 @@ import type { StaffAccessStore } from './session-store.js';
 //
 // Der Weg kennt weder Betreiber-Code noch Datenbank. Eine Personen-Sitzung beendet hier nichts.
 //
+// Nennt die Anfrage einen anderen Zugriff als den laufenden, kommt sie aus einem Fenster, das noch ein anderes
+// Restaurant zeigt (Nachtrag 2026-12-25): Der laufende Zugriff geht weiter, und seine Cookies bleiben.
+//
 // Ohne Sitzungs-Hook ist der Weg oeffentlich; die Drossel je Quell-Adresse steht deshalb vor allem anderen, noch vor
 // dem Lesen des Bodys. Eine gebremste Anfrage beendet nichts, schreibt nichts ins Protokoll und aendert kein Cookie.
 
 export const STAFF_ACCESS_END_PATH = '/end';
 
-export interface StaffAccessEndOptions {
-  readonly store: StaffAccessStore;
-  // Ein Klick heisst `left`; war die Sitzung schon abgelaufen, macht die Ende-Stelle `expired` daraus. Das gilt auch,
-  // wenn die App nach einer 401 ueber diesen Weg aufraeumt.
-  readonly ending: Pick<StaffAccessEnding, 'end'>;
+export interface StaffAccessEndOptions extends LeaveStaffAccessOptions {
   readonly throttle: IpThrottle;
-  readonly now: () => Date;
-  // Laeuft vor dem Herausnehmen der Sitzung mit der Uhr der Anfrage. Ist die Betreiber-Sitzung des Kontos still
-  // abgelaufen, endet der Zugriff hier mit `operator_session_ended`, und der Weg findet keine Sitzung mehr; sonst stuende
-  // ein Klick danach als `left` im Protokoll. Wirft nicht; die Einhaengestelle reicht ihn mit `guardBeforeAccessCheck`
-  // herein.
-  readonly beforeAccessCheck?: BeforeAccessCheck;
 }
 
 export const staffAccessEndRoute: FastifyPluginAsync<StaffAccessEndOptions> = async (app, opts) => {
+  const leave = createLeaveStaffAccess(opts);
   app.addHook(
     'onRequest',
     ipThrottlePreHandler(opts.throttle, opts.now, 'staff_access.end_ip_cap'),
@@ -56,13 +49,12 @@ export const staffAccessEndRoute: FastifyPluginAsync<StaffAccessEndOptions> = as
       clearStaffAccessMark(request, reply);
       return reply.code(403).send({ error: 'forbidden' });
     }
-    const now = opts.now();
-    if (session !== undefined) opts.beforeAccessCheck?.(now);
-    const ended = session === undefined ? null : opts.store.endSession(session, now);
-    if (ended !== null) await opts.ending.end(ended, 'left');
+    const left =
+      session === undefined ? 'not_active' : await leave(session, namedStaffAccess(request));
+    if (left === 'other_access') return refuseOtherStaffAccess(reply);
     reply.clearCookie(STAFF_ACCESS_COOKIE_NAME, STAFF_ACCESS_COOKIE_OPTIONS);
     clearStaffAccessMarkAlways(reply);
-    if (ended === null) return reply.code(401).send({ error: 'unauthorized' });
+    if (left === 'not_active') return reply.code(401).send({ error: 'unauthorized' });
     return reply.code(204).send();
   });
 };

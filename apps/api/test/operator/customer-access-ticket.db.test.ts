@@ -15,6 +15,7 @@ import {
   OperatorCustomerResponseSchema,
   type OperatorCustomerAccessResponse,
 } from '@fluvo/schemas/operator-customers';
+import { STAFF_ACCESS_IDLE_MS } from '../../src/staff-access/session-store.js';
 import {
   accessCookieOf,
   accessPath,
@@ -34,6 +35,7 @@ import {
   seedDirectoryRestaurant,
   setCookies,
   signedIn,
+  signOut,
   SOURCE,
   STEP_MS,
   TOTP_KEY,
@@ -120,8 +122,62 @@ describe('the right code', () => {
     // Das Ticket reist nur im Body.
     expect(setCookies(res)).toEqual([]);
     expect(JSON.stringify(res.headers)).not.toContain(answer.ticket);
-    // Noch kein Zugriff: Der Beginn steht erst mit dem Einlösen im Protokoll.
-    expect((await auditOf(account.accountId)).at(-1)).toBe('operator.signed_in');
+    // Noch kein Zugriff: Im Protokoll steht die Anfrage, der Beginn erst mit dem Einlösen.
+    expect((await auditOf(account.accountId)).slice(-2)).toEqual([
+      'operator.signed_in',
+      `operator.customer_access_requested ${restaurantA.tenantId}`,
+    ]);
+  });
+
+  // Ein Zugriff, den niemand benutzt, bliebe sonst ohne Spur beim Konto: je Anfrage eine Zeile, auch wenn das Ticket
+  // verfällt oder ein neueres es ersetzt.
+  it('records every request once, used or not, with account and restaurant', async () => {
+    const h = harness();
+    const session = await signedIn(h);
+    const other = await signedIn(h);
+    await ticketFor(h, session, restaurantA.tenantId);
+    h.clock.advance(STEP_MS);
+    await ticketFor(h, session, restaurantB.tenantId);
+    h.clock.advance(STAFF_ACCESS_IDLE_MS);
+    const requested = [
+      `operator.customer_access_requested ${restaurantA.tenantId}`,
+      `operator.customer_access_requested ${restaurantB.tenantId}`,
+    ];
+    expect((await auditOf(session.account.accountId)).slice(-2)).toEqual(requested);
+    expect((await auditOf(other.account.accountId)).at(-1)).toBe('operator.signed_in');
+  });
+
+  // Ohne Spur kein Ticket: Die Anfrage steht im Protokoll, bevor das Ticket entsteht.
+  it('issues no ticket when the request cannot be recorded', async () => {
+    const h = harness({
+      customerAccess: {
+        recordRequest: async () => {
+          throw new Error('erfundene Stoerung des Protokolls');
+        },
+      },
+    });
+    const { account, cookie } = await signedIn(h);
+    const res = await askAccess(h, cookie, restaurantA.tenantId, codeOf(h, account));
+    expect(res.statusCode).toBe(500);
+    expect(h.issued).toEqual([]);
+    expect(h.store.storedKeys()).toEqual([]);
+  });
+
+  // Wer sich abmeldet, während die Anfrage eingetragen wird, bekommt kein Ticket mehr.
+  it('issues no ticket when the session ends while the request is being recorded', async () => {
+    let endSession: () => Promise<unknown> = async () => undefined;
+    const h = harness({
+      customerAccess: {
+        recordRequest: async () => {
+          await endSession();
+        },
+      },
+    });
+    const { account, cookie } = await signedIn(h);
+    endSession = () => signOut(h, cookie);
+    const res = await askAccess(h, cookie, restaurantA.tenantId, codeOf(h, account));
+    expect(res.statusCode).toBe(401);
+    expect(h.issued).toEqual([]);
   });
 
   // Regel 6: Das Ticket für A öffnet A und liest nichts von B, und umgekehrt.
@@ -143,8 +199,9 @@ describe('the right code', () => {
       expect(ids).not.toContain(other.orderId);
       expect((await restaurantGet(h, `/api/orders/${own.orderId}`, access)).statusCode).toBe(200);
       expect((await restaurantGet(h, `/api/orders/${other.orderId}`, access)).statusCode).toBe(404);
-      expect((await auditOf(session.account.accountId)).slice(-2)).toEqual([
+      expect((await auditOf(session.account.accountId)).slice(-3)).toEqual([
         'operator.signed_in',
+        `operator.customer_access_requested ${own.tenantId}`,
         `operator.customer_access_started ${own.tenantId}`,
       ]);
       opened.push({ own, other, access });

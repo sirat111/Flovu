@@ -1,5 +1,6 @@
 import {
   OwnerLogResponseSchema,
+  type OwnerLogActorFilter,
   type OwnerLogArea,
   type OwnerLogCursor,
   type OwnerLogResponse,
@@ -15,6 +16,8 @@ import { DEFAULT_TIMEOUT_MS, readParsed, timedRequest } from './http';
 export interface OwnerLogRequest {
   readonly area?: OwnerLogArea;
   readonly role?: UserRole;
+  // Nur, was der Betreiber getan hat.
+  readonly actor?: OwnerLogActorFilter;
   readonly limit?: number;
   readonly before?: OwnerLogCursor;
 }
@@ -34,6 +37,7 @@ function urlOf(request: OwnerLogRequest): string {
   const query = new URLSearchParams();
   if (request.area !== undefined) query.set('area', request.area);
   if (request.role !== undefined) query.set('role', request.role);
+  if (request.actor !== undefined) query.set('actor', request.actor);
   if (request.limit !== undefined) query.set('limit', String(request.limit));
   if (request.before !== undefined) {
     query.set('before_at', request.before.at);

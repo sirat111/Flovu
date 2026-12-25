@@ -7,6 +7,12 @@ import type {
 } from 'fastify';
 import { resolveSession } from '@fluvo/db';
 import type { OperatorPermission, UserRole } from '@fluvo/schemas';
+import {
+  nameOfStaffAccess,
+  namedStaffAccess,
+  refuseOtherStaffAccess,
+  refuseUnnamedStaffAccess,
+} from '../staff-access/access-name.js';
 import type { StaffAccess } from '../staff-access/session-store.js';
 import type { KeyedThrottleKey } from '../throttle.js';
 
@@ -67,7 +73,8 @@ export const STAFF_ACCESS_COOKIE_OPTIONS = {
 
 // Ein Zugriffs-Cookie, das neben einer Personen-Sitzung im Browser laege, sperrte die Person aus: Beide Cookies
 // zusammen weist der Sitzungs-Hook ab. Wer eine Personen-Sitzung beginnt oder beendet, raeumt es deshalb im Browser
-// weg, gleich ob der Zugriff gerade an ist. Die Zugriffs-Sitzung am Server bleibt davon unberuehrt.
+// weg, gleich ob der Zugriff gerade an ist. Die Zugriffs-Sitzung am Server beendet die Anmelderoute selbst
+// (`leave-access.ts`).
 export function clearStaffAccessCookie(request: FastifyRequest, reply: FastifyReply): void {
   if (request.cookies[STAFF_ACCESS_COOKIE_NAME] === undefined) return;
   reply.clearCookie(STAFF_ACCESS_COOKIE_NAME, STAFF_ACCESS_COOKIE_OPTIONS);
@@ -93,6 +100,9 @@ declare module 'fastify' {
     // Befugnis, mit der sich eine aendernde Route fuer die Zugriffs-Sitzung des Betreibers freischaltet; ohne Angabe
     // liest er nur.
     operatorAccess?: OperatorPermission;
+    // Im Zugriff auch ohne Angabe des angezeigten Zugriffs lesbar. Nur die Sitzungsabfrage: Aus ihrer Antwort erfaehrt
+    // die App erst, welchen Zugriff sie zeigt.
+    readableWithoutAccessName?: true;
   }
 }
 
@@ -167,6 +177,17 @@ export function operatorMay(permission: OperatorPermission): {
   return { config: { operatorAccess: permission } };
 }
 
+// Fuer welchen Zugriff eine Anfrage gedacht ist (ADR 0075 Nachtrag 2026-12-25): Nennt sie einen, muss es genau der der
+// Sitzung sein. Zu einer Personen-Sitzung passt keiner; ein Fenster des Betreibers handelte sonst als die Person, die
+// sich inzwischen im selben Browser angemeldet hat.
+function isForOtherAccess(auth: RequestAuth, named: string | undefined): boolean {
+  if (named === undefined) return false;
+  return (
+    auth.kind !== 'operator' ||
+    named !== nameOfStaffAccess({ tenantId: auth.tenantId, startedAt: auth.signedInAt })
+  );
+}
+
 export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (app, opts) => {
   // Unsigniert: das Sitzungs-Token ist selbst 256 Bit Zufall und wird serverseitig nachgeschlagen.
   await app.register(fastifyCookie);
@@ -217,16 +238,25 @@ export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (app, opt
       await reply.code(401).send({ error: 'unauthorized' });
       return;
     }
+    const named = namedStaffAccess(request);
+    if (isForOtherAccess(auth, named)) {
+      await refuseOtherStaffAccess(reply);
+      return;
+    }
     request.auth = auth;
+    if (auth.kind !== 'operator') return;
+    const { operatorAccess, readableWithoutAccessName } = request.routeOptions.config;
     // Nur lesen als Standard, hier im Hook und damit fuer jede Route, auch kuenftige: Was der Betreiber aendern darf,
     // schaltet jede Route einzeln frei (ADR 0075 Punkt 3). Eine Route, die niemand eingeordnet hat, bleibt ihm
     // damit verschlossen, auch die gesperrten Handlungen an Personen, Fristen und Kasse.
-    if (
-      auth.kind === 'operator' &&
-      !READ_METHODS.has(request.method) &&
-      request.routeOptions.config.operatorAccess === undefined
-    ) {
+    if (!READ_METHODS.has(request.method) && operatorAccess === undefined) {
       await reply.code(403).send({ error: 'forbidden' });
+      return;
+    }
+    // Nur fuer ein Fenster, das sagt, welchen Zugriff es zeigt. Auch beim Lesen: Das Fenster einer Person, in deren
+    // Browser der Betreiber inzwischen hineinging, zeigte sonst die Daten des betretenen Restaurants als die eigenen.
+    if (named === undefined && readableWithoutAccessName !== true) {
+      await refuseUnnamedStaffAccess(reply);
     }
   };
   app.decorate('requireSession', requireSession);

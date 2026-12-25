@@ -1,4 +1,9 @@
-import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from 'fastify';
+import type {
+  FastifyPluginAsync,
+  FastifyReply,
+  FastifyRequest,
+  preHandlerAsyncHookHandler,
+} from 'fastify';
 import { listPeopleForDevice, signIn, signOut, SESSION_LIFETIME_MS } from '@fluvo/core';
 import { hashAuthToken } from '@fluvo/db';
 import {
@@ -9,8 +14,14 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { checkRejection, checkReply, parseBody, sendOutcome } from '../http-result.js';
-import { clearStaffAccessCookie, COOKIE_NAME, SESSION_COOKIE_OPTIONS } from '../plugins/auth.js';
+import {
+  clearStaffAccessCookie,
+  COOKIE_NAME,
+  SESSION_COOKIE_OPTIONS,
+  STAFF_ACCESS_COOKIE_NAME,
+} from '../plugins/auth.js';
 import { clearStaffAccessMark } from '../staff-access/access-mark.js';
+import type { LeaveStaffAccess } from '../staff-access/leave-access.js';
 import { throttlePreHandler, type Throttle } from '../throttle.js';
 
 // Anmeldung (ADR 0025): falscher PIN, unbekannte Person und unbekanntes Geraet ergeben dasselbe
@@ -23,6 +34,8 @@ export interface AuthRoutesOptions {
   readonly throttle: Throttle;
   // Stufe je Quell-IP, geteilt mit dem Einloesen von Einladungen.
   readonly throttleByIp: preHandlerAsyncHookHandler;
+  // Beendet den Zugriff des Betreibers, der in diesem Browser noch laeuft; fehlt, wenn der Zugriff aus ist.
+  readonly leaveStaffAccess?: LeaveStaffAccess;
 }
 
 // `device_token` aus dem Body lesen, ohne `as`-Cast: `in`-Pruefung verengt die Form, danach ist das Feld
@@ -53,6 +66,16 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
   // Restaurants gesperrt. So endet sie vor Token-Hash, Datenbank und geteiltem Deckel.
   const preHandler = [opts.throttleByIp, throttleByDevice];
 
+  // Wer sich in diesem Browser als Person an- oder abmeldet, verlaesst den Zugriff des Betreibers (ADR 0075 Nachtrag
+  // 2026-12-25): Er endet am Server und in beiden Protokollen als verlassen, nicht erst mit seinem Leerlauf. Nur nach
+  // einer gueltigen Anmeldung; ein falscher PIN beendet nichts.
+  async function endStaffAccess(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const session = request.cookies[STAFF_ACCESS_COOKIE_NAME];
+    if (session !== undefined) await opts.leaveStaffAccess?.(session);
+    clearStaffAccessCookie(request, reply);
+    clearStaffAccessMark(request, reply);
+  }
+
   app.post('/auth/login', { preHandler }, async (request, reply) => {
     const body = await parseBody(SignInBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -80,8 +103,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
       ...SESSION_COOKIE_OPTIONS,
       maxAge: maxAgeSeconds,
     });
-    clearStaffAccessCookie(request, reply);
-    clearStaffAccessMark(request, reply);
+    await endStaffAccess(request, reply);
     return reply.code(200).send(checked.data);
   });
 
@@ -101,7 +123,10 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
   app.post('/auth/logout', async (request, reply) => {
     const token = request.cookies[COOKIE_NAME];
     if (token === undefined) {
+      // Ging der Betreiber in diesem Browser hinein, ist das Cookie der Person schon weg; ihr noch offenes Fenster
+      // meldet sich trotzdem ab, und danach darf hier kein Zugriff weiterlaufen.
       reply.clearCookie(COOKIE_NAME, SESSION_COOKIE_OPTIONS);
+      await endStaffAccess(request, reply);
       return reply.code(401).send({ error: 'unauthorized' });
     }
 
@@ -111,8 +136,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
     // das `clearCookie` nach dem `await`, sodass Client und Sitzungszustand nicht auseinanderlaufen.
     const result = await signOut(token);
     reply.clearCookie(COOKIE_NAME, SESSION_COOKIE_OPTIONS);
-    clearStaffAccessCookie(request, reply);
-    clearStaffAccessMark(request, reply);
+    await endStaffAccess(request, reply);
     if (!result.ok) return reply.code(401).send({ error: 'unauthorized' });
     return reply.code(204).send();
   });

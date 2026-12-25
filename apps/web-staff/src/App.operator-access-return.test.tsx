@@ -21,6 +21,7 @@ const TENANT = '0d0d0d0d-0000-4000-8000-00000000a095';
 const OTHER_TENANT = '0d0d0d0d-0000-4000-8000-00000000b095';
 const RETURN_URL = `https://betreiber.flovu.test/kunden/${TENANT}`;
 const END = { name: 'Zugriff beenden' } as const;
+const OTHER_WINDOW = 'Dieses Fenster gilt nicht mehr';
 const BANNER = { name: 'Betreiber-Zugriff' } as const;
 
 const OPERATOR: OperatorSessionInfo = {
@@ -317,15 +318,10 @@ describe('Zugriff beenden: kein Rückweg ohne Ende', () => {
     const h = renderAccess();
     await shown();
     h.endReply = { status: 'person_session' };
-    // Der Neustart liest die Sitzung neu; der neue Name im Balken zeigt, dass er gelaufen ist.
-    h.reply = {
-      status: 'ok',
-      session: { ...OPERATOR, restaurant: { name: 'Pizzeria Neustart (erfunden)' } },
-    };
 
     fireEvent.click(within(banner()).getByRole('button', END));
     await settled(h);
-    await screen.findByText('Betreiber-Zugriff auf Pizzeria Neustart (erfunden).');
+    await screen.findByRole('heading', { level: 1, name: OTHER_WINDOW });
     await act(async () => undefined);
 
     expect(h.leaves).toEqual([]);
@@ -688,16 +684,12 @@ describe('Zugriff beenden: Ablauf während des Beendens, Aufräumen ohne Warten'
     expect(h.pathsAtLeave).toEqual(['/zugriff/abgelaufen']);
   });
 
-  it('beginnt nach einer 401 während des Beendens bei 403 neu, ohne Rückweg und ohne zweites Beenden', async () => {
+  it('sagt nach einer 401 während des Beendens bei 403, dass das Fenster nicht mehr gilt, ohne Rückweg und zweites Beenden', async () => {
     const h = renderAccess();
     const end = await expiresWhileEnding(h);
-    h.reply = {
-      status: 'ok',
-      session: { ...OPERATOR, restaurant: { name: 'Pizzeria Neustart (erfunden)' } },
-    };
 
     await act(async () => end.resolve({ status: 'person_session' }));
-    await screen.findByText('Betreiber-Zugriff auf Pizzeria Neustart (erfunden).');
+    await screen.findByRole('heading', { level: 1, name: OTHER_WINDOW });
     await act(async () => undefined);
 
     expect(h.leaves).toEqual([]);

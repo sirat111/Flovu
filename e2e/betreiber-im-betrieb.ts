@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { createOperatorAccount } from './betreiber-konto.js';
+import { createOperatorAccount, type OperatorAccount } from './betreiber-konto.js';
 
 // Der Betreiber im Betrieb eines Restaurants (ADR 0075) als Ausgangspunkt für Browser-Tests der Restaurant-App: vom
 // Betreiber-Bereich über die erneute Code-Abfrage bis in die App. Den Weg selbst prüft `betreiber-zugriff.spec.ts`.
@@ -11,14 +11,25 @@ export const LOCK_REASON = 'Im Betreiber-Zugriff gesperrt.';
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
-// Anmelden, Seite des Restaurants, „In den Betrieb gehen“, Code erneut; gibt die Herkunft der Restaurant-App zurück.
-export async function enterRestaurant(page: Page, restaurant: string): Promise<string> {
+// Ein frisches Konto, angemeldet im Betreiber-Bereich.
+export async function signInAsOperator(page: Page): Promise<OperatorAccount> {
   const account = createOperatorAccount();
   await page.goto('/');
   await page.getByLabel('Anmeldename').fill(account.login);
   await page.getByLabel('Passwort').fill(account.password);
   await page.getByLabel('Code', { exact: true }).fill(account.code());
   await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Alle Restaurants' })).toBeVisible();
+  return account;
+}
+
+// Angemeldet auf der Übersicht: Seite des Restaurants, „In den Betrieb gehen“, Code erneut; gibt die Herkunft der
+// Restaurant-App zurück.
+export async function goIntoRestaurant(
+  page: Page,
+  restaurant: string,
+  code: string,
+): Promise<string> {
   await page
     .getByRole('table', { name: 'Alle Restaurants' })
     .getByRole('link', { name: restaurant })
@@ -31,7 +42,7 @@ export async function enterRestaurant(page: Page, restaurant: string): Promise<s
   const redeemed = page.waitForResponse((response) =>
     response.url().endsWith('/api/staff-access/redeem'),
   );
-  await form.getByRole('textbox', { name: 'Code' }).fill(account.code());
+  await form.getByRole('textbox', { name: 'Code' }).fill(code);
   await form.getByRole('button', { name: 'Betrieb öffnen' }).click();
   const origin = new URL((await redeemed).url()).origin;
   await page.waitForURL(`${origin}/**`);
@@ -39,6 +50,11 @@ export async function enterRestaurant(page: Page, restaurant: string): Promise<s
     `Betreiber-Zugriff auf ${restaurant}.`,
   );
   return origin;
+}
+
+export async function enterRestaurant(page: Page, restaurant: string): Promise<string> {
+  const account = await signInAsOperator(page);
+  return goIntoRestaurant(page, restaurant, account.code());
 }
 
 // Bild der ganzen Seite in den Ergebnis-Ordner des Laufs.

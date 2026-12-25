@@ -144,6 +144,16 @@ describe('restaurant host name never serves the operator app', () => {
     expect(res.body).not.toContain(OPERATOR_MARKER);
   });
 
+  // Zeichen, die in einem Routen-Muster etwas bedeuten, sind in einer Adresse nur Zeichen.
+  it.each(['/:a(', '/*x', '/kunden/:id(', '/%3Aa('])(
+    'answers %s like any unknown page path',
+    async (url) => {
+      const res = await get(RESTAURANT_HOST, url);
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toBe(restaurantIndex);
+    },
+  );
+
   it('still serves the files of the restaurant app under the restaurant host name', async () => {
     const asset = await get(RESTAURANT_HOST, '/assets/app.js');
     expect(asset.statusCode).toBe(200);

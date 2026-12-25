@@ -9,8 +9,16 @@ import { hostNameOf } from '../proxy.js';
 export const OPERATOR_API_PREFIX = '/api/operator';
 const API_PREFIX = '/api';
 
-function pathOf(url: string): string {
-  return url.split('?', 1)[0] ?? '';
+// Der Pfad einer Anfrage, wie der Router ihn liest: Er nimmt auch eine ganze Adresse statt eines Pfads an, trennt bei
+// `?` und `#` und entschluesselt die Prozent-Schreibweise genau einmal. Eine kaputte Kodierung findet auch beim Router
+// keinen Weg und bleibt, wie sie ist.
+export function pathOf(url: string): string {
+  const path = url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '').split(/[?#]/, 1)[0] ?? '';
+  try {
+    return decodeURI(path);
+  } catch {
+    return path;
+  }
 }
 
 export function isOperatorPath(url: string): boolean {
@@ -78,16 +86,22 @@ export function areaConstraint(operatorHost: string): ConstraintStrategy {
 
 // Erster Schritt nach Tuersteher- und Namens-Sperre, vor Drosseln, Sitzung und Datenbank. Unter dem Betreiber-Namen
 // kommen nur Betreiber-Wege und Seitenaufrufe (GET/HEAD ausserhalb /api) weiter; welche Datei oder App-Huelle sie
-// bekommen, entscheiden die Bereichs-Bedingung und der 404-Handler. Den Pfad vergleicht er wortwoertlich; eine anders
-// kodierte Schreibweise faellt unter dem Betreiber-Namen damit auf 404. Dass eine solche Schreibweise unter dem
-// Restaurant-Namen keinen Betreiber-Weg erreicht, prueft zusaetzlich der Betreiber-Teil selbst (`routes.ts`).
+// bekommen, entscheiden die Bereichs-Bedingung und der 404-Handler.
+//
+// Ob eine Anfrage einem Bereich gehoert, sagt zuerst der Weg, den der Router fuer sie gefunden hat: Damit ist gleich,
+// wie die Adresse geschrieben ist (`/%61pi/orders` ist `/api/orders`). Der gelesene Pfad kommt dazu, weil eine Anfrage
+// ohne Treffer keinen Weg hat. Widersprechen sich beide, zaehlt der strengere: unter dem Betreiber-Namen muessen beide
+// passen, unter dem Restaurant-Namen darf keiner auf den Betreiber-Bereich zeigen. Zusaetzlich prueft der
+// Betreiber-Teil seinen Namen selbst (`routes.ts`).
 export function createOperatorHostSplit(operatorHost: string) {
   return async (request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | void> => {
-    const operatorPath = isOperatorPath(request.url);
+    const route = request.routeOptions.url;
+    const spellings = route === undefined ? [request.url] : [route, request.url];
     if (!isOperatorHost(request, operatorHost)) {
-      return operatorPath ? sendNotFound(reply) : undefined;
+      return spellings.some(isOperatorPath) ? sendNotFound(reply) : undefined;
     }
-    const page = (request.method === 'GET' || request.method === 'HEAD') && !isApiPath(request.url);
-    return operatorPath || page ? undefined : sendNotFound(reply);
+    const page =
+      (request.method === 'GET' || request.method === 'HEAD') && !spellings.some(isApiPath);
+    return spellings.every(isOperatorPath) || page ? undefined : sendNotFound(reply);
   };
 }

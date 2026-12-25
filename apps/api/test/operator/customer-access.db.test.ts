@@ -34,6 +34,7 @@ import {
 } from '../../src/staff-access/session-store.js';
 import { seedSignedInSession, type SessionFixture } from '../helpers/auth-fixture.js';
 import { movableClock, type MovableClock } from '../helpers/clock.js';
+import { accessNameHeader } from '../helpers/staff-access-name.js';
 
 // Zugriff des Betreibers auf den Betrieb eines Restaurants gegen echtes PostgreSQL (ADR 0075 Punkt 2 und 5, Nachtrag
 // 2026-12-14 Punkt 2 und 5). Der Weg ist der normale Restaurant-Weg: `withTenant` mit der Rolle `fluvo_app` und RLS;
@@ -187,10 +188,15 @@ function accessCookieOf(res: LightMyRequestResponse): string {
 const sessionValueOf = (cookie: string): string =>
   decodeURIComponent(cookie.slice(STAFF_ACCESS_COOKIE_NAME.length + 1));
 
+// Je Zugriffs-Cookie die Angabe, mit der das Fenster der App ihn nennt.
+const accessNames = new Map<string, Record<string, string>>();
+
 async function enter(h: Harness, account: Account, tenantId: string): Promise<string> {
   const res = await redeem(h, await issueTicket(h, account, tenantId));
   expect(res.statusCode).toBe(303);
-  return accessCookieOf(res);
+  const cookie = accessCookieOf(res);
+  accessNames.set(cookie, accessNameHeader(tenantId, h.clock.deps.now()));
+  return cookie;
 }
 
 function read(h: Harness, url: string, cookie: string): Promise<LightMyRequestResponse> {
@@ -198,7 +204,7 @@ function read(h: Harness, url: string, cookie: string): Promise<LightMyRequestRe
     method: 'GET',
     url,
     remoteAddress: SOURCE,
-    headers: { host: RESTAURANT_HOST, cookie },
+    headers: { host: RESTAURANT_HOST, cookie, ...accessNames.get(cookie) },
   });
 }
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { OwnerLogArea, OwnerLogCursor, OwnerLogEntry } from '@fluvo/schemas';
 import { OWNER_LOG_AREA } from '@fluvo/schemas';
-import type { OwnerLogApi } from '../api/owner-log';
+import type { OwnerLogApi, OwnerLogRequest } from '../api/owner-log';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
 import {
@@ -37,12 +37,13 @@ const LOAD_SUBJECT = { name: 'Das Protokoll', plural: false, pronoun: 'Es' } as 
 
 // Protokoll des Inhabers (Prototyp inhaber-protokoll, FA-12, FA-18, FA-13, FA-23): wer wann was an Karte, Zeiten,
 // Zonen und Personen geändert hat, vor allem die Annahme mit ihren Betriebsrechten, und was an Bestellungen geschah
-// (Storno, Änderung, nicht abgeholt, Preis von Hand), dazu, wann der Betreiber im Betrieb war (ADR 0075 Punkt 4). Nur
-// lesen; eine Bestell-Zeile öffnet die Bestellung zum Lesen.
+// (Storno, Änderung, nicht abgeholt, Preis von Hand), dazu alles, was der Betreiber im Betrieb getan hat (ADR 0075
+// Punkt 4). Nur lesen; eine Bestell-Zeile öffnet die Bestellung zum Lesen.
 // Ältere Änderungen kommen seitenweise über „Mehr laden“.
 
-// Gewählter Bereich der Seite; der Rahmen merkt ihn sich für den Weg zurück aus einer Bestellung.
-export type OwnerLogAreaChoice = 'all' | OwnerLogArea;
+// Gewählter Bereich der Seite; der Rahmen merkt ihn sich für den Weg zurück aus einer Bestellung. „Betreiber“ geht quer
+// über die Bereiche: alles, was er getan hat, samt Beginn und Ende seiner Zugriffe.
+export type OwnerLogAreaChoice = 'all' | 'operator' | Exclude<OwnerLogArea, 'operator_access'>;
 type AreaChoice = OwnerLogAreaChoice;
 
 const AREAS: readonly { readonly id: AreaChoice; readonly label: string }[] = [
@@ -52,8 +53,13 @@ const AREAS: readonly { readonly id: AreaChoice; readonly label: string }[] = [
   { id: 'hours_zones', label: 'Zeiten und Zonen' },
   { id: 'ki_stop', label: 'KI und Stopp' },
   { id: 'people', label: 'Personen und Geräte' },
-  { id: 'operator_access', label: 'Betreiber-Zugriff' },
+  { id: 'operator', label: 'Betreiber' },
 ];
+
+function filterOf(choice: AreaChoice): Pick<OwnerLogRequest, 'area' | 'actor'> {
+  if (choice === 'all') return {};
+  return choice === 'operator' ? { actor: 'operator' } : { area: choice };
+}
 
 const AREA_ICON: Readonly<Record<OwnerLogArea, ReactNode>> = {
   orders: <ListIcon />,
@@ -207,7 +213,7 @@ function OwnerLogPage({
     async (choice: AreaChoice) => {
       loadSeqRef.current += 1;
       const seq = loadSeqRef.current;
-      const result = await api.readLog(choice === 'all' ? {} : { area: choice });
+      const result = await api.readLog(filterOf(choice));
       if (seq !== loadSeqRef.current) return;
       if (result.status === 'ok') {
         if (announceRef.current) {
@@ -285,10 +291,7 @@ function OwnerLogPage({
     const shown = state;
     const before = state.next;
     setMoreBusy(true);
-    const result = await api.readLog({
-      ...(shown.area === 'all' ? {} : { area: shown.area }),
-      before,
-    });
+    const result = await api.readLog({ ...filterOf(shown.area), before });
     setMoreBusy(false);
     // Inzwischen anderer Bereich oder neu geladen: Dieses Ergebnis gehört nicht mehr dazu.
     if (seq !== loadSeqRef.current) return;

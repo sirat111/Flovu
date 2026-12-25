@@ -5,7 +5,12 @@ import { totpCodeAt, totpStepAt } from '@fluvo/core/operator-auth';
 import { createTenant } from '@fluvo/db/maintenance';
 import { sql, withOperator } from '@fluvo/db/operator';
 import { seedAlwaysOpen, seedCategory, seedOrderableItem, type DbClient } from '@fluvo/db/testing';
-import type { ErrorReport } from '@fluvo/schemas';
+import {
+  OperatorSessionInfoSchema,
+  STAFF_ACCESS_NAME_HEADER,
+  staffAccessNameOf,
+  type ErrorReport,
+} from '@fluvo/schemas';
 import { buildApp, type BuildAppOptions } from '../../src/app.js';
 import { STAFF_ACCESS_COOKIE_NAME } from '../../src/plugins/auth.js';
 import {
@@ -52,6 +57,10 @@ export interface HarnessOptions {
   readonly access?: boolean;
   readonly logLevel?: 'warn' | 'info' | 'debug';
   readonly operator?: Partial<NonNullable<BuildAppOptions['operator']>>;
+  // Weitere Angaben zum Zugriff, neben Herkunft und Speicher.
+  readonly customerAccess?: Partial<
+    NonNullable<NonNullable<BuildAppOptions['operator']>['customerAccess']>
+  >;
 }
 
 export function harness(options: HarnessOptions = {}): Harness {
@@ -80,7 +89,15 @@ export function harness(options: HarnessOptions = {}): Harness {
       host: OPERATOR_HOST,
       port: 443,
       totpKey: TOTP_KEY,
-      ...(access ? { customerAccess: { restaurantOrigin: RESTAURANT_ORIGIN, store } } : {}),
+      ...(access
+        ? {
+            customerAccess: {
+              restaurantOrigin: RESTAURANT_ORIGIN,
+              store,
+              ...options.customerAccess,
+            },
+          }
+        : {}),
       ...options.operator,
     },
   });
@@ -237,17 +254,25 @@ export function redeem(
 export const accessCookieOf = (res: LightMyRequestResponse): string =>
   cookieOf(res, STAFF_ACCESS_COOKIE_NAME);
 
-export function restaurantGet(
+const SESSION_URL = '/api/session';
+
+// Liest wie die App: Im Zugriff fragt sie zuerst die Sitzung und nennt ihn danach mit jeder Anfrage.
+export async function restaurantGet(
   h: Harness,
   url: string,
   cookie: string,
 ): Promise<LightMyRequestResponse> {
-  return h.app.inject({
-    method: 'GET',
-    url,
-    remoteAddress: SOURCE,
-    headers: { host: RESTAURANT_HOST, cookie },
-  });
+  const get = (target: string, name: Record<string, string> = {}) =>
+    h.app.inject({
+      method: 'GET',
+      url: target,
+      remoteAddress: SOURCE,
+      headers: { host: RESTAURANT_HOST, cookie, ...name },
+    });
+  if (url === SESSION_URL || !cookie.startsWith(`${STAFF_ACCESS_COOKIE_NAME}=`)) return get(url);
+  const session = OperatorSessionInfoSchema.safeParse((await get(SESSION_URL)).json());
+  if (!session.success) return get(url);
+  return get(url, { [STAFF_ACCESS_NAME_HEADER]: staffAccessNameOf(session.data) });
 }
 
 export interface AccountState {

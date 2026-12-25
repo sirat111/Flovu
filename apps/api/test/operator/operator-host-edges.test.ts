@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -145,5 +146,98 @@ describe('operator host name with a trailing dot', () => {
     });
     expect(res.statusCode).toBe(421);
     expect(res.body).not.toContain(OPERATOR_MARKER);
+  });
+});
+
+// Der Router entschlüsselt die Prozent-Schreibweise eines Pfads, bevor er den Weg sucht, und nimmt auch eine ganze
+// Adresse statt eines Pfads an. Die Aufteilung nach Rechnername sieht deshalb denselben Weg wie der Router, gleich wie
+// die Adresse geschrieben ist.
+describe('paths written differently', () => {
+  const RESTAURANT_HOST = 'app.flovu.test';
+  const onApp = (): FastifyInstance =>
+    build({
+      staticDir: restaurantDir,
+      operator: { host: OPERATOR_HOST, port: 443, totpKey: TOTP_KEY, staticDir: operatorDir },
+    });
+
+  const RESTAURANT_PATHS = [
+    '/%61pi/orders',
+    '/%61pi/session',
+    '/api/%6frders',
+    '/%61%70%69/auth/people?x=1',
+    '/%61pi/health',
+    '/%61pi',
+    '/%61pi/not-a-route',
+  ];
+
+  it.each(RESTAURANT_PATHS)('answers GET %s under the operator host name with 404', async (url) => {
+    expectPlainNotFound(await get(onApp(), OPERATOR_HOST, url));
+  });
+
+  it.each(['/%61pi/orders', '/%61pi/auth/login', '/api/%61uth/login', '/%61pi/staff-access/end'])(
+    'answers POST %s under the operator host name with 404',
+    async (url) => {
+      const res = await onApp().inject({
+        method: 'POST',
+        url,
+        headers: { host: OPERATOR_HOST, origin: `https://${OPERATOR_HOST}` },
+        payload: {},
+      });
+      expectPlainNotFound(res);
+    },
+  );
+
+  it.each(['/%61pi/operator/session', '/api/%6fperator/session', '/api/oper%61tor/customers'])(
+    'answers %s under the restaurant host name with 404',
+    async (url) => {
+      expectPlainNotFound(await get(onApp(), RESTAURANT_HOST, url));
+    },
+  );
+
+  // Gegenprobe: Dieselben Schreibweisen erreichen unter dem richtigen Namen ihren Weg.
+  it('reaches the same route under its own host name', async () => {
+    const a = onApp();
+    expect((await get(a, RESTAURANT_HOST, '/%61pi/orders')).statusCode).toBe(401);
+    expect((await get(a, OPERATOR_HOST, '/%61pi/operator/session')).statusCode).toBe(401);
+  });
+
+  it('answers an unknown api path with 404 under both names, never with an app', async () => {
+    const a = onApp();
+    for (const host of [RESTAURANT_HOST, OPERATOR_HOST]) {
+      expectPlainNotFound(await get(a, host, '/%61pi/not-a-route'));
+    }
+  });
+
+  it('still serves pages whose path carries encoded characters', async () => {
+    const a = onApp();
+    const operatorPage = await get(a, OPERATOR_HOST, '/kunden/%61');
+    expect(operatorPage.statusCode).toBe(200);
+    expect(operatorPage.body).toBe(operatorIndex);
+    const restaurantPage = await get(a, RESTAURANT_HOST, '/%C3%BCbersicht');
+    expect(restaurantPage.statusCode).toBe(200);
+    expect(restaurantPage.body).toBe(restaurantIndex);
+  });
+
+  it('sees through a request that names a whole address instead of a path', async () => {
+    const a = onApp();
+    await a.listen({ host: '127.0.0.1', port: 0 });
+    const address = a.server.address();
+    if (address === null || typeof address === 'string') throw new Error('test setup: no port');
+    const statusOf = (path: string, host: string): Promise<number | undefined> =>
+      new Promise((resolve, reject) => {
+        const req = request({ host: '127.0.0.1', port: address.port, path, headers: { host } });
+        req.on('response', (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        });
+        req.on('error', reject);
+        req.end();
+      });
+    expect(await statusOf(`http://${OPERATOR_HOST}/api/orders`, OPERATOR_HOST)).toBe(404);
+    expect(await statusOf(`http://${RESTAURANT_HOST}/api/operator/session`, RESTAURANT_HOST)).toBe(
+      404,
+    );
+    // Gegenprobe: Unter dem Restaurant-Namen antwortet der Weg.
+    expect(await statusOf(`http://${RESTAURANT_HOST}/api/orders`, RESTAURANT_HOST)).toBe(401);
   });
 });

@@ -3,7 +3,7 @@ import { createStaffAccessApi } from './staff-access';
 
 // „Zugriff beenden“ des Betreibers im Betrieb (ADR 0075): der einzige ändernde Weg, den diese Sitzung gehen darf.
 // 204 heißt beendet, 401 heißt, es gab keinen Zugriff (mehr), 403 heißt, im Browser ist nur noch eine Person
-// angemeldet; alles andere ist ein Fehler mit typisiertem Ergebnis,
+// angemeldet, 412 heißt, im Browser läuft inzwischen ein anderer Zugriff; alles andere ist ein Fehler mit typisiertem Ergebnis,
 // nichts wird geworfen. `fetch` wird hereingereicht.
 
 interface RecordedCall {
@@ -62,6 +62,13 @@ describe('web-staff API layer: endAccess', () => {
     expect(await api401.endAccess()).toEqual({ status: 'not_active' });
     expect(await api403.endAccess()).toEqual({ status: 'person_session' });
     expect(await api500.endAccess()).toEqual({ status: 'error' });
+  });
+
+  it('maps 412 to other_access: another access runs in this browser and goes on', async () => {
+    const api = createStaffAccessApi(
+      stubFetch(() => new Response(null, { status: 412 })).fetchImpl,
+    );
+    expect(await api.endAccess()).toEqual({ status: 'other_access' });
   });
 
   it('maps a rejected fetch to network and our own abort to timeout', async () => {

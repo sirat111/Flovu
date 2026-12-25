@@ -6,11 +6,12 @@
 // (`transport`): eine HTTP-Antwort unter 500 als `answered`, 5xx als `server_error`, Ablehnung oder
 // Zeitlimit als `unreachable`; ein Abbruch durch den Aufrufer nicht. Kam der Kopf, haengt aber der
 // Koerper bis zum Zeitlimit, traegt die Verbindung nicht: nach `answered` bzw. `server_error` folgt dann
-// zusaetzlich `unreachable`.
+// zusaetzlich `unreachable`. Im Betreiber-Zugriff nennt jede Anfrage den angezeigten Zugriff (`staff-access-name.ts`).
 
 import { readReply, type ReplySchema } from '@fluvo/schemas/read-reply';
 import type { TransportSignal } from '../connectivity/transport-signal';
 import { clientRouteOf, reportClientError } from '../error-report/client-error-report';
+import { withStaffAccessName } from './staff-access-name';
 
 export type TransportFailure =
   { readonly status: 'timeout' } | { readonly status: 'network' } | { readonly status: 'error' };
@@ -48,6 +49,8 @@ export async function timedRequest<T>(
 ): Promise<T | TransportFailure> {
   // Schon abgebrochen: keine Anfrage hinausschicken (ein spaeter angehaengter Hoerer feuerte nie).
   if (cancel?.aborted === true) return { status: 'timeout' };
+  const named = withStaffAccessName(init);
+  let answeredWith: number | null = null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   // Abbruch durch den Aufrufer, eigens gemerkt: er wird dem Verbindungszustand nicht gemeldet.
@@ -60,12 +63,13 @@ export async function timedRequest<T>(
   try {
     let res: Response;
     try {
-      res = await fetchImpl(url, { ...init, signal: controller.signal });
+      res = await fetchImpl(url, { ...named.init, signal: controller.signal });
     } catch {
       // Ein Abbruch durch den Aufrufer (etwa ein neuerer Anfang der Straßensuche) sagt nichts über das Netz.
       if (!cancelledByCaller) transport?.report('unreachable');
       return controller.signal.aborted ? { status: 'timeout' } : { status: 'network' };
     }
+    answeredWith = res.status;
     transport?.report(res.status >= 500 && res.status <= 599 ? 'server_error' : 'answered');
     // Unser Zeitlimit brach das Lesen des Koerpers ab: die Verbindung traegt nicht.
     const bodyTimedOut = (): TransportFailure => {
@@ -88,6 +92,8 @@ export async function timedRequest<T>(
   } finally {
     clearTimeout(timer);
     cancel?.removeEventListener('abort', onCancel);
+    // Erst nach dem Lesen: Der Aufrufer kennt den Ausgang, bevor die Ansicht wechselt.
+    if (answeredWith !== null) named.answered(answeredWith);
   }
 }
 

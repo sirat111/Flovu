@@ -38,6 +38,7 @@ import {
   seedReprintRestaurant,
   type ReprintRestaurant,
 } from './helpers/reprint-route-fixture.js';
+import { accessNameHeader } from './helpers/staff-access-name.js';
 import { redeemTicket } from './helpers/staff-access-redeem.js';
 
 // `GET /api/live/stream` (ADR 0076) ueber einen echten HTTP-Port: Die Leitung sagt nur „neu laden“, nie was. NOTIFY umgeht
@@ -256,6 +257,7 @@ describe('GET /api/live/stream', () => {
       });
       const refused = await openLine(port, {
         cookie: `${STAFF_ACCESS_COOKIE_NAME}=${redeemed.session}`,
+        ...accessNameHeader(shop.tenantId, NOW),
       });
       lines.push(refused);
       expect(refused.status).toBe(403);
