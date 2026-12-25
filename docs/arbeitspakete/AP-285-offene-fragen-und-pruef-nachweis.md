@@ -60,7 +60,7 @@
 ## Braucht von Sirat
 
 - Ja zum Merge (Stufe „hoch“) und zum Nachtrag in ADR 0028
-- Das Briefing (Abschnitt „Verbindlichkeitsstufen“) sagt zu [OFFEN] noch „so bauen, dass beide Antworten möglich bleiben“; die neue Regel sagt „nicht bauen“. Soll der Satz dort (und im Skill `fluvo-fiscal`) angeglichen werden? Empfehlung: ja, sonst gilt bei Widerspruch das Briefing.
+- Das Briefing (Abschnitt „Verbindlichkeitsstufen“) sagt zu [OFFEN] noch „so bauen, dass beide Antworten möglich bleiben“; die neue Regel lässt liegen, was von der Antwort abhängt, und baut den Rest. Soll der Satz dort (und im Skill `fluvo-fiscal`) angeglichen werden? Empfehlung: ja, sonst gilt bei Widerspruch das Briefing.
 
 ## Ergebnis
 
