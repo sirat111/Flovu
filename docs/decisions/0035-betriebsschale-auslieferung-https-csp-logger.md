@@ -118,7 +118,7 @@ Für dauerhaft laufende Tablets wird festgelegt: der SW ruft **stündlich `updat
 
 Zu D3 gilt eine Ausnahme: In der Betriebsart `proxy` (`FLUVO_TRANSPORT=proxy`, `FLUVO_TRUSTED_PROXY`) endet TLS am Türsteher (Traefik statt Caddy), der auch HSTS setzt; fluvo nimmt Klartext nur von dieser einen Adresse an, und `trustProxy` gilt nur für sie. Damit sind aus „vor dem ersten Internet-Deployment“ erledigt: TLS am Türsteher samt HSTS, Bremse am Netzrand, `trustProxy` eng und Bremsschlüssel je IPv6-/64; die Prüfung von außen gehört zu AP-156.
 
-## Nachtrag 2026-12-25 (vorgeschlagen)
+## Nachtrag 2026-12-25 (angenommen, Sirat, 2026-12-25)
 
 Zur Auslieferung der Restaurant-App:
 
