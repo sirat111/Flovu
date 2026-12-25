@@ -33,6 +33,7 @@
     "check": "pnpm check:docs && pnpm check:migrations && pnpm check:architektur && pnpm check:traces && pnpm depcruise && pnpm format:check && pnpm typecheck && pnpm lint && pnpm check:tests",
     "check:tests": "node tools/quick-check/run-all.mjs test test:db",
     "check:quick": "node tools/quick-check/cli.mjs",
+    "flaky": "node tools/flaky-tests/cli.mjs",
     "db:up": "node --env-file=.env tools/db-guard/cli.mjs up && docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:reset": "node --env-file=.env tools/db-guard/cli.mjs reset && docker compose down -v && docker compose up -d --wait",
