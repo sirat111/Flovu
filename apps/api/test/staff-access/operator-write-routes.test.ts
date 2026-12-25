@@ -8,6 +8,7 @@ import { settlementRoutes } from '../../src/routes/settlements.js';
 import { shiftRoutes } from '../../src/routes/shifts.js';
 import { createStaffAccessStore } from '../../src/staff-access/session-store.js';
 import { manualTicker } from '../helpers/manual-ticker.js';
+import { accessNameHeader } from '../helpers/staff-access-name.js';
 import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Welche ändernden Routen die Zugriffs-Sitzung des Betreibers freischalten (ADR 0075 Punkt 3, Nachtrag 2026-12-14
@@ -354,11 +355,12 @@ describe('the dormant cash routes', () => {
 // Datenbank genügt der Hook: Eine gesperrte Route endet vor jedem Handler mit 403, eine freigeschaltete läuft weiter
 // und scheitert hier erst an der Body-Prüfung (400).
 describe('the operator access session against the lists', () => {
+  const now = new Date('2026-10-06T10:00:00.000Z');
+  const tenantId = randomUUID();
   let app: FastifyInstance;
   let cookie: string;
 
   beforeAll(async () => {
-    const now = new Date('2026-10-06T10:00:00.000Z');
     const store = createStaffAccessStore({ randomBytes: (size: number) => randomBytes(size) });
     app = buildApp({
       deps: { now: () => now, newId: () => randomUUID(), randomBytes: (n) => randomBytes(n) },
@@ -379,7 +381,7 @@ describe('the operator access session against the lists', () => {
     const ticket = store.issueTicket(
       {
         accountId: randomUUID(),
-        tenantId: randomUUID(),
+        tenantId,
         credentialsMark: '2026-10-01 08:00:00.123456+00',
       },
       now,
@@ -411,7 +413,7 @@ describe('the operator access session against the lists', () => {
     const res = await app.inject({
       method,
       url,
-      headers: { cookie },
+      headers: { cookie, ...accessNameHeader(tenantId, now) },
       payload: { unbekanntes_feld: true },
     });
     expect(res.statusCode).toBe(400);

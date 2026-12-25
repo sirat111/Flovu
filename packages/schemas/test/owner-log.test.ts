@@ -5,6 +5,7 @@ import {
   OWNER_LOG_AREA,
   OwnerLogEntrySchema,
   OwnerLogEventTypeSchema,
+  OwnerLogOperatorStepSchema,
   OwnerLogQuerySchema,
   OwnerLogResponseSchema,
   ownerLogTypesOf,
@@ -12,7 +13,8 @@ import {
 } from '@fluvo/schemas';
 
 // Das Protokoll des Inhabers liest Pflege-Ereignisse und von Bestellungen nur Storno, Aenderung, „nicht abgeholt“ und
-// den Preis von Hand. Anmeldungen, Einladungen, Kasse und Einwilligungen gehoeren nicht hinein. Erfundene IDs.
+// den Preis von Hand; die uebrigen Schritte nur, wenn der Betreiber sie tat (`owner-log-operator-actions.test.ts`).
+// Anmeldungen, Einladungen und Kasse gehoeren nicht hinein. Erfundene IDs.
 
 const ID = 'aaaaaaaa-0000-4000-8000-000000000001';
 
@@ -27,7 +29,7 @@ describe('owner log areas', () => {
     expect([...covered].sort()).toEqual([...ownerLogTypesOf()].sort());
   });
 
-  it('never reads sign-in, invitation, cash or consent events', () => {
+  it('never reads sign-in, invitation or cash events', () => {
     const outside = OrderEventTypeSchema.options.filter(
       (type) => !OwnerLogEventTypeSchema.safeParse(type).success,
     );
@@ -40,32 +42,22 @@ describe('owner log areas', () => {
         'invitation.redeemed',
         'counter.settlement_confirmed',
         'business_day.closed',
-        'consent.recorded',
       ]),
     );
   });
 
-  it('reads of an order only cancellation, change, not collected, the price set by hand and an incomplete one seen', () => {
-    const orderTypes = ownerLogTypesOf().filter((type) => type.startsWith('order.'));
-    expect([...orderTypes].sort()).toEqual([
+  it('reads of an order done by the staff only cancellation, change, not collected, the price set by hand and an incomplete one seen', () => {
+    const steps = new Set<string>(OwnerLogOperatorStepSchema.options);
+    const byStaff = ownerLogTypesOf('orders').filter((type) => !steps.has(type));
+    expect([...byStaff].sort()).toEqual([
       'order.amended',
       'order.cancelled',
       'order.created',
       'order.ended_unpaid',
       'order.incomplete_reviewed',
     ]);
-    expect(ownerLogTypesOf('orders')).toEqual(orderTypes);
-    for (const type of [
-      'order.acknowledged',
-      'order.delivered',
-      'order.handed_over',
-      'order.reprint_decision',
-      'order.note_changed',
-      'order.time_changed',
-      'order.delivery_address_completed',
-    ]) {
-      expect(OwnerLogEventTypeSchema.safeParse(type).success).toBe(false);
-    }
+    const orderTypes = ownerLogTypesOf().filter((type) => type.startsWith('order.'));
+    expect(ownerLogTypesOf('orders')).toEqual(expect.arrayContaining(orderTypes));
   });
 
   it('reads switching the AI intake under AI and stop', () => {
@@ -88,6 +80,13 @@ describe('OwnerLogQuerySchema', () => {
     expect(OwnerLogQuerySchema.safeParse({ before_at: at, before_id: ID }).success).toBe(true);
     expect(OwnerLogQuerySchema.safeParse({ before_at: at }).success).toBe(false);
     expect(OwnerLogQuerySchema.safeParse({ before_id: ID }).success).toBe(false);
+  });
+
+  it('filters on the operator and on no other actor', () => {
+    expect(OwnerLogQuerySchema.parse({ actor: 'operator' })).toEqual({ actor: 'operator' });
+    for (const actor of ['staff', 'voice', `operator:${ID}`]) {
+      expect(OwnerLogQuerySchema.safeParse({ actor }).success, actor).toBe(false);
+    }
   });
 
   it('rejects an unknown area, role or parameter', () => {

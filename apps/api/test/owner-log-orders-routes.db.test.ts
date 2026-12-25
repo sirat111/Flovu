@@ -194,7 +194,12 @@ describe('orders in the owner log', () => {
     const page = await log('/api/owner-log?area=orders');
 
     expect(page.entries.map((e) => e.change)).toEqual([
-      { type: 'order.created', order: { id: manualA, number: numberOf.get(manualA) }, combos: [] },
+      {
+        type: 'order.created',
+        order: { id: manualA, number: numberOf.get(manualA) },
+        manual_total: true,
+        combos: [],
+      },
       {
         type: 'order.cancelled',
         order: { id: cancelledA, number: numberOf.get(cancelledA) },

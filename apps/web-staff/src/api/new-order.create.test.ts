@@ -167,6 +167,16 @@ describe('createNewOrderApi: createOrder — sicher angelegt', () => {
 });
 
 describe('createNewOrderApi: createOrder — sicher abgelehnt', () => {
+  // Die Gegenprobe des Betreiber-Zugriffs läuft vor jeder Verarbeitung.
+  it.each([412, 428])('%i: im Browser läuft ein anderer Zugriff', async (status) => {
+    const { fetchImpl } = stubFetch(() => jsonResponse(status, { error: 'egal' }));
+    expect(await createNewOrderApi(fetchImpl).createOrder(BODY)).toEqual({
+      status: 'rejected',
+      error: 'forbidden',
+      paths: [],
+    });
+  });
+
   for (const error of ['item_unavailable', 'price_missing', 'closed'] as const) {
     it(`liefert bei 409 „${error}“ die Ablehnung mit dem Code`, async () => {
       const { fetchImpl } = stubFetch(() => jsonResponse(409, { ok: false, error }));

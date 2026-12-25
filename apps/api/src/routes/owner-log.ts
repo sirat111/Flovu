@@ -52,6 +52,7 @@ export const ownerLogRoutes: FastifyPluginAsync<OwnerLogRoutesOptions> = async (
       readOwnerLog(tx, {
         ...(query.area === undefined ? {} : { area: query.area }),
         ...(query.role === undefined ? {} : { role: query.role }),
+        ...(query.actor === undefined ? {} : { actor: query.actor }),
         ...(query.before_at === undefined || query.before_id === undefined
           ? {}
           : { before: { at: query.before_at, id: query.before_id } }),

@@ -5,7 +5,7 @@ import type { OwnerLogApi, OwnerLogRequest, ReadOwnerLogResult } from '../api/ow
 import { OwnerLog } from './OwnerLog';
 
 // Der Inhaber sieht im Protokoll, wann der Betreiber in seinem Betrieb war (ADR 0075 Punkt 4, Entscheidung 6): ein
-// eigener Bereich „Betreiber-Zugriff“ mit eigenem Symbol, Zeilen für Beginn und Ende, als Handelnder „Betreiber“. API
+// Filter „Betreiber“ mit allem, was er getan hat, Zeilen für Beginn und Ende mit eigenem Symbol. API
 // hereingereicht, Uhr fest, erfundene Testdaten.
 
 const TZ = 'Europe/Berlin';
@@ -26,6 +26,33 @@ const LEFT: OwnerLogEntry = {
   at: '2026-12-09T10:20:00.000Z',
   change: { type: 'operator.left' },
 };
+
+// Was er dazwischen tat, je Zeile in ihrem eigenen Bereich.
+const ORDER = { id: 'bbbbbbbb-0000-4000-8000-000000000757', number: '0757' };
+const ACTIONS: readonly OwnerLogEntry[] = [
+  {
+    ...ENTERED,
+    id: 'aaaaaaaa-0000-4000-8000-000000000757',
+    at: '2026-12-09T10:15:00.000Z',
+    area: 'hours_zones',
+    change: { type: 'tenant.contact_changed', fields: ['phone'] },
+  },
+  {
+    ...ENTERED,
+    id: 'aaaaaaaa-0000-4000-8000-000000000758',
+    at: '2026-12-09T10:10:00.000Z',
+    area: 'orders',
+    change: { type: 'order.acknowledged', order: ORDER },
+  },
+  {
+    ...ENTERED,
+    id: 'aaaaaaaa-0000-4000-8000-000000000759',
+    at: '2026-12-09T10:05:00.000Z',
+    area: 'orders',
+    change: { type: 'order.created', order: ORDER, manual_total: false, combos: [] },
+  },
+];
+const NEXT = { at: '2026-12-09T10:00:00.000000Z', id: ENTERED.id };
 
 // Je eine Zeile der übrigen Bereiche mit Zeilen, damit der Filter etwas auszublenden hat.
 const JANA = { kind: 'staff', name: 'Jana (erfunden)', role: 'annahme' } as const;
@@ -125,24 +152,32 @@ describe('OwnerLog with the operator access', () => {
     expect(screen.queryAllByRole('link', { name: /Zugriff auf den Betrieb/ })).toEqual([]);
   });
 
-  it('offers the area “Betreiber-Zugriff” as a filter and asks the server for it', async () => {
+  it('offers the filter “Betreiber” and shows all he did, whatever the area', async () => {
     const logApi = api(
       ok({ entries: [LEFT, ...OTHER_AREAS], next: null }),
-      ok({ entries: [LEFT, ENTERED], next: null }),
+      ok({ entries: [LEFT, ...ACTIONS, ENTERED], next: NEXT }),
+      ok({ entries: [], next: null }),
     );
     renderLog(logApi);
     await screen.findByText('Zugriff auf den Betrieb beendet');
     const chips = screen.getByRole('group', { name: 'Bereich wählen' });
 
-    fireEvent.click(within(chips).getByRole('button', { name: 'Betreiber-Zugriff' }));
+    fireEvent.click(within(chips).getByRole('button', { name: 'Betreiber' }));
 
     await waitFor(() => expect(screen.queryByText(/Cola/)).toBeNull());
-    expect(logApi.calls[1]).toEqual({ area: 'operator_access' });
+    expect(logApi.calls[1]).toEqual({ actor: 'operator' });
     expect(screen.getByText('Zugriff auf den Betrieb begonnen')).toBeTruthy();
-    expect(screen.getByText('2 Änderungen. Bereich Betreiber-Zugriff.')).toBeTruthy();
+    expect(screen.getByText('Bestellung 0757 angelegt')).toBeTruthy();
+    expect(screen.getByText('Bestellung 0757 quittiert')).toBeTruthy();
+    expect(screen.getByText('Telefon des Restaurants geändert')).toBeTruthy();
+    expect(screen.getByText('5 Änderungen. Bereich Betreiber.')).toBeTruthy();
     expect(
-      within(chips).getByRole('button', { name: 'Betreiber-Zugriff' }).getAttribute('aria-pressed'),
+      within(chips).getByRole('button', { name: 'Betreiber' }).getAttribute('aria-pressed'),
     ).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mehr laden' }));
+    await waitFor(() => expect(logApi.calls).toHaveLength(3));
+    expect(logApi.calls[2]).toEqual({ actor: 'operator', before: NEXT });
   });
 
   // Das Symbol schmückt nur; die Bedeutung trägt der Text. Welches Bild gezeichnet wird, legt das Design-System fest.

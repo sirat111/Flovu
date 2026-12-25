@@ -1894,8 +1894,12 @@ export { StoredIdSchema, type FieldIssue, fieldIssuesOf } from './http/read-shar
 export {
   OwnerLogAreaSchema,
   type OwnerLogArea,
+  OwnerLogActorFilterSchema,
+  type OwnerLogActorFilter,
   OwnerLogEventTypeSchema,
   type OwnerLogEventType,
+  OwnerLogOperatorStepSchema,
+  type OwnerLogOperatorStep,
   OWNER_LOG_AREA,
   ownerLogTypesOf,
   OWNER_LOG_PAGE_LIMIT,
@@ -2292,4 +2296,10 @@ export {
 } from './ai-intake.js';
 
 // Zugriff des Betreibers im Browser: Name des Merkers und Seiten des Einloese-Wegs, geteilt von Server und App
-export { STAFF_ACCESS_MARK_COOKIE_NAME, STAFF_ACCESS_PAGE_PATHS } from './staff-access-browser.js';
+export {
+  STAFF_ACCESS_MARK_COOKIE_NAME,
+  STAFF_ACCESS_NAME_HEADER,
+  STAFF_ACCESS_PAGE_PATHS,
+  STAFF_ACCESS_REFUSED_STATUS,
+  staffAccessNameOf,
+} from './staff-access-browser.js';

@@ -2,7 +2,8 @@ import { useEffect, useId, useRef } from 'react';
 import { Brand } from '../icons';
 import type { AccessPage } from './access-path';
 
-// Seiten rund um den Betreiber-Zugriff (ADR 0075): nach dem Ende des Zugriffs und wenn das Einlösen scheitert. Kurz;
+// Seiten rund um den Betreiber-Zugriff (ADR 0075): nach dem Ende des Zugriffs, wenn das Einlösen scheitert und wenn im
+// Browser inzwischen ein anderer Zugriff läuft als in diesem Fenster. Kurz;
 // die Abweisung ist für jede Ursache gleich und verrät nicht, ob es das Ticket gab. Fokus auf der Überschrift, der Titel
 // des Tabs nennt die Seite. Dass auf dem Rechner nichts bleibt, sagt die Seite nicht zu: Das Aufräumen nach dem Ablauf
 // kann scheitern (dann räumt der nächste Start mit dem Merker auf), und eine Seite nach gescheitertem Einlösen hat
@@ -39,6 +40,11 @@ const TEXT: Readonly<Record<AccessPage, { readonly title: string; readonly detai
     detail:
       'Der Betreiber-Zugriff ist abgelaufen oder wurde vom Server beendet. Das Fenster kann geschlossen werden.',
   },
+  other_access: {
+    title: 'Dieses Fenster gilt nicht mehr',
+    detail:
+      'In diesem Browser läuft inzwischen ein anderer Zugriff oder eine andere Anmeldung. Was schon bestätigt war, ist gespeichert; ab jetzt führt dieses Fenster nichts mehr aus. „Neu laden und weiter“ öffnet, was jetzt im Browser läuft.',
+  },
 };
 
 // Der Nutzer hat selbst beendet, auch wenn der Server den Zugriff da schon nicht mehr kannte.
@@ -51,6 +57,12 @@ const RETURNING = {
 const UNCLEAR_DETAIL =
   'Der Betreiber-Zugriff auf diesen Betrieb ist beendet. Eine Bestellung blieb ohne Bestätigung: In der Übersicht des Betriebs nachsehen, ob sie angelegt ist, bevor sie noch einmal aufgenommen wird.';
 const RETURN_LINK = 'Zur Seite des Betriebs im Betreiber-Bereich';
+// Dasselbe in einem Fenster, dessen Zugriff nicht mehr der des Browsers ist: Die Übersicht gehörte dort womöglich schon
+// einem anderen Betrieb.
+const UNCLEAR_OTHER_DETAIL =
+  'In diesem Browser läuft inzwischen ein anderer Zugriff oder eine andere Anmeldung. Eine frühere Bestellung aus diesem Fenster blieb ohne Bestätigung: In dem Betrieb, für den sie gedacht war, in der Übersicht nachsehen, ob sie angelegt ist, bevor sie noch einmal aufgenommen wird.';
+// Was im Browser läuft, zeigt der Start der App; dieses Fenster entscheidet es nicht.
+const CURRENT_LINK = 'Neu laden und weiter';
 
 export function AccessPageView({
   page,
@@ -64,6 +76,13 @@ export function AccessPageView({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const detailId = useId();
   const { title, detail } = returnTo === null ? TEXT[page] : RETURNING;
+  const unclearDetail = page === 'other_access' ? UNCLEAR_OTHER_DETAIL : UNCLEAR_DETAIL;
+  const link =
+    returnTo !== null
+      ? { href: returnTo, text: RETURN_LINK }
+      : page === 'other_access'
+        ? { href: '/', text: CURRENT_LINK }
+        : null;
   useEffect(() => {
     headingRef.current?.focus();
     document.title = `${title} · flovu`;
@@ -80,11 +99,11 @@ export function AccessPageView({
         <h1 ref={headingRef} tabIndex={-1} aria-describedby={detailId}>
           {title}
         </h1>
-        <p id={detailId}>{orderUnclear ? UNCLEAR_DETAIL : detail}</p>
-        {returnTo === null ? null : (
+        <p id={detailId}>{orderUnclear ? unclearDetail : detail}</p>
+        {link === null ? null : (
           <div className="empty__acts">
-            <a className="btn btn--primary btn--big" href={returnTo}>
-              {RETURN_LINK}
+            <a className="btn btn--primary btn--big" href={link.href}>
+              {link.text}
             </a>
           </div>
         )}

@@ -167,7 +167,7 @@ export function enrolSeedRestaurant(): string {
   return parseScriptOutput(EnrolOutputSchema, output, 'keine Kennung').tenantId;
 }
 
-// Beginn und Ende der Zugriffe dieses Kontos im Betreiber-Protokoll, in ihrer Reihenfolge.
+// Anfrage, Beginn und Ende der Zugriffe dieses Kontos im Betreiber-Protokoll, in ihrer Reihenfolge.
 export function accessAuditOf(login: string): readonly AccessAuditEntry[] {
   const output = runDataScript({ action: 'audit', login });
   return parseScriptOutput(AccessAuditOutputSchema, output, 'kein Protokoll').entries;

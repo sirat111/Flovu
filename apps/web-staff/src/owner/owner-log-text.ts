@@ -11,7 +11,7 @@ import type {
 } from '@fluvo/schemas';
 import { formatBusinessDay, formatCents, ORDER_TYPE_LABEL } from '../orders/format';
 import { REASON_LABEL } from '../orders/reason-labels';
-import { ENDED_WITHOUT_HANDOVER_LABEL } from '../orders/status-labels';
+import { ENDED_WITHOUT_HANDOVER_LABEL, STATUS_LABEL } from '../orders/status-labels';
 import { HISTORY_ACTOR_LABEL } from '../today/history-labels';
 import { DEVICE_KIND_LABEL } from './device-text';
 import { ALLERGENS, TAX_RATES } from './legal-text';
@@ -125,6 +125,16 @@ function orderName(order: OwnerLogOrderRef): string {
   return order.number === null ? GONE.order : `Bestellung ${order.number}`;
 }
 
+// „Notiz von Bestellung 0412“, ohne lesbare Nummer „Notiz einer Bestellung“.
+function ofOrder(order: OwnerLogOrderRef): string {
+  return order.number === null ? GONE.orderOf : `von Bestellung ${order.number}`;
+}
+
+// Mitten im Satz.
+function orderNameInside(order: OwnerLogOrderRef): string {
+  return order.number === null ? 'eine Bestellung' : orderName(order);
+}
+
 // Was ein Speisekarten-Import angelegt hat (ADR 0057), in Einzahl oder Mehrzahl; was er nicht anlegte, fehlt.
 const IMPORTED_PARTS: readonly (readonly [keyof MenuImportCounts, string, string])[] = [
   ['categories', 'Kategorie', 'Kategorien'],
@@ -229,19 +239,43 @@ function retentionLogText(change: RetentionChange): string {
   return `Löschfrist geändert: ${parts.join(', ')}`;
 }
 
+type ContactChange = Extract<OwnerLogChange, { readonly type: 'tenant.contact_changed' }>;
+
+// Adresse und Telefon auf dem Bon: nur was davon, nie der Wert.
+function contactLogText(change: ContactChange): string {
+  const parts = [
+    ...(change.fields.some((field) => field !== 'phone') ? ['Adresse'] : []),
+    ...(change.fields.includes('phone') ? ['Telefon'] : []),
+  ];
+  return `${listText(parts)} des Restaurants geändert`;
+}
+
 type SettingChange = Extract<
   OwnerLogChange,
-  { readonly type: 'tenant.retention_changed' | 'voice_intake.switched' }
+  {
+    readonly type: 'tenant.retention_changed' | 'tenant.contact_changed' | 'voice_intake.switched';
+  }
 >;
 
 function isSettingChange(change: OwnerLogChange): change is SettingChange {
-  return change.type === 'tenant.retention_changed' || change.type === 'voice_intake.switched';
+  return (
+    change.type === 'tenant.retention_changed' ||
+    change.type === 'tenant.contact_changed' ||
+    change.type === 'voice_intake.switched'
+  );
 }
 
-// Einstellungen des Restaurants ausserhalb von Karte und Zeiten: Loeschfrist und Schalter der KI-Annahme.
+// Einstellungen des Restaurants ausserhalb von Karte und Zeiten: Loeschfrist, Adresse und Telefon, Schalter der
+// KI-Annahme.
 function settingLogText(change: SettingChange): string {
-  if (change.type === 'tenant.retention_changed') return retentionLogText(change);
-  return change.to ? 'KI-Annahme eingeschaltet' : 'KI-Annahme ausgeschaltet';
+  switch (change.type) {
+    case 'tenant.retention_changed':
+      return retentionLogText(change);
+    case 'tenant.contact_changed':
+      return contactLogText(change);
+    case 'voice_intake.switched':
+      return change.to ? 'KI-Annahme eingeschaltet' : 'KI-Annahme ausgeschaltet';
+  }
 }
 
 function isOfferChange(change: OwnerLogChange): change is OfferChange {
@@ -275,10 +309,33 @@ function orderLogText(
       const cleared = change.manual_total_cleared ? ', Gesamtpreis von Hand entfallen' : '';
       return `${amended}${cleared}${combosSuffix(change.combos)}`;
     }
-    case 'order.created':
-      return `Gesamtpreis ${
-        change.order.number === null ? GONE.orderOf : `von Bestellung ${change.order.number}`
-      } von Hand gesetzt${combosSuffix(change.combos)}`;
+    case 'order.created': {
+      const created = change.manual_total
+        ? `Gesamtpreis ${ofOrder(change.order)} von Hand gesetzt`
+        : `${orderName(change.order)} angelegt`;
+      return `${created}${combosSuffix(change.combos)}`;
+    }
+    // Ab hier Schritte, die nur vom Betreiber im Protokoll stehen. Was er dabei eintrug, sagt die Zeile nicht.
+    case 'order.acknowledged':
+      return `${orderName(change.order)} quittiert`;
+    case 'order.delivered':
+      return `${orderName(change.order)}: ${STATUS_LABEL.delivered}`;
+    case 'order.handed_over':
+      return `${orderName(change.order)}: ${STATUS_LABEL.handed_over}`;
+    case 'order.note_changed':
+      return `Notiz ${ofOrder(change.order)} geändert`;
+    case 'order.time_changed':
+      return `Zeit ${ofOrder(change.order)} geändert`;
+    case 'order.delivery_address_completed':
+      return `Adresse ${ofOrder(change.order)} nachgetragen`;
+    case 'order.reprint_decision':
+      return `Frage nach einem neuen Bon beantwortet: ${orderNameInside(change.order)}`;
+    case 'order.reprinted':
+      return `Bon ${ofOrder(change.order)} nachgedruckt`;
+    case 'order.changed_bon_requested':
+      return `Geänderten Bon ${ofOrder(change.order)} angefordert`;
+    case 'consent.recorded':
+      return `Frage „Adresse merken?“ beantwortet: ${orderNameInside(change.order)}`;
     case 'order.incomplete_reviewed':
       return change.order.number === null
         ? 'Eine unvollständige Bestellung als gesehen markiert'

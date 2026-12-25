@@ -52,15 +52,19 @@ import {
   ownerLogTypesOf,
   PickupTimePayloadSchema,
   StaffRefPayloadSchema,
+  TenantContactChangedPayloadSchema,
   TenantRetentionChangedPayloadSchema,
   VoiceIntakeSwitchedPayloadSchema,
   type AnyDeviceKind,
+  OwnerLogOperatorStepSchema,
   type OwnerLogActor,
+  type OwnerLogActorFilter,
   type OwnerLogArea,
   type OwnerLogChange,
   type OwnerLogCursor,
   type OwnerLogEntry,
   type OwnerLogEventType,
+  type OwnerLogOperatorStep,
   type OwnerLogOrderRef,
   type OwnerLogResponse,
   type UserRole,
@@ -71,12 +75,15 @@ import { LOGGED_ORDER_EVENTS, namedActorOf, USER_ID_OF_ACTOR } from './staff-nam
 
 // Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): die Pflege-Ereignisse und die protokollwuerdigen
 // Bestell-Ereignisse aus dem unveraenderlichen Event-Log, nur gelesen (Regel 7). Welche Arten dazugehoeren, sagt
-// allein `OWNER_LOG_AREA` im Schema. Pflege-Ereignisse haben keinen Bestellbezug; von den Bestell-Ereignissen zaehlen
-// Storno, Aenderung, Ende ohne Uebergabe, das „Gesehen“ an einer unvollstaendig gespeicherten Bestellung und eine
-// Anlage mit Gesamtpreis von Hand. Der Teilindex `order_events_tenant_owner_log_idx` (Migration 0039) traegt genau diese Ereignisse nach Zeit rueckwaerts, ohne die
-// uebrigen Bestell-Ereignisse zu lesen; fuer einen Pflege-Bereich allein reicht `..._unbound_occurred_idx` (0026).
-// Beginn und Ende eines Betreiber-Zugriffs (ADR 0075 Punkt 4) haben wie die Pflege-Ereignisse keinen Bestellbezug und
-// laufen ueber dieselbe Bedingung und dieselben Indizes.
+// allein `OWNER_LOG_AREA` im Schema. Pflege-Ereignisse haben keinen Bestellbezug; von den Bestell-Ereignissen des
+// Restaurants zaehlen Storno, Aenderung, Ende ohne Uebergabe, das „Gesehen“ an einer unvollstaendig gespeicherten
+// Bestellung und eine Anlage mit Gesamtpreis von Hand. Der Teilindex `order_events_tenant_owner_log_idx` (Migration
+// 0039) traegt genau diese Ereignisse nach Zeit rueckwaerts, ohne die uebrigen Bestell-Ereignisse zu lesen; fuer einen
+// Pflege-Bereich allein reicht `..._unbound_occurred_idx` (0026).
+//
+// Vom Betreiber steht jedes Ereignis im Protokoll (ADR 0075 Punkt 4): Beginn und Ende des Zugriffs, Pflege und jeder
+// Schritt an einer Bestellung. Deshalb liest ihn ein eigener Teil der Abfrage ueber `order_events_tenant_operator_idx`;
+// eine gemeinsame Bedingung passte auf keinen der Teilindizes und laese das ganze Log.
 //
 // Namen (Kategorie, Gericht, Groesse, Zutat, Extra, Wahlgruppe, Option, Angebot, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
 // die ID (ADR 0052). Der Name der handelnden Person geht nur an den Inhaber; das Gate macht die Route. Eine Payload,
@@ -85,6 +92,8 @@ import { LOGGED_ORDER_EVENTS, namedActorOf, USER_ID_OF_ACTOR } from './staff-nam
 export interface ReadOwnerLogInput {
   readonly area?: OwnerLogArea;
   readonly role?: UserRole;
+  // Nur, was der Betreiber getan hat.
+  readonly actor?: OwnerLogActorFilter;
   readonly before?: OwnerLogCursor;
   readonly limit: number;
 }
@@ -177,11 +186,15 @@ const name = (map: ReadonlyMap<string, string | null>, id: string): string | nul
 
 const calm = (build: (names: Names) => OwnerLogChange): Pending => ({ warning: false, build });
 
+function isOperatorStep(type: OwnerLogEventType): type is OwnerLogOperatorStep {
+  return OwnerLogOperatorStepSchema.safeParse(type).success;
+}
+
 // Die Bestell-Arten des Protokolls; nur sie tragen eine Bestellung.
-type OrderLogEventType = Extract<OwnerLogEventType, `order.${string}`>;
+type OrderLogEventType = Extract<OwnerLogEventType, `order.${string}`> | OwnerLogOperatorStep;
 
 function isOrderLogType(type: OwnerLogEventType): type is OrderLogEventType {
-  return type.startsWith('order.');
+  return type.startsWith('order.') || isOperatorStep(type);
 }
 
 // Die Kombis einer Fassung als Namen von heute (ADR 0052): gespeichert ist je Gruppe nur die Angebots-ID. Ein
@@ -211,6 +224,13 @@ function orderPendingOf(
     want.orders.add(orderId);
     return then(parsed.data, (n) => ({ id: orderId, number: name(n.orders, orderId) }));
   };
+  // Was der Betreiber eintrug (Notiz, Zeit, Adresse, Antwort), steht nicht in der Zeile: Seine Payload wird nicht
+  // gelesen und kann die Zeile auch nicht verhindern.
+  if (isOperatorStep(type)) {
+    if (orderId === null) return undefined;
+    want.orders.add(orderId);
+    return calm((n) => ({ type, order: { id: orderId, number: name(n.orders, orderId) } }));
+  }
   switch (type) {
     case 'order.cancelled':
       return ofOrder(OrderCancelledPayloadSchema, (p, order) =>
@@ -234,12 +254,16 @@ function orderPendingOf(
             }));
       });
     case 'order.created':
-      // Die Abfrage liest nur Anlagen mit Gesamtpreis von Hand; ohne das Merkmal waere die Zeile falsch.
       return ofOrder(ManualTotalSchema, (p, order) => {
-        const combos = p.manual_total ? combosOf(payload, want) : undefined;
+        const combos = combosOf(payload, want);
         return combos === undefined
           ? undefined
-          : calm((n) => ({ type, order: order(n), combos: combos(n) }));
+          : calm((n) => ({
+              type,
+              order: order(n),
+              manual_total: p.manual_total,
+              combos: combos(n),
+            }));
       });
     case 'order.incomplete_reviewed':
       // Die Payload ist leer; was die Bestellung unvollständig machte, steht bewusst nicht in der Zeile.
@@ -562,6 +586,10 @@ function maintenancePendingOf(
       return read(PickupTimePayloadSchema, payload, (p) =>
         calm(() => ({ type, from_minutes: p.from, to_minutes: p.to })),
       );
+    case 'tenant.contact_changed':
+      return read(TenantContactChangedPayloadSchema, payload, (p) =>
+        calm(() => ({ type, fields: p.fields })),
+      );
     case 'tenant.retention_changed':
       return read(TenantRetentionChangedPayloadSchema, payload, (p) =>
         calm(() => ({
@@ -877,44 +905,90 @@ async function namesOf(tx: Tx, want: Wanted): Promise<Names> {
   };
 }
 
-// Welche Ereignisse ein Bereich liest: Pflege-Arten nur ohne Bestellbezug, Bestell-Arten nach `LOGGED_ORDER_EVENTS`.
+function typeList(types: readonly OwnerLogEventType[]): SqlFragment {
+  return sql.join(
+    types.map((type) => sql`${type}`),
+    sql`, `,
+  );
+}
+
+// Welche Ereignisse ein Bereich vom Restaurant selbst liest: Pflege-Arten nur ohne Bestellbezug, Bestell-Arten nach
+// `LOGGED_ORDER_EVENTS`.
 function kindsOf(types: readonly OwnerLogEventType[]): SqlFragment {
   const unbound = types.filter((type) => OWNER_LOG_AREA[type] !== 'orders');
   const parts: SqlFragment[] = [];
   if (unbound.length > 0) {
-    const list = sql.join(
-      unbound.map((type) => sql`${type}`),
-      sql`, `,
-    );
-    parts.push(sql`(e.order_id is null and e.type in (${list}))`);
+    parts.push(sql`(e.order_id is null and e.type in (${typeList(unbound)}))`);
   }
   if (unbound.length < types.length) parts.push(LOGGED_ORDER_EVENTS);
   return sql`(${sql.join(parts, sql` or `)})`;
 }
 
-export async function readOwnerLog(tx: Tx, input: ReadOwnerLogInput): Promise<OwnerLogRead> {
-  const types = ownerLogTypesOf(input.area);
-  if (types.length === 0) return { page: { entries: [], next: null }, brokenEventIds: [] };
+function cursorFilterOf(before: OwnerLogCursor | undefined): SqlFragment {
+  return before === undefined
+    ? sql``
+    : sql`and (e.occurred_at, e.id) < (${before.at}::timestamptz, ${before.id}::uuid)`;
+}
 
+const CURSOR_AT = sql`to_char(e.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
+// Beide Teile lesen je fuer sich eine Seite und eine Zeile mehr: So ist nach dem Zusammenfuehren bekannt, ob es Aelteres
+// gibt, und keiner liest mehr als noetig.
+
+// Was Personal, Telefon-KI und flovu selbst getan haben.
+function staffPart(types: readonly OwnerLogEventType[], input: ReadOwnerLogInput): SqlFragment {
   const roleFilter = input.role === undefined ? sql`` : sql`and u.role = ${input.role}`;
-  const before = input.before;
-  const cursorFilter =
-    before === undefined
-      ? sql``
-      : sql`and (e.occurred_at, e.id) < (${before.at}::timestamptz, ${before.id}::uuid)`;
-  // Eine Zeile mehr als die Seite: So ist bekannt, ob es Aelteres gibt.
-  const res = await tx.execute<EventRow>(sql`
-    select e.id, e.type, e.order_id, e.payload, e.actor, e.occurred_at,
-           to_char(e.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
+  return sql`(
+    select e.id, e.type, e.order_id, e.payload, e.actor, e.occurred_at, ${CURSOR_AT} as cursor_at,
            u.display_name as user_name, u.role as user_role
       from order_events e
       left join users u
         on u.tenant_id = ${TENANT}
        and u.id = ${USER_ID_OF_ACTOR}
      where e.tenant_id = ${TENANT}
+       and e.actor not like 'operator:%'
        and ${kindsOf(types)}
        ${roleFilter}
-       ${cursorFilter}
+       ${cursorFilterOf(input.before)}
+     order by e.occurred_at desc, e.id desc
+     limit ${input.limit + 1}
+  )`;
+}
+
+// Alles, was der Betreiber getan hat. Die Bedingung auf den Akteur steht Wort fuer Wort so im Teilindex. Kein Verbund
+// mit `users`: Der Betreiber ist keine Person des Restaurants, auch wenn sein Konto zufaellig deren ID traegt.
+function operatorPart(types: readonly OwnerLogEventType[], input: ReadOwnerLogInput): SqlFragment {
+  return sql`(
+    select e.id, e.type, e.order_id, e.payload, e.actor, e.occurred_at, ${CURSOR_AT} as cursor_at,
+           null::text as user_name, null::text as user_role
+      from order_events e
+     where e.tenant_id = ${TENANT}
+       and e.actor like 'operator:%'
+       and e.type in (${typeList(types)})
+       ${cursorFilterOf(input.before)}
+     order by e.occurred_at desc, e.id desc
+     limit ${input.limit + 1}
+  )`;
+}
+
+export async function readOwnerLog(tx: Tx, input: ReadOwnerLogInput): Promise<OwnerLogRead> {
+  const types = ownerLogTypesOf(input.area);
+  // Beginn und Ende eines Zugriffs schreibt nur der Betreiber. Danach auch beim Personal zu suchen, hiesse das ganze Log
+  // zu lesen, ohne je etwas zu finden.
+  const staffTypes = types.filter((type) => OWNER_LOG_AREA[type] !== 'operator_access');
+  // Der Betreiber hat keine Rolle im Restaurant; ein Filter nach der Rolle laesst ihn aus.
+  const parts: SqlFragment[] = [
+    ...(input.actor === 'operator' || staffTypes.length === 0
+      ? []
+      : [staffPart(staffTypes, input)]),
+    ...(input.role === undefined ? [operatorPart(types, input)] : []),
+  ];
+  if (types.length === 0 || parts.length === 0) {
+    return { page: { entries: [], next: null }, brokenEventIds: [] };
+  }
+  // Als Unterabfrage: Ein einzelner Teil traegt sein eigenes `order by`, ein zweites direkt dahinter lehnt PostgreSQL ab.
+  const res = await tx.execute<EventRow>(sql`
+    select e.* from (${sql.join(parts, sql` union all `)}) e
      order by e.occurred_at desc, e.id desc
      limit ${input.limit + 1}
   `);

@@ -168,7 +168,7 @@ describe('OwnerLog', () => {
       'Zeiten und Zonen',
       'KI und Stopp',
       'Personen und Geräte',
-      'Betreiber-Zugriff',
+      'Betreiber',
     ]);
     expect(within(chips).getByRole('button', { name: 'Alles' }).getAttribute('aria-pressed')).toBe(
       'true',

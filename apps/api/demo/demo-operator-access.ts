@@ -20,6 +20,8 @@ import {
   OrderHistoryResponseSchema,
   OwnerLogResponseSchema,
   OwnerOrderViewSchema,
+  STAFF_ACCESS_NAME_HEADER,
+  staffAccessNameOf,
   type HistoryActorKind,
   type OwnerLogEntry,
 } from '@fluvo/schemas';
@@ -75,6 +77,13 @@ const ACTOR_KIND_LABEL: Readonly<Record<HistoryActorKind, string>> = {
 const ACCESS_LABEL: Readonly<Record<string, string>> = {
   'operator.entered': 'Zugriff auf den Betrieb begonnen',
   'operator.left': 'Zugriff auf den Betrieb beendet',
+  'order.created': 'Bestellung angelegt',
+};
+
+const ACCESS_AUDIT_LABEL: Readonly<Record<string, string>> = {
+  'operator.customer_access_requested': 'angefragt',
+  'operator.customer_access_started': 'begonnen',
+  'operator.customer_access_ended': 'beendet',
 };
 
 const CountsSchema = z.object({
@@ -319,12 +328,23 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
       remoteAddress: SOURCE,
       headers: { host: RESTAURANT_HOST, cookie },
     });
-  const post = (url: string, cookie: string, payload: Record<string, unknown>) =>
+  // Im Zugriff nennt die App mit jeder Anfrage, welchen sie anzeigt; ohne Angabe gibt der Server nur die Sitzung heraus und
+  // aendert nichts.
+  const post = (
+    url: string,
+    cookie: string,
+    payload: Record<string, unknown>,
+    accessName?: string,
+  ) =>
     app.inject({
       method: 'POST',
       url,
       remoteAddress: SOURCE,
-      headers: { host: RESTAURANT_HOST, cookie },
+      headers: {
+        host: RESTAURANT_HOST,
+        cookie,
+        ...(accessName === undefined ? {} : { [STAFF_ACCESS_NAME_HEADER]: accessName }),
+      },
       payload,
     });
   const postAsOperator = (url: string, payload: Record<string, unknown>) =>
@@ -418,14 +438,26 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
       session.tenant_id === a.id && !sessionRes.body.includes(account.accountId),
       'Sitzung gehört zu Restaurant A; die Antwort nennt kein Konto und keine Person',
     );
+    const accessName = staffAccessNameOf(session);
 
     ui.heading(
       82,
       'Der Betreiber legt in A eine Bestellung an',
       'Die Bestellung entsteht wie am Tresen; im Verlauf steht „Betreiber“, in der Datenbank sein Konto als Akteur.',
     );
+    await ui.expectStatus(
+      'POST /api/orders aus einem Fenster, das noch Restaurant B zeigt',
+      412,
+      () =>
+        post(
+          '/api/orders',
+          accessCookie,
+          orderBody(a),
+          staffAccessNameOf({ ...session, tenant_id: b.id }),
+        ),
+    );
     const created = await ui.expectStatus('POST /api/orders als Betreiber', 201, () =>
-      post('/api/orders', accessCookie, orderBody(a)),
+      post('/api/orders', accessCookie, orderBody(a), accessName),
     );
     const order = CreateOrderReceiptSchema.parse(created.json());
     ui.print(`   Bestellung Nr. ${order.order_number} (${shortId(order.order_id)}) angelegt.`);
@@ -481,15 +513,20 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
     );
     const beforeBlocked = await countsOf(a.id);
     const newPerson = await ui.expectStatus('Person anlegen (POST /api/users)', 403, () =>
-      post('/api/users', accessCookie, {
-        displayName: NEW_PERSON_NAME,
-        idempotency_key: `demo-operator-access-${randomUUID()}`,
-      }),
+      post(
+        '/api/users',
+        accessCookie,
+        {
+          displayName: NEW_PERSON_NAME,
+          idempotency_key: `demo-operator-access-${randomUUID()}`,
+        },
+        accessName,
+      ),
     );
     const newPin = await ui.expectStatus(
       'PIN einer Person setzen (POST /api/users/:id/pin)',
       403,
-      () => post(`/api/users/${staffUserId}/pin`, accessCookie, { pin: INVENTED_PIN }),
+      () => post(`/api/users/${staffUserId}/pin`, accessCookie, { pin: INVENTED_PIN }, accessName),
     );
     expectValue(
       ui,
@@ -514,7 +551,12 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
       'POST /api/orders mit Gesamtpreis von Hand als Betreiber',
       400,
       () =>
-        post('/api/orders', accessCookie, orderBody(a, { manual_total_cents: MANUAL_TOTAL_CENTS })),
+        post(
+          '/api/orders',
+          accessCookie,
+          orderBody(a, { manual_total_cents: MANUAL_TOTAL_CENTS }),
+          accessName,
+        ),
     );
     expectValue(
       ui,
@@ -548,6 +590,7 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
           'sec-fetch-site': 'same-origin',
           'content-type': 'application/json',
           cookie: accessCookie,
+          [STAFF_ACCESS_NAME_HEADER]: accessName,
         },
         payload: '{}',
       }),
@@ -556,7 +599,7 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
       get('/api/session', accessCookie),
     );
     await ui.expectStatus('POST /api/orders mit dem alten Zugriff', 401, () =>
-      post('/api/orders', accessCookie, orderBody(a)),
+      post('/api/orders', accessCookie, orderBody(a), accessName),
     );
     const audit = await auditOf(account.accountId);
     ui.print('   Betreiber-Protokoll zu diesem Konto:');
@@ -567,12 +610,12 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
     expectValue(
       ui,
       'Zugriffe im Betreiber-Protokoll',
-      `begonnen für ${shortId(a.id)}, beendet für ${shortId(a.id)}`,
+      `angefragt für ${shortId(a.id)}, begonnen für ${shortId(a.id)}, beendet für ${shortId(a.id)}`,
       audit
         .filter((row) => row.customer !== null)
         .map(
           (row) =>
-            `${row.action === 'operator.customer_access_started' ? 'begonnen' : row.action === 'operator.customer_access_ended' ? 'beendet' : row.action} für ${shortId(row.customer ?? '')}`,
+            `${ACCESS_AUDIT_LABEL[row.action] ?? row.action} für ${shortId(row.customer ?? '')}`,
         )
         .join(', '),
     );
@@ -580,12 +623,12 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
     ui.heading(
       86,
       'Die Inhaberin von A sieht den Zugriff',
-      'Im Inhaber-Protokoll, Bereich „Betreiber-Zugriff“: Beginn und Ende, sonst nichts.',
+      'Im Inhaber-Protokoll, Filter „Betreiber“: Beginn, jede Handlung und das Ende.',
     );
     const logRes = await ui.expectStatus(
-      'GET /api/owner-log?area=operator_access als Inhaberin von A',
+      'GET /api/owner-log?actor=operator als Inhaberin von A',
       200,
-      () => get('/api/owner-log?area=operator_access', a.ownerCookie),
+      () => get('/api/owner-log?actor=operator', a.ownerCookie),
     );
     const log = OwnerLogResponseSchema.parse(logRes.json());
     const chronological = [...log.entries].sort((left, right) => left.at.localeCompare(right.at));
@@ -593,10 +636,10 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
     expectValue(
       ui,
       'Einträge in der Reihenfolge der Zeit',
-      'operator.entered, operator.left',
+      'operator.entered, order.created, operator.left',
       chronological.map((entry) => entry.change.type).join(', '),
     );
-    expectValue(ui, 'Anzahl der Einträge', '2', String(log.entries.length));
+    expectValue(ui, 'Anzahl der Einträge', '3', String(log.entries.length));
     ui.check(
       log.entries.every(
         ({ actor }) => actor.kind === 'operator' && actor.name === null && actor.role === null,
@@ -604,10 +647,10 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
       'Handelnder jeder Zeile: „Betreiber“, ohne Name und ohne Rolle',
     );
     ui.check(
-      ![account.accountId, account.login, GUEST_NAME, GUEST_PHONE, order.order_id].some((value) =>
+      ![account.accountId, account.login, GUEST_NAME, GUEST_PHONE].some((value) =>
         logRes.body.includes(value),
       ),
-      'Antwort ohne Konto-Kennung, ohne Kontonamen, ohne Gästedaten, ohne Bestellung',
+      'Antwort ohne Konto-Kennung, ohne Kontonamen, ohne Gästedaten',
     );
 
     ui.heading(
@@ -622,13 +665,13 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
       describeCounts(await countsOf(b.id)),
     );
     const logOfB = await ui.expectStatus(
-      'GET /api/owner-log?area=operator_access als Inhaberin von B',
+      'GET /api/owner-log?actor=operator als Inhaberin von B',
       200,
-      () => get('/api/owner-log?area=operator_access', b.ownerCookie),
+      () => get('/api/owner-log?actor=operator', b.ownerCookie),
     );
     expectValue(
       ui,
-      'Einträge im Bereich „Betreiber-Zugriff“ von B',
+      'Einträge des Betreibers im Protokoll von B',
       '0',
       String(OwnerLogResponseSchema.parse(logOfB.json()).entries.length),
     );

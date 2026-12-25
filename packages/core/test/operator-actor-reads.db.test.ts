@@ -204,6 +204,7 @@ describe('the operator as actor in the reads of the core', () => {
       expect(read.page.entries.map((e) => [e.change.type, e.actor])).toEqual([
         ['menu_item.archived', OPERATOR_ACTOR],
         ['order.cancelled', OPERATOR_ACTOR],
+        ['order.created', OPERATOR_ACTOR],
       ]);
       expect(read.page.entries[1]?.change).toEqual({
         type: 'order.cancelled',
@@ -254,7 +255,10 @@ describe('the operator as actor in the reads of the core', () => {
       const all = await withTenant(f.tenantId, (tx) => readOwnerLog(tx, { limit: 50 }));
 
       expect(asOwner.page.entries).toEqual([]);
-      expect(all.page.entries.map((e) => e.actor)).toEqual([OPERATOR_ACTOR]);
+      expect(all.page.entries.map((e) => [e.change.type, e.actor])).toEqual([
+        ['order.cancelled', OPERATOR_ACTOR],
+        ['order.created', OPERATOR_ACTOR],
+      ]);
     });
   });
 });
