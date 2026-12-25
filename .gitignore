@@ -28,7 +28,7 @@ test-results/
 Thumbs.db
 
 # Cockpit-Ereignislog (lokal)
-.claude/state/
+**/.claude/state/
 
 # Vitest-Cache
 .vitest/

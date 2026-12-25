@@ -561,6 +561,8 @@ Struktur von `apps/` und `packages/`: Briefing §5.1 und [code-uebersicht.md](co
 | Datei zeigt nur Zeilenenden als Änderung | `.gitattributes` erzwingt LF; `pnpm format` |
 | Start bricht mit Namen `FLUVO_…` ab | `pnpm env:rename .env` (Abschnitt 2) |
 | `pnpm test:e2e` bricht nach Sekunden ab | `pnpm exec playwright install chromium` |
+| Start-Text: „ACHTUNG: Hauptordner“ | Der Start-Hook konnte den Hauptordner nicht nachziehen, der Grund steht dabei. Datei im Weg: dort sichern oder entfernen (Sirat entscheidet), offene Programme schließen; die nächste Sitzung zieht nach. Bleibt `index.lock` liegen, obwohl kein Git mehr läuft: die Datei löschen |
+| Start-Text: „ACHTUNG: Hooks ausgefallen“ | Ein eingetragener Hook fehlt oder ist kaputt, seine Sperre wirkt nicht. Nichts einchecken, bis er wieder lädt |
 
 ---
 

@@ -1,37 +1,20 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { REPO, clonedRepo, commit, git, newFolder, removeFolders, removeTemplate, runHook, write } from './throwaway-repo.mjs';
 
-// Der Hook läuft wie unter Claude Code als eigener Node-Prozess. Projektordner ist ein Wegwerf-Repo;
-// `origin/main` wird darin von Hand gesetzt, es gibt kein Netz.
-const HOOK = join(dirname(dirname(fileURLToPath(import.meta.url))), 'session-start.mjs');
+afterEach(removeFolders);
+afterAll(removeTemplate);
 
-const created = [];
-afterEach(() => {
-  for (const dir of created.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+const SETTINGS = '.claude/settings.json';
 
-function git(repo, ...args) {
-  const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false'];
-  const result = spawnSync('git', [...identity, ...args], { cwd: repo, encoding: 'utf8' });
-  if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
-}
-
-function commit(repo, file, subject) {
-  mkdirSync(dirname(join(repo, file)), { recursive: true });
-  writeFileSync(join(repo, file), subject);
-  git(repo, 'add', '.');
-  git(repo, 'commit', '-q', '-m', subject);
-}
-
+// Ein Ordner, der auf einem Zweig steht, wird nie nachgezogen: So lässt sich die Warnung allein prüfen. Ohne `origin`,
+// `origin/main` ist von Hand gesetzt.
 function repoOnBranch() {
-  const repo = mkdtempSync(join(tmpdir(), 'flovu-session-start-'));
-  created.push(repo);
+  const repo = newFolder();
   git(repo, 'init', '-q', '-b', 'main');
-  commit(repo, '.claude/hooks/lib.mjs', 'first hooks');
+  commit(repo, SETTINGS, 'first settings', '{}\n');
   git(repo, 'branch', 'feat/old');
   return repo;
 }
@@ -45,72 +28,139 @@ function mainMovedOn(...changes) {
   return repo;
 }
 
-function sessionStart(repo) {
-  const result = spawnSync(process.execPath, [HOOK], {
-    input: JSON.stringify({ hook_event_name: 'SessionStart', cwd: repo }),
-    env: { ...process.env, CLAUDE_PROJECT_DIR: repo, FLUVO_BUSINESS_BRAIN: join(repo, 'none') },
-    encoding: 'utf8',
-  });
-  expect(result.status).toBe(0);
-  return result.stdout;
+function sessionStart(repo, options) {
+  const { status, output } = runHook(repo, options);
+  expect(status).toBe(0);
+  return output;
 }
 
-const OUTDATED = 'Hooks veraltet';
+const WARNING = 'ACHTUNG: Hauptordner';
 
-describe('session start: hooks older than main', () => {
-  it('names the branch, the missing change and the manual start of the merge guard', () => {
+describe('session start: main folder older than main', () => {
+  it('names the branch, the number of commits, the missing change and the manual start of the merge guard', () => {
     const output = sessionStart(mainMovedOn(['.claude/hooks/new-guard.mjs', 'feat(os): add the new guard']));
 
-    expect(output).toContain(OUTDATED);
+    expect(output).toContain(WARNING);
     expect(output).toContain('Zweig feat/old');
+    expect(output).toContain('1 Commit hinter main');
     expect(output).toContain('feat(os): add the new guard');
     expect(output).toContain('node .claude/hooks/pr-merge-guard.mjs <Nummer>');
   });
 
   it('does not advise the manual start when the merge guard is registered', () => {
     const repo = mainMovedOn(['.claude/hooks/new-guard.mjs', 'feat(os): add the new guard']);
-    commit(repo, '.claude/settings.json', '"command": "node .claude/hooks/pr-merge-guard.mjs"');
+    // Es zählt, was auf der Platte liegt, eingecheckt oder nicht.
+    write(repo, SETTINGS, '{ "note": "node .claude/hooks/pr-merge-guard.mjs" }\n');
 
     const output = sessionStart(repo);
-    expect(output).toContain(OUTDATED);
+    expect(output).toContain(WARNING);
     expect(output).not.toContain('von Hand');
   });
 
-  it('also notices a hook that is only missing in the settings', () => {
-    expect(sessionStart(mainMovedOn(['.claude/settings.json', 'feat(os): register it']))).toContain(OUTDATED);
-  });
+  it.each([
+    ['Einstellungen', SETTINGS],
+    ['Hooks', '.claude/hooks/lib/new-guard.mjs'],
+    ['Hooks', 'tools/work-packages/work-packages.mjs'],
+    ['Agenten', '.claude/agents/planner.md'],
+    ['Skills', '.claude/skills/fluvo-voice/SKILL.md'],
+    ['Befehle', '.claude/commands/plan.md'],
+  ])('says that %s are outdated when %s changed', (kind, file) => {
+    const output = sessionStart(mainMovedOn([file, 'feat(os): something new']));
 
-  it('also notices a change to the reader of the packages, which the hooks load', () => {
-    const output = sessionStart(mainMovedOn(['tools/work-packages/work-packages.mjs', 'fix(os): read a header']));
-    expect(output).toContain(OUTDATED);
+    expect(output).toContain(`Veraltet: ${kind}.`);
+    expect(output).toContain('feat(os): something new');
   });
 
   it('counts the changes it does not list', () => {
     const changes = Array.from({ length: 7 }, (_, i) => [`.claude/hooks/h${i}.mjs`, `feat(os): hook ${i}`]);
     const output = sessionStart(mainMovedOn(...changes));
 
+    expect(output).toContain('7 Commits hinter main');
     expect(output).toContain('feat(os): hook 6');
     expect(output).not.toContain('feat(os): hook 1');
     expect(output).toContain('… und 2 weitere');
   });
 
-  it('stays quiet when main only moved on elsewhere or in the hook tests', () => {
+  it('says that none of it is outdated when main only moved on elsewhere or in the hook tests', () => {
     const output = sessionStart(
       mainMovedOn(['docs/a.md', 'docs: a'], ['.claude/hooks/test/a.test.mjs', 'test(os): a']),
     );
 
-    expect(output).not.toContain('Hooks');
+    expect(output).toContain('2 Commits hinter main');
+    expect(output).toContain('Einstellungen, Hooks, Agenten, Skills und Befehle sind auf dem Stand von main.');
+    expect(output).not.toContain('Veraltet:');
   });
 
-  it('stays quiet when the branch has everything from main and more', () => {
+  it('names the other branch even if it has everything from main', () => {
     const repo = mainMovedOn(['.claude/hooks/new-guard.mjs', 'feat(os): add the new guard']);
     git(repo, 'merge', '-q', 'main');
     commit(repo, '.claude/hooks/another.mjs', 'feat(os): my own hook');
 
-    expect(sessionStart(repo)).not.toContain('Hooks');
+    const output = sessionStart(repo);
+    expect(output).toContain(WARNING);
+    expect(output).toContain('Zweig feat/old');
+    expect(output).not.toContain('Veraltet:');
   });
 
   it('says so when it cannot compare with main', () => {
-    expect(sessionStart(repoOnBranch())).toContain('Stand der Hooks nicht prüfbar');
+    expect(sessionStart(repoOnBranch())).toContain('Hauptordner nicht prüfbar');
+  });
+
+  it('says so when the folder is not under git', () => {
+    expect(sessionStart(newFolder())).toContain('Hauptordner nicht prüfbar');
+  });
+});
+
+describe('session start: the state comes from the folder of the session', () => {
+  const roadmap = (step) => `| 1 | ${step} | in Arbeit |\n`;
+  const handoff = 'docs/handoffs/2026-01-02-first.md';
+
+  function mainAndWorktree() {
+    const { base, main } = clonedRepo();
+    commit(main, 'docs/roadmap.md', 'docs: roadmap', roadmap('Schritt des Hauptordners'));
+    const worktree = join(base, 'worktree');
+    git(main, 'worktree', 'add', '-q', '-b', 'feat/mine', worktree);
+    commit(worktree, 'docs/roadmap.md', 'docs: my roadmap', roadmap('Schritt des Arbeitsordners'));
+    commit(worktree, 'docs/open-questions.md', 'docs: questions', '### Q1 · Frage des Arbeitsordners\n');
+    commit(worktree, handoff, 'docs: handoff', '# Übergabe des Arbeitsordners\n');
+    commit(worktree, 'docs/arbeitspakete/AP-900-mine.md', 'docs: package', '# AP-900 · Paket des Arbeitsordners\n\n- **Status:** in Arbeit\n- **Rang:** 1 — Nutzen: Probe\n');
+    write(worktree, 'unsaved.md', 'x');
+    return { base, main, worktree };
+  }
+
+  it('shows roadmap, packages, questions, handoff and git state of the worktree', () => {
+    const { main, worktree } = mainAndWorktree();
+
+    const output = sessionStart(main, { cwd: worktree });
+
+    for (const text of ['Schritt des', 'Frage des', 'Übergabe des', 'Paket des']) {
+      expect(output).toContain(`${text} Arbeitsordners`);
+    }
+    expect(output).toContain('## feat/mine');
+    expect(output).toContain('?? unsaved.md');
+    expect(output).not.toContain('Schritt des Hauptordners');
+  });
+
+  it('finds the folder when the session starts further down', () => {
+    const { main, worktree } = mainAndWorktree();
+
+    expect(sessionStart(main, { cwd: join(worktree, 'docs', 'handoffs') })).toContain('Schritt des Arbeitsordners');
+  });
+
+  it('falls back to the project folder when the folder of the session is gone or belongs to another repo', () => {
+    const { base, main, worktree } = mainAndWorktree();
+    rmSync(worktree, { recursive: true, force: true });
+
+    for (const cwd of [worktree, join(base, 'github'), base]) {
+      expect(sessionStart(main, { cwd })).toContain('Schritt des Hauptordners');
+    }
+  });
+});
+
+describe('session start: the event log', () => {
+  it('is ignored by git wherever a hook leaves it, and not checked in', () => {
+    const file = '.claude/hooks/.claude/state/events.jsonl';
+    // Für eine eingecheckte Datei meldet Git „nicht ignoriert“, auch wenn ein Muster passt.
+    expect(spawnSync('git', ['check-ignore', '-q', file], { cwd: REPO }).status).toBe(0);
   });
 });

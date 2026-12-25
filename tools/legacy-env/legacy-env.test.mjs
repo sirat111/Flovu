@@ -24,7 +24,7 @@ const LIST_FILES = [
 const OLD_NAMES_ALLOWED = new Map([
   ...LIST_FILES.map((file) => [file, null]),
   ['tools/env-rename/env-rename.mjs', null],
-  ['.claude/hooks/session-start.mjs', new Set(['FLUVO_BUSINESS_BRAIN'])],
+  ['.claude/hooks/lib/session-state.mjs', new Set(['FLUVO_BUSINESS_BRAIN'])],
   ['.claude/hooks/pre-bash-guard.mjs', new Set(['FLUVO_BACKUP_DIR'])],
 ]);
 
