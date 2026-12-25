@@ -363,6 +363,56 @@ describe('an answer to a question about the order that says more', () => {
   });
 });
 
+// Retell prüft die Wege, bevor die KI antwortet. „Ja, und ich habe eine Nussallergie“ führte sonst weiter bis zur
+// Bestellung, und der Gast hörte nie, dass die Küche davon nichts erfährt.
+describe('an allergy named together with a yes', () => {
+  const { flow } = withCreateOrder();
+  const conditionOf = (id: string, edge: string): string => {
+    const condition = nodeById(flow, id).edges?.find((e) => e.id === edge)?.transition_condition;
+    return condition?.type === 'prompt' ? condition.prompt : '';
+  };
+  const confirming = [NODE.summary, NODE.requote, 'part_1'];
+
+  it.each([
+    ...confirming.map((id) => [id, `e_${id}_change`]),
+    [NODE.quoteAsk, 'e_quote_ask_change'],
+    [NODE.comboHint, 'e_combo_neither'],
+    [NODE.comboAnswer, 'e_combo_change'],
+  ])('leads from %s back to the order round', (id, edge) => {
+    expect(conditionOf(id, edge)).toMatch(
+      /letzten Antwort eine Allergie oder Unverträglichkeit, von der vorher noch keine Rede war/,
+    );
+    expect(nodeById(flow, id).edges?.find((e) => e.id === edge)?.destination_node_id).toBe(
+      NODE.take,
+    );
+  });
+
+  it.each([
+    ...confirming.map((id) => [id, `e_${id}_yes`]),
+    [NODE.take, 'e_take_done'],
+    [NODE.take, 'e_take_deliver'],
+    ['delivery', 'e_delivery_done'],
+  ])('does not lead on from %s', (id, edge) => {
+    // „Ja, und denken Sie an die Allergie“ ist ein Ja: Der Gast hat den Satz schon gehört, sonst ginge es im Kreis.
+    expect(conditionOf(id, edge)).toContain(
+      'Eine Allergie oder Unverträglichkeit, von der vorher noch keine Rede war, nennt er in seiner letzten Antwort nicht.',
+    );
+  });
+
+  // Der Server gibt den Hinweis nur einmal: Ginge „Ja, gern, und ich habe eine Nussallergie“ an der Antwort vorbei,
+  // zahlte der Gast den Kartenpreis. Ebenso bliebe ein abgelehntes Angebot in der Bestellung.
+  it('never bypasses the answer to a combo', () => {
+    expect(conditionOf(NODE.comboHint, 'e_combo_neither')).toMatch(
+      /\. Zum Angebot sagt er weder ja noch nein\.$/,
+    );
+    for (const id of confirming) {
+      expect(conditionOf(id, `e_${id}_change`)).toMatch(
+        /\. Das Angebot lehnt er dabei nicht ab\.$/,
+      );
+    }
+  });
+});
+
 describe('what the AI says „notiert" to', () => {
   const { flow } = withCreateOrder();
   const take = nodeById(flow, NODE.take).instruction?.text ?? '';

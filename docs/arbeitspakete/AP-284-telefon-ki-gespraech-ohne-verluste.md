@@ -52,6 +52,7 @@ Vom Server kommen Beträge, Orte und Namen; hier stehen Platzhalter in Klammern.
 | Straße passt nicht zur Postleitzahl | „Die Straße kenne ich nur unter der Postleitzahl (Ziffern). Welche Postleitzahl stimmt?“ Bei mehreren: „Die Straße kenne ich nur unter anderen Postleitzahlen. Wie ist die Postleitzahl?“ |
 | Keine Nummer übermittelt | „Unter welcher Rufnummer erreichen wir Sie, falls wir Sie nicht finden?“ Unverständlich: „Die Rufnummer habe ich leider nicht richtig verstanden. Nennen Sie sie mir bitte noch einmal?“ In der Zusammenfassung: „Rufnummer (Ziffern)“ oder „ohne Rufnummer“ |
 | Gast nennt eine andere Nummer als die übermittelte | „Danke.“ In der Zusammenfassung: „Rufnummer die, von der Sie anrufen“ |
+| Gast nennt eine Allergie | „Spuren kann ich leider nicht ausschließen. Eine Allergie oder Unverträglichkeit kann ich leider nicht an die Küche weitergeben.“ Der zweite Satz nur einmal je Gespräch; auf die reine Frage „Sind da Nüsse drin?“ bleibt es bei „Dazu habe ich leider keine Angabe.“ |
 | „Doppelt Salami“ | „Ein Extra geht am Telefon nur einmal. Einmal extra Salami?“ Hat er es schon einmal: „Ein Extra geht am Telefon nur einmal.“ vor der Bestätigung |
 | Gericht beim Ja ausverkauft | „Das ging leider nicht durch. Bestellt ist noch nichts, ich prüfe kurz, woran es liegt.“ Dann der Grund, etwa: „(Gericht) ist gerade leider nicht verfügbar. Was möchten Sie stattdessen?“ |
 | Hinweise, die bisher ohne Frage endeten | „Die Adresse liegt nicht im Liefergebiet. Haben Sie eine andere Adresse, oder möchten Sie abholen?“ · „Der Mindestbestellwert ist (Betrag). Es fehlen noch (Betrag). Was darf es noch sein?“ · „Für die (2.) Position fehlt noch eine Auswahl. Was möchten Sie dazu?“ |
@@ -82,16 +83,20 @@ Reihenfolge nach Nutzen: Sicherheitsliste → Sonderwunsch und Wunschzeit → gr
 - [x] 2 · Testen zuerst — je Punkt eigene Tests, vorher rot; ebenso je Fund der Prüfer
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — durch die Prüfer aus „Team“ (ohne Vorwissen), Blocker: keine offen
-- [x] 5 · Verifizieren — `pnpm check:throwaway` grün: 1.011 Testdateien ohne Datenbank, 686 mit Datenbank; `pnpm audit --prod` ohne Fund; Abdeckung nicht gemessen; voller Browser-Lauf nur in der CI
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am ersten Commit; der Allergie-Satz danach nur gezielt (5.369 Tests, Typen, Lint). Kette: 1.011 Testdateien ohne Datenbank, 686 mit Datenbank; `pnpm audit --prod` ohne Fund; Abdeckung nicht gemessen; voller Browser-Lauf nur in der CI
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …
 
 ## Braucht von Sirat
 
 - Neue Sätze gegenlesen. „Bitte rufen Sie später noch einmal an“ führt oft wieder zur KI; einen anderen Weg zu einem Menschen gibt es heute nicht (Q4).
-- **Rufnummer bei Abholung:** FA-01 (Schritt 8, 3a, T8) verlangt die Frage auch bei Abholung, der Auftrag nennt nur Lieferung. Gebaut: gefragt wird nur bei Lieferung, eine genannte Nummer bleibt immer erhalten.
-- **Allergien:** Sagt ein Gast „ich habe eine Nussallergie“, antwortet die KI wie bisher nur „Spuren kann ich leider nicht ausschließen.“ und schreibt nichts auf. Er erfährt nicht, dass die Küche davon nichts weiß. Soll sie das dazusagen?
+- **Anwalt (offen, Q120):** Wortlaut des Satzes zur Allergie, auch zusammen mit einem vorgelesenen „ohne Nüsse“. Vor echten Gästen fehlt außerdem noch das Angebot zu verbinden (AP-230).
 - **Ausliefern in dieser Reihenfolge:** Telefon-KI aus, Server ausliefern, Vorlage 12 veröffentlichen, Telefon-KI an. Mit Vorlage 11 am neuen Server brechen Lieferungen ohne übermittelte Nummer ab. Läuft auf einem Tablet noch eine App von vor AP-257, zeigt es bei einem der zwei neuen Hinweise die Liste nicht, bis es sich erneuert: dann außerhalb der Öffnungszeit ausliefern.
 - Vorführung und ein echtes Testgespräch nach dem Merge.
+
+**Entschieden (Sirat, 2026-12-25)**
+
+- **Allergien:** Nennt ein Gast eine Allergie, sagt die KI einmal je Gespräch, dass sie das nicht an die Küche weitergeben kann. Die KI notiert sie nicht (gesichert durch ihre Anweisung, nicht durch den Server), rät und verspricht nichts; der Gast entscheidet. Nennt er sie zum ersten Mal zusammen mit seinem Ja, geht es erst zurück in die Aufnahme, damit er den Satz vor dem Bestellen hört.
+- **Rufnummer bei Abholung:** Gefragt wird nur bei Lieferung, eine genannte Nummer bleibt immer erhalten. FA-01 ist angepasst.
 
 ## Ergebnis
 
@@ -106,4 +111,5 @@ Alle neun Punkte sind gebaut. Die Handannahme ändert sich nur um die zwei Hinwe
 - Die Notiz eines Gastes sieht auf dem Bon aus wie eine des Personals; „Gast sagt:“ wäre deutlicher (Druck-Modul).
 - An der Annahme ist nicht zu sehen, ob eine Rufnummer übermittelt oder nur genannt ist.
 - „Vielleicht doppelt“ vergleicht Gerichte, Größen und Mengen, nicht Extras und Notizen.
+- Sagt der Gast „Ja“, macht eine Pause und nennt erst dann eine Allergie, kann schon bestellt sein, ohne dass er den Satz hört. Im Testgespräch ausprobieren, ebenso „Ja, aber denken Sie an die Allergie“, wenn sie schon besprochen war.
 - Ob 30 Artikel in die Höchstdauer von 10 Minuten passen, zeigt erst ein echter Anruf.

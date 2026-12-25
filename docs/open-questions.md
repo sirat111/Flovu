@@ -472,8 +472,8 @@ Genügen Beginn und Ende ohne Grund? Er gibt Gästedaten selbst ein ([AP-245](ar
 Antwort enthält Rufnummern (AP-218). Deckt der AVV das?
 **Wer:** Anwalt.
 
-### Q120 · Vorgelesenes „ohne Nüsse“ als Allergen-Zusage?
-AP-219, AP-226.
+### Q120 · „Ohne Nüsse“, Allergie-Satz: Allergen-Zusage?
+AP-219, AP-226, AP-284.
 **Wer:** Anwalt.
 
 ### Q111 · Startwerte der Kostensätze

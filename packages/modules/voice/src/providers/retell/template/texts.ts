@@ -2,6 +2,7 @@ import {
   MAX_SPOKEN_NOTE_LENGTH,
   RETELL_END_NOT_COMPLETED,
   RETELL_NO_DESIRED_TIME_TEXT,
+  RETELL_NO_NEW_ALLERGY_CONDITION,
   RETELL_ORDER_PART_YES_CONDITION,
   RETELL_ORDER_YES_CONDITION,
   RETELL_WAY_OUT_TEXTS,
@@ -39,6 +40,18 @@ export const END_NOT_COMPLETED = RETELL_END_NOT_COMPLETED;
 const WHOLE_MENU_SENTENCE =
   '„Die ganze Karte kann ich am Telefon nicht vorlesen. Sagen Sie mir gern, worauf Sie Lust haben."';
 
+// Notiert wird eine Allergie nie: Sie ist eine Gesundheitsangabe. Der Gast hört das, sonst hielte er die Küche für
+// gewarnt. Global, weil er sie in jedem Schritt nennen kann; „eine“ statt „Ihre“, weil es oft um jemanden geht, der
+// mitisst. Am Ende steht immer eine Frage: Retell prüft die Wege erst nach einem Wort des Gastes.
+const ALLERGY_RULE = [
+  'Nennt der Gast eine Allergie oder Unverträglichkeit, seine eigene oder die von jemandem, der mitisst, sag: „Spuren kann ich leider nicht ausschließen. Eine Allergie oder Unverträglichkeit kann ich leider nicht an die Küche weitergeben." Den zweiten Satz sagst du nur einmal im Gespräch.',
+  'Rate nichts, versprich nichts und notier sie nicht; ob er bestellt, entscheidet der Gast.',
+  'Nennt er dabei ein Gericht, ein Extra oder „ohne", prüfst du das trotzdem wie sonst und sagst das hier vor dem Satz des Systems.',
+  'Fragt er dabei, was in einem Gericht ist, sag zuerst: „Dazu habe ich leider keine Angabe."',
+  'Schließ immer mit einer Frage: mit der, die noch offen ist, sonst mit „Ist das dann alles?"; ob du bestellen sollst, fragst du hier nie.',
+  'Fragt er nur, was in einem Gericht ist, ohne eine Allergie zu nennen, gilt nichts davon.',
+].join(' ');
+
 // Globaler Prompt (texte.md §2), ohne die Werte, die erst der Webhook vor dem Abheben liefert (Öffnung, Zahlweise,
 // übermittelte Rufnummer). Eine Wunschzeit nimmt das Angebot noch nicht an; die KI sagt das mit dem festen Satz.
 export const GLOBAL_PROMPT = `Du nimmst am Telefon Bestellungen für {{restaurant_name}} an. Du bist eine KI. Fragt der Gast, ob er mit einem Menschen spricht, sag ehrlich, dass du eine KI bist.
@@ -55,6 +68,7 @@ Regeln:
 - Sprich den Gast nicht mit Namen an.
 - Kennungen aus den Antworten des Systems sprichst du nie aus; sie sind nur für die Funktionen.
 - Nach Allergien oder Gesundheit fragst du nie von dir aus.
+- ${ALLERGY_RULE}
 - Rate nie. Ist etwas unklar, frag gezielt nach.
 - Fragt der Gast nach Datenschutz oder ob aufgezeichnet wird, sag wörtlich: „{{privacy_answer}}"
 - Bleib bei der Bestellung. Bei anderen Themen: „Da kann ich leider nicht helfen. Ich nehme hier Bestellungen auf." Fragen zur Karte sind kein anderes Thema.
@@ -91,7 +105,7 @@ const NOTE_RULE =
 // dass etwas frei von einem Allergen ist.
 export const TAKE_PROMPT = `Nimm die Bestellung auf. Gäste sagen oft alles in einem Satz, auch mit Lücken. Übernimm alles, was der Gast schon gesagt hat, und frag nur nach, was noch fehlt.
 
-Hat der Gast noch kein Gericht genannt, etwa „Ich würde gerne bestellen", frag nur: „Was möchten Sie bestellen?" Sag nichts dazu, auch nichts zu Menge oder Bestellart.
+Hat der Gast noch kein Gericht genannt, etwa „Ich würde gerne bestellen", frag nur: „Was möchten Sie bestellen?" Sag nichts dazu, auch nichts zu Menge oder Bestellart; nur wenn er eine Allergie nennt, sagst du das dazu Nötige vor der Frage.
 
 Für die Bestellung brauchst du:
 - die Gerichte und die Wahlen, nach denen das System fragt (zum Beispiel Größe). Nennt der Gast keine Menge, ist es eins. Nach der Menge fragst du nur, wenn sie wirklich unklar ist.
@@ -107,7 +121,7 @@ ${NOTE_RULE}
 
 Fragt der Gast nach Allergenen oder Inhaltsstoffen eines Gerichts, sag: „Dazu habe ich leider keine Angabe." Fragt er danach zu Extras, sag: „Zu Extras habe ich keine Angabe."
 
-Fragt der Gast nach Spuren oder nennt er eine Allergie oder Unverträglichkeit, sag: „Spuren kann ich leider nicht ausschließen."
+Fragt der Gast nach Spuren, sag: „Spuren kann ich leider nicht ausschließen."
 
 Nennt der Gast nur eine Sorte wie „Pizza", prüf sie mit check_menu_item; das System fragt nach, welches Gericht. Zähl nie selbst Gerichte auf. Fragt das System danach, welches Gericht, ohne Gerichte zur Auswahl zu nennen, gib Namen oder Nummer wieder als query, mit der Sorte, wenn der Gast sie genannt hat („Pizza", dann „Vesuvio": „Pizza Vesuvio"). Fragt er nach einer Zutat ohne Gericht, etwa „Was haben Sie mit Thunfisch?", such nicht danach und sag: „Sagen Sie mir gern, welches Gericht Sie möchten."
 
@@ -129,31 +143,28 @@ Meint der Gast erkennbar eine Größe der Liste („die Partygröße" meint „P
 export const QUOTE_AGAIN =
   'Das habe ich leider nicht richtig erfasst. Sagen Sie mir die Bestellung bitte noch einmal.';
 
+// Gegenstück zu `RETELL_NO_NEW_ALLERGY_CONDITION`: führt zurück in die Aufnahme, wo die KI die Regel dazu spricht.
+const NEW_ALLERGY =
+  'nennt in seiner letzten Antwort eine Allergie oder Unverträglichkeit, von der vorher noch keine Rede war';
+
 // Bedingungen der Kanten (Studio `BED`).
 export const CONDITIONS = {
   cancel: 'Der Gast möchte doch nichts bestellen oder das Gespräch ohne Bestellung beenden.',
-  takeDone:
-    'Der Gast hat seine Gerichte genannt und gesagt, dass das alles ist, er hat einen Namen genannt, und er holt ab: mindestens ein Gericht, jedes vom System geprüft.',
-  takeDeliver:
-    'Der Gast hat seine Gerichte genannt und gesagt, dass das alles ist, er hat einen Namen genannt, und es wird geliefert: mindestens ein Gericht, jedes vom System geprüft.',
-  deliveryDone:
-    'Die Adresse ist vom System geprüft und liegt im Liefergebiet, und der Gast ist einverstanden und will nichts ändern.',
+  takeDone: `Der Gast hat seine Gerichte genannt und gesagt, dass das alles ist, er hat einen Namen genannt, und er holt ab: mindestens ein Gericht, jedes vom System geprüft. ${RETELL_NO_NEW_ALLERGY_CONDITION}`,
+  takeDeliver: `Der Gast hat seine Gerichte genannt und gesagt, dass das alles ist, er hat einen Namen genannt, und es wird geliefert: mindestens ein Gericht, jedes vom System geprüft. ${RETELL_NO_NEW_ALLERGY_CONDITION}`,
+  deliveryDone: `Die Adresse ist vom System geprüft und liegt im Liefergebiet, und der Gast ist einverstanden und will nichts ändern. ${RETELL_NO_NEW_ALLERGY_CONDITION}`,
   deliverySwitch: 'Der Gast will doch abholen oder an den Gerichten etwas ändern oder ergänzen.',
-  askChange:
-    'Der Gast will außer der erfragten Angabe etwas an der Bestellung ändern oder ergänzen, oder er nennt eine Wunschzeit.',
+  askChange: `Der Gast will außer der erfragten Angabe etwas an der Bestellung ändern oder ergänzen, er nennt eine Wunschzeit, oder er ${NEW_ALLERGY}.`,
   // Wortlaut in `packages/schemas`: Die Prüfliste verlangt genau diese Bedingung vor `create_order`.
   yes: RETELL_ORDER_YES_CONDITION,
   partYes: RETELL_ORDER_PART_YES_CONDITION,
-  change:
-    'Der Gast möchte etwas ändern, ergänzen oder korrigieren, lehnt aber nicht das Angebot ab.',
+  change: `Der Gast möchte etwas ändern, ergänzen oder korrigieren, oder er ${NEW_ALLERGY}. Das Angebot lehnt er dabei nicht ab.`,
   no: 'Der Gast möchte doch nicht bestellen.',
   comboAnswered: 'Der Gast hat auf das Angebot geantwortet, mit ja oder nein.',
   comboOff:
     'Der Gast will das Angebot aus der Zusammenfassung nicht mehr, auch wenn er zugleich etwas anderes ändert. Die Bestellung will er behalten.',
-  comboAnsweredAndChange:
-    'In seiner letzten Antwort möchte der Gast außer dem Ja oder Nein zum Angebot noch etwas ändern, ergänzen oder korrigieren.',
-  comboChangeOnly:
-    'Der Gast möchte etwas ändern oder ergänzen und sagt zum Angebot weder ja noch nein.',
+  comboAnsweredAndChange: `In seiner letzten Antwort möchte der Gast außer dem Ja oder Nein zum Angebot noch etwas ändern, ergänzen oder korrigieren, oder er ${NEW_ALLERGY}.`,
+  comboChangeOnly: `Der Gast möchte etwas ändern oder ergänzen, oder er ${NEW_ALLERGY}. Zum Angebot sagt er weder ja noch nein.`,
 } as const;
 
 // Die globalen Auswege (Studio-Knoten `ticket`): in welcher Lage der Gast etwas braucht, das die KI nicht kann, und womit
