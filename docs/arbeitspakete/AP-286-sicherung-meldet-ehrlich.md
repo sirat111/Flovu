@@ -20,7 +20,7 @@ Der Wächter von außen antwortet auch auf eine Meldung an einen gelöschten Ein
 
 ## Einordnung
 
-- **Berührt:** [STACK] Lebenszeichen der Sicherung (ADR 0062 D5, Nachtrag vorgeschlagen) · [STACK] Türsteher und Datenbank (ADR 0017, ADR 0061), nur geprüft, nicht geändert · [OFFEN] nichts
+- **Berührt:** [STACK] Lebenszeichen der Sicherung (ADR 0062 D5, Nachtrag angenommen, Sirat 2026-12-25) · [STACK] Türsteher und Datenbank (ADR 0017, ADR 0061), nur geprüft, nicht geändert · [OFFEN] nichts
 - **Business Brain:** kein Bezug
 - **Nicht Teil dieses Pakets:** die beiden Updates selbst einspielen; der Versand im Server (AP-261); eine Wiederholung gescheiterter Lebenszeichen; der Notfallplan
 
@@ -62,10 +62,7 @@ Der Wächter von außen antwortet auch auf eine Meldung an einen gelöschten Ein
 
 ## Braucht von Sirat
 
-- **Flovu#407 (Türsteher):** ablehnen? Empfehlung unten: nicht nehmen.
 - **Flovu#406 (Datenbank):** offen lassen, bis ein eigenes Paket den Umstieg vorbereitet? Empfehlung unten: warten.
-- **ADR 0062, Nachtrag 2026-12-25:** Ja zur Regel „nur ein echtes OK zählt“.
-- **Vor dem Mergen:** Ja zur Änderung an `temporary-certificate.sh`; das Skript gehört zur Auslieferung und wird nur im Ernstfall gebraucht.
 - **Nach dem Ausliefern:** `disk-watch.sh` neu auf den Server legen, der Deploy tut das nicht. Befehle in `docs/entwicklung.md`, „Ausliefern und zurückrollen“, Schritt 3. Erst mit gleicher Prüfsumme heißt „Platte in Ordnung …“, dass die Meldung gezählt wurde; die alte Fassung zeigt dieselbe Zeile.
 
 ## Ergebnis

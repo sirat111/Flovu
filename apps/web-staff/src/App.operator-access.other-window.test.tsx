@@ -14,6 +14,7 @@ import { createNewOrderApi } from './api/new-order';
 import { createOrdersApi } from './api/orders';
 import { createStaffAccessApi } from './api/staff-access';
 import { newOrderApi } from './area/area.test-support';
+import { isNewOrderSheetEntry } from './new-order/use-sheet-history';
 
 // Ein Fenster der Restaurant-App, dessen Zugriff nicht mehr der des Browsers ist (ADR 0075, Nachtrag 2026-12-25): Der
 // Betreiber ging in einem zweiten Fenster in ein anderes Restaurant, oder es meldete sich eine Person an. Der Server
@@ -99,8 +100,12 @@ describe('Betreiber-Zugriff: ein Fenster mit einem anderen Zugriff', () => {
     renderApp({ extra: orderPort(fetchImpl) });
     await findRow();
     await placeOrder();
-    // Wie im Betrieb: Die Rückfrage ist zu und aus dem Verlauf, bevor der Server antwortet.
-    await settle();
+    // Wie im Betrieb: Die Rückfrage ist zu und aus dem Verlauf, bevor der Server antwortet. Der Schritt zurück kommt
+    // erst mit einem späteren Ereignis an; so lange steht der Eintrag der Rückfrage oben.
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Trotzdem anlegen' })).toBeNull();
+      expect(isNewOrderSheetEntry(window.history.state)).toBe(false);
+    });
     answer();
 
     await heading();

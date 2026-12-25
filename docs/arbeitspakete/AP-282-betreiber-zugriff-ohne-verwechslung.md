@@ -20,7 +20,7 @@ Erste Hälfte von „Vor dem Einschalten des Betreiber-Bereichs“. Der Bereich 
 
 ## Einordnung
 
-- **Berührt:** [FEST] Mandantentrennung, Event-Log nur anfügen (unverändert) · [STACK] ADR 0075, 0071, 0025 (Nachträge „vorgeschlagen“) · [OFFEN] Q116 (Einschalten) bleibt offen
+- **Berührt:** [FEST] Mandantentrennung, Event-Log nur anfügen (unverändert) · [STACK] ADR 0075, 0071, 0025 (Nachträge angenommen, Sirat 2026-12-25) · [OFFEN] Q116 (Einschalten) bleibt offen
 - **Business Brain:** nichts
 - **Nicht Teil dieses Pakets:** Betreiber-App (`apps/web-operator`), Startdatei und Nachladen der Tablet-App, Telefon-KI, Verträge und Preisliste; ob der Betreiber eine Bestellung unter den Mindestbestellwert verkleinern darf (offene Frage an Sirat)
 
@@ -61,8 +61,6 @@ Erste Hälfte von „Vor dem Einschalten des Betreiber-Bereichs“. Der Bereich 
 ## Braucht von Sirat
 
 - Vorführung bestätigen.
-- Den Nachtrag 2026-12-25 zu ADR 0075 bestätigen.
-- Ja zur Rückroll-Ausnahme in der Migration, vor dem Merge: Eine Prüfregel des Betreiber-Protokolls wird durch eine weitere ersetzt. Die vorige Fassung schreibt damit unverändert weiter.
 
 ## Ergebnis
 
@@ -70,6 +68,7 @@ Alle fünf Punkte sind gebaut, Einzelheiten im Nachtrag 2026-12-25 zu [ADR 0075]
 
 **Reste, bewusst offen:**
 
+- Kommt die Ablehnung des Servers binnen weniger Millisekunden nach dem Schließen der Rückfrage, trägt die Seite „Dieses Fenster gilt nicht mehr“ noch die Adresse `/neu` (bekannte Grenze in `use-sheet-history.ts`). Ein Neuladen zeigt dann, was im Browser gerade läuft.
 - Fragt das Fenster einer Person bei der Rückkehr in den Tab zuerst seine Sitzung ab, beginnt es still im Zugriff neu statt „Dieses Fenster gilt nicht mehr“ zu zeigen (nur im Browser des Betreibers).
 - Ein Ereignis mit nicht mehr lesbarem Inhalt fehlt im Protokoll des Inhabers und steht nur im Server-Log.
 - Der Prototyp `inhaber-protokoll` kennt den Filter „Betreiber“ noch nicht.

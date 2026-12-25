@@ -64,7 +64,7 @@ Der Server nennt je Anruf Agent und Fassung, kennt den Weg zurück zur vorigen F
 
 ## Braucht von Sirat
 
-- Das Ja zum Mergen (Stufe hoch) und die Vorführung.
+- Die Vorführung.
 - Einen Testanruf, bevor echte Gäste anrufen (Ergebnis, „Ungeprüft“).
 
 ## Ergebnis
@@ -74,7 +74,7 @@ Der Server nennt je Anruf Agent und Fassung, kennt den Weg zurück zur vorigen F
 - **Ausfall:** Probe alle 5 Minuten, Meldung nach 10 bis 15 Minuten (`server.voice_provider_down`), Erinnerung alle 6 Stunden. Ein einzelner Aussetzer und Drosselung melden nichts.
 - **Tagesabschluss:** zählt für Telefon und Öffnungs-Auskunft wie geschlossen; der Abschluss-Dialog sagt es.
 - **Kleine Lücken:** alle fünf geschlossen (Abnahmekriterien 5 bis 9).
-- **Doku:** Nachträge in ADR 0060, 0064, 0067, 0068 (Status „vorgeschlagen“), Notfallplan Fall K, `entwicklung.md`, Datenwörterbuch, Skill.
+- **Doku:** Nachträge in ADR 0060, 0064, 0067, 0068 (angenommen, Sirat 2026-12-25), Notfallplan Fall K, `entwicklung.md`, Datenwörterbuch, Skill.
 
 **Prüfer ohne Vorwissen** (`code-reviewer`, `silent-failure-hunter`, `compliance-guard`, `database-reviewer`, `tenant-isolation-guard`): kein Fehler, der sperrt; ein fehlender Zwei-Restaurant-Test ergänzt, die wichtigen Befunde behoben.
 

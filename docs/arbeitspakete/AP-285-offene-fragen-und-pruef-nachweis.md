@@ -18,7 +18,7 @@
 
 ## Einordnung
 
-- **Berührt:** `.claude/rules/git.md`, Merge-Wächter (AP-251, AP-254), Kurzprüfung (AP-278); [STACK] ADR 0028, Nachtrag „vorgeschlagen“
+- **Berührt:** `.claude/rules/git.md`, Merge-Wächter (AP-251, AP-254), Kurzprüfung (AP-278); [STACK] ADR 0028, Nachtrag angenommen (Sirat, 2026-12-25)
 - **Business Brain:** kein Bezug
 - **Stufe:** hoch (Prüfregeln und Hooks)
 - **Nicht Teil dieses Pakets:** Umbau der Anweisungen, Zusammenlegen von Prüfern, `.github/workflows/`, Berechtigungen

@@ -60,7 +60,6 @@ Tests hängen nicht mehr an der Auslastung des Rechners, der seltene Absturz des
 ## Braucht von Sirat
 
 - **Node auf seinem Rechner aktualisieren** (behebt den Absturz, Anleitung in `docs/entwicklung.md` „Rot, obwohl nichts kaputt ist“). Bis dahin bleibt ein seltener roter Lauf möglich.
-- Ansicht und Merge des Pull Requests (Stufe hoch).
 
 ## Ergebnis
 
