@@ -10,7 +10,7 @@
 # stellt keines aus, solange die Adresse woanders hinzeigt: Ohne Zertifikat scheitert das Lebenszeichen des ersten
 # Deployments. `create` legt eines, selbst ausgestellt und zwei Tage gültig, für beide Rechnernamen aus server.env neben
 # die Wege des Türstehers; solange es dort liegt, fragt er für diese Namen keines an. `remove` löscht es, erstellt den
-# Türsteher neu und wartet, bis er wieder antwortet — das kann er dann nur mit einem Zertifikat der Zertifikatsstelle.
+# Türsteher neu und wartet, bis er unter dem Restaurant-Namen mit einem Zertifikat der Zertifikatsstelle antwortet.
 # Beide Befehle dürfen wiederholt werden. Zeigt nie einen Wert aus server.env.
 set -euo pipefail
 
@@ -70,6 +70,23 @@ create() {
   say "Sobald die Adresse auf diesen Server zeigt: temporary-certificate.sh remove ($guide, Schritt 8)."
 }
 
+# Lebenszeichen wie health_once (lib.sh), aber wget prüft hier das Zertifikat: ausgestellt von einer Stelle aus der
+# Vertrauensliste im Image des Türstehers, auf diesen Namen. Die Antwort allein genügt nicht: Gleich nach dem Start nimmt
+# er kurz Verbindungen mit einem eigenen Ersatz-Zertifikat an, bevor die strenge SNI gilt.
+trusted_once() {
+  dc "$current" exec -T proxy sh -c \
+    'exec wget -q -T 5 -O /dev/null "https://${FLOVU_PUBLIC_HOST:?}:8443/api/health"' >/dev/null 2>&1
+}
+
+# Fragt nur ab. Ein weiterer Neustart des Türstehers bestellte erneut und verbrauchte Versuche bei der Zertifikatsstelle.
+trusted() {
+  local deadline=$((SECONDS + WAIT_SECONDS))
+  until trusted_once; do
+    ((SECONDS >= deadline)) && return 1
+    sleep 2
+  done
+}
+
 remove() {
   if [[ ! -e "$current" ]]; then
     remove_files || die 'Wegwerf-Zertifikat nicht gelöscht.'
@@ -85,7 +102,7 @@ remove() {
   say 'Wegwerf-Zertifikat gelöscht. Erstelle den Türsteher neu; er holt jetzt ein echtes.'
   dc "$current" up -d --no-deps --force-recreate proxy >/dev/null 2>&1 ||
     die 'Türsteher nicht neu erstellt. Diesen Befehl noch einmal.'
-  healthy "$current" ||
+  trusted ||
     die "Kein echtes Zertifikat: Der Türsteher antwortet nicht unter der Adresse. Meist zeigt sie noch nicht auf diesen Server (A- und AAAA-Eintrag) oder Port 80 ist zu. Prüfen, dann diesen Befehl noch einmal; nicht öfter als nötig, denn die Zertifikatsstelle lässt nur etwa fünf Fehlversuche je Stunde und Name zu ($guide, Schritt 8)."
   say 'Fertig: Der Türsteher antwortet mit einem Zertifikat der Zertifikatsstelle.'
   say 'Den Betreiber-Namen prüft dieser Befehl nicht; für ihn gilt dasselbe, sobald sein Eintrag hierher zeigt.'

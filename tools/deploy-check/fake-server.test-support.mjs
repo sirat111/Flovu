@@ -26,6 +26,8 @@
 // Umgebungsvariablen vorgehen. Ein gelungenes `up` merkt sich das laufende Programm-Image in
 // ctl/running-app, `stop` leert es; `health` gelingt nur, wenn ein Programm läuft und sein Image nicht in
 // ctl/unhealthy steht. `up` scheitert für Images in ctl/up-fails (die Container sind dann trotzdem neu).
+// Steht in ctl/untrusted-certificate eine Zahl, zeigt der Türsteher so viele geprüfte Abfragen lang ein Zertifikat, dem
+// niemand vertraut (`always`: dauerhaft): `health` gelingt dann nur mit `--no-check-certificate`, wie beim echten wget.
 // Die Sicherung meldet wie der echte Sicherungs-Container ihr Ergebnis als JSON-Zeile; ohne Steuerdatei
 // `run_succeeded` (BACKUP_SUCCEEDED). Das Protokoll des Programms trägt ohne Steuerdatei die Zeile der gelungenen
 // Startprobe des Betreiber-Zugangs (OPERATOR_DB_REACHABLE).
@@ -239,6 +241,16 @@ case "$step" in
     running="$(cat "$ctl/running-app" 2>/dev/null)"
     if [ -z "$running" ]; then code=1; fi
     if [ -f "$ctl/unhealthy" ] && grep -Fxq -- "$running" "$ctl/unhealthy"; then code=1; fi
+    untrusted="$(cat "$ctl/untrusted-certificate" 2>/dev/null)"
+    if [ -n "$untrusted" ] && [ "$untrusted" != 0 ]; then
+      case "$joined" in
+        *" --no-check-certificate "*) ;;
+        *)
+          code=1
+          [ "$untrusted" = always ] || printf '%s' "$((untrusted - 1))" >"$ctl/untrusted-certificate"
+          ;;
+      esac
+    fi
     [ "$code" = 0 ] && printf '{"status":"ok"}\n'
     ;;
 esac
