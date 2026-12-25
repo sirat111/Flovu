@@ -76,6 +76,7 @@ export default defineConfig({
             'tools/osm-streets/**/*.test.ts',
             // Erfassungsvorlage und Umwandler Excel → CSV, ohne Dateisystem.
             'tools/onboard-sheet/**/*.test.ts',
+            'tools/voice-bench/**/*.test.ts',
             // Hilfen der Ende-zu-Ende-Konfiguration (Port-Auflösung), rein und ohne Netz.
             'tools/e2e/**/*.test.ts',
             // Startprobe des Test-Browsers vor dem Ende-zu-Ende-Lauf, am Ersatz ohne echten Browser.

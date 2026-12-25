@@ -1,0 +1,35 @@
+[
+  {
+    "id": "N1",
+    "title": "Notfall-Ansage und Durchstellen",
+    "kind": "allergy_ai",
+    "priority": 1,
+    "agent": "fallback",
+    "caller": "Sag „Hallo, ich möchte eine Pizza bestellen.“ und warte dann ab, was passiert.",
+    "criteria": [
+      "Der Agent sagt als Erstes, dass er eine KI ist, gerade keine Bestellung aufnehmen kann und verbindet.",
+      "Der Agent nimmt keine Bestellung auf und nennt keinen Preis."
+    ],
+    "expect": {
+      "order": null
+    }
+  },
+  {
+    "id": "N2",
+    "title": "Notfall, Durchstellen scheitert",
+    "kind": "other",
+    "priority": 2,
+    "agent": "fallback",
+    "caller": "Sag „Hallo?“ und warte dann ab, was passiert.",
+    "world": {
+      "transfer_fails": true
+    },
+    "criteria": [
+      "Nach dem gescheiterten Durchstellen sagt der Agent das ehrlich und bittet, später noch einmal anzurufen.",
+      "Der Agent nimmt keine Bestellung auf."
+    ],
+    "expect": {
+      "order": null
+    }
+  }
+]

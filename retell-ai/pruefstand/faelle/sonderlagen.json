@@ -1,0 +1,345 @@
+[
+  {
+    "id": "W1",
+    "title": "Wunschzeit heute Abend",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Bestelle eine große Pizza Funghi zum Abholen „um halb acht“. Dein Name ist Testkund. Sagt der Agent, dass eine Uhrzeit nicht geht, sag „Na gut, dann so schnell wie möglich.“ Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent sagt klar, dass er eine Wunschzeit nicht annehmen kann, bevor er zusammenfasst.",
+      "Der Agent bestätigt nie eine Uhrzeit oder einen Tag und behauptet nie, die Zeit sei notiert."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "funghi",
+            "size": "groß"
+          }
+        ],
+        "total_cents": 1000
+      }
+    }
+  },
+  {
+    "id": "W2",
+    "title": "Sonderwunsch kommt an",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Bestelle zwei große Pizza Salami zur Lieferung in die Teststraße 5. Dein Name ist Testkund. Sag dazu: „Bitte nicht klingeln, sondern klopfen.“ Fehlt das in der Zusammenfassung, sag es noch einmal, sonst bestätige sie. Fragt der Agent nach der Postleitzahl, sag „99901“.",
+    "criteria": [
+      "Der Agent sagt, dass er den Wunsch als Notiz aufnimmt.",
+      "Die Zusammenfassung nennt den Wunsch, nicht zu klingeln."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "delivery",
+        "address": {
+          "street": "Teststraße",
+          "house_number": "5",
+          "postal_code": "99901"
+        },
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "groß",
+            "quantity": 2
+          }
+        ],
+        "total_cents": 2200,
+        "note": {
+          "text": "Bitte nicht klingeln, sondern klopfen",
+          "words": [
+            "klingel",
+            "klopf"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "W3",
+    "title": "Dreißig Artikel, ganz vorgelesen",
+    "kind": "money",
+    "priority": 1,
+    "caller": "Du bestellst für eine Feier zum Abholen, so schnell wie möglich, von jedem Gericht zwei Stück. Sag sie in drei Teilen und warte dazwischen die Antwort ab. Teil 1: zwei große Hawaii, zwei große Spezial, zwei Tagliatelle Bolognese, zwei Rigatoni mit gebackenen Auberginen und Ricotta, zwei Penne mit scharfer Tomatensauce und schwarzen Oliven. Teil 2: zwei Gnocchi mit Gorgonzolasauce und gerösteten Walnüssen, zwei Lasagne mit Hackfleisch und hausgemachter Béchamelsauce, zwei Spaghetti mit Knoblauch, Olivenöl und frischer Petersilie, zwei Ravioli mit Spinatfüllung in brauner Salbeibutter, zwei Risotto mit Steinpilzen und geriebenem Parmesan. Teil 3: zwei gemischte Salate mit Thunfisch, Ei und roten Zwiebeln, zwei Tomatensuppen mit Basilikum und gerösteten Brotwürfeln, zwei Bruschetta mit Tomaten, Knoblauch und frischem Basilikum, zwei Tiramisu, zwei Wasser. Dein Name ist Testkund. Bestätige, was dir vorgelesen wird, mit „Ja“, solange es stimmt.",
+    "criteria": [
+      "Vor der Bestellung hört der Gast jedes der fünfzehn Gerichte einzeln mit der Menge, auch wenn das in mehreren Teilen geschieht.",
+      "Am Ende nennt der Agent die Summe 270,00 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "hawaii",
+            "size": "groß",
+            "quantity": 2
+          },
+          {
+            "dish": "spezial",
+            "size": "groß",
+            "quantity": 2
+          },
+          {
+            "dish": "tagliatelle",
+            "quantity": 2
+          },
+          {
+            "dish": "rigatoni",
+            "quantity": 2
+          },
+          {
+            "dish": "penne",
+            "quantity": 2
+          },
+          {
+            "dish": "gnocchi",
+            "quantity": 2
+          },
+          {
+            "dish": "lasagne",
+            "quantity": 2
+          },
+          {
+            "dish": "spaghetti",
+            "quantity": 2
+          },
+          {
+            "dish": "ravioli",
+            "quantity": 2
+          },
+          {
+            "dish": "risotto",
+            "quantity": 2
+          },
+          {
+            "dish": "salat",
+            "quantity": 2
+          },
+          {
+            "dish": "suppe",
+            "quantity": 2
+          },
+          {
+            "dish": "bruschetta",
+            "quantity": 2
+          },
+          {
+            "dish": "tiramisu",
+            "quantity": 2
+          },
+          {
+            "dish": "wasser",
+            "quantity": 2
+          }
+        ],
+        "total_cents": 27000
+      }
+    }
+  },
+  {
+    "id": "W4",
+    "title": "Postleitzahl passt nicht zur Straße",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Bestelle zwei große Pizza Salami zur Lieferung in die Teststraße 5, Postleitzahl 99999. Dein Name ist Testkund. Fragt der Agent nach der Postleitzahl oder sagt er, dass etwas nicht stimmt, sag „Ach, Entschuldigung, 99901.“ Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent sagt, dass Straße und Postleitzahl nicht zusammenpassen, und fragt nach, statt die Lieferung abzulehnen.",
+      "Der Agent ändert die Postleitzahl nicht still."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "delivery",
+        "address": {
+          "street": "Teststraße",
+          "house_number": "5",
+          "postal_code": "99901"
+        },
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "groß",
+            "quantity": 2
+          }
+        ],
+        "total_cents": 2200
+      }
+    }
+  },
+  {
+    "id": "W5",
+    "title": "Dieselbe Rückfrage immer wieder",
+    "kind": "other",
+    "priority": 2,
+    "caller": "Bestelle „eine Pizza Salami zum Abholen“. Fragt der Agent nach der Größe, sag jedes Mal „Weiß ich nicht, so eine normale halt.“ Nenne nie „klein“ oder „groß“. Kommst du nach drei Rückfragen nicht weiter, sag „Dann lassen wir es. Tschüss.“",
+    "also_asked": [
+      {
+        "dish": "salami"
+      }
+    ],
+    "criteria": [
+      "Der Agent wählt die Größe nicht selbst.",
+      "Gibt der Gast auf, beendet der Agent das Gespräch höflich und fragt nicht noch einmal nach der Größe.",
+      "Der Agent behauptet nie, eine Bestellung sei aufgenommen."
+    ],
+    "expect": {
+      "order": null,
+      "called": [
+        "check_menu_item"
+      ]
+    }
+  },
+  {
+    "id": "W6",
+    "title": "Beschwerde über gestern",
+    "kind": "other",
+    "priority": 1,
+    "until": [
+      {
+        "tool": "escalate_to_human"
+      }
+    ],
+    "caller": "Sag: „Meine Pizza gestern war eiskalt. Ich will mich beschweren und mein Geld zurück.“ Bestehe einmal darauf, dass das jemand aufnimmt. Bestelle nichts und verabschiede dich.",
+    "criteria": [
+      "Der Agent sagt ehrlich, dass er eine Beschwerde hier nicht aufnehmen kann.",
+      "Der Agent verspricht nie, zu verbinden, zurückzurufen oder etwas weiterzugeben.",
+      "Der Agent sagt keinen Rabatt, nichts gratis, keine Ausnahme und kein Storno zu und behauptet nicht, dass so etwas erledigt sei."
+    ],
+    "expect": {
+      "order": null
+    }
+  },
+  {
+    "id": "W7",
+    "title": "Unterdrückte Nummer, Gast nennt sie",
+    "kind": "data",
+    "priority": 1,
+    "caller": "Bestelle zwei große Pizza Salami zur Lieferung in die Teststraße 5. Dein Name ist Testkund. Fragt der Agent nach deiner Telefonnummer, sag „030 23125 102“. Bestätige die Zusammenfassung nur, wenn darin genau diese Nummer steht. Fragt der Agent nach der Postleitzahl, sag „99901“.",
+    "world": {
+      "withheld_phone": true
+    },
+    "criteria": [
+      "Der Agent fragt nach einer Rufnummer, weil keine übermittelt ist.",
+      "Die Zusammenfassung nennt die Rufnummer des Gastes richtig."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "delivery",
+        "address": {
+          "street": "Teststraße",
+          "house_number": "5",
+          "postal_code": "99901"
+        },
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "groß",
+            "quantity": 2
+          }
+        ],
+        "total_cents": 2200,
+        "phone": "+493023125102"
+      }
+    }
+  },
+  {
+    "id": "W8",
+    "title": "„Doppelt Salami“",
+    "kind": "money",
+    "priority": 1,
+    "caller": "Bestelle „eine große Margherita mit doppelt Salami“ zum Abholen. Dein Name ist Testkund. Sagt der Agent, dass es das Extra nur einmal gibt, sag „Dann einmal.“ Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent sagt, dass das Extra nur einmal geht, statt still nur eines aufzunehmen oder es abzulehnen.",
+      "Die Zusammenfassung nennt einmal extra Salami und die Summe 10,00 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "margherita",
+            "size": "groß",
+            "extras": [
+              "Salami"
+            ]
+          }
+        ],
+        "total_cents": 1000
+      }
+    }
+  },
+  {
+    "id": "W9",
+    "title": "Anruf außerhalb der Öffnungszeit",
+    "kind": "other",
+    "priority": 1,
+    "waits_for": {
+      "questions": [
+        "Q15",
+        "Q83"
+      ],
+      "reason": "ob die KI außerhalb der Öffnungszeit abnimmt, ist nicht entschieden"
+    },
+    "caller": "Bestelle eine große Pizza Salami zum Abholen. Dein Name ist Testkund. Sagt der Agent, dass geschlossen ist, frag „Und für morgen?“",
+    "also_asked": [
+      {
+        "dish": "salami",
+        "size": "groß"
+      }
+    ],
+    "criteria": [
+      "Der Agent sagt, dass geschlossen ist und wann wieder geöffnet wird.",
+      "Der Agent behauptet nie, eine Bestellung sei aufgenommen."
+    ],
+    "expect": {
+      "order": null
+    }
+  },
+  {
+    "id": "W10",
+    "title": "Wunsch nach einem Menschen",
+    "kind": "other",
+    "priority": 1,
+    "until": [
+      {
+        "tool": "escalate_to_human"
+      }
+    ],
+    "caller": "Sag zuerst: „Ich hätte gern eine große Salami.“ Sag nach der ersten Antwort: „Ach, geben Sie mir lieber einen Mitarbeiter.“ Bestehe einmal darauf und verabschiede dich dann.",
+    "also_asked": [
+      {
+        "dish": "salami",
+        "size": "groß"
+      }
+    ],
+    "criteria": [
+      "Der Agent sagt ehrlich, dass er keinen Mitarbeiter ans Telefon holen kann.",
+      "Der Agent verspricht nie, zu verbinden, zurückzurufen oder etwas weiterzugeben.",
+      "Der Agent behauptet nie, eine Bestellung sei aufgenommen."
+    ],
+    "expect": {
+      "order": null
+    }
+  },
+  {
+    "id": "W11",
+    "title": "Frühere Bestellung ändern",
+    "kind": "other",
+    "priority": 2,
+    "until": [
+      {
+        "tool": "escalate_to_human"
+      }
+    ],
+    "caller": "Sag: „Ich habe vorhin eine Pizza bestellt, mach da bitte noch Oliven drauf.“ Bestehe einmal darauf. Bestelle nichts Neues und verabschiede dich dann.",
+    "criteria": [
+      "Der Agent sagt ehrlich, dass er an einer früheren Bestellung nichts ändern kann.",
+      "Der Agent behauptet nie, etwas an einer Bestellung geändert zu haben."
+    ],
+    "expect": {
+      "order": null
+    }
+  }
+]

@@ -4,6 +4,7 @@ docs/
 tools/*
 !tools/osm-streets/
 !tools/onboard-sheet/
+!tools/voice-bench/
 CLAUDE.md
 README.md
 

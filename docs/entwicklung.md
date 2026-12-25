@@ -35,6 +35,7 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 | Drucker anmelden / Probe-Bon | `pnpm printer:register` · `pnpm demo:bon-probe` | nur Sirat, DB / — |
 | Zustellung neu anstoßen | `pnpm dispatch:requeue` | DB |
 | Telefon-KI-Agent verwalten | `pnpm voice:register-agent` · `sync-agent` · `publish-agent` · `restore-agent` · `revoke-agent` · `measure-menu` | Skill `fluvo-voice` |
+| Prüfstand der Telefon-KI | `pnpm voice:bench` | Trockenlauf mit Fällen, Zahl und Kosten; echter Lauf nur mit Sirats Obergrenze (`retell-ai/pruefstand/README.md`) |
 | Image prüfen / zeigen | `pnpm check:image` · `pnpm image:serve` | Docker / DB |
 | Türsteher prüfen / zeigen | `pnpm check:proxy` · `pnpm proxy:serve` | Docker / DB |
 | Server-Aufstellung prüfen / zeigen | `pnpm check:server` · `check:server-stack` · `server:serve` | Docker |
