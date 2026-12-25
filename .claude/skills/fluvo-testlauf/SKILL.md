@@ -62,7 +62,7 @@ Gezielte Befehle:
 
 Gezielte Läufe ersetzen die Kette nicht: Als grün gilt weiterhin nur `pnpm check` bzw. `pnpm check:throwaway`.
 
-**Abdeckung:** `pnpm test:coverage` fährt alle Tests ein zweites Mal (gut 10 Minuten). Sie gehört in die CI, nicht hinter jeden lokalen Lauf. Solange die CI sie nicht misst, bleibt sie Schritt 3 von `/verify` — einzeln, hinter der Wartehilfe, nie neben `pnpm check`.
+**Abdeckung:** `pnpm test:coverage` fährt alle Tests ein zweites Mal (gut 10 Minuten). Die CI misst sie wöchentlich auf `main` (`weekly.yml`), nicht je Pull Request; darum bleibt sie Schritt 3 von `/verify` — einzeln, hinter der Wartehilfe, nie neben `pnpm check`. Im Worktree: `pnpm check:throwaway test:coverage`.
 
 ### 4. Schweres in die CI
 

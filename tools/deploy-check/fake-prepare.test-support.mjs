@@ -5,12 +5,13 @@
 // frei). Alles andere — openssl, tar, mktemp, chmod — ist echt. Kein root, kein Netz, nichts unter /srv.
 // Ein falsches `ls` reicht an das echte weiter; ist FAKE_LS_FAILS_ON gesetzt, scheitert es bei einem Argument, das auf
 // diesen Text endet. So bricht ein Lauf an einer gewählten Stelle ab, wie bei einem Fehler mitten im Skript.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findBash, posix, scriptSearchPath } from './bash.mjs';
+import { bashRunner } from './bash-runner.test-support.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const PREPARE = join(ROOT, 'deploy', 'server', 'host', 'prepare-server.sh');
@@ -131,23 +132,13 @@ export function createPrepareHost() {
   };
 
   const file = (relative) => join(base, relative);
+  const scripts = bashRunner(BASH);
   const host = {
     base,
     bundle,
     /** Startet die Kopie unter Bash; liefert { code, output } mit stdout und stderr zusammen. */
     run(args, { env: extra = {} } = {}) {
-      return new Promise((resolvePromise, reject) => {
-        const child = spawn(BASH, [posix(copy), ...args], { cwd: dir, env: { ...env, ...extra } });
-        let output = '';
-        child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
-        child.stderr.setEncoding('utf8').on('data', (chunk) => (output += chunk));
-        const timer = setTimeout(() => child.kill(), 60_000);
-        child.on('error', reject);
-        child.on('close', (code) => {
-          clearTimeout(timer);
-          resolvePromise({ code, output });
-        });
-      });
+      return scripts.run([posix(copy), ...args], { cwd: dir, env: { ...env, ...extra } });
     },
     exists: (relative) => existsSync(file(relative)),
     read: (relative) => readFileSync(file(relative), 'utf8'),
@@ -155,9 +146,7 @@ export function createPrepareHost() {
       mkdirSync(dirname(file(relative)), { recursive: true });
       writeFileSync(file(relative), text);
     },
-    cleanUp() {
-      rmSync(dir, { recursive: true, force: true });
-    },
+    cleanUp: () => scripts.cleanUp(dir),
   };
   return host;
 }

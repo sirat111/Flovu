@@ -22,7 +22,7 @@ function loadConfig(): IConfiguration {
   return require(configPath) as IConfiguration;
 }
 
-async function violations(target: string): Promise<readonly Violation[]> {
+async function cruiseOnce(target: string): Promise<readonly Violation[]> {
   const { options, ...ruleSet } = loadConfig();
   const result = await cruise(
     [target],
@@ -34,6 +34,16 @@ async function violations(target: string): Promise<readonly Violation[]> {
     throw new Error('unexpected string output from dependency-cruiser');
   }
   return (output as CruiseOutput).summary.violations;
+}
+
+// Je Testdatei ein Durchlauf je Ziel: Mehrere Tests fragen dasselbe Ziel nach verschiedenen Regeln, und ein Durchlauf
+// liest mit seinen Abhängigkeiten den halben Kern.
+const cruised = new Map<string, Promise<readonly Violation[]>>();
+
+function violations(target: string): Promise<readonly Violation[]> {
+  const known = cruised.get(target) ?? cruiseOnce(target);
+  cruised.set(target, known);
+  return known;
 }
 
 export async function violationNamesFor(target: string): Promise<readonly string[]> {

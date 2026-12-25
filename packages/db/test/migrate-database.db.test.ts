@@ -532,15 +532,14 @@ describe('migrateDatabase: lock timeout', () => {
     await holder.query('begin');
     await holder.query('lock table migrator_fixture_lock.target in access share mode');
 
-    const started = Date.now();
     const result = await migrateDatabase(config({ FLOVU_MIGRATE_LOCK_TIMEOUT_MS: '300' }), {
       migrationsFolder: LOCK.folder,
       migrationsSchema: LOCK.ledger,
     });
 
+    // `lock_timeout` und nicht `statement_timeout`: gescheitert an der Sperrfrist. Welche gilt, prüft
+    // `migration-connection.test.ts`.
     expect(result).toEqual({ ok: false, error: 'lock_timeout' });
-    // Gescheitert an der Sperrfrist, nicht an einer der viel längeren übrigen Fristen.
-    expect(Date.now() - started).toBeLessThan(5_000);
     // Auch der erste, für sich unproblematische Schritt ist zurückgerollt.
     expect(await exists('migrator_fixture_lock.created_before_lock')).toBe(false);
     expect(await ledgerCreatedAt(LOCK.ledger)).toEqual([]);
@@ -653,15 +652,13 @@ describe('migrateDatabase: a lock timeout set by the migration itself', () => {
     await holder.query('begin');
     await holder.query('lock table migrator_fixture_local_lock.target in access share mode');
 
-    const started = Date.now();
     const result = await migrateDatabase(config({ FLOVU_MIGRATE_LOCK_TIMEOUT_MS: '60000' }), {
       migrationsFolder: LOCAL_LOCK.folder,
       migrationsSchema: LOCAL_LOCK.ledger,
     });
 
+    // Die Sperrfrist des Laeufers (60 s) liegt weit ueber der Zeitgrenze des Tests: Abgebrochen hat die der Migration.
     expect(result).toEqual({ ok: false, error: 'lock_timeout' });
-    // Die Sperrfrist des Laeufers (60 s) liegt weit ueber der Testfrist: Abgebrochen hat die der Migration.
-    expect(Date.now() - started).toBeLessThan(5_000);
     expect(await exists('migrator_fixture_local_lock.created_before_lock')).toBe(false);
     expect(await ledgerCreatedAt(LOCAL_LOCK.ledger)).toEqual([]);
   });

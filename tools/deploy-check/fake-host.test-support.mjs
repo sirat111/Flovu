@@ -9,12 +9,12 @@
 //   ctl/http-code   HTTP-Code, den `curl` für `-w '%{http_code}'` ausgibt (sonst 200)
 //   ctl/curl-noise  schreibt `curl` auf stderr und stdout, wie eine Fehlermeldung mit der Adresse darin
 // Jeder Aufruf von `curl` hinterlässt ctl/curl-<n>.args (ein Argument je Zeile) und ctl/curl-<n>.stdin.
-import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findBash, posix, scriptSearchPath } from './bash.mjs';
+import { bashRunner } from './bash-runner.test-support.mjs';
 import { withoutSbin } from './fake-server.test-support.mjs';
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -183,6 +183,7 @@ export function createHost() {
     HOSTNAME: HOST_MARKER,
   };
 
+  const scripts = bashRunner(BASH);
   const host = {
     settings: posix(settings),
     control(name, text = '') {
@@ -204,22 +205,7 @@ export function createHost() {
     run(args = [posix(settings)]) {
       // Ohne Skript endete Bash mit 127 — eine Ablehnung wäre dann schon „bestanden“.
       if (!existsSync(DISK_WATCH)) throw new Error(`Skript fehlt: ${posix(DISK_WATCH)}`);
-      return new Promise((resolvePromise, reject) => {
-        const child = spawn(BASH, [posix(DISK_WATCH), ...args], {
-          cwd: dir,
-          env: baseEnv,
-          stdio: ['ignore', 'pipe', 'pipe'],
-        });
-        let output = '';
-        child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
-        child.stderr.setEncoding('utf8').on('data', (chunk) => (output += chunk));
-        const timer = setTimeout(() => child.kill(), 60_000);
-        child.on('error', reject);
-        child.on('close', (code) => {
-          clearTimeout(timer);
-          resolvePromise({ code, output });
-        });
-      });
+      return scripts.run([posix(DISK_WATCH), ...args], { cwd: dir, env: baseEnv });
     },
     /** Aufrufe von curl als { args, stdin, urls, body }. */
     curlCalls() {
@@ -234,9 +220,7 @@ export function createHost() {
           return { args, stdin, ...requestOf(args, stdin) };
         });
     },
-    cleanUp() {
-      rmSync(dir, { recursive: true, force: true });
-    },
+    cleanUp: () => scripts.cleanUp(dir),
   };
   return host;
 }
