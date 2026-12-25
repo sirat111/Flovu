@@ -23,11 +23,28 @@ const ARGS = ['--tenant', TENANT_ID];
 
 describe('parsePublishVoiceAgentArgs', () => {
   it('reads the tenant, also in the equals form', () => {
-    expect(parsePublishVoiceAgentArgs(ARGS, LOCAL)).toEqual({ ok: true, tenantId: TENANT_ID });
-    expect(parsePublishVoiceAgentArgs([`--tenant=${TENANT_ID}`], LOCAL)).toEqual({
+    const expected = { ok: true, tenantId: TENANT_ID, replaceRestored: false };
+    expect(parsePublishVoiceAgentArgs(ARGS, LOCAL)).toEqual(expected);
+    expect(parsePublishVoiceAgentArgs([`--tenant=${TENANT_ID}`], LOCAL)).toEqual(expected);
+  });
+
+  it('replacing a restored version needs its own switch, without a value and only once', () => {
+    expect(parsePublishVoiceAgentArgs([...ARGS, '--replace-restored'], LOCAL)).toEqual({
       ok: true,
       tenantId: TENANT_ID,
+      replaceRestored: true,
     });
+    for (const extra of [
+      ['--replace-restored=ja'],
+      ['--replace-restored', '--replace-restored'],
+      ['--no-replace-restored'],
+    ]) {
+      expect(parsePublishVoiceAgentArgs([...ARGS, ...extra], LOCAL), extra.join(' ')).toEqual({
+        ok: false,
+        error: 'usage',
+      });
+    }
+    expect(PUBLISH_VOICE_AGENT_USAGE).toContain('--replace-restored');
   });
 
   it('rejects a missing tenant, an unknown or repeated switch and a stray argument', () => {
@@ -90,8 +107,10 @@ async function run(
     pingRuntime: async () => {
       steps.push('pingRuntime');
     },
-    publish: async (tenantId, config) => {
-      steps.push(`publish:${tenantId}:${config.serverBaseUrl}`);
+    publish: async (tenantId, config, options) => {
+      steps.push(
+        `publish:${tenantId}:${config.serverBaseUrl}${options.replaceRestored ? ':replace' : ''}`,
+      );
       return answer;
     },
     ...overrides,
@@ -123,6 +142,24 @@ describe('runPublishVoiceAgent', () => {
     expect(r.out).toContain('published');
     expect(r.out).toMatch(/\b3\b/);
     expect(r.err).toBe('');
+  });
+
+  it('a restored version in force is not replaced: exit code 1, with the switch that does it', async () => {
+    const r = await run(ARGS, {
+      ok: false,
+      error: 'restored_in_force',
+      role: 'order',
+      fallback: { ok: true, status: 'published', published_version: 7 },
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('Bestell-Agent: restored_in_force');
+    expect(r.err).toContain('--replace-restored');
+    expect(r.err).toContain('Nichts veröffentlicht');
+    expect(r.out).toMatch(/Notfall-Agent: published — Version 7\b/);
+
+    const replaced = await run([...ARGS, '--replace-restored']);
+    expect(replaced.code).toBe(0);
+    expect(replaced.steps).toContain(`publish:${TENANT_ID}:https://${HOST}:replace`);
   });
 
   it('a draft that is already published is a success without change', async () => {

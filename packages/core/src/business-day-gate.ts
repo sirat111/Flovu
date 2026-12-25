@@ -27,6 +27,12 @@ export async function isBusinessDayClosedForNewOrders(
   await tx.execute(
     sql`select pg_advisory_xact_lock_shared(hashtextextended(${closingLockKey(tid, businessDate)}, 0))`,
   );
+  return readBusinessDayClosed(tx, businessDate);
+}
+
+// Nur nachsehen, ohne die Sperre des Tors: fuer Auskuenfte, die nichts festschreiben und nicht warten duerfen. Ein
+// Abschluss, der sich danach dazwischenschiebt, wird beim Anlegen vom Tor abgewiesen.
+export async function readBusinessDayClosed(tx: Tx, businessDate: string): Promise<boolean> {
   // Der Tenant-Filter ist die zweite Sicherung neben RLS (Regel 6).
   const closed = await tx.execute(
     sql`select 1 from business_day_closings

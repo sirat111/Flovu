@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CodeField, codeFrom, codeProblem, Field } from './fields';
 import { Brand, ClockIcon, ErrorIcon } from './icons';
 import { signIn, type SignInResult } from './session/api';
+import { endNote, type SessionEnd } from './session/end';
 
 // Anmelden in einem Schritt (ADR 0071 Punkt 2 bis 4): Name, Passwort und Code aus der Authenticator-App. Kein
 // „Passwort vergessen“, keine Registrierung, kein „angemeldet bleiben“: Konten entstehen nur per Befehl auf dem
@@ -36,7 +37,7 @@ function validate(login: string, password: string, code: string): FieldErrors {
 }
 
 interface SignInProps {
-  readonly expired: boolean;
+  readonly ended: SessionEnd | null;
   readonly focusHeading: boolean;
   readonly onSignedIn: () => void;
   readonly say: (text: string) => void;
@@ -46,7 +47,7 @@ interface SignInProps {
 // Ein unerwarteter Fehler beim Anmelden sagt so wenig über die Angaben wie ein Netzfehler.
 const UNAVAILABLE: () => SignInResult = () => 'unavailable';
 
-function useSignInForm({ expired, onSignedIn, say, shout }: SignInProps) {
+function useSignInForm({ onSignedIn, say, shout }: SignInProps) {
   const [values, setValues] = useState<Readonly<Record<FieldId, string>>>({
     'op-login': '',
     'op-password': '',
@@ -56,8 +57,9 @@ function useSignInForm({ expired, onSignedIn, say, shout }: SignInProps) {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>(NO_FIELD_ERRORS);
   const [focus, setFocus] = useState<FocusRequest>(null);
-  // Der Hinweis auf die abgelaufene Sitzung hat mit dem ersten Absenden seinen Zweck erfüllt.
-  const [showExpired, setShowExpired] = useState(expired);
+  // Dass die Sitzung zu Ende ist, hat mit dem ersten Absenden seinen Zweck erfüllt. Was mit einer Eingabe ist, bleibt
+  // stehen, bis die Anmeldung gelingt.
+  const [sent, setSent] = useState(false);
   // Der Zustand kommt erst nach dem Zeichnen an; ein zweiter Klick davor darf keine zweite Anfrage schicken.
   const busyRef = useRef(false);
 
@@ -76,7 +78,7 @@ function useSignInForm({ expired, onSignedIn, say, shout }: SignInProps) {
       say('Wird geprüft.');
       return;
     }
-    setShowExpired(false);
+    setSent(true);
     const login = values['op-login'].trim();
     const password = values['op-password'];
     const code = codeFrom(values['op-code']);
@@ -132,7 +134,7 @@ function useSignInForm({ expired, onSignedIn, say, shout }: SignInProps) {
   return {
     busy,
     failure,
-    showExpired,
+    sent,
     submit,
     fieldProps,
     submitFocusRequest: focus?.id === 'submit' ? focus.n : 0,
@@ -140,9 +142,8 @@ function useSignInForm({ expired, onSignedIn, say, shout }: SignInProps) {
 }
 
 export function SignInPage(props: SignInProps) {
-  const { focusHeading } = props;
-  const { busy, failure, showExpired, submit, fieldProps, submitFocusRequest } =
-    useSignInForm(props);
+  const { ended, focusHeading } = props;
+  const { busy, failure, sent, submit, fieldProps, submitFocusRequest } = useSignInForm(props);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
 
@@ -163,18 +164,7 @@ export function SignInPage(props: SignInProps) {
         </h1>
         <p className="op-signin__sub">Nur für den Betrieb von flovu, nicht für Restaurants.</p>
       </header>
-      {/* Keine Live-Rolle: Angesagt wird der Hinweis über die dauerhafte Region. */}
-      {showExpired ? (
-        <div className="notes">
-          <div className="note note--info">
-            <ClockIcon />
-            <div>
-              <b>Bitte neu anmelden.</b>
-              <span>Deine Sitzung ist abgelaufen oder wurde beendet.</span>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {ended === null || (sent && ended.input === 'none') ? null : <EndNote ended={ended} />}
       <form
         className="form"
         method="post"
@@ -213,6 +203,24 @@ export function SignInPage(props: SignInProps) {
         </div>
       </form>
     </main>
+  );
+}
+
+// Nach dem eigenen Abmelden nur, wenn dabei mit einer Eingabe etwas offen blieb. Keine Live-Rolle: Angesagt wird der
+// Hinweis über die dauerhafte Region.
+function EndNote({ ended }: { readonly ended: SessionEnd }) {
+  const { title, text } = endNote(ended);
+  if (text === '') return null;
+  return (
+    <div className="notes">
+      <div className="note note--info">
+        <ClockIcon />
+        <div>
+          <b>{title}</b>
+          <span>{text}</span>
+        </div>
+      </div>
+    </div>
   );
 }
 

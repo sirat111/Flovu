@@ -1,4 +1,4 @@
-import { checkOpeningState } from '@fluvo/core';
+import { checkOpeningState, closeBusinessDay } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
   closeQuietly,
@@ -8,12 +8,13 @@ import {
   type DbClient,
 } from '@fluvo/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import { TUESDAY_BEFORE_OPEN_BERLIN } from './helpers/quote-fixture.js';
 
 // Oeffnungszustand fuer eine KI: geoeffnet bis wann (Uhrzeit des Restaurants) oder geschlossen bis wann (UTC, mit der
 // Zeitzone des Restaurants zum Sprechen). Die Uhr wird hereingereicht, die Zeitzone kommt aus dem Restaurant, nie vom
-// Aufrufer. Als Laufzeitrolle gegen echtes PostgreSQL. Erfundene Restaurants.
+// Aufrufer. Ein abgeschlossener Geschaeftstag zaehlt wie geschlossen, denn eine Bestellung naehme er nicht mehr an (Q50).
+// Als Laufzeitrolle gegen echtes PostgreSQL. Erfundene Restaurants.
 
 const TUESDAY = 2;
 
@@ -83,5 +84,77 @@ describe('checkOpeningState', () => {
       next_step: 'proceed',
       open_until: '22:00',
     });
+  });
+});
+
+describe('checkOpeningState after the day was closed', () => {
+  const SATURDAY = 6;
+  const SUNDAY = 0;
+  const OWNER_ID = '7e57e57e-0000-4000-8000-0000000000e4';
+  // Samstag, 2026-10-10, Sommerzeit (UTC+2).
+  const SAT_1500 = new Date('2026-10-10T13:00:00.000Z');
+  const SAT_2230 = new Date('2026-10-10T20:30:00.000Z');
+  const SUN_0130 = new Date('2026-10-10T23:30:00.000Z');
+  const SUN_1200 = new Date('2026-10-11T10:00:00.000Z');
+  const SUNDAY_OPENING = '2026-10-11T09:00:00.000Z';
+
+  // Samstags mittags und abends bis nach Mitternacht, sonntags ab 11:00; der Geschaeftstag endet um 04:00.
+  async function weekend(label: string): Promise<string> {
+    const { id } = await seedTenant(migrator, { name: `Pizzeria ${label} (erfunden)` });
+    for (const window of [
+      { weekday: SATURDAY, openTime: '11:00', closeTime: '14:00' },
+      { weekday: SATURDAY, openTime: '17:00', closeTime: '02:00' },
+      { weekday: SUNDAY, openTime: '11:00', closeTime: '22:00' },
+    ]) {
+      await seedOpeningHours(migrator, id, window);
+    }
+    return id;
+  }
+
+  async function closeSaturday(tenantId: string, now: Date): Promise<void> {
+    const closed = await withTenant(tenantId, (tx) =>
+      closeBusinessDay(
+        tx,
+        {
+          business_date: '2026-10-10',
+          closed_by: OWNER_ID,
+          role: 'owner',
+          actor: `user:${OWNER_ID}`,
+        },
+        fixedDeps(now),
+      ),
+    );
+    expect(closed).toMatchObject({ ok: true });
+  }
+
+  const closedUntilSunday = {
+    outcome: 'closed',
+    next_step: 'inform_closed',
+    reopens_at: SUNDAY_OPENING,
+    timezone: 'Europe/Berlin',
+  };
+
+  it('is closed inside the running window, also after midnight, until the next day opens', async () => {
+    const t = await weekend('Tag zu');
+    expect(await state(t, SAT_2230)).toMatchObject({ outcome: 'open', open_until: '02:00' });
+    await closeSaturday(t, SAT_2230);
+    expect(await state(t, SAT_2230)).toEqual(closedUntilSunday);
+    expect(await state(t, SUN_0130)).toEqual(closedUntilSunday);
+    expect(await state(t, SUN_1200)).toMatchObject({ outcome: 'open', open_until: '22:00' });
+  });
+
+  it('does not promise the evening window of a day closed in the lunch break', async () => {
+    const t = await weekend('Mittags zu');
+    expect(await state(t, SAT_1500)).toMatchObject({ reopens_at: '2026-10-10T15:00:00.000Z' });
+    await closeSaturday(t, SAT_1500);
+    expect(await state(t, SAT_1500)).toEqual(closedUntilSunday);
+  });
+
+  it('two restaurants: the closing of A leaves B open', async () => {
+    const a = await weekend('Tag zu A');
+    const b = await weekend('Tag zu B');
+    await closeSaturday(a, SAT_2230);
+    expect(await state(a, SAT_2230)).toMatchObject({ outcome: 'closed' });
+    expect(await state(b, SAT_2230)).toMatchObject({ outcome: 'open' });
   });
 });

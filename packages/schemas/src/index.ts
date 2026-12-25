@@ -2102,7 +2102,9 @@ export {
   RETELL_SIGNATURE_PATTERN,
   RETELL_DIGEST_HEX_LENGTH,
   RETELL_MAX_SKEW_MS,
+  RetellEndedCallSchema,
   RetellWebhookSchema,
+  type RetellEndedCall,
   type RetellWebhook,
   RetellInboundSchema,
   type RetellInbound,
@@ -2226,6 +2228,8 @@ export {
   type SyncVoiceAgentResult,
   PublishVoiceAgentResultSchema,
   type PublishVoiceAgentResult,
+  RestoreVoiceAgentResultSchema,
+  type RestoreVoiceAgentResult,
 } from './voice-agent-sync.js';
 export {
   RetellFlowVersionSchema,
@@ -2262,6 +2266,7 @@ export {
 export {
   RetellListCallsItemSchema,
   RetellListCallsPageSchema,
+  RetellPageSchema,
   type RetellListCallsItem,
   type RetellListCallsPage,
 } from './voice-retell.js';

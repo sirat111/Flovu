@@ -218,7 +218,7 @@ describe('createRetellCallHistory: the answer', () => {
         {
           provider_call_id: 'call_unecht_liste_3',
           provider_agent_id: OWN,
-          status: 'other',
+          status: 'failed',
           started_at: new Date(START_MS),
           ended_at: new Date(START_MS + 60_400),
           duration_seconds: 61,
@@ -227,7 +227,7 @@ describe('createRetellCallHistory: the answer', () => {
         {
           provider_call_id: 'call_unecht_liste_4',
           provider_agent_id: OWN,
-          status: 'other',
+          status: 'failed',
           started_at: null,
           ended_at: null,
           duration_seconds: null,

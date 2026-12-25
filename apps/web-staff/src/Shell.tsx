@@ -50,7 +50,8 @@ import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from './orders/forma
 import { urlWithOrderAt } from './orders/order-url';
 import { OrdersView, type OrdersViewAmend } from './orders/OrdersView';
 import { TOAST_MS } from './orders/Toast';
-import { NewOrderPage } from './new-order/NewOrderPage';
+import { NewOrderScreen } from './late/NewOrderScreen';
+import { useOrderPages } from './late/use-order-pages';
 import { DRAFTS_LIMIT_TEXT, DraftsBar, draftButtonIn } from './new-order/DraftsBar';
 import { draftLabel, draftName } from './new-order/draft-label';
 import {
@@ -76,7 +77,6 @@ import {
   writeLockedProps,
 } from './operator/write-lock';
 import { useReloadAnnouncement } from './pwa/AppVersionNote';
-import { useWorkHold } from './pwa/work-holds';
 import { SaidRegion } from './SaidRegion';
 import { TodayView } from './today/TodayView';
 import { pathForView, viewFromPath, type ShellView } from './view-url';
@@ -232,8 +232,9 @@ function backSaid(marked: boolean, view: ShellView, inAccess: boolean): string {
 // Bestellart einer Eingabe aus „+ Neue Bestellung“ (Prototyp `newdraft`).
 const NEW_DRAFT_TYPE: OrderType = 'delivery';
 
-function newDraftText(orderType: OrderType): string {
-  return `Neue Bestellung, ${ORDER_TYPE_LABEL[orderType]}. ${ORDER_TYPE_LATER_SAID}`;
+function newDraftText(orderType: OrderType, pageThere = true): string {
+  const next = pageThere ? ORDER_TYPE_LATER_SAID : 'Die Seite lädt.';
+  return `Neue Bestellung, ${ORDER_TYPE_LABEL[orderType]}. ${next}`;
 }
 
 function dayDiscardText(n: number): string {
@@ -610,9 +611,6 @@ export function Shell({
     if (shellMountedRef.current) onSessionExpiredRef.current();
   }, []);
   const [view, setView] = useState<ShellView>(() => viewAtPath(orderingLocked));
-  // Auf „Neue Bestellung“ nimmt jemand an, auch bevor etwas getippt ist: ein Neuladen schlösse die Tastatur
-  // und setzte eine gewählte Abholung still auf Lieferung zurück. Das schließt auch die Blätter der Seite ein.
-  useWorkHold(view === 'new');
   // Meldungen der Hülle. Jede ist ein neuer Textknoten (fortlaufender Schlüssel), damit auch eine
   // Wiederholung angesagt wird.
   const [notes, setNotes] = useState<{
@@ -774,9 +772,12 @@ export function Shell({
   // Nutzeraktion läuft. Die Seite hängt mit dem Wechsel neu ein; deshalb wird sie hier gleich gezeichnet,
   // statt erst im Effekt danach zu fokussieren. Der Suchwunsch bleibt gesetzt, damit die Hauptüberschrift
   // ihm den Fokus nicht nimmt.
+  const { state: pages, load: loadPages } = useOrderPages();
+  const pageThere = pages.kind === 'ready';
   const startNewOrder = useCallback(
     (orderType: OrderType) => {
-      const wantsSearch = !isOffline(connection);
+      // Fehlt die Seite noch, gibt es weder Suchfeld noch Bestellart; angesagt wird dann ihre Überschrift.
+      const wantsSearch = pageThere && !isOffline(connection);
       const opened = flushSync((): boolean => {
         const freed = makeRoom();
         if (startDraft(orderType) === 'full') {
@@ -793,7 +794,7 @@ export function Shell({
       });
       if (opened && wantsSearch) searchFieldRef.current?.focus();
     },
-    [makeRoom, startDraft, announce, fullText, connection, speak, show, noteBesideNew],
+    [pageThere, makeRoom, startDraft, announce, fullText, connection, speak, show, noteBesideNew],
   );
 
   // Kopfleiste auf `/neu`. Eine gesehene Bestätigung ist mit dem Wegschalten erledigt (wie beim Wechsel
@@ -818,10 +819,11 @@ export function Shell({
       speak(DRAFTS_LIMIT_TEXT);
       return;
     }
-    searchFocusRef.current = true;
-    speak(newDraftText(NEW_DRAFT_TYPE));
+    searchFocusRef.current = pageThere;
+    speak(newDraftText(NEW_DRAFT_TYPE, pageThere));
+    loadPages();
     noteBesideNew(freed);
-  }, [leaveShownConfirmation, makeRoom, openNew, speak, noteBesideNew]);
+  }, [leaveShownConfirmation, makeRoom, openNew, speak, noteBesideNew, pageThere, loadPages]);
   const full = isFull(drafts.state);
   const filled = drafts.state.drafts.filter(isResumable);
   const lastFilledId = filled[filled.length - 1]?.id ?? null;
@@ -1062,31 +1064,30 @@ export function Shell({
         {/* Nie inert; mit offenem Blatt sagt das Blatt die Störung an, damit sie trotz `aria-modal` zu hören ist. */}
         <ShellPrintAlert printing={printing} timezone={session.timezone}>
           {view === 'new' ? (
-            <main className="new-order">
-              <NewOrderPage
-                api={newOrderApi}
-                draft={draft}
-                onDraftChange={replaceDraft}
-                onBeginSend={beginSend}
-                onSessionExpired={sessionExpiredWhileShown}
-                onDraftUpdate={updateDraft}
-                // An die Stelle der eben angelegten tritt eine frische Eingabe mit ihrer Bestellart; die
-                // anderen offenen Eingaben bleiben.
-                onNewOrder={() => replaceWithNew(draft.id, draft.orderType)}
-                // Eine angelegte Eingabe schließt der Wechsel der Ansicht (`enter`).
-                onShowOverview={() => show('orders')}
-                onDiscard={discard}
-                onCoverChange={setCovered}
-                focusNotice={focusNotice}
-                onNoticeFocused={noticeFocused}
-                connection={connection}
-                timezone={session.timezone}
-                openDuringOutage={outageMarks.has(draft.id)}
-                headingRef={activeHeadingRef}
-                searchFieldRef={searchFieldRef}
-                printingApi={printingApi}
-              />
-            </main>
+            <NewOrderScreen
+              speak={speak}
+              api={newOrderApi}
+              draft={draft}
+              onDraftChange={replaceDraft}
+              onBeginSend={beginSend}
+              onSessionExpired={sessionExpiredWhileShown}
+              onDraftUpdate={updateDraft}
+              // An die Stelle der eben angelegten tritt eine frische Eingabe mit ihrer Bestellart; die
+              // anderen offenen Eingaben bleiben.
+              onNewOrder={() => replaceWithNew(draft.id, draft.orderType)}
+              // Eine angelegte Eingabe schließt der Wechsel der Ansicht (`enter`).
+              onShowOverview={() => show('orders')}
+              onDiscard={discard}
+              onCoverChange={setCovered}
+              focusNotice={focusNotice}
+              onNoticeFocused={noticeFocused}
+              connection={connection}
+              timezone={session.timezone}
+              openDuringOutage={outageMarks.has(draft.id)}
+              headingRef={activeHeadingRef}
+              searchFieldRef={searchFieldRef}
+              printingApi={printingApi}
+            />
           ) : view === 'today' ? (
             <main className="day">
               <TodayView

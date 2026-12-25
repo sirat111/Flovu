@@ -127,6 +127,10 @@ import {
   type VoiceOptions,
   type VoiceRetellRoutesOptions,
 } from './routes/voice-retell.js';
+import {
+  createVoiceProviderWatch,
+  type VoiceProviderWatchSettings,
+} from './voice-provider-watch.js';
 import type { ThrottleProfile } from './server-env.js';
 import {
   createStaffAccessEndWriter,
@@ -300,6 +304,8 @@ export interface BuildAppOptions {
   readonly quoteCleanup?: QuoteCleanupOptions;
   // Ohne Angabe laeuft kein Waechter-Takt des Drucks, aus demselben Grund.
   readonly printWatch?: PrintWatchOptions;
+  // Ohne Angabe laeuft kein Waechter ueber den Telefon-Anbieter, aus demselben Grund.
+  readonly voiceProviderWatch?: VoiceProviderWatchSettings;
   // Live-Meldung (ADR 0076). Ohne Angabe lauscht niemand, und die offene Leitung antwortet 503, aus demselben Grund.
   readonly live?: LiveOptions;
   // Takte der Module (ADR 0056 Punkt 5). Ohne Angabe laeuft keiner, aus demselben Grund.
@@ -1294,6 +1300,10 @@ function registerOperatorRoutes(
 // und `/assets/…`, und jede Datei trifft nur unter ihrem Namen. `wildcard: false`: nur beim Start vorhandene Dateien
 // bekommen eine Route, Dateien mit Punkt am Anfang keine; alles andere landet im 404-Handler. Kein
 // Dateisystem-Zugriff fuer beliebige Pfade.
+//
+// Verdichtet wird nichts im Lauf: Beim Bau der Restaurant-App liegen `.br` und `.gz` neben jeder Textdatei
+// (`apps/web-staff/vite.config.ts`), und nur dieser Weg liefert sie aus. Antworten der API und die Live-Meldung (ADR 0076)
+// bleiben so immer unverdichtet und ungepuffert (ADR 0035, Nachtrag).
 function registerStaticApps(app: FastifyInstance, options: BuildAppOptions): void {
   const operator = options.operator;
   const area = (value: Area) =>
@@ -1302,6 +1312,9 @@ function registerStaticApps(app: FastifyInstance, options: BuildAppOptions): voi
     app.register(fastifyStatic, {
       root: options.staticDir,
       wildcard: false,
+      preCompressed: true,
+      // Die verdichteten Fassungen haben keine eigene Adresse.
+      globIgnore: ['**/*.br', '**/*.gz'],
       ...area('restaurant'),
     });
   }
@@ -1320,10 +1333,14 @@ function registerStaticApps(app: FastifyInstance, options: BuildAppOptions): voi
 // im Namen.
 const ROUTE_PATTERN_CHARS = /[:*]/;
 
+// Unter diesem Pfad legt der Bau die Teil-Dateien der App ab; eine Seite der App beginnt nie so.
+const APP_PARTS_PATH = '/assets/';
+
 // Ordner, dessen App-Huelle ein unbekannter Seitenaufruf bekommt, oder `undefined` fuer 404. Der Betreiber-Name bekommt
 // nie die Restaurant-App und nur fuer Pfade ohne Dateiendung die Huelle: eine fehlende Datei bleibt 404, statt als
 // HTML zu antworten. Der Restaurant-Name bekommt nie die Betreiber-App; eine Datei der Betreiber-App ist dort 404,
-// erkannt an ihrer Route, nicht an der Endung.
+// erkannt an ihrer Route, nicht an der Endung. Eine fehlende Teil-Datei der App ist auch dort 404: Als HTML mit Status
+// 200 speicherte ein Service Worker sie mitten in einer Auslieferung als Programmteil ab, und die App bliebe leer.
 function appShellDir(
   app: FastifyInstance,
   options: BuildAppOptions,
@@ -1338,7 +1355,7 @@ function appShellDir(
     const last = path.slice(path.lastIndexOf('/') + 1);
     return last.includes('.') ? undefined : operator.staticDir;
   }
-  if (options.staticDir === undefined) return undefined;
+  if (options.staticDir === undefined || path.startsWith(APP_PARTS_PATH)) return undefined;
   const operatorFile =
     operator?.staticDir !== undefined &&
     !ROUTE_PATTERN_CHARS.test(path) &&
@@ -1555,7 +1572,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 }
 
 // Die Hintergrund-Schleifen im Serverprozess, je nur mit ihrer Option: Verteiler, Loeschfrist-Durchsicht,
-// Aufraeum-Takt der Angebote, Waechter-Takt des Drucks und die Takte der Module. Verteiler und Takte teilen sich das
+// Aufraeum-Takt der Angebote, Waechter ueber Druck und Telefon-Anbieter und die Takte der Module. Verteiler und Takte teilen sich das
 // Modulverzeichnis der App.
 function registerBackgroundLoops(
   app: FastifyInstance,
@@ -1580,6 +1597,9 @@ function registerBackgroundLoops(
   }
   if (options.printWatch !== undefined) {
     registerPrintWatchLoop(app, deps, options.printWatch, errorReport);
+  }
+  if (options.voiceProviderWatch !== undefined) {
+    registerVoiceProviderWatch(app, deps, options.voiceProviderWatch, errorReport);
   }
 }
 
@@ -1612,6 +1632,27 @@ function registerPrintWatchLoop(
   });
   app.addHook('onClose', async () => {
     await loop.stop();
+  });
+}
+
+// Startet mit `ready` und endet mit `close`; die Uhr ist die der App.
+function registerVoiceProviderWatch(
+  app: FastifyInstance,
+  deps: ApiDeps,
+  settings: VoiceProviderWatchSettings,
+  errorReport: ErrorReportPoint,
+): void {
+  const watch = createVoiceProviderWatch({
+    ...settings,
+    now: () => deps.now(),
+    log: app.log,
+    report: errorReport,
+  });
+  app.addHook('onReady', async () => {
+    watch.start();
+  });
+  app.addHook('onClose', async () => {
+    watch.stop();
   });
 }
 

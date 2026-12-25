@@ -1,5 +1,6 @@
 import { Link } from '../../router';
-import { Failure, RETRY_HINT } from '../customers/Failure';
+import { useAfterSave } from '../../unsaved-input';
+import { Failure, RETRY_HINT, StaleNote } from '../customers/Failure';
 import { useLoaded } from '../customers/use-loaded';
 import { loadPriceList, type PriceListResult } from './api';
 import { DayPricesBlock } from './DayPrices';
@@ -21,13 +22,19 @@ function NewVersionLink() {
 }
 
 export function PriceListPage() {
-  const { state, retry } = useLoaded(loadPriceList, UNAVAILABLE, `${FAILED} ${RETRY_HINT}`);
+  const { state, stale, retry, refresh } = useLoaded(
+    loadPriceList,
+    UNAVAILABLE,
+    `${FAILED} ${RETRY_HINT}`,
+  );
+  useAfterSave(refresh);
 
   if (state.kind === 'loading') return <p className="op-quiet">Preisliste wird geladen …</p>;
   if (state.kind !== 'ok') return <Failure title={FAILED} onRetry={retry} />;
   if (state.versions.length === 0) {
     return (
       <>
+        <StaleNote stale={stale} onRetry={retry} />
         <div className="empty">
           <h2>Noch keine Preisliste.</h2>
           <p>Lege die erste Fassung an. Verträge werden später daraus abgeleitet.</p>
@@ -39,8 +46,13 @@ export function PriceListPage() {
   const current = state.versions.find((version) => version.status === 'current') ?? null;
   return (
     <>
+      <StaleNote stale={stale} onRetry={retry} />
       <NewVersionLink />
-      <DayPricesBlock today={state.today} initial={{ on: state.today, version: current }} />
+      <DayPricesBlock
+        today={state.today}
+        initial={{ on: state.today, version: current }}
+        list={state}
+      />
       <VersionsTable versions={state.versions} />
     </>
   );

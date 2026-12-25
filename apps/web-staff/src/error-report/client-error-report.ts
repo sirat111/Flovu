@@ -161,6 +161,8 @@ export function createClientErrorReporter(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reports }),
         credentials: 'same-origin',
+        // Beim Verlassen der Seite geht der Rest noch hinaus (main.tsx).
+        keepalive: true,
         signal: controller.signal,
       });
       if (res.status === 429) {

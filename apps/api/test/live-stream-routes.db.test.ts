@@ -154,6 +154,16 @@ describe('GET /api/live/stream', () => {
       });
     });
 
+    // Verdichtet hielte eine Zwischenstufe die kurzen Zeilen zurueck, bis genug beisammen ist.
+    it('is never compressed, whatever the browser offers', async () => {
+      const { port } = await serveListening();
+      const opened = await line(port, shop, { 'accept-encoding': 'gzip, deflate, br, zstd' });
+      expect(await opened.received(1)).toEqual(['ready']);
+      expect(opened.headers['content-encoding']).toBeUndefined();
+      await changedBy(shop);
+      expect(await opened.received(2)).toEqual(['ready', 'reload']);
+    });
+
     it('an order tells its own restaurant to reload and no other', async () => {
       const { port, signals } = await serveListening();
       const [mine, theirs] = [await line(port), await line(port, other)];

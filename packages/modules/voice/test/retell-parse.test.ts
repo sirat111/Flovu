@@ -381,8 +381,40 @@ describe('readRetellCallEvent names why an event is unusable', () => {
     ];
     for (const [body, expected] of cases) {
       const read = readRetellCallEvent(body);
-      expect(read).toEqual({ ok: false, ...expected });
+      expect(read).toMatchObject({ ok: false, ...expected });
       expect(JSON.stringify(read)).not.toContain(MARKER);
+    }
+  });
+
+  // Ohne brauchbare Zeit laesst sich nichts abrechnen, aber der Anruf ist vorbei: Wer beendet ist, bleibt lesbar.
+  it.each<[string, Record<string, unknown>]>([
+    ['without an end', {}],
+    ['with an end before the start', { end_timestamp: START_MS - 1 }],
+    ['with `null` as end', { end_timestamp: null }],
+    ['with times that are text', { start_timestamp: 'gestern', end_timestamp: 'heute' }],
+    ['with an end outside the calendar', { end_timestamp: 9_000_000_000_000_000 }],
+  ])('an unusable end %s still names the ended call and its agent', (_name, times) => {
+    const read = readRetellCallEvent({ event: 'call_ended', call: phoneCall(times) });
+    expect(read).toMatchObject({
+      ok: false,
+      ended_call: { provider_call_id: CALL_ID, provider_agent_id: AGENT_ID },
+    });
+    expect(JSON.stringify(read)).not.toContain(MARKER);
+  });
+
+  it('only an end event with both ids names an ended call', () => {
+    const noStart = phoneCall();
+    delete noStart['start_timestamp'];
+    for (const body of [
+      { event: 'call_started', call: noStart },
+      { event: 'call_ended', call: { agent_id: AGENT_ID } },
+      { event: 'call_ended', call: { call_id: CALL_ID } },
+      { event: 'call_ended', call: { call_id: 'mit leerzeichen', agent_id: AGENT_ID } },
+      null,
+    ]) {
+      const read = readRetellCallEvent(body);
+      expect(read.ok).toBe(false);
+      expect(read).toHaveProperty('ended_call', null);
     }
   });
 

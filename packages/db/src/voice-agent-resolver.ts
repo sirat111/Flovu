@@ -39,25 +39,43 @@ export async function resolveVoiceAgent(
   });
 }
 
-// Die Agent-IDs der aktiven Agenten je Rolle im Restaurant der Transaktion, gelesen unter `withTenant` (nie im
-// Lookup-Modus). `null`, wenn es fuer eine Rolle keinen aktiven gibt.
-export interface ActiveVoiceAgentIds {
-  readonly order: string | null;
-  readonly fallback: string | null;
+// Ein aktiver Agent und die Version, die fluvo zuletzt beim Anbieter veroeffentlicht und gebucht hat; `null`, solange
+// nie eine veroeffentlicht wurde (auch bei einem von Hand eingetragenen Agenten ohne Abgleich-Stand).
+export interface LiveVoiceAgent {
+  readonly agent_id: string;
+  readonly published_version: number | null;
 }
 
-export async function readActiveVoiceAgentIds(
+// Die aktiven Agenten je Rolle im Restaurant der Transaktion, gelesen unter `withTenant` (nie im Lookup-Modus). `null`,
+// wenn es fuer eine Rolle keinen aktiven gibt.
+export interface LiveVoiceAgents {
+  readonly order: LiveVoiceAgent | null;
+  readonly fallback: LiveVoiceAgent | null;
+}
+
+export async function readLiveVoiceAgents(
   tx: Tx,
   provider: VoiceProviderName,
-): Promise<ActiveVoiceAgentIds> {
+): Promise<LiveVoiceAgents> {
   // Unter dem Tenant der Transaktion: Die Policy bindet an `app.tenant_id`, nie an den Lookup-Wert. Je Rolle gibt es
-  // hoechstens einen aktiven (partieller Unique-Index), also genuegt der erste.
-  const res = await tx.execute<{ provider_agent_id: string; role: string }>(
-    sql`select provider_agent_id, role from voice_agents
-         where tenant_id = current_setting('app.tenant_id')::uuid
-           and provider = ${provider} and revoked_at is null`,
+  // hoechstens einen aktiven (partieller Unique-Index) und je Agent hoechstens einen Abgleich-Stand.
+  const res = await tx.execute<{
+    provider_agent_id: string;
+    role: string;
+    published_version: number | null;
+  }>(
+    sql`select a.provider_agent_id, a.role, s.published_version
+          from voice_agents a
+          left join voice_agent_syncs s on s.tenant_id = a.tenant_id and s.voice_agent_id = a.id
+         where a.tenant_id = current_setting('app.tenant_id')::uuid
+           and a.provider = ${provider} and a.revoked_at is null`,
   );
-  const byRole = new Map<string, string>();
-  for (const row of res.rows) byRole.set(row.role, row.provider_agent_id);
+  const byRole = new Map<string, LiveVoiceAgent>();
+  for (const row of res.rows) {
+    byRole.set(row.role, {
+      agent_id: row.provider_agent_id,
+      published_version: row.published_version,
+    });
+  }
   return { order: byRole.get('order') ?? null, fallback: byRole.get('fallback') ?? null };
 }

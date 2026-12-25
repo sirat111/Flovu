@@ -4,7 +4,8 @@ import { ItemSearchField, ItemSearchResults, NO_SELECTABLE_TEXT } from '../new-o
 import { ItemRow, menuOfflineText, MenuPanel, unavailableHint } from '../new-order/MenuPanel';
 import { useOutageCause } from '../connectivity/outage-cause';
 import { searchOutageText } from '../new-order/announcements';
-import { hitStateText, type ItemOnMenu, type useMenu } from '../new-order/NewOrderPage';
+import { hitStateText, type ItemOnMenu } from '../new-order/NewOrderPage';
+import type { useMenu } from '../new-order/use-menu';
 import type { MenuSearch, MenuSearchState } from '../new-order/use-menu-search';
 import { useInOperatorAccess } from '../operator/write-lock';
 

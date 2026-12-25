@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -29,6 +29,13 @@ describe('Einstellungen des Türstehers im Repo', () => {
     expect(transportFindings('        idleConnTimeout: 60s\n')).toEqual([
       'Dienst fluvo ohne eigenen Transport',
     ]);
+  });
+
+  // Der Türsteher lädt den ganzen Ordner; geprüft wird nur diese eine Datei.
+  it('dynamische Einstellungen: im Ordner liegt nur die geprüfte Datei', () => {
+    for (const folder of [['deploy', 'proxy'], ['deploy', 'server', 'proxy']]) {
+      expect(readdirSync(join(ROOT, ...folder, 'dynamic')), folder.join('/')).toEqual(['fluvo.yml']);
+    }
   });
 
   it('dynamische Einstellungen: drei Bremsen mit /64, HSTS ohne Unter-Adressen und Vorladeliste', () => {
@@ -111,6 +118,16 @@ describe('dynamicConfigFindings', () => {
         `${plaintext}${limit(64)}${limit(64)}${limit(64)}          requestHeaderName: X-Forwarded-For\n${hsts}`,
       ),
     ).toEqual(['Bremse liest die Absender-Angabe statt der Socket-Adresse']);
+  });
+
+  it('meldet Verdichten und Puffern am Türsteher: sie träfen auch /api und die Live-Meldung', () => {
+    for (const kind of ['compress', 'buffering', 'Compress']) {
+      const middleware = `    kleiner:\n      ${kind}:\n        minResponseBodyBytes: 1024\n`;
+      expect(
+        dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}${limit(64)}${middleware}${hsts}`),
+        kind,
+      ).toEqual(['Türsteher verdichtet oder puffert Antworten']);
+    }
   });
 
   it('meldet Kurzschreibweise und Schlüssel in Anführungszeichen, lässt `tls: {}` zu', () => {

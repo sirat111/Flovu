@@ -126,6 +126,11 @@ export function dynamicConfigFindings(text) {
   if (!/^\s*stsIncludeSubdomains:\s*false\s*$/m.test(plain)) findings.push('HSTS mit Unter-Adressen');
   if (!/^\s*stsPreload:\s*false\s*$/m.test(plain)) findings.push('HSTS mit Vorladeliste');
   if (/docker\.sock/.test(plain)) findings.push('Docker-Socket erwähnt');
+  // Verdichtet wird die App beim Bau (ADR 0035). Am Türsteher träfe es jede Antwort von /api und hielte die
+  // Live-Meldung zurück (ADR 0076).
+  if (/^\s*(?:compress|buffering)\s*:/im.test(plain)) {
+    findings.push('Türsteher verdichtet oder puffert Antworten');
+  }
   return findings;
 }
 

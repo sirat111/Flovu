@@ -12,21 +12,68 @@ import {
 
 const listeners = new Set<() => void>();
 
+function currentPath(): string {
+  return window.location.pathname;
+}
+
+// Pfad der Seite, die gerade dasteht. Bei Zurück und Vorwärts zeigt die Adresse schon die andere.
+let shownPath = '';
+
 function notify(): void {
+  shownPath = currentPath();
   for (const listener of listeners) listener();
+}
+
+export interface LeaveGuard {
+  // Darf die Seite jetzt nicht ohne Weiteres wechseln?
+  readonly blocks: () => boolean;
+  // Die Seite steht noch da; `later` holt den Wechsel nach.
+  readonly ask: (later: () => void) => void;
+}
+let leaveGuard: LeaveGuard | null = null;
+
+// Fragt vor jedem Seitenwechsel in der App. Die Rückgabe hebt die Sperre wieder auf.
+export function guardLeaving(guard: LeaveGuard): () => void {
+  leaveGuard = guard;
+  return () => {
+    if (leaveGuard === guard) leaveGuard = null;
+  };
+}
+
+// Der nächste Schritt im Verlauf ist schon erlaubt. Gilt nur, solange jemand zuhört, sonst träfe es später einen anderen.
+let stepAllowed = false;
+
+function stepBack(): void {
+  stepAllowed = true;
+  window.history.back();
+}
+
+// Zurück und Vorwärts lassen sich nicht verhindern, nur rückgängig machen: Die Adresse der Seite kommt als neuer
+// Eintrag über dem erreichten wieder. Von dort führt ein Schritt zurück genau dorthin, wohin es gehen sollte. Erst danach
+// wird gefragt: Vorher zeichnete die Hülle schon die andere Seite. Nach einem angehaltenen Vorwärts liegt dessen Ziel
+// deshalb unter der Seite; Zurück führt dann dorthin.
+function onPopState(): void {
+  const allowed = stepAllowed;
+  stepAllowed = false;
+  if (!allowed && currentPath() !== shownPath && leaveGuard?.blocks() === true) {
+    window.history.pushState(null, '', shownPath);
+    leaveGuard.ask(stepBack);
+    return;
+  }
+  notify();
 }
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  if (listeners.size === 1) window.addEventListener('popstate', notify);
+  if (listeners.size === 1) {
+    stepAllowed = false;
+    shownPath = currentPath();
+    window.addEventListener('popstate', onPopState);
+  }
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0) window.removeEventListener('popstate', notify);
+    if (listeners.size === 0) window.removeEventListener('popstate', onPopState);
   };
-}
-
-function currentPath(): string {
-  return window.location.pathname;
 }
 
 export function usePathname(): string {
@@ -56,11 +103,16 @@ function isShown(to: string): boolean {
 
 export function navigate(to: string): void {
   if (!isAppPath(to) || isShown(to)) return;
-  window.history.pushState(null, '', to);
-  notify();
+  const go = (): void => {
+    window.history.pushState(null, '', to);
+    notify();
+  };
+  if (leaveGuard?.blocks() === true) leaveGuard.ask(go);
+  else go();
 }
 
-// Ersetzt die Adresse, ohne einen Eintrag im Verlauf anzulegen.
+// Ersetzt die Adresse, ohne einen Eintrag im Verlauf anzulegen. Fragt nicht: So wechselt nur die App selbst, etwa nach
+// dem Speichern.
 export function replacePath(to: string): void {
   if (!isAppPath(to) || isShown(to)) return;
   window.history.replaceState(null, '', to);

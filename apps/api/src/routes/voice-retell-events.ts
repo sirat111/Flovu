@@ -1,4 +1,6 @@
+import { classifyHandlerError } from '@fluvo/core';
 import type { ResolvedVoiceAgent } from '@fluvo/db';
+import type { VoiceCallEventReading } from '@fluvo/module-voice';
 import type {
   VoiceCallEnded,
   VoiceCallEndResult,
@@ -168,6 +170,55 @@ async function answerBusy(
   return reply;
 }
 
+// Ein Ende, das sich nicht festhalten laesst, beendet den Anruf trotzdem: Sein Platz in der Flut-Bremse wird frei, sonst
+// ginge bis zum Ablauf der Frist ein Anrufer zu wenig an die Bestell-KI. Der Agent bestimmt das Restaurant, wie bei jedem
+// Ereignis; die Antwort bleibt 400, auch wenn das Nachschlagen scheitert.
+async function freeEndedPlace(
+  inputs: VoiceInputs,
+  request: FastifyRequest,
+  ended: { readonly provider_call_id: string; readonly provider_agent_id: string },
+  flood: InboundFloodGate | undefined,
+): Promise<void> {
+  if (flood === undefined) return;
+  try {
+    const agent = await inputs.resolveAgent(inputs.provider.name, ended.provider_agent_id);
+    if (agent !== null) flood.release(agent.tenant_id, ended.provider_call_id);
+  } catch (error) {
+    request.log.warn(
+      {
+        event: 'voice.flood_place_kept',
+        call_id: ended.provider_call_id,
+        error_class: classifyHandlerError(error).errorClass,
+      },
+      'voice: ended call keeps its place until it expires',
+    );
+  }
+}
+
+// Ein signiertes Ereignis, mit dem sich nichts anfangen laesst: 400, eine Logzeile und je Fenster eine Meldung.
+async function rejectUnusable(
+  inputs: VoiceInputs,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  read: Extract<VoiceCallEventReading, { readonly ok: false }>,
+  flood: InboundFloodGate | undefined,
+): Promise<FastifyReply> {
+  // Signiert und damit in der Menge begrenzt: jedes verlorene Ereignis eine eigene Zeile.
+  request.log.warn(
+    { event: 'voice.call_event_unusable', call_id: read.call_id, reason: read.reason },
+    'voice: signed call event cannot be used',
+  );
+  const suppressed = inputs.gates.eventUnusable.pass(inputs.deps.now());
+  if (suppressed !== undefined) {
+    inputs.report.server('server.voice_call_event_unusable', null, {
+      route: routeOf(request),
+      errorType: read.reason,
+    });
+  }
+  if (read.ended_call !== null) await freeEndedPlace(inputs, request, read.ended_call, flood);
+  return reject(reply, 400);
+}
+
 export async function receiveCallEvent(
   inputs: VoiceInputs,
   callLog: VoiceCallLog,
@@ -190,21 +241,7 @@ export async function receiveCallEvent(
     return reject(reply, 400);
   }
   const read = provider.readCallEvent(signed.body);
-  if (!read.ok) {
-    // Signiert und damit in der Menge begrenzt: jedes verlorene Ereignis eine eigene Zeile.
-    request.log.warn(
-      { event: 'voice.call_event_unusable', call_id: read.call_id, reason: read.reason },
-      'voice: signed call event cannot be used',
-    );
-    const suppressed = gates.eventUnusable.pass(inputs.deps.now());
-    if (suppressed !== undefined) {
-      inputs.report.server('server.voice_call_event_unusable', null, {
-        route: routeOf(request),
-        errorType: read.reason,
-      });
-    }
-    return reject(reply, 400);
-  }
+  if (!read.ok) return rejectUnusable(inputs, request, reply, read, flood);
   const event = read.event;
   // Andere Ereignisse sind angenommen; ein Fehler hier liesse Retell sie nur erneut schicken. Ein Name, den der Adapter
   // nicht kennt, faellt auf: Retell hat etwas Neues eingefuehrt.

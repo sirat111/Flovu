@@ -1,11 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AREAS, type AppArea } from './areas';
 import { Brand, ErrorIcon, UsersIcon } from './icons';
+import { LateNoteList, useLateNotes } from './late-notes';
+import { useLeaveQuestion } from './leave-question';
 import { PageHooksContext, type PageHooks } from './page-hooks';
 import { HomePath, Link, replacePath, usePathname } from './router';
 import { signOut, type SignOutResult } from './session/api';
 import { Sidebar } from './Sidebar';
 import { useDocumentTitle } from './title';
+import { combined, hasUnsavedInput, watchSaves, type InputFate } from './unsaved-input';
 
 const SIGN_OUT_FAILED = {
   title: 'Abmelden nicht möglich.',
@@ -18,6 +21,7 @@ const NOT_FOUND = 'Seite nicht gefunden';
 // Ein unerwarteter Fehler beim Abmelden heißt: Die Sitzung gilt nicht als beendet.
 const FAILED: () => SignOutResult = () => 'failed';
 
+type Speak = (text: string) => void;
 const NO_SAY = (): void => undefined;
 
 // Unterseite eines Bereichs: das Stück der Adresse hinter dem Bereich.
@@ -82,30 +86,103 @@ function titleOf(page: Page): string {
     : `flovu · Betreiber · ${headingOf(page)}`;
 }
 
+// Die Stimme der Hülle. Sie schweigt mit ihr: Nach dem Ende der Sitzung sagt allein die Anmelde-Seite, was ist, auch wenn
+// eine Antwort erst dann kommt. Und sie wartet (`waiting`), solange die Rückfrage offen ist: Was außerhalb eines modalen
+// Dialogs angesagt wird, hört ein Vorleser womöglich nicht. Danach kommt je Region das Letzte, mehr trägt sie nicht.
+function useVoice(politely: Speak, urgently: Speak, waiting: boolean) {
+  const mode = useRef<'silent' | 'waiting' | 'speaking'>('silent');
+  const held = useRef(new Map<Speak, string>());
+  useLayoutEffect(() => {
+    mode.current = waiting ? 'waiting' : 'speaking';
+    return () => {
+      mode.current = 'silent';
+    };
+  }, [waiting]);
+  useEffect(() => {
+    if (waiting) return;
+    for (const [speak, text] of held.current) speak(text);
+    held.current.clear();
+  }, [waiting]);
+  const through = (speak: Speak, text: string): void => {
+    if (mode.current === 'speaking') speak(text);
+    else if (mode.current === 'waiting') held.current.set(speak, text);
+  };
+  const say = useCallback((text: string) => through(politely, text), [politely]);
+  const shout = useCallback((text: string) => through(urgently, text), [urgently]);
+  return { say, shout };
+}
+
+// Schlägt das Abmelden fehl, gilt die Sitzung nicht als beendet; die Hülle bleibt und sagt es.
+function useSignOut(onSignedOut: (saves: () => InputFate) => void, shout: (text: string) => void) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const busyRef = useRef(false);
+  const end = async (): Promise<void> => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    // Ein Speichern, das gerade läuft oder bis zur Antwort noch beginnt, hat niemand verworfen: Dann sagt die
+    // Anmelde-Seite, was daraus wurde.
+    const before = watchSaves();
+    let result: SignOutResult;
+    try {
+      result = await signOut().catch(FAILED);
+    } finally {
+      busyRef.current = false;
+    }
+    if (result === 'signed-out') {
+      const since = watchSaves();
+      onSignedOut(() => combined([before(), since()]));
+      return;
+    }
+    setBusy(false);
+    setFailed(true);
+    shout(`${SIGN_OUT_FAILED.title} ${SIGN_OUT_FAILED.text}`);
+  };
+  return { busy, failed, end };
+}
+
+function SignOutFailure() {
+  return (
+    <div className="notes">
+      <div className="note note--error">
+        <ErrorIcon />
+        <div>
+          <b>{SIGN_OUT_FAILED.title}</b>
+          <span>{SIGN_OUT_FAILED.text}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Hülle nach der Anmeldung: Kopf mit Abmelden, darunter die Seitenleiste mit den sichtbaren Bereichen und die Seite
 // der aktuellen Adresse. Solange kein Bereich sichtbar ist, bleibt es beim Kopf und dem ehrlichen Leerzustand.
-// Schlägt das Abmelden fehl, gilt die Sitzung nicht als beendet; die Hülle bleibt und sagt es.
+// Ist in der Seite etwas getippt, fragt die Hülle vor jedem Weg hinaus nach.
 export function Shell({
   focusHeading,
   onSignedOut,
   onSessionLost,
-  say = NO_SAY,
-  shout,
+  say: speakPolitely = NO_SAY,
+  shout: speakUrgently,
   areas = AREAS,
 }: {
   readonly focusHeading: boolean;
-  readonly onSignedOut: () => void;
+  // `saves`: was aus dem Speichern wurde, das beim Abmelden lief.
+  readonly onSignedOut: (saves: () => InputFate) => void;
   // Ein Weg eines Bereichs hat 401 bekommen: Der Server kennt die Sitzung nicht mehr.
-  readonly onSessionLost?: () => void;
+  readonly onSessionLost?: PageHooks['sessionLost'];
   // Höfliche Ansage; ohne Angabe sagt die Hülle nichts höflich an.
   readonly say?: (text: string) => void;
   readonly shout: (text: string) => void;
   readonly areas?: readonly AppArea[];
 }) {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const busyRef = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const toHeading = useCallback((): void => headingRef.current?.focus(), []);
+  const { leave, asking, question } = useLeaveQuestion(toHeading);
+  const { say, shout } = useVoice(speakPolitely, speakUrgently, asking);
+  const { busy, failed, end } = useSignOut(onSignedOut, shout);
+  const late = useLateNotes(shout, toHeading);
   const path = usePathname();
 
   const visible = areas.filter((area) => area.visible);
@@ -136,32 +213,16 @@ export function Shell({
 
   const hooks = useMemo<PageHooks>(
     () => ({
+      leave,
       say,
       shout,
       sessionLost: onSessionLost ?? (() => undefined),
-      focusHeading: () => headingRef.current?.focus(),
+      lateFailure: late.add,
+      newAttempt: late.newAttempt,
+      focusHeading: toHeading,
     }),
-    [say, shout, onSessionLost],
+    [leave, say, shout, onSessionLost, late.add, late.newAttempt, toHeading],
   );
-
-  const end = async (): Promise<void> => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    let result: SignOutResult;
-    try {
-      result = await signOut().catch(FAILED);
-    } finally {
-      busyRef.current = false;
-    }
-    if (result === 'signed-out') {
-      onSignedOut();
-      return;
-    }
-    setBusy(false);
-    setFailed(true);
-    shout(`${SIGN_OUT_FAILED.title} ${SIGN_OUT_FAILED.text}`);
-  };
 
   // Die Hauptüberschrift ist die der Seite; nur der Leerzustand der Startseite hat keine eigene, dann trägt der
   // Kopf sie wie bisher.
@@ -176,17 +237,8 @@ export function Shell({
 
   const main = (
     <main className={visible.length > 0 ? 'op-main op-content' : 'op-main'}>
-      {failed ? (
-        <div className="notes">
-          <div className="note note--error">
-            <ErrorIcon />
-            <div>
-              <b>{SIGN_OUT_FAILED.title}</b>
-              <span>{SIGN_OUT_FAILED.text}</span>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {failed ? <SignOutFailure /> : null}
+      <LateNoteList late={late} />
       {page.kind === 'start' ? (
         <div className="empty">
           <UsersIcon />
@@ -219,7 +271,7 @@ export function Shell({
   return (
     <PageHooksContext.Provider value={hooks}>
       <HomePath path={firstPath ?? null}>
-        <header className="top">
+        <header className="top" inert={asking}>
           <Brand />
           {headerHeading}
           <div className="top__right">
@@ -228,14 +280,16 @@ export function Shell({
               className="btn"
               aria-disabled={busy ? true : undefined}
               aria-busy={busy ? true : undefined}
-              onClick={() => void end()}
+              onClick={() => {
+                if (!busy) leave(hasUnsavedInput(), () => void end(), 'sign-out');
+              }}
             >
               {busy ? 'Wird abgemeldet …' : 'Abmelden'}
             </button>
           </div>
         </header>
         {visible.length > 0 ? (
-          <div className="op-body with-sidenav">
+          <div className="op-body with-sidenav" inert={asking}>
             <Sidebar
               areas={visible}
               current={page.kind === 'area' || page.kind === 'detail' ? page.area : null}
@@ -245,6 +299,7 @@ export function Shell({
         ) : (
           main
         )}
+        {question}
       </HomePath>
     </PageHooksContext.Provider>
   );

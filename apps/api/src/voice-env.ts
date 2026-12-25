@@ -240,7 +240,7 @@ export function logVoiceSyncStartup(
     log.warn(
       fields,
       // fluvo-pii-ok: fester Text mit dem Namen der Umgebungsvariable, kein Wert
-      `${message}; Retell inputs are on, so the AI hears no menu change and lost call ends go unnoticed`,
+      `${message}; Retell inputs are on, so the AI hears no menu change, and lost call ends and a provider outage go unnoticed`,
     );
     return;
   }

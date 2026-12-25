@@ -38,6 +38,7 @@ import {
   type RetellSetup,
 } from '@fluvo/schemas';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { z } from 'zod';
 import { buildApp } from '../src/app.js';
 import { parseServerEnv } from '../src/server-env.js';
 import { voiceInputsOf } from '../src/voice-env.js';
@@ -53,7 +54,7 @@ import {
 // Abschnitt „Telefon-KI: Entscheidung vor dem Abheben“ der Vorführung (K28), ohne Retell-Konto: Jede Frage vor dem
 // Abheben ist ein selbst signierter Aufruf an den Eingang von flovu, die Antwort kommt aus dem echten Code. Der Server
 // wählt in fester Reihenfolge zwischen Bestell-Agent, Notfall-Agent, Ablehnen und leer; die Rufnummer des Anrufers geht
-// nie in Antwort, Datenbank oder Log, nur „bekannt ja/nein“. Der Eingang ist wie beim Start verdrahtet
+// nie in Antwort, Datenbank oder Log. Der Eingang ist wie beim Start verdrahtet
 // (`voiceInputsOf`): KI-Schalter und zweite Nummer kommen aus dem echten Befehl und der Datenbank, die Öffnungszeit aus
 // der echten Uhr. Alles erfunden; Nummern aus `+49 30 23125 0xx`, der Server unter `.invalid`.
 
@@ -73,17 +74,18 @@ const AFTER_CLOSING = new Date('2026-12-01T22:30:00.000Z');
 // Ein erfundener Inhaber als Akteur der Befehle (KI-Schalter, zweite Nummer).
 const OWNER = { role: 'owner', actor: 'user:0a11ce00-0000-4000-8000-0000000000f6' } as const;
 
-// Eine erfundene Rufnummer für den übermittelten Anrufer; eine unterdrückte Nummer meldet Retell als „anonymous“ (kein
-// Wert, nur „nein“). ZWEITE_NUMMER ist die zweite Nummer des Restaurants A fürs Durchstellen; NUMMER_C_ALT und
-// NUMMER_C_NEU sind die der Zweitnummer-Änderung in Schritt 9.
+// Eine erfundene Rufnummer für den übermittelten Anrufer; eine unterdrückte Nummer meldet Retell als „anonymous“.
+// ZWEITE_NUMMER ist die zweite Nummer des Restaurants A fürs Durchstellen; NUMMER_C_ALT und NUMMER_C_NEU sind die der
+// Zweitnummer-Änderung in Schritt 9.
 const BEKANNT = '+493023125042';
 const VERBORGEN = 'anonymous';
 const ZWEITE_NUMMER = '+493023125077';
 const NUMMER_C_ALT = '+493023125078';
 const NUMMER_C_NEU = '+493023125079';
 
-const PAYMENT_TEXT = 'Bezahlt wird bar beim Fahrer.';
-const ORDER_TYPES = 'pickup,delivery';
+// Die veröffentlichten Versionen der beiden Agenten.
+const ORDER_VERSION = 3;
+const FALLBACK_VERSION = 1;
 const EMPTY = '{"call_inbound":{}}';
 const FALLBACK_TIMER = 'voice_fallback_sync';
 const ORDER_TIMER = 'voice_sync';
@@ -106,8 +108,7 @@ interface Collected {
 }
 
 // Baut den Server wie beim Start (`voiceInputsOf`): Die KI-Frage und die zweite Nummer liest der echte Eingang aus der
-// Datenbank. Von Hand gestellt bleibt nur, ob das Annahme-Tablet gerade erreichbar ist (`isIntakeDeviceReachable`), und
-// die Angaben zu Zahlung und Bestellart (`readCallDetails`), weil es dafür noch keine Quelle gibt.
+// Datenbank. Von Hand gestellt bleibt nur, ob das Annahme-Tablet gerade erreichbar ist (`isIntakeDeviceReachable`).
 function buildDemoApp(
   at: Date,
   deviceReachable: () => boolean,
@@ -124,7 +125,6 @@ function buildDemoApp(
       inbound: {
         ...voiceInboundPorts,
         isIntakeDeviceReachable: () => Promise.resolve(deviceReachable()),
-        readCallDetails: async () => ({ payment_text: PAYMENT_TEXT, order_types_now: ORDER_TYPES }),
       },
       sleep: holdUntilAborted,
     },
@@ -225,25 +225,24 @@ function routeLabel(res: LightMyRequestResponse, agents: Agents): string {
   return 'unerwartet';
 }
 
-function callerKnownOf(res: LightMyRequestResponse): string {
-  try {
-    const parsed: unknown = JSON.parse(res.payload);
-    const inner =
-      typeof parsed === 'object' && parsed !== null
-        ? Reflect.get(parsed, 'call_inbound')
-        : undefined;
-    const vars =
-      typeof inner === 'object' && inner !== null
-        ? Reflect.get(inner, 'dynamic_variables')
-        : undefined;
-    const value =
-      typeof vars === 'object' && vars !== null
-        ? Reflect.get(vars, 'caller_number_known')
-        : undefined;
-    return typeof value === 'string' ? value : '(fehlt)';
-  } catch {
-    return '(unlesbar)';
-  }
+// Die Antwort auf die Frage vor dem Abheben, geprüft gelesen: Version des Agenten und Namen der Variablen.
+const AcceptedSchema = z.object({
+  call_inbound: z.object({
+    override_agent_version: z.number(),
+    dynamic_variables: z.record(z.string(), z.string()).optional(),
+  }),
+});
+
+function acceptedVersionOf(res: LightMyRequestResponse): string {
+  const parsed = AcceptedSchema.safeParse(JSON.parse(res.payload));
+  return parsed.success ? String(parsed.data.call_inbound.override_agent_version) : '(fehlt)';
+}
+
+function variablesOf(res: LightMyRequestResponse): string {
+  const parsed = AcceptedSchema.safeParse(JSON.parse(res.payload));
+  return parsed.success
+    ? Object.keys(parsed.data.call_inbound.dynamic_variables ?? {}).join(', ')
+    : '(fehlt)';
 }
 
 async function orderCountOf(migrator: Migrator, tenantId: string): Promise<number> {
@@ -297,8 +296,14 @@ async function newRestaurant(
   for (let weekday = 0; weekday <= 6; weekday += 1) {
     await seedOpeningHours(migrator, tenantId, { weekday, openTime: '10:00', closeTime: '22:00' });
   }
-  const order = (await seedVoiceAgent(migrator, tenantId)).providerAgentId;
-  const fallback = (await seedVoiceAgent(migrator, tenantId, { role: 'fallback' })).providerAgentId;
+  const order = (await seedVoiceAgent(migrator, tenantId, { publishedVersion: ORDER_VERSION }))
+    .providerAgentId;
+  const fallback = (
+    await seedVoiceAgent(migrator, tenantId, {
+      role: 'fallback',
+      publishedVersion: FALLBACK_VERSION,
+    })
+  ).providerAgentId;
   return { tenantId, agents: { order, fallback } };
 }
 
@@ -369,10 +374,10 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
   ui.heading(
     54,
     'Telefon-KI: Entscheidung vor dem Abheben',
-    'Noch bevor eine Telefon-KI abhebt, fragt Retell flovu: „Wer nimmt diesen Anruf?“ flovu entscheidet in fester Reihenfolge — gesperrt, KI aus, geschlossen, Tablet nicht erreichbar, zu viele Anrufe gleichzeitig; sonst der Bestell-Agent. Bei KI aus, geschlossen oder stummem Tablet stellt der Notfall-Agent an die zweite Nummer durch. Die Rufnummer des Anrufers geht nie weiter, nur „bekannt ja/nein“.',
+    'Noch bevor eine Telefon-KI abhebt, fragt Retell flovu: „Wer nimmt diesen Anruf?“ flovu entscheidet in fester Reihenfolge — gesperrt, KI aus, geschlossen, Tablet nicht erreichbar, zu viele Anrufe gleichzeitig; sonst der Bestell-Agent. Bei KI aus, geschlossen oder stummem Tablet stellt der Notfall-Agent an die zweite Nummer durch. flovu nennt dabei immer die veröffentlichte Fassung. Vom Anrufer geht nichts weiter, auch nicht, ob er eine Nummer übermittelt.',
   );
   ui.print(
-    '\n   Hinweis: KI-Schalter und zweite Nummer kommen aus dem echten Befehl und der Datenbank, die Öffnungszeit aus der echten Uhr; von Hand gestellt ist nur, ob das Annahme-Tablet gerade erreichbar ist, und die Angaben zu Zahlung und Bestellart.',
+    '\n   Hinweis: KI-Schalter und zweite Nummer kommen aus dem echten Befehl und der Datenbank, die Öffnungszeit aus der echten Uhr; von Hand gestellt ist nur, ob das Annahme-Tablet gerade erreichbar ist.',
   );
 
   const tally = makeTally(ui);
@@ -428,12 +433,13 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
   const openApp = buildDemoApp(T0, () => deviceReachable, collected);
   const ts = T0.getTime();
   try {
-    // 2) KI an, geöffnet, Tablet erreichbar → Bestell-Agent, mit Variablen; Rufnummer bekannt/nicht.
+    // 2) KI an, geöffnet, Tablet erreichbar → Bestell-Agent, in der veröffentlichten Version; Rufnummer bekannt/nicht.
     ui.print('\n   2. KI an, geöffnet, Tablet erreichbar → der Bestell-Agent nimmt an.');
     const c2 = nextCall();
     const r2 = await signedPost(openApp, INBOUND_URL, inboundBody(c2, a.agents.order, BEKANNT), ts);
     tally.note('Übermittelte Nummer → Bestell-Agent', 'Bestell-Agent', routeLabel(r2, a.agents));
-    tally.note('Variable caller_number_known bei bekannter Nummer', 'ja', callerKnownOf(r2));
+    tally.note('Genannte Fassung', String(ORDER_VERSION), acceptedVersionOf(r2));
+    tally.note('Mitgeschickte Angaben (Namen)', 'quote_id', variablesOf(r2));
     tally.note(
       'Die Rufnummer selbst steht nicht in der Antwort',
       'ja',
@@ -447,7 +453,6 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
       ts,
     );
     tally.note('Unterdrückte Nummer → Bestell-Agent', 'Bestell-Agent', routeLabel(r2b, a.agents));
-    tally.note('Variable caller_number_known bei verborgener Nummer', 'nein', callerKnownOf(r2b));
 
     // 3) KI aus → Notfall; geschlossen → Notfall; Tablet stumm → Notfall.
     ui.print('\n   3. Jede Störung stellt über den Notfall-Agenten durch:');
@@ -459,6 +464,7 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
       ts,
     );
     tally.note('KI ausgeschaltet → Notfall-Agent', 'Notfall-Agent', routeLabel(r3a, a.agents));
+    tally.note('Genannte Fassung', String(FALLBACK_VERSION), acceptedVersionOf(r3a));
     await switchAi(a.tenantId, true);
 
     deviceReachable = false;

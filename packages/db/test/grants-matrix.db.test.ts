@@ -113,6 +113,9 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Abgleich-Stand (Migration 0053): angelegt, gelesen und nur in seinen veraenderlichen Spalten fortgeschrieben (siehe
   // COLUMN_UPDATE); geloescht wird nie, ein widerrufener Agent bleibt als `retired` stehen.
   voice_agent_syncs: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Veroeffentlichte Fassungen eines Agenten: angelegt, gelesen und nur als zurueckgenommen markiert (siehe
+  // COLUMN_UPDATE); geloescht wird nie.
+  voice_agent_publications: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Stand des Abgleichs der Anrufe je Restaurant: angelegt, gelesen und nur in seinen Zeiten fortgeschrieben (siehe
   // COLUMN_UPDATE); geloescht wird nie.
   voice_call_audits: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
@@ -522,6 +525,21 @@ const COLUMN_UPDATE: Record<
       'live_pending_since',
     ],
     notUpdatable: ['id', 'tenant_id', 'voice_agent_id', 'provider_flow_id', 'created_at'],
+  },
+  // An einer veroeffentlichten Fassung aendert sich nur, ob sie zurueckgenommen ist.
+  voice_agent_publications: {
+    updatable: ['withdrawn_at'],
+    notUpdatable: [
+      'id',
+      'tenant_id',
+      'voice_agent_sync_id',
+      'version',
+      'fingerprint',
+      'template_version',
+      'frame_fingerprint',
+      'published_at',
+      'created_at',
+    ],
   },
   // Ein Anruf schreibt nur Zeiten, Dauer, Ergebnis und die angelegte Bestellung fort (Messvorgabe ADR 0069);
   // Restaurant, Anbieter und Anruf-ID bleiben.

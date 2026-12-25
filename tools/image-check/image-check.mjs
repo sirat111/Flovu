@@ -109,9 +109,9 @@ const SOURCE_PACKAGES = `(?:${WORKSPACE_PACKAGES.filter((d) => d.startsWith('pac
   .join('|')})`;
 const SOURCE_TREE = '(?:[^/]+/)*[^/]+\\.ts';
 
-// Die Befehle der Telefon-KI, die Retell rufen (`voice:sync-agent`, `voice:publish-agent`), mit allen Dateien, die
-// sie brauchen. Sie liegen auch im Programm-Image: Nur das Programm hat auf dem Server einen Ausgang ins Internet
-// und den Verwaltungs-Schlüssel. Beide arbeiten als Laufzeitrolle, nie als Migrator.
+// Die Befehle der Telefon-KI, die Retell rufen (`voice:sync-agent`, `voice:publish-agent`, `voice:restore-agent`), mit allen
+// Dateien, die sie brauchen. Sie liegen auch im Programm-Image: Nur das Programm hat auf dem Server einen Ausgang ins Internet
+// und den Verwaltungs-Schlüssel. Alle arbeiten als Laufzeitrolle, nie als Migrator.
 export const VOICE_AGENT_COMMAND_FILES = [
   'apps/api/ops/local-database.ts',
   'apps/api/ops/ops-output.ts',
@@ -119,7 +119,10 @@ export const VOICE_AGENT_COMMAND_FILES = [
   'apps/api/ops/publish-voice-agent-args.ts',
   'apps/api/ops/publish-voice-agent-write.ts',
   'apps/api/ops/publish-voice-agent.ts',
+  'apps/api/ops/restore-voice-agent-write.ts',
+  'apps/api/ops/restore-voice-agent.ts',
   'apps/api/ops/run-publish-voice-agent.ts',
+  'apps/api/ops/run-restore-voice-agent.ts',
   'apps/api/ops/run-sync-voice-agent.ts',
   'apps/api/ops/sync-voice-agent-args.ts',
   'apps/api/ops/sync-voice-agent-write.ts',
@@ -136,8 +139,9 @@ const ALLOWED = {
     new RegExp(`^${SOURCE_PACKAGES}/src/${SOURCE_TREE}$`),
     /^apps\/api\/demo\/(?:enable-ts|ts-extension-resolver)\.mjs$/,
     // Genau das, was der Bau der Tablet-App erzeugt, an seinem Ort; der Ordner wird öffentlich ausgeliefert.
-    /^apps\/web-staff\/dist\/(?:index\.html|manifest\.webmanifest|sw\.js|workbox-[0-9a-f]+\.js)$/,
-    /^apps\/web-staff\/dist\/assets\/[^/]+\.(?:js|css|woff2)$/,
+    // Neben Seite, Skript und Stil liegt je eine verdichtete Fassung (ADR 0035, Nachtrag).
+    /^apps\/web-staff\/dist\/(?:manifest\.webmanifest|(?:index\.html|sw\.js|workbox-[0-9a-f]+\.js)(?:\.br|\.gz)?)$/,
+    /^apps\/web-staff\/dist\/assets\/[^/]+\.(?:woff2|(?:js|css)(?:\.br|\.gz)?)$/,
     /^apps\/web-staff\/dist\/icons\/[^/]+\.png$/,
     // Die gebaute Betreiber-App (ADR 0071): nur Seite und Bündel, kein Service Worker, kein Manifest.
     /^apps\/web-operator\/dist\/index\.html$/,

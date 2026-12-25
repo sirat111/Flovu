@@ -1,14 +1,14 @@
-import { readActiveVoiceAgentIds, resolveVoiceAgent, withTenant } from '@fluvo/db';
+import { readLiveVoiceAgents, resolveVoiceAgent, withTenant } from '@fluvo/db';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeQuietly, connectApp, connectMigrator } from './helpers/db-clients.js';
 import { seedTenant } from './helpers/seed.js';
-import { fakeProviderId, seedVoiceAgent } from './helpers/seed-voice.js';
+import { fakeProviderId, seedVoiceAgent, seedVoiceAgentSync } from './helpers/seed-voice.js';
 
 // Der Notfall-Agent als zweite Rolle in `voice_agents` (`fallback`): Er haengt fest an jeder Nummer, der Server ordnet
 // ueber ihn das Restaurant zu, und seine Minuten gehen nicht verloren ([FEST 21]). Je Restaurant und Rolle hoechstens
-// einer aktiv. Die Agent-IDs der aktiven Agenten liest der Server danach unter dem Tenant, nie im Lookup-Modus. Rolle
-// `fluvo_app`, erfundene IDs.
+// einer aktiv. Die aktiven Agenten samt veroeffentlichter Version liest der Server danach unter dem Tenant, nie im
+// Lookup-Modus. Rolle `fluvo_app`, erfundene IDs.
 
 const REVOKED_AT = new Date('2026-11-15T08:00:00.000Z');
 
@@ -132,7 +132,7 @@ describe('resolveVoiceAgent — restaurant and role of an agent', () => {
   });
 });
 
-describe('readActiveVoiceAgentIds — under the tenant, never across restaurants', () => {
+describe('readLiveVoiceAgents — under the tenant, never across restaurants', () => {
   let a: string;
   let b: string;
   let empty: string;
@@ -141,33 +141,70 @@ describe('readActiveVoiceAgentIds — under the tenant, never across restaurants
   let orderB: string;
   let fallbackB: string;
 
+  // Ein Agent mit Abgleich-Stand; ohne Version noch nie veroeffentlicht.
+  const agentWith = async (tenantId: string, role: string, publishedVersion?: number) => {
+    const agent = await seedVoiceAgent(migrator, tenantId, { role });
+    await seedVoiceAgentSync(migrator, tenantId, agent.id, {
+      draftVersion: 9,
+      ...(publishedVersion === undefined ? {} : { publishedVersion }),
+    });
+    return agent.providerAgentId;
+  };
+
   beforeAll(async () => {
     a = await freshTenant('Aktiv A');
     b = await freshTenant('Aktiv B');
     empty = await freshTenant('Ohne Agent');
     await seedVoiceAgent(migrator, a, { revokedAt: REVOKED_AT });
-    orderA = (await seedVoiceAgent(migrator, a)).providerAgentId;
-    fallbackA = (await seedVoiceAgent(migrator, a, { role: 'fallback' })).providerAgentId;
-    orderB = (await seedVoiceAgent(migrator, b)).providerAgentId;
-    fallbackB = (await seedVoiceAgent(migrator, b, { role: 'fallback' })).providerAgentId;
+    orderA = await agentWith(a, 'order', 3);
+    fallbackA = await agentWith(a, 'fallback', 1);
+    orderB = await agentWith(b, 'order', 7);
+    fallbackB = await agentWith(b, 'fallback', 5);
     await seedVoiceAgent(migrator, empty, { revokedAt: REVOKED_AT });
   });
 
-  it('gives each restaurant its own active order and fallback agent', async () => {
-    expect(await withTenant(a, (tx) => readActiveVoiceAgentIds(tx, 'retell'))).toEqual({
-      order: orderA,
-      fallback: fallbackA,
+  const read = (tenantId: string) =>
+    withTenant(tenantId, (tx) => readLiveVoiceAgents(tx, 'retell'));
+
+  it('gives each restaurant its own active agents with their published version, not the draft', async () => {
+    expect(await read(a)).toEqual({
+      order: { agent_id: orderA, published_version: 3 },
+      fallback: { agent_id: fallbackA, published_version: 1 },
     });
-    expect(await withTenant(b, (tx) => readActiveVoiceAgentIds(tx, 'retell'))).toEqual({
-      order: orderB,
-      fallback: fallbackB,
+    expect(await read(b)).toEqual({
+      order: { agent_id: orderB, published_version: 7 },
+      fallback: { agent_id: fallbackB, published_version: 5 },
     });
   });
 
   it('a restaurant without active agents gets none, never those of another restaurant', async () => {
-    expect(await withTenant(empty, (tx) => readActiveVoiceAgentIds(tx, 'retell'))).toEqual({
-      order: null,
+    expect(await read(empty)).toEqual({ order: null, fallback: null });
+  });
+
+  it('version 0 is a published version, not a missing one', async () => {
+    const t = await freshTenant('Version null');
+    const order = await agentWith(t, 'order', 0);
+    expect(await read(t)).toEqual({
+      order: { agent_id: order, published_version: 0 },
       fallback: null,
     });
+  });
+
+  it('an agent never published and one registered by hand without a sync state have no version', async () => {
+    const t = await freshTenant('Unveroeffentlicht');
+    const order = await agentWith(t, 'order');
+    const fallback = await seedVoiceAgent(migrator, t, { role: 'fallback' });
+    expect(await read(t)).toEqual({
+      order: { agent_id: order, published_version: null },
+      fallback: { agent_id: fallback.providerAgentId, published_version: null },
+    });
+  });
+
+  it('the version of a revoked agent never counts for its successor', async () => {
+    const t = await freshTenant('Nachfolger');
+    const old = await seedVoiceAgent(migrator, t, { revokedAt: REVOKED_AT });
+    await seedVoiceAgentSync(migrator, t, old.id, { status: 'retired', publishedVersion: 4 });
+    const order = await agentWith(t, 'order');
+    expect(await read(t)).toMatchObject({ order: { agent_id: order, published_version: null } });
   });
 });

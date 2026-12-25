@@ -1,6 +1,12 @@
 import { createEventRegistry, runTimerPass, type TimerPassSummary } from '@fluvo/core';
 import { listTenantsWithDueVoiceDrift, resolveVoiceAgent, sql, withTenant } from '@fluvo/db';
-import { closeQuietly, connectMigrator, voiceAgentRowsOf, type DbClient } from '@fluvo/db/testing';
+import {
+  closeQuietly,
+  connectMigrator,
+  voiceAgentRowsOf,
+  voicePublicationsOf,
+  type DbClient,
+} from '@fluvo/db/testing';
 import {
   agentSpecFingerprint,
   buildFallbackSetup,
@@ -11,6 +17,7 @@ import {
   readFallbackAgentSpec,
   registerVoiceAgent,
   registerVoiceModule,
+  restoreVoiceAgent,
   RETELL_FALLBACK_TEMPLATE_VERSION,
   syncVoiceAgent,
   VOICE_MODULE_KEY,
@@ -28,6 +35,7 @@ import {
 import { CreateVoiceAgentResultSchema, type FallbackAgentSpec } from '@fluvo/schemas';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  markChanged,
   renameDish,
   renameRestaurant,
   seedRestaurant,
@@ -512,6 +520,48 @@ describe('registerVoiceAgent with a role', () => {
     );
     expect(second).toEqual({ ok: false, error: 'agent_exists' });
     expect((await rowsOf(t)).roles).toEqual(['fallback', 'order']);
+  });
+});
+
+describe('the kept versions', () => {
+  // Der Fingerabdruck des Notfall-Agenten entsteht aus der zweiten Nummer: Eine Historie davon verriete alte Nummern.
+  it('hold only those of the order agent, also after a second publish of the fallback agent', async () => {
+    const c = await created();
+    expect(await publishVoiceAgent(c.r.deps, c.t)).toMatchObject({ ok: true });
+    numbers.set(c.t, NUMBER_A_NEW);
+    expect(await syncVoiceAgent(c.r.deps, c.t, { trigger: 'command' })).toMatchObject({ ok: true });
+    expect(await publishVoiceAgent(c.r.deps, c.t)).toMatchObject({
+      status: 'already_published',
+      fallback: { status: 'published', published_version: 1 },
+    });
+    const rows = await rowsOf(c.t);
+    expect(await voicePublicationsOf(migrator, c.t)).toEqual([
+      expect.objectContaining({ version: 0, fingerprint: rows.order?.['published_fingerprint'] }),
+    ]);
+  });
+});
+
+describe('publishing the fallback agent while a restored order version is in force', () => {
+  it('puts the new second number live and leaves the restored order version in place', async () => {
+    const c = await created();
+    expect(await publishVoiceAgent(c.r.deps, c.t)).toMatchObject({ ok: true });
+    await renameDish(migrator, c.t, DISHES[0]?.name ?? '', 'Pizza Neu (erfunden)');
+    await markChanged(migrator, c.t);
+    expect(await syncVoiceAgent(c.r.deps, c.t, { trigger: 'command' })).toMatchObject({ ok: true });
+    expect(await publishVoiceAgent(c.r.deps, c.t)).toMatchObject({ published_version: 1 });
+    expect(await restoreVoiceAgent(c.r.deps, c.t)).toMatchObject({ restored_version: 0 });
+
+    numbers.set(c.t, NUMBER_A_NEW);
+    expect(await syncVoiceAgent(c.r.deps, c.t, { trigger: 'command' })).toMatchObject({ ok: true });
+    expect(await publishVoiceAgent(c.r.deps, c.t)).toEqual({
+      ok: false,
+      error: 'restored_in_force',
+      role: 'order',
+      fallback: { ok: true, status: 'published', published_version: 1 },
+    });
+    const rows = await rowsOf(c.t);
+    expect(rows.order).toMatchObject({ published_version: 0 });
+    expect(rows.fallback).toMatchObject({ published_version: 1 });
   });
 });
 

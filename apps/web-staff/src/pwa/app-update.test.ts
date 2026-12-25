@@ -525,6 +525,59 @@ describe('App-Fassung: Festhängen wird sichtbar', () => {
     expect(h.update.stuck()).toBe(true);
   });
 
+  // So antwortet ein Browser, in dem Service Worker gesperrt sind. Die Frage kommt aus einer Ansicht: Würfe sie, baute
+  // sich deren Fehlermeldung endlos neu auf.
+  it('klemmt, wenn der Browser gar keine Registrierung herausgibt, und wirft auch bei einer dringenden Frage nicht', async () => {
+    const update = startAppUpdate({
+      container: new FakeContainer(),
+      registration: Promise.resolve(undefined),
+      isBusy: () => false,
+      subscribeBusy: () => () => undefined,
+      reload: vi.fn(),
+      reportError: vi.fn(),
+      ticker: () => () => undefined,
+      schedule: () => () => undefined,
+    });
+    started.push(update);
+    await vi.waitFor(() => expect(update.stuck()).toBe(true));
+    expect(() => update.needNewVersion()).not.toThrow();
+  });
+
+  it('klemmt, wenn sich eine neue Fassung mehrfach nacheinander nicht installieren lässt, bis es wieder gelingt', async () => {
+    const h = await start();
+    const find = () => {
+      const worker = new FakeWorker();
+      worker.state = 'installing';
+      h.registration.find(worker);
+      return worker;
+    };
+    for (let n = 0; n < UPDATE_FAILURES_BEFORE_STUCK; n += 1) {
+      expect(h.update.stuck()).toBe(false);
+      // Die Frage selbst gelingt jedes Mal: Sie endet, bevor die Installation scheitert.
+      h.tick();
+      await Promise.resolve();
+      find().become('redundant');
+    }
+    expect(h.update.stuck()).toBe(true);
+    expect(h.report).toHaveBeenCalledTimes(UPDATE_FAILURES_BEFORE_STUCK);
+
+    find().become('installed');
+    expect(h.update.stuck()).toBe(false);
+  });
+
+  it('zählt eine installierte Fassung, die eine neuere ablöst, nicht als gescheitert', async () => {
+    const h = await start();
+    for (let n = 0; n < UPDATE_FAILURES_BEFORE_STUCK; n += 1) {
+      const worker = new FakeWorker();
+      worker.state = 'installing';
+      h.registration.find(worker);
+      worker.become('installed');
+      worker.become('redundant');
+    }
+    expect(h.update.stuck()).toBe(false);
+    expect(h.report).not.toHaveBeenCalled();
+  });
+
   it('sagt den Beobachtern, wenn es klemmt', async () => {
     const h = await start();
     const changed = vi.fn();
@@ -869,5 +922,163 @@ describe('App-Fassung: das Neuladen wird angekündigt', () => {
 
     h.setBusy(false);
     expect(h.update.announcesReload()).toBe(true);
+  });
+});
+
+// Fehlt ein Teil der laufenden Fassung auf dem Server, steht jemand vor einer Seite, die erst die neue Fassung zeigt.
+describe('App-Fassung: dringend gebraucht', () => {
+  const installing = () => {
+    const worker = new FakeWorker();
+    worker.state = 'installing';
+    return worker;
+  };
+
+  it('fragt sofort und übernimmt ohne Ruhefrist, mit genau einem Neuladen', async () => {
+    const h = await start();
+    h.update.needNewVersion();
+    expect(h.registration.update).toHaveBeenCalledTimes(1);
+
+    const worker = installing();
+    h.registration.find(worker);
+    worker.become('installed');
+    expect(worker.messages).toEqual([SKIP]);
+    expect(h.reload).not.toHaveBeenCalled();
+
+    worker.become('activated');
+    h.container.change();
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('nimmt eine schon wartende Fassung gleich, auch mitten in der Ruhefrist', async () => {
+    const worker = new FakeWorker();
+    const h = await start({ waiting: worker });
+    window.dispatchEvent(new Event('pointerdown'));
+    expect(worker.messages).toEqual([]);
+
+    h.update.needNewVersion();
+
+    expect(worker.messages).toEqual([SKIP]);
+  });
+
+  it('lädt ohne neue Fassung nie neu', async () => {
+    const h = await start();
+    h.update.needNewVersion();
+    h.elapseQuiet();
+    window.dispatchEvent(new Event('pointerdown'));
+
+    expect(h.reload).not.toHaveBeenCalled();
+  });
+
+  // Im ersten Lauf gehört die Seite noch keinem Service Worker. Der hat aber schon alle Teile: Neu geladen bekommt sie sie.
+  it('lädt im ersten Lauf neu, sobald der erste Service Worker alle Teile hat, und nur einmal', async () => {
+    const first = installing();
+    const h = await start({ controller: null, active: null, installing: first });
+    h.update.needNewVersion();
+    first.become('installed');
+    expect(h.reload).not.toHaveBeenCalled();
+
+    h.registration.active = first;
+    first.become('activated');
+    expect(h.reload).toHaveBeenCalledTimes(1);
+
+    h.update.needNewVersion();
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('lädt im ersten Lauf sofort neu, wenn der erste Service Worker schon bereitsteht; eine offene Eingabe hält das auf', async () => {
+    const h = await start({ controller: null, busy: true });
+    h.update.needNewVersion();
+    expect(h.reload).not.toHaveBeenCalled();
+    h.setBusy(false);
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('ohne dringende Seite bleibt der erste Lauf, wie er ist', async () => {
+    const first = installing();
+    const h = await start({ controller: null, active: null, installing: first });
+    h.registration.active = first;
+    first.become('activated');
+    h.elapseQuiet();
+    expect(h.reload).not.toHaveBeenCalled();
+  });
+
+  it('eine offene Eingabe hält auch das dringende Neuladen auf, danach geht es sofort weiter', async () => {
+    const worker = new FakeWorker();
+    const h = await start({ waiting: worker, busy: true });
+    h.update.needNewVersion();
+    h.elapseQuiet();
+    expect(worker.messages).toEqual([]);
+    expect(h.update.waitingWhileBusy()).toBe(true);
+
+    h.setBusy(false);
+    expect(worker.messages).toEqual([SKIP]);
+
+    h.setBusy(true);
+    worker.become('activated');
+    expect(h.reload).not.toHaveBeenCalled();
+
+    h.setBusy(false);
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('nach dem Verlassen der Seite gilt wieder die Ruhefrist; doppeltes Zurücknehmen zählt einmal', async () => {
+    const h = await start();
+    const first = h.update.needNewVersion();
+    const second = h.update.needNewVersion();
+    first();
+    first();
+
+    const early = installing();
+    h.registration.find(early);
+    early.become('installed');
+    expect(early.messages).toEqual([SKIP]);
+    second();
+
+    early.become('activated');
+    expect(h.reload).not.toHaveBeenCalled();
+    h.elapseQuiet();
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('holt die Frage nach, wenn die Registrierung erst später kommt', async () => {
+    const registration = new FakeRegistration();
+    let arrive: (found: FakeRegistration) => void = () => undefined;
+    const update = startAppUpdate({
+      container: new FakeContainer(),
+      registration: new Promise((resolve) => {
+        arrive = resolve;
+      }),
+      isBusy: () => false,
+      subscribeBusy: () => () => undefined,
+      reload: vi.fn(),
+      reportError: vi.fn(),
+      ticker: () => () => undefined,
+      schedule: () => () => undefined,
+    });
+    started.push(update);
+    update.needNewVersion();
+    arrive(registration);
+    await vi.waitFor(() => expect(registration.update).toHaveBeenCalledTimes(1));
+  });
+
+  it('eine gescheiterte dringende Frage wird gemeldet, macht die Aktualisierung aber nicht „klemmend“', async () => {
+    const h = await start();
+    h.registration.update.mockRejectedValue(new Error('kein Netz'));
+    for (let n = 0; n < UPDATE_FAILURES_BEFORE_STUCK + 1; n += 1) h.update.needNewVersion();
+    await vi.waitFor(() =>
+      expect(h.report).toHaveBeenCalledTimes(UPDATE_FAILURES_BEFORE_STUCK + 1),
+    );
+    expect(h.update.stuck()).toBe(false);
+  });
+
+  it('nach dem Ende der App geschieht nichts mehr', async () => {
+    const worker = new FakeWorker();
+    const h = await start({ waiting: worker });
+    h.update.stop();
+    const release = h.update.needNewVersion();
+    release();
+    expect(h.registration.update).not.toHaveBeenCalled();
+    expect(worker.messages).toEqual([]);
+    expect(h.pendingAll()).toBe(0);
   });
 });

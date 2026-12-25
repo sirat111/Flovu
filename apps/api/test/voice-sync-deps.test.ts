@@ -2,10 +2,10 @@ import { RETELL_FALLBACK_TEMPLATE_VERSION } from '@fluvo/module-voice';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createModuleRegistry } from '../src/modules.js';
 import type { VoiceAdminConfig } from '../src/voice-env.js';
-import { voiceAgentSyncDepsOf, voiceModuleOptionsOf } from '../src/voice-sync-deps.js';
+import { voiceAgentSyncDepsOf, voiceBackgroundOf } from '../src/voice-sync-deps.js';
 
-// Die Takte der Telefon-KI im Server fragen Retell ueber eine Verbindung: Abgleich beider Agenten, Drift-Abgleich und die
-// Anrufliste teilen sich den Begrenzer, denn Retell begrenzt je Konto. Das `fetch` der Plattform ist gestellt, ohne Netz.
+// Die Takte der Telefon-KI im Server fragen Retell ueber eine Verbindung: Abgleich beider Agenten, Drift-Abgleich,
+// Anrufliste und die Probe des Waechters teilen sich den Begrenzer, denn Retell begrenzt je Konto. Das `fetch` der Plattform ist gestellt, ohne Netz.
 // Erfundene Kennungen und Schluessel.
 
 const ADMIN_KEY = ['key', 'unecht', 'verwaltung', '0123456789abcdef'].join('_');
@@ -19,7 +19,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('voiceModuleOptionsOf', () => {
+describe('voiceBackgroundOf', () => {
   it('lets the call audit and the agent admin share one limit per process', async () => {
     let sent = 0;
     vi.stubGlobal('fetch', () => {
@@ -31,7 +31,7 @@ describe('voiceModuleOptionsOf', () => {
         }),
       );
     });
-    const options = voiceModuleOptionsOf(configWith(ADMIN_KEY));
+    const options = voiceBackgroundOf(configWith(ADMIN_KEY)).module;
     const history = options.callAudit?.history;
     const admin = options.drift?.deps.admin;
     if (history === undefined || admin === undefined) throw new Error('Testaufbau: Takt fehlt');
@@ -64,7 +64,7 @@ describe('voiceModuleOptionsOf', () => {
         }),
       );
     });
-    const options = voiceModuleOptionsOf(configWith(ADMIN_KEY));
+    const options = voiceBackgroundOf(configWith(ADMIN_KEY)).module;
     const history = options.callAudit?.history;
     const fallback = options.sync?.deps.fallback;
     expect(fallback).toBeDefined();
@@ -86,8 +86,27 @@ describe('voiceModuleOptionsOf', () => {
     expect(options.drift?.deps.fallback?.admin).toBe(fallback.admin);
   });
 
+  it('the probe of the watch counts against the same limit', async () => {
+    let sent = 0;
+    vi.stubGlobal('fetch', () => {
+      sent += 1;
+      return Promise.resolve(new Response(JSON.stringify({ items: [], has_more: false })));
+    });
+    const { module, probe } = voiceBackgroundOf(configWith(ADMIN_KEY));
+    for (let i = 0; i < 50; i += 1) expect(await probe.check()).toEqual({ ok: true });
+    expect(
+      await module.sync?.deps.admin.publish(
+        { agentId: AGENT, flowId: 'conversation_flow_unecht' },
+        0,
+      ),
+    ).toEqual({ ok: false, error: 'rate_limited' });
+    expect(sent).toBe(50);
+  });
+
   it('gives the server a sync and a drift timer for each agent, next to the call audit', () => {
-    const registry = createModuleRegistry({ voice: voiceModuleOptionsOf(configWith(ADMIN_KEY)) });
+    const registry = createModuleRegistry({
+      voice: voiceBackgroundOf(configWith(ADMIN_KEY)).module,
+    });
     expect(
       registry
         .timers()

@@ -155,7 +155,8 @@ const VIEW_ONLY: ReadonlySet<string> = new Set(['display_position', 'begin_tag_d
 const NUMBER_TOLERANCE = 1e-6;
 
 // Sendet fluvo nur Felder, die gleich zurückkommen müssen: Jeder gesendete Wert muss beim Lesen gleich sein, zusätzliche
-// Felder und Standardwerte von Retell zählen nicht. Listen müssen gleich lang sein.
+// Felder und Standardwerte von Retell zählen hier nicht (fremde Texte findet `hasForeignText`). Listen müssen gleich
+// lang sein.
 function sentMatches(sent: unknown, read: unknown): boolean {
   if (Array.isArray(sent)) {
     return (
@@ -184,22 +185,77 @@ function sentMatches(sent: unknown, read: unknown): boolean {
 // Was fluvo nie setzt und deshalb fehlen oder leer sein muss; stünde es da, wirkte es neben der Vorlage. Aus der
 // Prüfliste (`template/check.ts`): Regel `greeting` (keine Begrüßung am Agenten), `webhook` (keine Auswertung nach dem
 // Anruf), `flex_mode`; dazu Wissensdatenbank, MCP-Server und Bausteine, die die Vorlage nie baut.
-// Am Agenten zusätzlich Werkzeuge vor und nach der Sitzung (Daten an fremde Adressen) und Ersatzstimmen (weitere
-// Anbieter); je Knoten Werkzeuge, Wissensdatenbank und eine globale Einstellung, wo fluvo keine sendet.
+// Am Agenten zusätzlich Werkzeuge vor und nach der Sitzung (Daten an fremde Adressen), Ersatzstimmen (weitere
+// Anbieter) und alles, was der KI im Dashboard Worte oder Anweisungen mitgibt; je Knoten Werkzeuge, Wissensdatenbank,
+// Beispielgespräche und eine globale Einstellung, wo fluvo keine sendet. Die Erkennung von Mailbox und Telefonmenü steht
+// hier nicht: Welche Vorgabe ein über die Schnittstelle angelegter Agent bekommt, lässt Retells Doku offen; ein Text
+// darin fällt über `hasForeignText` auf.
 const NEVER_SET_AGENT = [
   'post_call_analysis_data',
   'pre_session_tools',
   'post_session_tools',
   'fallback_voice_ids',
+  'handbook_config',
+  'expressive_mode_prompt',
+  'enable_colloquial_model',
+  'pronunciation_dictionary',
+  'call_screening_option',
+  'is_public',
 ] as const;
 const NEVER_SET_FLOW = ['flex_mode', 'knowledge_base_ids', 'mcps', 'components'] as const;
-const NEVER_SET_NODE = ['tools', 'knowledge_base_ids', 'global_node_setting'] as const;
+const NEVER_SET_NODE = [
+  'tools',
+  'knowledge_base_ids',
+  'global_node_setting',
+  'finetune_conversation_examples',
+  'finetune_transition_examples',
+] as const;
 
+// Felder, deren Text im Gespräch nicht wirkt: Namen und Notizen fürs Dashboard, die Liste der Betonungen, die Retell
+// der Stimme vorgibt, und die Begrüßung, die ein Sprachagent nicht kennt.
+const WITHOUT_EFFECT: ReadonlySet<string> = new Set([
+  ...VIEW_ONLY,
+  'name',
+  'notes',
+  'version_title',
+  'version_description',
+  'assigned_tags',
+  'expressive_emotion_tags',
+  'begin_message',
+]);
+
+const isOff = (value: unknown): boolean =>
+  value === undefined || value === null || value === false || value === '';
+
+// Ein Objekt, in dem alles ausgeschaltet ist, gilt als leer. Ein leeres Objekt darin nicht: So schaltet Retell einen
+// Handbuch-Text mit seinem eigenen Wortlaut ein.
 function isUnset(value: unknown): boolean {
-  if (value === undefined || value === null || value === false || value === '') return true;
+  if (isOff(value)) return true;
   if (Array.isArray(value)) return value.length === 0;
-  if (typeof value === 'object') return Object.keys(value).length === 0;
+  if (typeof value === 'object' && value !== null) return Object.values(value).every(isOff);
   return false;
+}
+
+// Freitext: eine Zeichenkette mit mehr als einem Wort, gleich wie tief sie steckt. Codes, Kennungen und Adressen
+// enthalten kein Leerzeichen.
+function holdsFreeText(value: unknown): boolean {
+  if (typeof value === 'string') return /\S\s+\S/.test(value);
+  if (typeof value !== 'object' || value === null) return false;
+  return Object.values(value).some(holdsFreeText);
+}
+
+// Ein Text, den fluvo nicht gesendet hat, in einem Feld, das hier niemand kennt: Führt Retell ein neues Textfeld ein und
+// trägt dort jemand etwas ein, fällt es auf, ohne dass es oben stehen muss.
+function hasForeignText(sent: unknown, read: unknown): boolean {
+  if (Array.isArray(sent) && Array.isArray(read)) {
+    return read.some((entry: unknown, i) => hasForeignText(sent[i], entry));
+  }
+  const sentFields = fieldsOf(sent);
+  return [...fieldsOf(read)].some(([key, value]) => {
+    if (WITHOUT_EFFECT.has(key)) return false;
+    const own = sentFields.get(key);
+    return own === undefined ? holdsFreeText(value) : hasForeignText(own, value);
+  });
 }
 
 function fieldsOf(value: unknown): Map<string, unknown> {
@@ -627,6 +683,18 @@ async function publish(
     : { ...failure('verify_mismatch'), uncertain: true };
 }
 
+async function checkPublished(
+  client: RetellClient,
+  ref: VoiceAgentRef,
+  version: number,
+): ReturnType<Admin['checkPublished']> {
+  const read = await client.getAgentState(ref, version);
+  if (!read.ok) return read;
+  const { agent } = read;
+  if (agent.version !== version) return failure('unexpected_response');
+  return agent.is_published && pointsAt(agent, ref) ? { ok: true } : failure('verify_mismatch');
+}
+
 async function readBack<S>(
   client: RetellClient,
   variant: RetellAgentVariant<S>,
@@ -655,7 +723,9 @@ async function readBack<S>(
     neverSet(agent.agent, NEVER_SET_AGENT) &&
     keepsRecognition(setup.agent, agent.agent) &&
     neverSet(flow.body, NEVER_SET_FLOW) &&
-    nodesClean(setup.flow, flow.body);
+    nodesClean(setup.flow, flow.body) &&
+    !hasForeignText(expectedAgent, agent.agent) &&
+    !hasForeignText(setup.flow, flow.body);
   return matches ? { ok: true } : failure('verify_mismatch');
 }
 
@@ -692,6 +762,7 @@ function createAdmin<S>(
     writeDraft: (ref, spec, options) => writeDraft(client, variant, ref, spec, options),
     publish: (ref, version) => publish(client, ref, version),
     readBack: (ref, version, spec) => readBack(client, variant, ref, version, spec),
+    checkPublished: (ref, version) => checkPublished(client, ref, version),
     checkLive: (ref, version, spec) => checkLive(client, variant, ref, version, spec),
   };
 }
