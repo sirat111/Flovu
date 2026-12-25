@@ -14,6 +14,7 @@ import {
   isEnvFile,
 } from './lib.mjs';
 import { deleteFindings } from './lib/delete-safety.mjs';
+import { forbiddenFile } from './lib/forbidden-content.mjs';
 import { gitFindings, pendingCommits } from './lib/git-safety.mjs';
 import { parseCommand } from './lib/shell-command.mjs';
 
@@ -90,8 +91,8 @@ for (const { error, files, text } of findings.length ? [] : pendingCommits(calls
     continue;
   }
   for (const file of new Set(files)) {
-    if (isEnvFile(file)) findings.push(`${file} ginge in den Commit. .env-Dateien gehören nicht ins Repo.`);
-    if (/\.(wav|mp3|ogg|m4a|flac|webm)$/i.test(file)) findings.push(`${file}: Audiodateien gehören nicht ins Repo (kein Audio speichern).`);
+    const reason = forbiddenFile(file);
+    if (reason !== null) findings.push(`${file} ginge in den Commit. ${reason}`);
   }
   for (const name of findSecrets(text)) findings.push(`${name} in den Änderungen für diesen Commit erkannt. Entfernen, Schlüssel beim Anbieter erneuern.`);
 }
