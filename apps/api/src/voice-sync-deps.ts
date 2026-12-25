@@ -5,9 +5,11 @@ import {
   createRetellCallHistory,
   createRetellClient,
   createRetellFallbackAgentAdmin,
+  createRetellProviderProbe,
   type RetellClient,
   type VoiceAgentSyncDeps,
   type VoiceModuleOptions,
+  type VoiceProviderProbe,
 } from '@fluvo/module-voice';
 import type { VoiceAdminConfig } from './voice-env.js';
 
@@ -40,14 +42,24 @@ export function voiceAgentSyncDepsOf(
   };
 }
 
-// Die Takte des Moduls `voice` im Server: Abgleich, Drift-Abgleich und der Abgleich der Anrufe mit der Anrufliste, alle
-// über eine Verbindung und damit einen Begrenzer, denn Retell begrenzt je Konto.
-export function voiceModuleOptionsOf(config: VoiceAdminConfig): VoiceModuleOptions {
+export interface VoiceBackgroundParts {
+  // Takte des Moduls `voice`: Abgleich, Drift-Abgleich und der Abgleich der Anrufe mit der Anrufliste.
+  readonly module: VoiceModuleOptions;
+  // Für den Wächter „antwortet der Anbieter?“.
+  readonly probe: VoiceProviderProbe;
+}
+
+// Was im Server ohne Anfrage mit Retell spricht, alles über eine Verbindung und damit einen Begrenzer, denn Retell
+// begrenzt je Konto.
+export function voiceBackgroundOf(config: VoiceAdminConfig): VoiceBackgroundParts {
   const client = retellClientOf(config);
   const deps = voiceAgentSyncDepsOf(config, client);
   return {
-    sync: { deps },
-    drift: { deps },
-    callAudit: { history: createRetellCallHistory(client) },
+    module: {
+      sync: { deps },
+      drift: { deps },
+      callAudit: { history: createRetellCallHistory(client) },
+    },
+    probe: createRetellProviderProbe(client),
   };
 }

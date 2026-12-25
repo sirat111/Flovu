@@ -45,6 +45,7 @@ function failure(answer: { readonly error: string; readonly httpStatus?: number 
 function statusOf(status: string): VoiceCallHistoryStatus {
   if (status === 'ended') return 'ended';
   if (status === 'ongoing') return 'ongoing';
+  if (status === 'error' || status === 'not_connected') return 'failed';
   return 'other';
 }
 

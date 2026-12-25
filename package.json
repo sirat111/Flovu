@@ -87,6 +87,7 @@
     "voice:revoke-agent": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/revoke-voice-agent.ts",
     "voice:sync-agent": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/sync-voice-agent.ts",
     "voice:publish-agent": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/publish-voice-agent.ts",
+    "voice:restore-agent": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/restore-voice-agent.ts",
     "streets:import": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/streets-import.ts",
     "register:apply": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-apply.ts",
     "serve": "pnpm --filter @fluvo/web-staff build && node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/src/server.ts",

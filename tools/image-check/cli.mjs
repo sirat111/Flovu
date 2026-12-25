@@ -688,6 +688,7 @@ async function checkFailedStart(report, image, target) {
 const VOICE_AGENT_COMMANDS = [
   ['apps/api/ops/sync-voice-agent.ts', 'Aufruf: pnpm voice:sync-agent'],
   ['apps/api/ops/publish-voice-agent.ts', 'Aufruf: pnpm voice:publish-agent'],
+  ['apps/api/ops/restore-voice-agent.ts', 'Aufruf: pnpm voice:restore-agent'],
 ];
 
 async function checkVoiceAgentCommands(report, image) {

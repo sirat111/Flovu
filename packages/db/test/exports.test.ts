@@ -42,9 +42,9 @@ const ALLOWED_EXPORTS = [
   'notifyTenantChanged',
   'pgError',
   'pingDatabase',
-  // Liest die aktiven Agent-IDs je Rolle nur innerhalb einer `withTenant`-Transaktion (gebunden an
+  // Liest die aktiven Agenten je Rolle samt veröffentlichter Version nur innerhalb einer `withTenant`-Transaktion (gebunden an
   // `app.tenant_id`), für die Entscheidung vor dem Abheben (ADR 0067 §4a); kein Zugang ohne Tenant.
-  'readActiveVoiceAgentIds',
+  'readLiveVoiceAgents',
   'resolveDeviceByToken',
   'resolveInvitationByToken',
   'resolvePrinterByCredentials',

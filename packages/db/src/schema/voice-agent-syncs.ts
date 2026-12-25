@@ -52,7 +52,8 @@ export const voiceAgentSyncs = pgTable(
     holdCount: integer('hold_count').notNull().default(0),
     // Taeglicher Drift-Abgleich (Migration 0062): wann die veroeffentlichte Einrichtung zuletzt beim Anbieter gegen den
     // Soll-Stand geprueft oder die Pruefung des Tages abgeschlossen wurde; nach einem Fehler, den Warten behebt, nicht
-    // vor `liveRetryAt` wieder dran; seit wann der Abgleich ein unveroeffentlichtes Soll fand.
+    // vor `liveRetryAt` wieder dran; seit wann der Abgleich ein unveroeffentlichtes Soll fand oder eine per Befehl
+    // wiederhergestellte Fassung gilt.
     liveCheckedAt: timestamp('live_checked_at', { withTimezone: true }),
     liveRetryAt: timestamp('live_retry_at', { withTimezone: true }),
     livePendingSince: timestamp('live_pending_since', { withTimezone: true }),

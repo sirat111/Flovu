@@ -1,11 +1,7 @@
-import type {
-  OpeningCheck,
-  VoiceInboundDecision,
-  VoiceInboundVariables,
-  VoiceUnavailableAction,
-} from '@fluvo/schemas';
+import type { LiveVoiceAgents } from '@fluvo/db';
+import type { OpeningCheck, VoiceInboundDecision, VoiceUnavailableAction } from '@fluvo/schemas';
 
-// Die Entscheidung vor dem Abheben (funktionen.md §2): rein, alle Zustaende hereingereicht; die Uhr steckt in der
+// Die Entscheidung vor dem Abheben (ADR 0067 §4a): rein, alle Zustaende hereingereicht; die Uhr steckt in der
 // schon berechneten Oeffnungszeit (Regel 5).
 
 export interface InboundState {
@@ -18,23 +14,41 @@ export interface InboundState {
   readonly activeOrderCalls: number;
   readonly floodLimit: number;
   readonly unavailableAction: VoiceUnavailableAction;
-  readonly agents: { readonly order: string | null; readonly fallback: string | null };
+  readonly agents: LiveVoiceAgents;
   readonly transferPhone: string | null;
-  readonly callerNumberKnown: boolean;
-  readonly paymentText: string;
-  readonly orderTypesNow: string;
 }
 
-// Die Variablen fuer den Bestell-Agenten; nie die Rufnummer selbst, nur ob eine kam. Geteilt mit der Route, die bei
-// einem wiederholten Webhook dieselbe Antwort neu aufbaut.
-export function inboundVariables(state: InboundState): VoiceInboundVariables {
+type FallbackReason = Extract<VoiceInboundDecision, { kind: 'accept_fallback' }>['reason'];
+
+// Durchstellen ueber den Notfall-Agenten in seiner veroeffentlichten Version. Leer, wenn es keinen gibt oder er nie
+// veroeffentlicht wurde: Dann nimmt ab, was fest an der Nummer haengt.
+export function acceptWithFallback(
+  agents: LiveVoiceAgents,
+  reason: FallbackReason,
+): VoiceInboundDecision {
+  const agent = agents.fallback;
+  if (agent === null) return { kind: 'empty', reason: 'agent_missing' };
+  if (agent.published_version === null) return { kind: 'empty', reason: 'agent_unpublished' };
   return {
-    caller_number_known: state.callerNumberKnown ? 'ja' : 'nein',
-    payment_text: state.paymentText,
-    transfer_number: state.transferPhone ?? '',
-    open_until: state.opening.outcome === 'open' ? state.opening.open_until : '',
-    order_types_now: state.orderTypesNow,
-    quote_id: '',
+    kind: 'accept_fallback',
+    reason,
+    agent_id: agent.agent_id,
+    agent_version: agent.published_version,
+  };
+}
+
+// Annehmen mit dem Bestell-Agenten in seiner veroeffentlichten Version. Ohne eine hoerte der Gast womoeglich einen
+// ungeprueften Entwurf; dann nimmt der Notfall-Agent an.
+export function acceptWithOrder(agents: LiveVoiceAgents): VoiceInboundDecision {
+  const agent = agents.order;
+  if (agent === null) return { kind: 'empty', reason: 'agent_missing' };
+  if (agent.published_version === null) return acceptWithFallback(agents, 'agent_unpublished');
+  return {
+    kind: 'accept_order',
+    reason: 'open',
+    agent_id: agent.agent_id,
+    agent_version: agent.published_version,
+    variables: { quote_id: '' },
   };
 }
 
@@ -77,18 +91,10 @@ export function decideInbound(state: InboundState): VoiceInboundDecision {
   const outcome = intendedOutcome(state);
   if (outcome.type === 'reject') return { kind: 'reject', reason: outcome.reason };
 
-  // Jede Annahme braucht die zweite Nummer (sie steht in den Variablen bzw. liegt beim Notfall-Agenten).
+  // Jede Annahme braucht die zweite Nummer: Ohne sie stellt auch der Notfall-Agent nirgends hin durch.
   if (state.transferPhone === null) return { kind: 'empty', reason: 'transfer_phone_missing' };
 
-  if (outcome.type === 'fallback') {
-    if (state.agents.fallback === null) return { kind: 'empty', reason: 'agent_missing' };
-    return { kind: 'accept_fallback', reason: outcome.reason, agent_id: state.agents.fallback };
-  }
-  if (state.agents.order === null) return { kind: 'empty', reason: 'agent_missing' };
-  return {
-    kind: 'accept_order',
-    reason: 'open',
-    agent_id: state.agents.order,
-    variables: inboundVariables(state),
-  };
+  return outcome.type === 'fallback'
+    ? acceptWithFallback(state.agents, outcome.reason)
+    : acceptWithOrder(state.agents);
 }

@@ -18,7 +18,7 @@ Meldet ein Befehl `command not found` oder `invalid option`, fehlt diese Zeile i
 | Zertifikat läuft bald ab | updown.io | Noch kein Ausfall, die Erneuerung hakt → **Fall G** |
 | `sicherung-…` „down“ | Healthchecks.io | Sicherung gescheitert oder ausgeblieben → **Fall B** |
 | `register-…` „down“ | Healthchecks.io | Die Löschliste erreicht den zweiten Speicherort nicht → **Fall B**, letzter Absatz |
-| `fehler-…` „down“ | Healthchecks.io | Die App meldet einen Fehler → **Fall C**; steht `server.print_…` oder `server.dispatch_failed` darin, kann ein Bon fehlen → **Fall F** |
+| `fehler-…` „down“ | Healthchecks.io | Die App meldet einen Fehler → **Fall C**; steht `server.print_…` oder `server.dispatch_failed` darin, kann ein Bon fehlen → **Fall F**; steht `server.voice_…` darin, geht es um die Telefon-KI → **Fall K** |
 | `lebenszeichen-…` „down“, falls eingerichtet | Healthchecks.io | Der Meldeweg für Fehler ist gestört, `fehler-…` schweigt vielleicht nur deshalb, oder die App steht → **Fall C**, letzter Absatz |
 | `platte-…` „down“ | Healthchecks.io | Festplatte fast voll → **Fall D** |
 | Anruf: „Ich komme nicht mehr hinein“ | Inhaber | Code vergessen oder Handy verloren → **Fall H** |
@@ -35,6 +35,7 @@ Meldet ein Befehl `command not found` oder `invalid option`, fehlt diese Zeile i
 |---|---|---|
 | flovu nicht erreichbar | rund 2 Minuten | gemessen am 2026-11-18 am früheren Testserver |
 | Bon wartet, Drucker holt ihn nicht | rund 2 bis 3 Minuten, plus Versand | aus dem Programm gelesen |
+| Anbieter der Telefon-KI antwortet nicht | 10 bis 15 Minuten, plus Versand; nur mit gesetztem Verwaltungs-Schlüssel (Fall K) | aus dem Programm gelesen; an der Attrappe geprüft, nie am echten Anbieter |
 | App meldet einen Fehler | schickt sofort | Ankunft auf dem Handy nie gemessen |
 | Sicherung scheitert | wenige Sekunden | gemessen am 2026-11-18 am früheren Testserver |
 | Sicherung bleibt ganz aus | 26 Stunden nach der letzten guten | so geplant (1 Tag, 2 Stunden Nachfrist) |
@@ -174,7 +175,7 @@ Kein Ausfall: Annahme, Küche und Drucker laufen weiter. Der Inhaber hat seinen 
 
 ## Fall I · Rufnummer oder Domain gestört
 
-**Rufnummer.** flovu merkt davon nichts, es kommt keine Nachricht. Zuständig ist der Telefon-Anbieter des Restaurants; die Telefon-KI nimmt noch keine Anrufe echter Gäste an.
+**Rufnummer.** flovu merkt davon nichts, es kommt keine Nachricht. Zuständig ist der Telefon-Anbieter des Restaurants; die Telefon-KI nimmt noch keine Anrufe echter Gäste an (Störung der KI selbst: Fall K).
 1. Von einem anderen Telefon anrufen. Klingelt es nicht, meldet das Restaurant die Störung bei seinem Anbieter.
 2. Sobald eine Rufumleitung zu flovu eingerichtet ist, lässt sie sich am Telefon des Restaurants abschalten, dann klingelt es wieder dort: Festnetz meist `#21#`, `#61#` und `#67#`, am Handy `##21#`, `##61#` und `##67#`. **An diesem Anschluss nie erprobt** ([AP-001](arbeitspakete/AP-001-rufumleitung-test.md)).
 
@@ -190,6 +191,27 @@ Keine Nachricht sagt das. Anzeichen: flovu ist immer wieder kurz weg und kommt v
 2. Neustarts: `ssh flovu-prod "docker ps -q | xargs docker inspect --format '{{.Name}} {{.RestartCount}}'"`. Die Zahl zählt, wie oft ein Dienst von selbst neu gestartet ist. Nach einem Neustart des Servers sind kleine Zahlen bei `app` und `backup` normal; verdächtig ist eine Zahl, die nach zehn Minuten weiter steigt.
 3. Den Dienst neu starten, meist `ssh flovu-prod "$dc restart app"` (kurze Unterbrechung), eine Minute warten, dann Fall A, Schritt 2.
 4. Kommt es wieder: Jarvis die Ausgaben von Schritt 1 und 2 zeigen. Nichts an den Grenzen ändern.
+
+## Fall K · Telefon-KI fällt aus oder sagt etwas Falsches
+
+Noch nimmt die Telefon-KI keine Anrufe echter Gäste an; der Fall gilt ab dem ersten. **Ziel ist immer, dass wieder ein Mensch abnimmt.** Anzeichen: `fehler-…` mit `server.voice_…`, oder das Restaurant sagt „die KI geht nicht“.
+
+**Das Restaurant (sofort):** In der App die KI-Annahme ausschalten, dann einmal selbst anrufen: Es muss an der Durchstellnummer klingeln. Klingelt es nicht, oder ist der Anbieter ausgefallen (Schritt 2; auch das Durchstellen läuft über ihn), die Rufumleitung am Telefon abschalten (Fall I, Rufnummer, Schritt 2).
+
+**Du:**
+1. Antwortet flovu (Fall A, Schritt 2)? Wenn nicht, ist es Fall A.
+2. **`server.voice_provider_down`:** flovu erreicht den Anbieter (Retell) seit mindestens 10 Minuten nicht; der Grund steht daneben. Das Restaurant anrufen: Rufumleitung abschalten. `unauthorized` heißt: Der Schlüssel gilt nicht mehr, also neu setzen ([entwicklung.md](entwicklung.md)). Alles andere: auf der Status-Seite des Anbieters nachsehen und warten. Hält es an, erinnert flovu alle 6 Stunden. Eine Entwarnung kommt nicht; im Protokoll steht dann `voice.provider_recovered`.
+3. **`server.voice_webhook_fallback` oder `server.voice_inbound_failed`:** Der Anbieter lief, aber flovu hat vor dem Abheben zu spät oder gar nicht geantwortet. Dann stellt der Notfall-Agent durch; ob dort jemand abnahm, weiß flovu nicht. Einmal ist kein Notfall. Steht `agent_unpublished` oder `agent_missing` daneben, fehlt einem Restaurant ein Agent oder seine veröffentlichte Fassung. Welchem, steht nur im Protokoll (`voice.agent_unpublished`, `voice.agent_missing`, dort `tenant_id`; es können mehrere sein): mit Jarvis einrichten. `server.voice_agent_unknown` heißt: Zu dem Anruf kennt flovu kein Restaurant; mit Jarvis die Einrichtung der Rufnummer prüfen.
+4. **Die KI sagt seit der letzten Änderung etwas Falsches:** mit einem Befehl zurück auf die vorige Fassung; der nächste Anruf bekommt sie:
+
+   ```powershell
+   ssh flovu-prod "$dc exec -T -e FLOVU_OPS_CONTEXT=server-container app node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/restore-voice-agent.ts --tenant <Tenant-ID>"
+   ```
+
+   Nur **einmal** ausführen: Jeder weitere Aufruf geht noch eine Fassung zurück. Danach schaltet flovu nichts von selbst live, bis du mit `--replace-restored` wieder veröffentlichst; bis dahin kommt nach ein bis zwei Tagen und dann täglich `server.voice_config_drift` mit `restored_version_stale`. Das erinnert nur, die KI bleibt an.
+5. **Prüfen, in einer ruhigen Zeit:** KI-Annahme einschalten, selbst anrufen und eine Bestellung bis zur Zusammenfassung durchspielen, dann Nein sagen. Stimmt etwas nicht, sofort wieder ausschalten.
+
+**Was flovu nicht merkt:** Die Prüfung läuft nur, wenn auf dem Server `FLOVU_RETELL_ADMIN_API_KEY` gesetzt ist. Und geprüft wird nur, ob die Verwaltung des Anbieters antwortet, nicht ob das Telefon klingelt. Eine gestörte Leitung, eine falsche Umleitung oder ein gesperrtes Konto können still bleiben.
 
 ## PC weg
 

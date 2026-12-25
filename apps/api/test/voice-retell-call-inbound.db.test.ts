@@ -1,8 +1,11 @@
-import { resolveVoiceAgent, sql, type Tx } from '@fluvo/db';
+import { randomUUID } from 'node:crypto';
+import { businessDateFor, closeBusinessDay } from '@fluvo/core';
+import { resolveVoiceAgent, sql, withTenant, type Tx } from '@fluvo/db';
 import {
   closeQuietly,
   connectMigrator,
   fakeProviderId,
+  runAsTenant,
   seedOpeningHours,
   seedTenant,
   seedVoiceAgent,
@@ -37,8 +40,8 @@ import {
 
 // Eingang vor dem Abheben (`POST /api/voice/retell/call-inbound`), ohne Retell-Konto mit selbst signierten Bodies.
 // Quelle (403) und Signatur (401) vor dem Lesen des Inhalts; danach immer 200, bei Frist, Fehler oder unlesbarem Inhalt
-// leer. Zuordnung ueber die Agent-ID mit Rolle, Entscheidung in fester Reihenfolge, je Anruf-ID einmal (K28). Die
-// Naehte zu KI-Schalter, zweiter Nummer und Tablet kommen herein. Nie eine Rufnummer des Anrufers in Antwort, Datenbank
+// leer. Zuordnung ueber die Agent-ID mit Rolle, Entscheidung in fester Reihenfolge, je Anruf-ID einmal (K28). Jede
+// Annahme nennt die zuletzt veroeffentlichte Version des Agenten (ADR 0068). Die Naehte zu KI-Schalter, zweiter Nummer und Tablet kommen herein. Nie eine Rufnummer des Anrufers in Antwort, Datenbank
 // oder Log. Erfundene Daten, Nummern aus `+49 30 23125 0xx`.
 
 const RETELL_CALL_INBOUND_URL = '/api/voice/retell/call-inbound';
@@ -49,8 +52,9 @@ const AFTER_CLOSING = new Date('2026-12-01T22:30:00.000Z');
 const TEN_MINUTES_MS = 10 * 60_000;
 const EMPTY = '{"call_inbound":{}}';
 const REJECT = '{"call_inbound":{"reject":true}}';
-const PAYMENT_TEXT = 'Bezahlt wird bar beim Fahrer.';
-const ORDER_TYPES = 'pickup,delivery';
+// Die veroeffentlichten Versionen der beiden Agenten eines Restaurants.
+const ORDER_VERSION = 4;
+const FALLBACK_VERSION = 2;
 const HIDDEN_PHONE = '+493023125044';
 const SIP_MARKER = 'SIP-KOPFZEILE-7Q3Z';
 
@@ -74,6 +78,9 @@ async function newShop(
     readonly transferPhone?: string | null;
     readonly withFallback?: boolean;
     readonly orderRevoked?: boolean;
+    // `null`: nie veroeffentlicht.
+    readonly orderVersion?: number | null;
+    readonly fallbackVersion?: number | null;
   } = {},
 ): Promise<Shop> {
   shopCount += 1;
@@ -83,17 +90,23 @@ async function newShop(
   for (let weekday = 0; weekday <= 6; weekday += 1) {
     await seedOpeningHours(migrator, tenantId, { weekday, openTime: '10:00', closeTime: '22:00' });
   }
+  const published = (version: number | null | undefined, standard: number) =>
+    version === null ? {} : { publishedVersion: version ?? standard };
   const orderAgent = (
-    await seedVoiceAgent(
-      migrator,
-      tenantId,
-      opts.orderRevoked === true ? { revokedAt: new Date('2026-11-20T08:00:00.000Z') } : {},
-    )
+    await seedVoiceAgent(migrator, tenantId, {
+      ...(opts.orderRevoked === true ? { revokedAt: new Date('2026-11-20T08:00:00.000Z') } : {}),
+      ...published(opts.orderVersion, ORDER_VERSION),
+    })
   ).providerAgentId;
   const fallbackAgent =
     opts.withFallback === false
       ? fakeProviderId('agent_nie_angelegt')
-      : (await seedVoiceAgent(migrator, tenantId, { role: 'fallback' })).providerAgentId;
+      : (
+          await seedVoiceAgent(migrator, tenantId, {
+            role: 'fallback',
+            ...published(opts.fallbackVersion, FALLBACK_VERSION),
+          })
+        ).providerAgentId;
   const shop: Shop = {
     tenantId,
     orderAgent,
@@ -118,7 +131,6 @@ function ports(overrides: Partial<VoiceInboundOptions> = {}): VoiceInboundOption
     isAiIntakeActive: async (_tx, ctx) => shopOf(ctx).aiActive,
     readTransferPhone: async (_tx, ctx) => shopOf(ctx).transferPhone,
     isIntakeDeviceReachable: async (_tx, ctx) => shopOf(ctx).deviceReachable,
-    readCallDetails: async () => ({ payment_text: PAYMENT_TEXT, order_types_now: ORDER_TYPES }),
     ...overrides,
   };
 }
@@ -214,8 +226,14 @@ function answerOf(res: LightMyRequestResponse): unknown {
   return JSON.parse(res.rawPayload.toString('utf8'));
 }
 
-function acceptedBy(agentId: string): unknown {
-  return { call_inbound: { override_agent_id: agentId } };
+// Die Antwort, mit der der Notfall-Agent annimmt: Agent und veroeffentlichte Version, sonst nichts.
+function acceptedByFallback(shop: Shop): unknown {
+  return {
+    call_inbound: {
+      override_agent_id: shop.fallbackAgent,
+      override_agent_version: FALLBACK_VERSION,
+    },
+  };
 }
 
 function overrideOf(res: LightMyRequestResponse): unknown {
@@ -447,8 +465,8 @@ describe('POST /api/voice/retell/call-inbound — an unusable signed body is log
   });
 });
 
-describe('POST /api/voice/retell/call-inbound — the order agent with the details of the restaurant', () => {
-  it('accepts with the order agent and all variables, and records the decision', async () => {
+describe('POST /api/voice/retell/call-inbound — the order agent in its published version', () => {
+  it('names agent and version with the one variable the template uses, and records the decision', async () => {
     const shop = await newShop();
     const clock = movableClock(T0);
     const app = buildInboundApp(clock);
@@ -459,46 +477,178 @@ describe('POST /api/voice/retell/call-inbound — the order agent with the detai
       expect(answerOf(res)).toEqual({
         call_inbound: {
           override_agent_id: shop.orderAgent,
-          dynamic_variables: {
-            caller_number_known: 'ja',
-            payment_text: PAYMENT_TEXT,
-            transfer_number: shop.transferPhone,
-            open_until: '22:00',
-            order_types_now: ORDER_TYPES,
-            quote_id: '',
-          },
+          override_agent_version: ORDER_VERSION,
+          dynamic_variables: { quote_id: '' },
         },
       });
-      expectNoCallerNumber(res.rawPayload.toString('utf8'));
       expect(await voiceCallDecisionOf(migrator, shop.tenantId, callId)).toBe('accept_order');
     } finally {
       await app.close();
     }
   });
 
-  it('without the port for payment and order types, both are fixed texts', async () => {
+  it('names the published version, not the newer draft a broken-off sync left behind', async () => {
     const shop = await newShop();
+    await runAsTenant(migrator, shop.tenantId, () =>
+      migrator.query(
+        `update voice_agent_syncs s
+            set draft_version = $2, synced_fingerprint = null, status = 'pending', lease_until = $3,
+                lease_token = $4
+           from voice_agents a
+          where a.id = s.voice_agent_id and a.provider_agent_id = $1`,
+        [shop.orderAgent, ORDER_VERSION + 3, new Date(T0.getTime() + TEN_MINUTES_MS), randomUUID()],
+      ),
+    );
     const clock = movableClock(T0);
-    const { isAiIntakeActive, readTransferPhone, isIntakeDeviceReachable } = ports();
-    const app = buildInboundApp(clock, {
-      inbound: { isAiIntakeActive, readTransferPhone, isIntakeDeviceReachable },
-    });
+    const app = buildInboundApp(clock);
     try {
-      const answer = answerOf(
-        await ask(app, clock, fakeProviderId('call_in_fixed'), shop.orderAgent),
-      );
-      expect(answer).toMatchObject({
+      expect(
+        answerOf(await ask(app, clock, fakeProviderId('call_in_draft'), shop.fallbackAgent)),
+      ).toMatchObject({
         call_inbound: {
           override_agent_id: shop.orderAgent,
-          dynamic_variables: {
-            payment_text: expect.stringMatching(/\S/),
-            order_types_now: expect.stringMatching(/^(pickup|delivery)(,(pickup|delivery))?$/),
-          },
+          override_agent_version: ORDER_VERSION,
         },
       });
     } finally {
       await app.close();
     }
+  });
+});
+
+describe('POST /api/voice/retell/call-inbound — an agent never published is never named', () => {
+  function reportingApp(reports: ErrorReport[], lines: string[], clock: MovableClock) {
+    return buildInboundApp(
+      clock,
+      {},
+      {
+        log: collectingLog(lines),
+        errorReporter: () => ({ report: (report) => void reports.push(report) }),
+      },
+    );
+  }
+
+  it('the fallback agent takes the calls of an unpublished order agent; logged and reported once per restaurant', async () => {
+    const a = await newShop({ orderVersion: null });
+    const b = await newShop({ orderVersion: null });
+    const published = await newShop();
+    const reports: ErrorReport[] = [];
+    const lines: string[] = [];
+    const clock = movableClock(T0);
+    const app = reportingApp(reports, lines, clock);
+    const callId = fakeProviderId('call_in_unpublished');
+    try {
+      expect(answerOf(await ask(app, clock, callId, a.fallbackAgent))).toEqual(
+        acceptedByFallback(a),
+      );
+      await ask(app, clock, fakeProviderId('call_in_unpublished'), a.fallbackAgent);
+      await ask(app, clock, fakeProviderId('call_in_unpublished'), b.fallbackAgent);
+      expect(
+        overrideOf(
+          await ask(app, clock, fakeProviderId('call_in_unpublished'), published.fallbackAgent),
+        ),
+      ).toBe(published.orderAgent);
+      expect(await voiceCallDecisionOf(migrator, a.tenantId, callId)).toBe('accept_fallback');
+    } finally {
+      await app.close();
+    }
+    const expected = [a.tenantId, b.tenantId].map((tenantId) =>
+      expect.objectContaining({
+        kind: 'server.voice_inbound_failed',
+        route: RETELL_CALL_INBOUND_URL,
+        error_type: 'agent_unpublished',
+        tenant_id: tenantId,
+      }),
+    );
+    expect(reports).toEqual(expected);
+    const warned = logEntries(lines).filter((e) => e['event'] === 'voice.agent_unpublished');
+    expect(warned.map((e) => e['tenant_id'])).toEqual([a.tenantId, b.tenantId]);
+    expectNoCallerNumber(JSON.stringify(reports) + lines.join('\n'));
+  });
+
+  it('with the fallback agent unpublished as well, the answer is empty and recorded', async () => {
+    const shop = await newShop({ orderVersion: null, fallbackVersion: null });
+    const clock = movableClock(T0);
+    const reports: ErrorReport[] = [];
+    const app = reportingApp(reports, [], clock);
+    const callId = fakeProviderId('call_in_unpublished');
+    try {
+      expectEmpty(await ask(app, clock, callId, shop.fallbackAgent));
+      expect(await voiceCallDecisionOf(migrator, shop.tenantId, callId)).toBe('empty');
+    } finally {
+      await app.close();
+    }
+    expect(reports).toEqual([expect.objectContaining({ error_type: 'agent_unpublished' })]);
+  });
+});
+
+describe('POST /api/voice/retell/call-inbound — an agent is missing', () => {
+  it.each([
+    ['without any agent', () => undefined],
+    ['of an unknown agent', () => fakeProviderId('agent_unbekannt')],
+  ])('a call %s is answered empty, logged and reported', async (_name, agentOf) => {
+    const clock = movableClock(T0);
+    const lines: string[] = [];
+    const reports: ErrorReport[] = [];
+    const app = buildInboundApp(
+      clock,
+      {},
+      {
+        log: collectingLog(lines),
+        errorReporter: () => ({ report: (report) => void reports.push(report) }),
+      },
+    );
+    const callId = fakeProviderId('call_in_no_agent');
+    try {
+      expectEmpty(await ask(app, clock, callId, agentOf()));
+    } finally {
+      await app.close();
+    }
+    expect(reports).toEqual([
+      expect.objectContaining({ kind: 'server.voice_agent_unknown', error_type: 'unknown_agent' }),
+    ]);
+    expect(
+      logEntries(lines)
+        .filter((e) => e['event'] === 'voice.agent_unknown')
+        .map((e) => e['call_id']),
+    ).toEqual([callId]);
+    expectNoCallerNumber(JSON.stringify(reports) + lines.join('\n'));
+  });
+
+  it('without a fallback agent the answer is empty, logged and reported once per restaurant', async () => {
+    const a = await newShop({ withFallback: false });
+    const b = await newShop({ withFallback: false });
+    a.aiActive = false;
+    b.aiActive = false;
+    const clock = movableClock(T0);
+    const lines: string[] = [];
+    const reports: ErrorReport[] = [];
+    const app = buildInboundApp(
+      clock,
+      {},
+      {
+        log: collectingLog(lines),
+        errorReporter: () => ({ report: (report) => void reports.push(report) }),
+      },
+    );
+    try {
+      for (const shop of [a, a, b]) {
+        expectEmpty(await ask(app, clock, fakeProviderId('call_in_missing'), shop.orderAgent));
+      }
+    } finally {
+      await app.close();
+    }
+    expect(reports).toEqual(
+      [a, b].map((shop) =>
+        expect.objectContaining({
+          kind: 'server.voice_inbound_failed',
+          error_type: 'agent_missing',
+          tenant_id: shop.tenantId,
+        }),
+      ),
+    );
+    const warned = logEntries(lines).filter((e) => e['event'] === 'voice.agent_missing');
+    expect(warned.map((e) => e['tenant_id'])).toEqual([a.tenantId, b.tenantId]);
   });
 });
 
@@ -511,7 +661,7 @@ describe('POST /api/voice/retell/call-inbound — fixed order of the decision', 
     const callId = fakeProviderId('call_in_ai_off');
     try {
       expect(answerOf(await ask(app, clock, callId, shop.fallbackAgent))).toEqual(
-        acceptedBy(shop.fallbackAgent),
+        acceptedByFallback(shop),
       );
       expect(await voiceCallDecisionOf(migrator, shop.tenantId, callId)).toBe('accept_fallback');
     } finally {
@@ -526,7 +676,40 @@ describe('POST /api/voice/retell/call-inbound — fixed order of the decision', 
     try {
       expect(
         answerOf(await ask(app, clock, fakeProviderId('call_in_closed'), shop.fallbackAgent)),
-      ).toEqual(acceptedBy(shop.fallbackAgent));
+      ).toEqual(acceptedByFallback(shop));
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('the day was closed in the app while the window still runs: like closed, only for this restaurant', async () => {
+    const a = await newShop();
+    const b = await newShop();
+    const clock = movableClock(T0);
+    const app = buildInboundApp(clock);
+    const ownerId = randomUUID();
+    const closed = await withTenant(a.tenantId, (tx) =>
+      closeBusinessDay(
+        tx,
+        {
+          business_date: businessDateFor(T0, 'Europe/Berlin'),
+          closed_by: ownerId,
+          role: 'owner',
+          actor: `user:${ownerId}`,
+        },
+        { now: () => T0, newId: () => randomUUID() },
+      ),
+    );
+    expect(closed).toMatchObject({ ok: true });
+    const callId = fakeProviderId('call_in_day_closed');
+    try {
+      expect(answerOf(await ask(app, clock, callId, a.fallbackAgent))).toEqual(
+        acceptedByFallback(a),
+      );
+      expect(await voiceCallDecisionOf(migrator, a.tenantId, callId)).toBe('accept_fallback');
+      expect(
+        overrideOf(await ask(app, clock, fakeProviderId('call_in_day_open'), b.fallbackAgent)),
+      ).toBe(b.orderAgent);
     } finally {
       await app.close();
     }
@@ -565,7 +748,7 @@ describe('POST /api/voice/retell/call-inbound — fixed order of the decision', 
     try {
       expect(
         answerOf(await ask(app, clock, fakeProviderId('call_in_tablet'), shop.orderAgent)),
-      ).toEqual(acceptedBy(shop.fallbackAgent));
+      ).toEqual(acceptedByFallback(shop));
     } finally {
       await app.close();
     }
@@ -617,7 +800,7 @@ describe('POST /api/voice/retell/call-inbound — flood limit of five order call
       const calls = await fill(app, clock, shop, 5);
       const sixth = fakeProviderId('call_in_flood');
       expect(answerOf(await ask(app, clock, sixth, shop.fallbackAgent))).toEqual(
-        acceptedBy(shop.fallbackAgent),
+        acceptedByFallback(shop),
       );
       expect(await voiceCallDecisionOf(migrator, shop.tenantId, sixth)).toBe('accept_fallback');
       const ended = await endCall(app, clock, calls[0] ?? '', shop.orderAgent);
@@ -627,6 +810,77 @@ describe('POST /api/voice/retell/call-inbound — flood limit of five order call
       ).toBe(shop.orderAgent);
     } finally {
       await app.close();
+    }
+  });
+
+  // Das Ereignis selbst ist unbrauchbar (400, keine Dauer), der Anruf aber vorbei.
+  it.each<[string, Record<string, unknown>]>([
+    ['without an end time', {}],
+    ['with `null` as end time', { end_timestamp: null }],
+  ])(
+    'an end event %s frees its place, and only that of its own restaurant',
+    async (_name, times) => {
+      const a = await newShop();
+      const b = await newShop();
+      const clock = movableClock(T0);
+      const app = buildInboundApp(clock);
+      const end = (callId: string, agentId: string) =>
+        postRetell(app, RETELL_EVENTS_URL, {
+          raw: JSON.stringify({ event: 'call_ended', call: retellCall(callId, agentId, times) }),
+          ts: clock.deps.now().getTime(),
+        });
+      try {
+        const callsOfA = await fill(app, clock, a, 5);
+        const callsOfB = await fill(app, clock, b, 5);
+
+        // Ein Agent von B nennt die Anrufe von A: Die Plaetze von A bleiben belegt, ebenso alle von B.
+        for (const callId of callsOfA) {
+          expect((await end(callId, b.orderAgent)).statusCode).toBe(400);
+        }
+        for (const shop of [a, b]) {
+          expect(
+            overrideOf(await ask(app, clock, fakeProviderId('call_in_flood'), shop.fallbackAgent)),
+          ).toBe(shop.fallbackAgent);
+        }
+
+        expect((await end(callsOfA[0] ?? '', a.orderAgent)).statusCode).toBe(400);
+        await fill(app, clock, a, 1);
+        expect(
+          overrideOf(await ask(app, clock, fakeProviderId('call_in_flood'), b.fallbackAgent)),
+        ).toBe(b.fallbackAgent);
+        expect((await end(callsOfB[0] ?? '', b.orderAgent)).statusCode).toBe(400);
+        await fill(app, clock, b, 1);
+      } finally {
+        await app.close();
+      }
+    },
+  );
+
+  it('an unusable end event of an unknown agent, or with the lookup failing, still answers 400', async () => {
+    const clock = movableClock(T0);
+    const post = async (app: FastifyInstance) => {
+      const callId = fakeProviderId('call_in_flood');
+      const res = await postRetell(app, RETELL_EVENTS_URL, {
+        raw: JSON.stringify({
+          event: 'call_ended',
+          call: retellCall(callId, fakeProviderId('agent_x')),
+        }),
+        ts: clock.deps.now().getTime(),
+      });
+      return res.statusCode;
+    };
+    const unknown = buildInboundApp(clock);
+    const failing = buildInboundApp(clock, {
+      resolveAgent: async () => {
+        throw new Error('Datenbank weg (erfunden)');
+      },
+    });
+    try {
+      expect(await post(unknown)).toBe(400);
+      expect(await post(failing)).toBe(400);
+    } finally {
+      await unknown.close();
+      await failing.close();
     }
   });
 
@@ -845,7 +1099,7 @@ describe('POST /api/voice/retell/call-inbound — no caller number anywhere', ()
       expect(answerOf(res)).toMatchObject({
         call_inbound: {
           override_agent_id: shop.orderAgent,
-          dynamic_variables: { caller_number_known: 'nein' },
+          dynamic_variables: { quote_id: '' },
         },
       });
       const stored = await voiceCallsAsText(migrator, shop.tenantId);
@@ -875,15 +1129,21 @@ describe('POST /api/voice/retell/call-inbound — no caller number anywhere', ()
       await app.close();
     }
     expect(logEntries(lines).filter((entry) => entry['event'] === 'voice.call_inbound')).toEqual([
-      expect.objectContaining({ tenant_id: shop.tenantId, decision: 'accept_order' }),
+      expect.objectContaining({
+        tenant_id: shop.tenantId,
+        decision: 'accept_order',
+        reason: 'open',
+      }),
     ]);
   });
 });
 
 describe('POST /api/voice/retell/call-inbound — deadline and errors answer empty', () => {
-  it('answers empty when the deadline of one second passes', async () => {
+  it('answers empty when the deadline of one second passes, with one log line and one report', async () => {
     const shop = await newShop();
     const clock = movableClock(T0);
+    const lines: string[] = [];
+    const reports: ErrorReport[] = [];
     const sleeps: number[] = [];
     let reachPort: () => void = () => {};
     const portReached = new Promise<void>((resolve) => {
@@ -893,31 +1153,52 @@ describe('POST /api/voice/retell/call-inbound — deadline and errors answer emp
     const portReleased = new Promise<void>((resolve) => {
       releasePort = resolve;
     });
-    const app = buildInboundApp(clock, {
-      // Die Frist laeuft ab, sobald die Naht erreicht ist; die Naht antwortet erst danach.
-      sleep: async (ms) => {
-        sleeps.push(ms);
-        await portReached;
-      },
-      inbound: ports({
-        isAiIntakeActive: async () => {
-          reachPort();
-          await portReleased;
-          return true;
+    const app = buildInboundApp(
+      clock,
+      {
+        // Die Frist laeuft ab, sobald die Naht erreicht ist; die Naht antwortet erst danach.
+        sleep: async (ms) => {
+          sleeps.push(ms);
+          await portReached;
         },
-      }),
-    });
+        inbound: ports({
+          isAiIntakeActive: async () => {
+            reachPort();
+            await portReleased;
+            return true;
+          },
+        }),
+      },
+      {
+        log: collectingLog(lines),
+        errorReporter: () => ({ report: (report) => void reports.push(report) }),
+      },
+    );
     const callId = fakeProviderId('call_in_late');
+    const secondCall = fakeProviderId('call_in_late');
     try {
       const res = await ask(app, clock, callId, shop.fallbackAgent);
       expectEmpty(res);
       expect(sleeps).toContain(1_000);
+      expectEmpty(await ask(app, clock, secondCall, shop.fallbackAgent));
     } finally {
       releasePort();
       await app.close();
     }
     // Nach der Frist haelt der Server nichts mehr fest: Der Platz in der Flut-Bremse und die Entscheidung bleiben leer.
     expect(await voiceCallDecisionOf(migrator, shop.tenantId, callId)).toBeUndefined();
+    // Jede zu langsame Entscheidung hinterlaesst eine Zeile, gemeldet wird einmal je Fenster.
+    const late = logEntries(lines).filter((e) => e['event'] === 'voice.inbound_deadline');
+    expect(late.map((e) => e['call_id'])).toEqual([callId, secondCall]);
+    expect(late[0]).toMatchObject({ ms: 1_000 });
+    expect(reports).toEqual([
+      expect.objectContaining({
+        kind: 'server.voice_inbound_failed',
+        route: RETELL_CALL_INBOUND_URL,
+        error_type: 'deadline',
+      }),
+    ]);
+    expectNoCallerNumber(JSON.stringify(reports) + lines.join('\n'));
   });
 
   it('answers empty when a port fails, as with a database error', async () => {
@@ -1004,7 +1285,7 @@ describe('POST /api/voice/retell/call-inbound — deadline and errors answer emp
         errorReporter: () => ({
           report: (report) => {
             reports.push(report);
-            if (report.kind === 'server.voice_inbound_failed') didReport();
+            if (report.error_type !== 'deadline') didReport();
           },
         }),
       },
@@ -1014,7 +1295,60 @@ describe('POST /api/voice/retell/call-inbound — deadline and errors answer emp
       expectEmpty(await ask(app, clock, callId, shop.fallbackAgent));
       releasePort();
       await reported;
-      expect(reports.filter((r) => r.kind === 'server.voice_inbound_failed')).toHaveLength(1);
+      expect(reports.map((r) => [r.kind, r.error_type === 'deadline'])).toEqual([
+        ['server.voice_inbound_failed', true],
+        ['server.voice_inbound_failed', false],
+      ]);
+      expect(await voiceCallDecisionOf(migrator, shop.tenantId, callId)).toBeUndefined();
+    } finally {
+      releasePort();
+      await app.close();
+    }
+  });
+
+  it('a missing setup seen only after the deadline is still reported, without recording the call', async () => {
+    const shop = await newShop({ orderVersion: null });
+    const clock = movableClock(T0);
+    const reports: ErrorReport[] = [];
+    let didReport: () => void = () => {};
+    const reported = new Promise<void>((resolve) => {
+      didReport = resolve;
+    });
+    let reachPort: () => void = () => {};
+    const portReached = new Promise<void>((resolve) => {
+      reachPort = resolve;
+    });
+    let releasePort: () => void = () => {};
+    const portReleased = new Promise<void>((resolve) => {
+      releasePort = resolve;
+    });
+    const app = buildInboundApp(
+      clock,
+      {
+        sleep: () => portReached,
+        inbound: ports({
+          isAiIntakeActive: async () => {
+            reachPort();
+            await portReleased;
+            return true;
+          },
+        }),
+      },
+      {
+        errorReporter: () => ({
+          report: (report) => {
+            reports.push(report);
+            if (report.error_type !== 'deadline') didReport();
+          },
+        }),
+      },
+    );
+    const callId = fakeProviderId('call_in_late_gap');
+    try {
+      expectEmpty(await ask(app, clock, callId, shop.fallbackAgent));
+      releasePort();
+      await reported;
+      expect(reports.map((r) => r.error_type)).toEqual(['deadline', 'agent_unpublished']);
       expect(await voiceCallDecisionOf(migrator, shop.tenantId, callId)).toBeUndefined();
     } finally {
       releasePort();

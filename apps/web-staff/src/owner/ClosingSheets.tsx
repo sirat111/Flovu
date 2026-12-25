@@ -181,6 +181,10 @@ function CloseDaySheetBody({
           <ul className="consequences">
             <li>Die Zahlen des Tages stehen fest.</li>
             <li>Erledigte Bestellungen lassen sich nicht mehr stornieren.</li>
+            <li>
+              Neue Bestellungen sind für diesen Tag nicht mehr möglich, auch nicht über die KI am
+              Telefon.
+            </li>
             <li>Kulanz läuft außerhalb von flovu.</li>
           </ul>
         </div>

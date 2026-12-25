@@ -2,8 +2,8 @@ import { z } from 'zod';
 import type { VoiceProviderName } from './voice-call.js';
 
 // Die Frage des Telefon-Anbieters vor dem Abheben und die Entscheidung des Servers darauf, ohne Anbieter-Namen
-// (Regel 10). Keine Rufnummer: Vom Anrufer bleibt nur, ob eine Nummer uebermittelt wurde (Regel 8). Kopfzeilen der
-// SIP-Verbindung gehoeren nicht dazu; sie koennen die Nummer trotz Unterdrueckung tragen.
+// (Regel 10). Nichts vom Anrufer, auch nicht, ob er eine Nummer uebermittelt (Regel 8). Kopfzeilen der SIP-Verbindung
+// gehoeren nicht dazu; sie koennen die Nummer trotz Unterdrueckung tragen.
 
 // Was der Server je Anruf entscheidet und an `voice_calls.webhook_decision` festhaelt: annehmen mit dem Bestell-Agenten,
 // annehmen mit dem Notfall-Agenten, ablehnen, oder leer antworten (es nimmt der Agent an der Nummer ab).
@@ -31,6 +31,7 @@ export const VOICE_INBOUND_REASONS = [
   'open',
   'transfer_phone_missing',
   'agent_missing',
+  'agent_unpublished',
 ] as const;
 export type VoiceInboundReason = (typeof VOICE_INBOUND_REASONS)[number];
 
@@ -39,34 +40,42 @@ export interface VoiceInboundCall {
   readonly provider: VoiceProviderName;
   readonly provider_call_id: string;
   readonly provider_agent_id: string | null;
-  readonly caller_number_known: boolean;
 }
 
 export type VoiceInboundReading =
   | { readonly ok: true; readonly call: VoiceInboundCall }
   | { readonly ok: false; readonly reason: 'malformed' };
 
-// Die Variablen fuer den Bestell-Agenten, alles Texte.
+// Die Variablen fuer den Bestell-Agenten, alles Texte: nur, was die Vorlage benutzt (Datensparsamkeit). `quote_id`
+// beginnt leer, damit nie eine Nummer aus einem frueheren Stand bestellt wird.
 export interface VoiceInboundVariables {
-  readonly caller_number_known: 'ja' | 'nein';
-  readonly payment_text: string;
-  readonly transfer_number: string;
-  readonly open_until: string;
-  readonly order_types_now: string;
   readonly quote_id: '';
 }
 
+// Jede Annahme nennt Agent und Version: die zuletzt gebuchte veroeffentlichte. Hat ein Agent keine
+// (`agent_unpublished`), nimmt statt des Bestell-Agenten der Notfall-Agent an; fehlt sie auch ihm, bleibt die Antwort
+// leer.
 export type VoiceInboundDecision =
   | {
       readonly kind: 'accept_order';
       readonly reason: 'open';
       readonly agent_id: string;
+      readonly agent_version: number;
       readonly variables: VoiceInboundVariables;
     }
   | {
       readonly kind: 'accept_fallback';
-      readonly reason: 'ai_inactive' | 'closed' | 'intake_device_unreachable' | 'flood_limit';
+      readonly reason:
+        | 'ai_inactive'
+        | 'closed'
+        | 'intake_device_unreachable'
+        | 'flood_limit'
+        | 'agent_unpublished';
       readonly agent_id: string;
+      readonly agent_version: number;
     }
   | { readonly kind: 'reject'; readonly reason: 'blocked' | 'ai_inactive' | 'closed' }
-  | { readonly kind: 'empty'; readonly reason: 'transfer_phone_missing' | 'agent_missing' };
+  | {
+      readonly kind: 'empty';
+      readonly reason: 'transfer_phone_missing' | 'agent_missing' | 'agent_unpublished';
+    };
