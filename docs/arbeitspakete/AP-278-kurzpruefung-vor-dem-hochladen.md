@@ -20,9 +20,9 @@ Ein Befehl, `pnpm check:quick`, prüft nur, was sich gegenüber `origin/main` ge
 
 ## Einordnung
 
-- **Berührt:** [STACK] ADR 0028 (Prüfkette), Nachtrag vorgeschlagen · Regeltexte `.claude/rules/git.md`, Skill `fluvo-testlauf`
+- **Berührt:** [STACK] ADR 0028 (Prüfkette), Nachtrag 2026-12-25, angenommen · Regeltexte `.claude/rules/git.md`, Skill `fluvo-testlauf`
 - **Business Brain:** kein Bezug
-- **Stufe:** hoch (Prüfregeln und Hooks) — mergen erst nach Sirats Ja
+- **Stufe:** hoch (Prüfregeln und Hooks) — Sirats Ja zum Merge am 2026-12-25
 - **Nicht Teil dieses Pakets:** Berechtigungen, neue Abhängigkeiten, `apps/web-staff`, Merge-Wächter
 
 ## Abnahmekriterien
@@ -60,8 +60,7 @@ Ein Befehl, `pnpm check:quick`, prüft nur, was sich gegenüber `origin/main` ge
 
 ## Braucht von Sirat
 
-- Änderung an Hooks und Prüfregeln ansehen und mergen (Stufe „hoch“)
-- Ja zum Nachtrag in ADR 0028
+- Vorführung ansehen (Ja zum Merge und zum Nachtrag in ADR 0028 liegt vor, 2026-12-25)
 
 ## Ergebnis
 

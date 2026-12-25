@@ -51,7 +51,7 @@ Abweichend von Punkt 4 läuft `ci.yml` (`pnpm check`, `pnpm audit --prod`) nur n
 
 ## Nachtrag 2026-12-25 — Billiges zuerst, beide Testgruppen, Kurzprüfung vor dem Hochladen
 
-- **Status:** vorgeschlagen (Sirat entscheidet mit dem Merge)
+- **Status:** angenommen (Sirat, 2026-12-25)
 
 Eine rote Kette zeigte bisher nur ihren ersten Fund, Billiges kam nach Teurem, und verbotene Inhalte prüften nur die Schreib-Sperren der Agenten, nicht was über die Befehlszeile entstand. Punkt 3 ändert sich so:
 
