@@ -7,6 +7,7 @@
 //   ctl/df-hangs    `timeout … df …` läuft sofort ab (Exit 124); ctl/df-inodes-hangs nur für `df -i`
 //   ctl/exit-curl   Exit-Code von `curl`
 //   ctl/http-code   HTTP-Code, den `curl` für `-w '%{http_code}'` ausgibt (sonst 200)
+//   ctl/answer      Text der Antwort (sonst „OK“, wie der Wächter); mit `--fail` und einem Code ab 400 bleibt er weg
 //   ctl/curl-noise  schreibt `curl` auf stderr und stdout, wie eine Fehlermeldung mit der Adresse darin
 // Jeder Aufruf von `curl` hinterlässt ctl/curl-<n>.args (ein Argument je Zeile) und ctl/curl-<n>.stdin.
 import { spawn } from 'node:child_process';
@@ -96,8 +97,9 @@ fi
 exec "$@"
 `;
 
-// Gibt wie curl den HTTP-Code aus, wenn das Format von -w/--write-out (Befehlszeile oder Konfiguration)
-// danach fragt: ctl/http-code, sonst 200 bzw. 000, wenn ctl/exit-curl einen Fehler setzt.
+// Gibt wie curl erst den Text der Antwort aus (außer mit -o/--output nach /dev/null oder ohne Verbindung), dann das
+// Format von -w/--write-out (Befehlszeile oder Konfiguration) mit eingesetztem HTTP-Code: ctl/http-code, sonst 200
+// bzw. 000, wenn ctl/exit-curl einen Fehler setzt.
 const FAKE_CURL = String.raw`#!/usr/bin/env bash
 ctl="$FAKE_HOST_CTL"
 n=1
@@ -105,10 +107,20 @@ while [ -e "$ctl/curl-$n.args" ]; do n=$((n + 1)); done
 printf '%s\n' "$@" >"$ctl/curl-$n.args"
 cat >"$ctl/curl-$n.stdin"
 format=''
-next=0
+output='-'
+fail=0
+next=''
 for arg in "$@"; do
-  if [ "$next" = 1 ]; then format="$arg"; next=0; fi
-  case "$arg" in -w | --write-out) next=1 ;; esac
+  case "$next" in
+    format) format="$arg" ;;
+    output) output="$arg" ;;
+  esac
+  next=''
+  case "$arg" in
+    -w | --write-out) next=format ;;
+    -o | --output) next=output ;;
+    -f | --fail) fail=1 ;;
+  esac
 done
 if [ -z "$format" ]; then
   format="$(sed -n 's/^[[:space:]]*-*write-out[[:space:]]*[=: ][[:space:]]*//p' "$ctl/curl-$n.stdin")"
@@ -119,14 +131,15 @@ if [ -f "$ctl/curl-noise" ]; then
 fi
 code=0
 [ -f "$ctl/exit-curl" ] && code="$(cat "$ctl/exit-curl")"
-case "$format" in
-  *'%{http_code}'* | *'%{response_code}'*)
-    if [ -f "$ctl/http-code" ]; then cat "$ctl/http-code"
-    elif [ "$code" = 0 ]; then printf 200
-    else printf 000
-    fi
-    ;;
-esac
+http=200
+[ "$code" = 0 ] || http=000
+[ -f "$ctl/http-code" ] && http="$(cat "$ctl/http-code")"
+if [ "$fail" = 1 ] && [ "$http" -ge 400 ]; then
+  code=22
+elif [ "$http" != 000 ] && [ "$output" != /dev/null ]; then
+  if [ -f "$ctl/answer" ]; then cat "$ctl/answer"; else printf OK; fi
+fi
+printf '%b' "$(printf '%s' "$format" | sed "s/%{http_code}/$http/g; s/%{response_code}/$http/g")"
 exit "$code"
 `;
 

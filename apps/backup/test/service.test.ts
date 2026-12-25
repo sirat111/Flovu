@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PipelineResult } from '../src/pipeline.ts';
 import type { SelfCheck } from '../src/database/source.ts';
+import { httpHeartbeat } from '../src/heartbeat.ts';
 import { backupName } from '../src/names.ts';
 import { registerLoop, runOnce, serve, startupCheck, type ServiceDeps } from '../src/service.ts';
 import type { StorageCheck } from '../src/storage/storage.ts';
@@ -214,6 +215,33 @@ describe('runOnce', () => {
     expect(allClosed(h.sources)).toBe(true);
     expect(h.sources.filter((s) => s.locked).every((s) => s.unlocks >= 1)).toBe(true);
   });
+
+  // Der Wächter ist nur Beobachter: Zählt er die Meldung nicht, bleibt die Sicherung gelungen und der Deploy läuft.
+  it.each([
+    ['a deleted entry', () => Promise.resolve(new Response('OK (not found)'))],
+    ['an empty answer', () => Promise.resolve(new Response(null))],
+    ['a server error', () => Promise.resolve(new Response('error', { status: 500 }))],
+    ['no connection', () => Promise.reject(new TypeError('fetch failed'))],
+  ] satisfies [string, () => Promise<Response>][])(
+    'keeps a good backup good when the watcher answers with %s',
+    async (_label, answer) => {
+      const h = harness({ lastRunFailed: true });
+      const heartbeat = httpHeartbeat({
+        watcher: 'backup',
+        okUrl: 'https://puls.invalid/ok',
+        failUrl: 'https://puls.invalid/fail',
+        fetch: answer,
+        timeoutMs: 10_000,
+        log: h.log.log,
+      });
+      expect(await runOnce({ ...h.deps, heartbeat }, h.signal)).toBe(0);
+      expect(h.runs).toHaveLength(1);
+      expect(h.marked()).toBe(false);
+      const failed = h.log.entries.filter((entry) => entry.event === 'heartbeat_failed');
+      expect(failed).toHaveLength(1);
+      expect(allClosed(h.sources)).toBe(true);
+    },
+  );
 
   it('makes a fresh backup even when a recent one exists', async () => {
     const h = harness({ existing: ['fluvo-fluvo_pilot-20261116T090000Z.dump.age'] });

@@ -36,11 +36,12 @@ export function respond(state, { method, url, bodyBytes }) {
       note: `Speicher: ${key} angenommen (${bodyBytes} Bytes, verschlüsselt)`,
     };
   }
+  // „OK“ wie der echte Wächter: Nur mit diesem Text zählt der Container die Meldung als angekommen.
   if (method === 'POST' && path === '/hb/ok') {
-    return { status: 200, headers: {}, body: '', note: 'Wächter: Lebenszeichen „lebt“ erhalten' };
+    return { status: 200, headers: {}, body: 'OK', note: 'Wächter: Lebenszeichen „lebt“ erhalten' };
   }
   if (method === 'POST' && path === '/hb/fail') {
-    return { status: 200, headers: {}, body: '', note: 'Wächter: Meldung „gescheitert“ erhalten' };
+    return { status: 200, headers: {}, body: 'OK', note: 'Wächter: Meldung „gescheitert“ erhalten' };
   }
   return { status: 404, headers: {}, body: '' };
 }
