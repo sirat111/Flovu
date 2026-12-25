@@ -6,6 +6,8 @@ packages:
   - 'tools/osm-streets'
   # Erfassungsvorlage Excel → CSV fuer `pnpm onboard`, laeuft nur auf dem Rechner des Betreibers
   - 'tools/onboard-sheet'
+  # Pruefstand der Telefon-KI: laesst die Vorlage aus packages/modules/voice gegen Gespraechsfaelle laufen
+  - 'tools/voice-bench'
 # esbuild-Dev-Lücke: GHSA-67mh-4wv8-2f99 betrifft esbuild <=0.24.2, das über
 # drizzle-kit > @esbuild-kit hereinkommt. Auf eine gepatchte Fassung anheben.
 overrides:

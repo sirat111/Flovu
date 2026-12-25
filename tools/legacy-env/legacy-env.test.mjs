@@ -159,6 +159,7 @@ const ENTRIES = [
   'apps/api/demo/demo-voice.ts',
   'apps/api/demo/demo-voice-retell.ts',
   'apps/api/demo/demo-voice-agent.ts',
+  'tools/voice-bench/src/cli.ts',
   'apps/api/demo/demo-bon-probe.ts',
   'apps/api/demo/demo-voice-order.ts',
   'apps/api/demo/demo-voice-intake.ts',

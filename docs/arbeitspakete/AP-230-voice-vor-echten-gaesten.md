@@ -1,7 +1,7 @@
 # AP-230 · Anrufmanager KI V4.6: Regeln vor echten Gästen
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-17
+- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-25
 - **Herkunft:** Teilscheibe V4.6 aus [AP-210](AP-210-voice-angebot-anlegen.md), eigenes Paket, weil V4.5b dort noch läuft
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17
@@ -45,6 +45,8 @@ Schon früher entschieden: Vorbestellungen am Telefon ja, etwa eine Woche weit, 
 - [ ] Bei einer Frage nach Allergenen oder einer genannten Allergie bietet die KI einen Menschen an; sie sagt nie etwas als „frei von“ zu (mit V5.6, per Web-Call geprüft)
 - [ ] Testanruf über eine echte Leitung: „KI-Assistent“ kommt vollständig an; sonst Startverzögerung setzen und erneut prüfen (Auflage aus AP-233, Q71)
 - [ ] Zwei-Tenant-Test, kein Personendatum im Log, `pnpm check` grün, Sirat hat die Vorführung bestätigt
+
+**Vorschlag, noch nicht entschieden (2026-12-25) — Freigabe-Bedingung für das Gespräch:** Vor jeder neuen Vorlage läuft der Prüfstand mit genau dieser Fassung ([`pnpm voice:bench`](../../retell-ai/pruefstand/README.md)). Mit echten Gästen spricht sie erst, wenn in drei Läufen alle Geld- und Datenfälle immer grün sind, die KI-Ansage nie fehlt und Priorität 1 mindestens 90 % erreicht. Nicht Gelaufenes zählt als nicht bestanden. Empfehlung dazu: Aussagen zu Allergenen, die Antwort auf „Sind Sie ein Mensch?“ und kein Anlegen ohne Ja ebenfalls immer grün. Testanrufe und die rechtlichen Bedingungen (Briefing §6, ADR 0067) ersetzt das nicht.
 
 ## Team
 

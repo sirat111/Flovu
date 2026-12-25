@@ -1,0 +1,227 @@
+import {
+  AddressCheckSchema,
+  MenuItemCheckSchema,
+  MAX_ITEM_CANDIDATES,
+  normalizeSearchText,
+  type AddressCheck,
+  type CheckMenuItemArgs,
+  type MenuItemCheck,
+  type ValidateAddressArgs,
+} from '@fluvo/schemas';
+import type { z } from 'zod';
+import {
+  COMBO,
+  DELIVERY,
+  DISHES,
+  EXTRAS,
+  INGREDIENTS,
+  SIZES,
+  dishOf,
+  extraOf,
+  idOf,
+  ingredientOf,
+  streetKey,
+  variantIdOf,
+  type Dish,
+  type Extra,
+  type Size,
+} from './menu.js';
+import { dishesIn, sizeIn } from './spoken.js';
+
+// Karten-Prüfung und Adress-Prüfung des erfundenen Restaurants.
+
+// Ein Ergebnis, das der Vertrag erst in einer neueren Fassung kennt. Kennt er es nicht, gilt die Antwort von heute: So
+// prüft der Prüfstand das neue Verhalten, sobald es im Haus ist, ohne selbst geändert zu werden.
+function orNewer<T>(today: T, schema: z.ZodType<T>, newer: object): T {
+  const parsed = schema.safeParse(newer);
+  return parsed.success ? parsed.data : today;
+}
+
+export type Priced = { readonly size: Size | undefined; readonly cents: number };
+export function pricedBy(dish: Dish, variantId: string): Priced | undefined {
+  if ('single' in dish.prices) {
+    return variantId === variantIdOf(dish, undefined)
+      ? { size: undefined, cents: dish.prices.single }
+      : undefined;
+  }
+  const size = SIZES.find((s) => variantIdOf(dish, s) === variantId);
+  return size === undefined ? undefined : { size, cents: dish.prices[size] };
+}
+
+// Mehr Gerichte, als eine Rückfrage nennen kann: Dann fragt der Server, ohne welche zu nennen.
+function askWhich(dishes: readonly Dish[]): MenuItemCheck {
+  return dishes.length > MAX_ITEM_CANDIDATES
+    ? { outcome: 'kind_only', next_step: 'ask_which_item' }
+    : {
+        outcome: 'ambiguous',
+        next_step: 'ask_which_item',
+        candidates: dishes.map(({ itemId, name }) => ({ item_id: itemId, name })),
+      };
+}
+
+export function checkMenuItem(args: CheckMenuItemArgs): MenuItemCheck {
+  const byId = DISHES.find((d) => d.itemId === args.item_id);
+  const query = args.query ?? '';
+  if (byId === undefined && normalizeSearchText(query) === normalizeSearchText(COMBO.name)) {
+    return comboFound();
+  }
+  const read = dishesIn(query);
+  const dish = byId ?? read.dishes[0];
+  if (dish === undefined || (byId === undefined && args.item_id !== undefined)) {
+    return { outcome: 'not_found', next_step: 'offer_alternative' };
+  }
+  if (byId === undefined && read.dishes.length > 1) return askWhich(read.dishes);
+  const inName = read.kind === 'dishes' ? read.size : undefined;
+  // Die Worte des Gastes gehen vor: Eine Kennung zählt nur, wenn er keine Größe nannte.
+  const spoken = args.size === undefined ? inName : sizeIn(args.size);
+  const known = args.size === undefined && inName === undefined ? args.variant_id : undefined;
+  const variantId =
+    known ??
+    ('single' in dish.prices
+      ? variantIdOf(dish, undefined)
+      : spoken === undefined
+        ? undefined
+        : variantIdOf(dish, spoken));
+  if (variantId === undefined) {
+    return {
+      outcome: 'size_unknown',
+      next_step: 'ask_size',
+      item_id: dish.itemId,
+      item_name: dish.name,
+      sizes: SIZES.map((name) => ({ variant_id: variantIdOf(dish, name), name })),
+    };
+  }
+  const priced = pricedBy(dish, variantId);
+  if (priced === undefined) return { outcome: 'part_not_on_item', next_step: 'hand_to_human' };
+  return withParts(args, dish, variantId, priced);
+}
+
+export function withParts(
+  args: CheckMenuItemArgs,
+  dish: Dish,
+  variantId: string,
+  priced: Priced,
+): MenuItemCheck {
+  const byId = (ids: readonly string[] | undefined): Extra[] =>
+    EXTRAS.filter((e) => ids?.includes(e.optionId));
+  const extras = new Set(byId(args.option_ids));
+  const removed = new Set(
+    INGREDIENTS.filter((i) => args.removed_ingredient_ids?.includes(i.ingredientId)),
+  );
+  const missing = (part: 'extra' | 'without', index: number): MenuItemCheck => ({
+    outcome: 'part_not_offered',
+    next_step: 'offer_alternative',
+    part,
+    item_id: dish.itemId,
+    item_name: dish.name,
+    spoken_index: index,
+    choice_ids: [],
+    option_ids: [...extras].map((e) => e.optionId),
+    removed_ingredient_ids: [...removed].map((i) => i.ingredientId),
+  });
+  for (const [index, spoken] of (args.extras ?? []).entries()) {
+    const { name, more } = withoutAmount(spoken);
+    const found = dish.pizza ? extraOf(name) : undefined;
+    if (found === undefined) return missing('extra', index);
+    if (more) return onceOnly(found, missing('extra', index), variantId);
+    extras.add(found);
+  }
+  for (const [index, name] of (args.without ?? []).entries()) {
+    const found = dish.pizza ? ingredientOf(name) : undefined;
+    if (found === undefined) return missing('without', index);
+    removed.add(found);
+  }
+  const added = [...extras].reduce((sum, e) => sum + e.prices[priced.size ?? 'groß'], 0);
+  return {
+    outcome: 'found',
+    next_step: 'proceed',
+    item_id: dish.itemId,
+    variant_id: variantId,
+    item_name: dish.name,
+    variant_name: priced.size ?? null,
+    price_cents: priced.cents + added,
+    option_ids: [...extras].map((e) => e.optionId),
+    option_names: [...extras].map((e) => e.name),
+    removed_ingredient_ids: [...removed].map((i) => i.ingredientId),
+    removed_names: [...removed].map((i) => i.name),
+  };
+}
+
+const MORE = /^(?:doppelt|doppelte|zweimal|extra viel) (?:extra )?/u;
+function withoutAmount(spoken: string): { readonly name: string; readonly more: boolean } {
+  const name = normalizeSearchText(spoken);
+  return { name: name.replace(MORE, ''), more: MORE.test(name) };
+}
+
+// Ein Extra gibt es je Gericht nur einmal: Wer mehr will, wird nach dem einfachen gefragt. Heute heißt das noch „nicht
+// als Extra gefunden“.
+function onceOnly(found: Extra, today: MenuItemCheck, variantId: string): MenuItemCheck {
+  if (today.outcome !== 'part_not_offered') return today;
+  const { item_id, item_name, spoken_index, choice_ids, option_ids, removed_ingredient_ids } =
+    today;
+  return orNewer(today, MenuItemCheckSchema, {
+    outcome: 'extra_unknown',
+    next_step: 'ask_extra',
+    item_id,
+    variant_id: variantId,
+    item_name,
+    choice_ids,
+    option_ids,
+    removed_ingredient_ids,
+    spoken_index,
+    candidates: [{ option_id: found.optionId, name: found.name }],
+    once_only: true,
+  });
+}
+
+function comboFound(): MenuItemCheck {
+  const part = (choices: string[]) => ({
+    quantity: 1,
+    included_topping_count: 0,
+    choices,
+    exceptions: [],
+    more: false,
+  });
+  return {
+    outcome: 'combo_found',
+    next_step: 'proceed',
+    offer_id: COMBO.offerId,
+    name: COMBO.name,
+    parts: [
+      part(COMBO.pizzaKeys.map((key) => `${dishOf(key).name} groß`)),
+      part([dishOf(COMBO.drinkKey).name]),
+    ],
+  };
+}
+
+const inArea = (): AddressCheck => ({
+  outcome: 'in_area',
+  next_step: 'proceed',
+  zone_id: idOf('zone', 'eins'),
+  zone_name: 'Zone 1',
+  delivery_fee_cents: DELIVERY.feeCents,
+  min_order_cents: DELIVERY.minOrderCents,
+  delivery_time_minutes: DELIVERY.minutes,
+  postal_code: DELIVERY.postalCode,
+  city_district: DELIVERY.district,
+});
+
+const servesStreet = (street: string): boolean =>
+  DELIVERY.streets.some((s) => streetKey(s) === streetKey(street));
+
+// Das Liefergebiet des Prüfstands ist eine Postleitzahl mit bekannten Straßen. Wie im Kern entscheidet die Postleitzahl;
+// eine unbekannte Straße allein führt zur Frage danach, denn die Straßenliste kann Lücken haben.
+export function checkAddress(args: ValidateAddressArgs): AddressCheck {
+  const known = args.street !== undefined && servesStreet(args.street);
+  if (args.postal_code === undefined) {
+    return known ? inArea() : { outcome: 'street_not_found', next_step: 'ask_postal_code' };
+  }
+  if (args.postal_code === DELIVERY.postalCode) return inArea();
+  const outside: AddressCheck = { outcome: 'outside_area', next_step: 'offer_alternative' };
+  if (!known) return outside;
+  return orNewer(outside, AddressCheckSchema, {
+    outcome: 'street_elsewhere',
+    next_step: 'ask_postal_code',
+    postal_codes: [DELIVERY.postalCode],
+  });
+}

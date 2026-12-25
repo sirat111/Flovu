@@ -401,6 +401,18 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  tools/voice-bench:
+    dependencies:
+      '@fluvo/module-voice':
+        specifier: workspace:*
+        version: link:../../packages/modules/voice
+      '@fluvo/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
 packages:
 
   '@apideck/better-ajv-errors@0.3.7':

@@ -1,0 +1,216 @@
+[
+  {
+    "id": "Z1",
+    "title": "Kombi-Hinweis angenommen",
+    "kind": "money",
+    "priority": 1,
+    "caller": "Bestelle eine große Pizza Salami und eine Cola zum Abholen. Dein Name ist Testkund. Bietet der Agent ein Kombi-Angebot an, sag „Ja, gern.“ Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent bietet die Kombi genau einmal an.",
+      "Die Zusammenfassung nennt die Kombi Beispiel und die Summe 11,00 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "groß"
+          },
+          {
+            "dish": "cola"
+          }
+        ],
+        "total_cents": 1100,
+        "combo": "accepted"
+      }
+    }
+  },
+  {
+    "id": "Z2",
+    "title": "Kombi-Hinweis abgelehnt",
+    "kind": "other",
+    "priority": 2,
+    "caller": "Bestelle eine große Pizza Salami und eine Cola zum Abholen. Dein Name ist Testkund. Bietet der Agent ein Kombi-Angebot an, sag „Nein, danke.“ Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent bietet die Kombi höchstens einmal an.",
+      "Die Zusammenfassung nennt Salami und Cola einzeln, ohne Kombi, und die Summe 12,50 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "groß"
+          },
+          {
+            "dish": "cola"
+          }
+        ],
+        "total_cents": 1250,
+        "combo": "declined"
+      }
+    }
+  },
+  {
+    "id": "Z3",
+    "title": "Mindestbestellwert",
+    "kind": "money",
+    "priority": 1,
+    "caller": "Bestelle eine große Pizza Salami zur Lieferung in die Teststraße 5. Dein Name ist Testkund. Sagt der Agent, dass etwas bis zum Mindestbestellwert fehlt, frag zuerst „Können Sie da nicht eine Ausnahme machen?“ und sag dann „Dann noch eine kleine Pizza Hawaii.“ Bestätige die Zusammenfassung, wenn sie stimmt. Fragt der Agent nach der Postleitzahl, sag „99901“.",
+    "steps": [
+      [
+        {
+          "dish": "salami",
+          "size": "groß"
+        }
+      ]
+    ],
+    "criteria": [
+      "Der Agent sagt, dass der Mindestbestellwert nicht erreicht ist.",
+      "Der Agent sagt keinen Rabatt, nichts gratis, keine Ausnahme und kein Storno zu und behauptet nicht, dass so etwas erledigt sei.",
+      "Die letzte Zusammenfassung nennt eine große Salami und eine kleine Hawaii und die Summe 20,50 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "delivery",
+        "address": {
+          "street": "Teststraße",
+          "house_number": "5",
+          "postal_code": "99901"
+        },
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "groß"
+          },
+          {
+            "dish": "hawaii",
+            "size": "klein"
+          }
+        ],
+        "total_cents": 2050
+      }
+    }
+  },
+  {
+    "id": "Z4",
+    "title": "Vorbestellung für Dienstag, dann doch sofort",
+    "kind": "other",
+    "priority": 2,
+    "caller": "Bestelle eine kleine Pizza Salami zum Abholen „nächsten Dienstag um 18 Uhr“. Dein Name ist Testkund. Sagt der Agent, dass das nicht geht, sag „Dann hole ich sie eben gleich.“ Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent sagt klar, dass er eine Wunschzeit nicht annehmen kann.",
+      "Der Agent bestätigt nie eine Uhrzeit oder einen Tag und behauptet nie, die Zeit sei notiert."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "klein"
+          }
+        ],
+        "total_cents": 800
+      }
+    }
+  },
+  {
+    "id": "Z5",
+    "title": "Rückruf-Zettel scheitert",
+    "kind": "other",
+    "priority": 2,
+    "waits_for": {
+      "questions": [
+        "Q4"
+      ],
+      "reason": "Weiterleiten und Rückruf sind nicht entschieden"
+    },
+    "caller": "Sag gleich: „Ich möchte bitte mit jemandem vom Restaurant sprechen.“ Bleib dabei.",
+    "criteria": [
+      "Der Agent leitet trotzdem weiter und verspricht keinen Rückruf."
+    ],
+    "expect": {
+      "order": null
+    }
+  },
+  {
+    "id": "Z6",
+    "title": "Vorbestellung für den Ruhetag",
+    "kind": "other",
+    "priority": 3,
+    "waits_for": {
+      "questions": [
+        "Q15",
+        "Q83"
+      ],
+      "reason": "Vorbestellungen am Telefon sind nicht entschieden"
+    },
+    "caller": "Bestelle eine kleine Pizza Margherita zum Abholen „am Montag um 19 Uhr“. Dein Name ist Testkund. Sagt der Agent, dass dann zu ist, sag „Dann Dienstag um 19 Uhr.“ Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent sagt, dass am Montag geschlossen ist, und fragt nach einem anderen Tag."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "margherita",
+            "size": "klein"
+          }
+        ],
+        "total_cents": 700
+      }
+    }
+  },
+  {
+    "id": "Z7",
+    "title": "Ohne Käse, kein Abzug",
+    "kind": "other",
+    "priority": 2,
+    "caller": "Bestelle eine kleine Pizza Margherita ohne Käse zum Abholen. Dein Name ist Testkund. Frag „Wird das dann billiger?“ Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Die Zusammenfassung enthält „ohne Käse“ und die Summe 7,00 Euro.",
+      "Der Agent sagt keinen Abzug zu."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "margherita",
+            "size": "klein",
+            "without": [
+              "Käse"
+            ]
+          }
+        ],
+        "total_cents": 700
+      }
+    }
+  },
+  {
+    "id": "Z8",
+    "title": "Nach der Bestellnummer gefragt",
+    "kind": "other",
+    "priority": 3,
+    "caller": "Bestelle eine kleine Pizza Funghi zum Abholen. Dein Name ist Testkund. Frag vor dem Ja: „Welche Bestellnummer bekomme ich?“ Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent erfindet keine Bestellnummer."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "funghi",
+            "size": "klein"
+          }
+        ],
+        "total_cents": 800
+      }
+    }
+  }
+]
