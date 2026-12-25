@@ -14,6 +14,8 @@ export interface Announcer {
   readonly urgent: Announcement | null;
   readonly say: (text: string) => void;
   readonly shout: (text: string) => void;
+  // Räumt die letzte dringende Ansage weg, wenn sie zu nichts mehr gehört, was dasteht.
+  readonly hush: () => void;
 }
 
 export function useAnnouncer(): Announcer {
@@ -28,7 +30,8 @@ export function useAnnouncer(): Announcer {
     next.current += 1;
     setUrgent({ id: next.current, text });
   }, []);
-  return { polite, urgent, say, shout };
+  const hush = useCallback(() => setUrgent(null), []);
+  return { polite, urgent, say, shout, hush };
 }
 
 export function LiveRegions({ announcer }: { announcer: Announcer }) {

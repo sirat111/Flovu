@@ -1,8 +1,9 @@
 // Ohne @testing-library/jest-dom (Abhaengigkeit nicht freigegeben): nur der automatische Abbau
 // des jsdom-Baums nach jedem Test, damit sich gerenderte Komponenten nicht zwischen Tests ueberlagern.
 import { cleanup, configure } from '@testing-library/react';
-import { afterEach } from 'vitest';
+import { afterEach, beforeAll } from 'vitest';
 import { flushPendingEffects } from './flush-effects';
+import { orderPages } from '../src/late/use-order-pages';
 import { resetSheetHistoryState } from '../src/new-order/use-sheet-history';
 import { historySnapshot, waitForHistoryQuiet } from './history-settle';
 
@@ -21,6 +22,14 @@ configure(({ asyncWrapper }) => ({
     return result;
   },
 }));
+
+// Wie im Betrieb, wo die nachgeladenen Seiten längst da sind, bis jemand tippt. Was davor gilt, prüfen eigene Tests mit
+// `late-pages-double.ts`. Im Haken statt beim Einbinden, damit `vi.mock` einer Testdatei auch hier gilt.
+beforeAll(async () => {
+  await orderPages.load();
+  // Der Lader wirft nie; ohne diese Prüfung fiele ein kaputter Import erst in den Tests und an fremder Stelle auf.
+  if (orderPages.getState().kind !== 'ready') throw new Error('Nachgeladene Seiten fehlen im Test');
+});
 
 // Ein Schritt im Verlauf, den ein Test angestoßen, aber nicht abgewartet hat (etwa `history.back()` beim
 // Schließen eines Blatts per Knopf), käme erst im nächsten Test an und veränderte dort Adresse und

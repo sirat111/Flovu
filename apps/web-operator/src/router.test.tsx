@@ -1,6 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { HomePath, Link, navigate } from './router';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pressBack } from '../test/unsaved-app';
+import {
+  guardLeaving,
+  HomePath,
+  Link,
+  navigate,
+  replacePath,
+  usePathname,
+  type LeaveGuard,
+} from './router';
 
 // Der Link-Baustein fängt nur den einfachen Linksklick ab. Alles, womit die Person ausdrücklich etwas anderes will
 // (neuer Tab, neues Fenster, Mitteltaste, ein eigenes Ziel), bleibt dem Browser.
@@ -215,5 +224,100 @@ describe('link to the start page', () => {
 
     expect(window.location.pathname).toBe('/probe-eins');
     expect(window.history.length).toBe(historyLength + 1);
+  });
+});
+
+describe('a page that must not be left without asking', () => {
+  function Path() {
+    return <p data-testid="path">{usePathname()}</p>;
+  }
+  const drawn = (): string | null => screen.getByTestId('path').textContent;
+
+  let release: (() => void) | undefined;
+  afterEach(() => release?.());
+
+  // Zeigt `/probe-zwei` mit `/probe-eins` davor im Verlauf; `later` holt den angehaltenen Wechsel nach.
+  function guarded(blocks = true) {
+    navigate('/probe-eins');
+    navigate('/probe-zwei');
+    render(<Path />);
+    const ask = vi.fn<LeaveGuard['ask']>();
+    release = guardLeaving({ blocks: () => blocks, ask });
+    const later = (): void => act(() => ask.mock.lastCall?.[0]());
+    return { ask, later };
+  }
+
+  it('holds a page change until it is allowed', () => {
+    const { ask, later } = guarded();
+    act(() => navigate('/probe-drei'));
+
+    expect(window.location.pathname).toBe('/probe-zwei');
+    expect(ask).toHaveBeenCalledTimes(1);
+    later();
+    expect(window.location.pathname).toBe('/probe-drei');
+    expect(drawn()).toBe('/probe-drei');
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the address back after the back button and never draws the other page', async () => {
+    const { ask, later } = guarded();
+    const length = window.history.length;
+    await pressBack();
+
+    expect(window.location.pathname).toBe('/probe-zwei');
+    expect(drawn()).toBe('/probe-zwei');
+    expect(window.history.length).toBe(length);
+    expect(ask).toHaveBeenCalledTimes(1);
+
+    // Erlaubt: genau die Seite, zu der es gehen sollte, ohne ein zweites Mal zu fragen.
+    later();
+    await vi.waitFor(() => expect(drawn()).toBe('/probe-eins'));
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets an allowed step back when the pages are gone before it happens', async () => {
+    const { later } = guarded();
+    await pressBack();
+    later();
+    // Etwa das Ende der Sitzung: Der erlaubte Schritt kommt an, wenn niemand mehr zuhört.
+    cleanup();
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/probe-eins'));
+    release?.();
+
+    const { ask } = guarded();
+    await pressBack();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(drawn()).toBe('/probe-zwei');
+  });
+
+  it('does not hold the app itself when it replaces the address', () => {
+    const { ask } = guarded();
+    act(() => replacePath('/probe-drei'));
+
+    expect(drawn()).toBe('/probe-drei');
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('does not ask for the address already shown', () => {
+    const { ask } = guarded();
+    act(() => navigate('/probe-zwei'));
+
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('changes pages as usual when nothing would be lost, and after the guard is gone', async () => {
+    const { ask } = guarded(false);
+    act(() => navigate('/probe-drei'));
+    expect(drawn()).toBe('/probe-drei');
+    await pressBack();
+    expect(drawn()).toBe('/probe-zwei');
+    expect(ask).not.toHaveBeenCalled();
+
+    release?.();
+    release = guardLeaving({ blocks: () => true, ask });
+    release();
+    act(() => navigate('/probe-drei'));
+    expect(drawn()).toBe('/probe-drei');
+    expect(ask).not.toHaveBeenCalled();
   });
 });

@@ -594,7 +594,8 @@ body:has(.activation) {
 .sheet__hint {
   color: var(--color-ink-2);
 }
-.sheet__state h3 {
+.sheet__state h3,
+.empty h3 {
   font-size: var(--text-lg);
   font-weight: var(--weight-bold);
   margin-bottom: var(--space-2);

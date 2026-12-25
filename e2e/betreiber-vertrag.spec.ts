@@ -279,6 +279,7 @@ test('Vertrag: ableiten, ändern, anlegen, zweite Fassung, Verlauf, zweites Fens
   await expect(later.getByText(until)).toHaveCount(0);
   await checkLooks(page, 'im-plan');
   await page.getByRole('link', { name: 'Zum Kunden' }).click();
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
   await expect(history(page)).toBeVisible();
 
   // Zweites Fenster: Dort entsteht zuerst eine Fassung; das erste bekommt den Konflikt und behält seine Eingaben.

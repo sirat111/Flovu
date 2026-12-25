@@ -17,6 +17,7 @@
     "vitest.config.ts",
     "tools/*-check/**",
     "tools/architecture-doc/**",
+    "apps/web-staff/test/start-budget.ts",
     "tools/db-guard/**",
     "tools/doc-budget/**",
     "tools/e2e/**",
@@ -109,6 +110,7 @@
     "deploy/**",
     "Dockerfile",
     "docker-compose.yml",
+    "apps/web-staff/vite.config.ts",
     "apps/backup/src/**"
   ]
 }

@@ -2,8 +2,10 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { START_SCRIPT_LIMIT, startScriptFindings } from './start-budget';
 
 // Schritt 5 / Regel 8: "kein Inline-Skript" und "nichts Fremdes/Geheimes im Build" wurden bisher nur an
 // Quelle und Konfiguration geprueft (pwa.test.ts, fonts.test.ts). Dieser Test baut die App WIRKLICH
@@ -151,6 +153,56 @@ describe('vite build output', () => {
     expect(sw).toMatch(/"SKIP_WAITING"===\w+\.data\.type&&self\.skipWaiting\(\)/);
     expect(sw.match(/skipWaiting\(\)/g)).toHaveLength(1);
     expect(sw).not.toMatch(/clients\.claim|clientsClaim/);
+  });
+
+  // Der Server verdichtet nichts selbst (ADR 0035, Nachtrag): Was hier fehlt, kommt am Tablet in voller Größe an.
+  it('neben jeder JS-, CSS- und HTML-Datei liegen ihre Brotli- und ihre Gzip-Fassung', () => {
+    const texts = relFiles.filter((rel) => /\.(?:js|css|html)$/.test(rel));
+    expect(texts).toEqual(expect.arrayContaining(['index.html', 'sw.js']));
+    for (const rel of texts) {
+      const plain = readFileSync(join(outDir, rel));
+      expect(relFiles, rel).toEqual(expect.arrayContaining([`${rel}.br`, `${rel}.gz`]));
+      // Verglichen wird der Inhalt: Eine Fassung von vor dem letzten Schreiben lieferte still einen alten Stand aus.
+      expect(brotliDecompressSync(readFileSync(join(outDir, `${rel}.br`))).equals(plain), rel).toBe(
+        true,
+      );
+      expect(gunzipSync(readFileSync(join(outDir, `${rel}.gz`))).equals(plain), rel).toBe(true);
+    }
+  });
+
+  it('Schriften und Bilder bleiben ohne verdichtete Fassung', () => {
+    const compressed = relFiles.filter((rel) => /\.(?:br|gz)$/.test(rel));
+    expect(compressed.filter((rel) => !/\.(?:js|css|html)\.(?:br|gz)$/.test(rel))).toEqual([]);
+  });
+
+  // Fehlte die Stil-Datei eines nachgeladenen Teils, bliebe die Seite nach „Erneut versuchen“ ohne Gestaltung: Der Lader
+  // von Vite fragt eine gescheiterte Stil-Datei kein zweites Mal an.
+  it('alle Stile liegen in der einen Datei, die die Startseite lädt', () => {
+    const styles = relFiles.filter((rel) => rel.endsWith('.css'));
+    expect(styles).toHaveLength(1);
+    const html = textContents.find(([rel]) => rel === 'index.html')?.[1] ?? '';
+    expect(html).toContain(`href="/${String(styles[0])}"`);
+  });
+
+  it('die Startdatei bleibt unter ihrer Größengrenze', () => {
+    expect(START_SCRIPT_LIMIT).toBeLessThanOrEqual(300_000);
+    expect(startScriptFindings(outDir)).toEqual([]);
+  });
+
+  // „Neue Bestellung“ und „Ändern“ laden erst nach dem Start. Im Vorab-Paket liegen sie trotzdem: Nur so gehen sie auch
+  // ohne Verbindung auf (ADR 0013).
+  it('die nachgeladenen Seiten stehen im Vorab-Paket, aber nicht in der Startdatei', () => {
+    const sw = textContents.find(([rel]) => rel === 'sw.js')?.[1] ?? '';
+    const late = relFiles.filter((rel) =>
+      /^assets\/(?:order-pages|OwnerPages)-[^/]+\.js$/.test(rel),
+    );
+    expect(late).toHaveLength(2);
+    const html = textContents.find(([rel]) => rel === 'index.html')?.[1] ?? '';
+    for (const rel of late) {
+      expect(sw, rel).toContain(rel);
+      expect(html, rel).not.toContain(rel);
+    }
+    expect(sw).not.toMatch(/\.(?:br|gz)"/);
   });
 
   it('Service Worker und Manifest liegen im Build', () => {

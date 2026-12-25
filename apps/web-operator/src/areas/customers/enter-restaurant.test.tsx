@@ -178,6 +178,7 @@ describe('the way into the restaurant on the customer page', () => {
     fireEvent.change(codeField(), { target: { value: CODE } });
 
     fireEvent.click(formOf().getByRole('button', { name: 'Abbrechen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }));
 
     expect(codeForm()).toBeNull();
     expect(document.activeElement).toBe(enterButton());

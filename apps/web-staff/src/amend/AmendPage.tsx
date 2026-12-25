@@ -38,7 +38,7 @@ import type { OrderChangedBonApi } from '../api/order-changed-bon';
 import type { AmendOrderOutcome, GetOrderDetailResult } from '../api/orders';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { OutageCauseProvider } from '../connectivity/outage-cause';
-import { BackIcon, BrandButton, NoteIcon, OfflineIcon, PenIcon, TickIcon } from '../icons';
+import { NoteIcon, OfflineIcon, TickIcon } from '../icons';
 import { BlockedSaidRegion } from '../orders/BlockedSaidRegion';
 import { KEY_REUSED_TEXT, type BlockedSaid } from '../orders/end-actions';
 import { ORDER_TYPE_LABEL, formatAddressLine, formatCents } from '../orders/format';
@@ -54,8 +54,6 @@ import {
   itemsById,
   type ItemOnMenu,
   type MenuEntry,
-  useMenu,
-  usePlaces,
 } from '../new-order/NewOrderPage';
 import {
   addItem,
@@ -82,6 +80,7 @@ import { orderTimeHint } from '../new-order/time-text';
 import { PositionSheet } from '../new-order/PositionSheet';
 import { pieceAmountsOf } from '../new-order/piece-amounts';
 import { changedLineId } from '../new-order/reveal-line';
+import { useMenu, usePlaces } from '../new-order/use-menu';
 import { useMenuSearch } from '../new-order/use-menu-search';
 import { previewRejectionOf } from '../new-order/use-order-preview';
 import { usePositionSheet } from '../new-order/use-position-sheet';
@@ -105,6 +104,7 @@ import {
   type AmendTicket,
   type GoneLine,
 } from './amend-ticket';
+import { AmendHead } from './AmendHead';
 import { AmendItemsPanel } from './AmendItemsPanel';
 import { AmendTicketHead } from './AmendTicketHead';
 import {
@@ -310,15 +310,6 @@ export function AmendPage(props: AmendPageProps) {
     headingRef.current?.focus();
   }, []);
 
-  // Eigener Titel, solange die Ansicht offen ist (WCAG 2.4.2); die Bestellnummer ist kein Personendatum.
-  useEffect(() => {
-    const before = document.title;
-    document.title = `Bestellung ${order.order_number} ändern · flovu`;
-    return () => {
-      document.title = before;
-    };
-  }, [order.order_number]);
-
   // Zurück-Geste des Geräts: ein eigener Eintrag für die ganze Ansicht samt ihrer Blätter. Er wird nach jedem
   // Zurück neu angelegt, solange die Ansicht bleibt; was das Zurück bewirkt, entscheidet der Zettel.
   const backRef = useRef<() => void>(onLeave);
@@ -350,26 +341,14 @@ export function AmendPage(props: AmendPageProps) {
         Höhe (styles.css), die Positionen scrollen in sich, Summe und „Änderung speichern“ bleiben im Bild. */}
       <section className="amend app-shell--fixed-height" aria-labelledby={titleId}>
         {props.banner === undefined ? null : <div inert={covered}>{props.banner}</div>}
-        <header className="top" inert={covered}>
-          <button
-            type="button"
-            className="btn top__back"
-            onClick={() => backRef.current()}
-            data-amend-back=""
-          >
-            <BackIcon />
-            <span className="top__label">Übersicht</span>
-          </button>
-          <BrandButton
-            area="Annahme"
-            onClick={() => logoRef.current()}
-            {...(inAccess ? { target: 'Zum Inhaber-Bereich' } : {})}
-          />
-          <h2 id={titleId} ref={headingRef} tabIndex={-1} className="top__title">
-            <PenIcon />
-            Bestellung {order.order_number} ändern
-          </h2>
-        </header>
+        <AmendHead
+          orderNumber={order.order_number}
+          titleId={titleId}
+          headingRef={headingRef}
+          covered={covered}
+          onBack={() => backRef.current()}
+          onLogo={() => logoRef.current()}
+        />
         <SheetLiveNote headingRef={headingRef} />
         <div className="new-order">
           {initial === null ? (
