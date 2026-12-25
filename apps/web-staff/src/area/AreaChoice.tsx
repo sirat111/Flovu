@@ -14,6 +14,9 @@ export interface DeniedNote {
   readonly stillSignedIn: boolean;
 }
 
+const CODE_UNCHECKED_ID = 'code-unchecked-note';
+const CODE_UNCHECKED_TITLE_ID = 'code-unchecked-note-title';
+
 function offlineWhy(connection: ConnectionStatus): string {
   return connection === 'degraded'
     ? 'Erst wieder, wenn der Server antwortet'
@@ -55,6 +58,7 @@ function Tile({
 export function AreaChoice({
   active,
   denied,
+  codeUnchecked,
   connection,
   openInputs,
   headingRef,
@@ -65,6 +69,8 @@ export function AreaChoice({
 }: {
   readonly active: SessionInfo | null;
   readonly denied: DeniedNote | null;
+  // Das Tablet ist eben eingerichtet, der Server hat den Geräte-Code aber nicht geprüft.
+  readonly codeUnchecked: boolean;
   readonly connection: ConnectionStatus;
   readonly openInputs: number;
   readonly headingRef: Ref<HTMLHeadingElement>;
@@ -74,7 +80,7 @@ export function AreaChoice({
   readonly onBlocked: () => void;
 }) {
   const offline = isOffline(connection);
-  const showNotes = connection !== 'online' || openInputs > 0 || denied !== null;
+  const showNotes = connection !== 'online' || openInputs > 0 || denied !== null || codeUnchecked;
 
   useEffect(() => {
     document.title = 'Bereich wählen · flovu';
@@ -88,7 +94,12 @@ export function AreaChoice({
       <header className="area-choice__head">
         <Brand area={null} />
         {active === null ? null : <p className="area-choice__place">{active.restaurant.name}</p>}
-        <h1 ref={headingRef} tabIndex={-1}>
+        {/* Die Überschrift bekommt den Fokus; ihre Beschreibung liest den Hinweis zum Code mit vor. */}
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          aria-describedby={codeUnchecked ? CODE_UNCHECKED_ID : undefined}
+        >
           Wähle deinen Bereich
         </h1>
       </header>
@@ -114,6 +125,21 @@ export function AreaChoice({
               </div>
             </div>
           )}
+          {codeUnchecked ? (
+            <div
+              className="note note--warning"
+              role="group"
+              aria-labelledby={CODE_UNCHECKED_TITLE_ID}
+            >
+              <NoteIcon />
+              <div id={CODE_UNCHECKED_ID}>
+                <b id={CODE_UNCHECKED_TITLE_ID}>
+                  Geräte-Code gespeichert, aber noch nicht geprüft.
+                </b>
+                <span>Ob er stimmt, zeigt sich beim Anmelden.</span>
+              </div>
+            </div>
+          ) : null}
           <OutageNote connection={connection} />
           {openInputs > 0 ? (
             <div className="note note--info">

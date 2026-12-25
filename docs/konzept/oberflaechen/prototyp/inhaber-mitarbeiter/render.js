@@ -63,7 +63,7 @@
       <span class="setrow__ic">${I(p.active ? 'user' : 'close')}</span>
       <div class="setrow__main">
         <b>${esc(p.name)}</b>
-        <span>${ROLE[p.role]} · ${p.active ? (p.hasPin ? 'PIN gesetzt' : '<span class="is-warn">kein PIN</span>') : 'Deaktiviert'}</span>
+        <span>${ROLE[p.role]} · ${p.active ? (p.hasPin ? 'PIN gesetzt' : '<span class="is-warn">keine PIN</span>') : 'Deaktiviert'}</span>
       </div>
       ${acts ? `<div class="setrow__acts">${acts}</div>` : ''}
     </li>`;
@@ -100,7 +100,7 @@
     const f = ui.sheet;
     const p = people.find((x) => x.id === f.id);
     return O.sheet({
-      title: `Neuer PIN für ${p?.name ?? 'die neue Person'}`,
+      title: `Neue PIN für ${p?.name ?? 'die neue Person'}`,
       line: false,
       sub: `${PIN_MIN} bis ${PIN_MAX} Ziffern. Wird danach nie wieder angezeigt.`,
       body: `
@@ -121,7 +121,7 @@
       title: 'Person anlegen',
       sub: 'Arbeitet in der Annahme.',
       body: O.field({ id: 'p-name', bind: 'name', label: 'Name', value: f.name, error: f.errors.name, maxlength: 100 }),
-      actions: btn({ label: 'Weiter zum PIN', act: 'personsave', kind: 'primary', big: true, why: why() }),
+      actions: btn({ label: 'Weiter zur PIN', act: 'personsave', kind: 'primary', big: true, why: why() }),
     });
   };
 

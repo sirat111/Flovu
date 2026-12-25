@@ -40,7 +40,7 @@ Je Punkt behoben oder mit Grund gestrichen:
 - [x] 14 · Bestell-Notiz (`change-order-note.ts`, `create-order.ts`) lässt Steuer- und Unsichtbar-Zeichen außer Nullbyte durch; die App-Meldung behauptet Ablehnung. Regel wie bei Adressfeldern
 - [x] 15 · `POST /orders/:id/amend` und `/note` ohne Drossel, anders als `search` und `preview`
 - [x] 16 · `amend`-Route prüft die Pfad-ID nicht: 400 statt 404 wie die Nachbarrouten; Lade-Abfrage in `amend-order.ts` ohne zusätzlichen `tenant_id`-Filter
-- [ ] A · `e2e/zeitwahl.spec.ts`: drei Tests rutschen zwischen etwa 03:20 und 04:00 Uhr über die Tagesgrenze (Übergabe 2026-11-06)
+- [x] A · `e2e/zeitwahl.spec.ts`: drei Tests rutschen zwischen etwa 03:20 und 04:00 Uhr über die Tagesgrenze (Übergabe 2026-11-06); behoben 2026-12-25
 - [ ] C · Wackel-Test `e2e/hoehe-tablet-pilot.spec.ts:782` unter Last
 
 **Befund am Code (planner, 2026-11-08):** Punkt 1 im Kern durch AP-093 erledigt (am Pilot-Tablet nicht verifiziert). Punkt 9 nur Entscheidung. Punkt 10 wird eine Kommentar-Klarstellung (Namen sind Buchstaben, per Muster nicht lösbar). Punkt 13 = Wackler `heute.spec.ts:917`. Alle übrigen am Code bestätigt. Keine neue Abhängigkeit, keine [FEST]-Änderung, nur Härtung.

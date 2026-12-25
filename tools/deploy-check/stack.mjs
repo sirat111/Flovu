@@ -9,8 +9,10 @@
 // umgebauten Datenbank erscheint genau dann, wenn seit A umgebaut wurde → ein alter Einstellungsname in der
 // Server-Umgebungsdatei bricht vor jedem Schritt ab → eine Erlaubnisliste in einer Zeilenform, die Compose womöglich
 // anders liest als die Skripte: recreate-proxy.sh bricht ab, wenn Compose sie verschluckt, sonst trägt der neue Türsteher
-// genau den engen Wert (der Schritt sagt, was gilt). A und B unterscheiden sich nur in FLOVU_APP_VERSION;
-// die steckt im ausgelieferten Programm-Bundle, so zeigt die Antwort selbst, welche Fassung läuft.
+// genau den engen Wert (der Schritt sagt, was gilt) → Fassungen D und E (das Programm von B unter neuem Digest): Nach D
+// bleibt alles, nach E räumt deploy.sh die Images älterer Fassungen weg, außer einem, das ein angehaltener Container noch
+// hält; Fremdes bleibt, und status.sh nennt denselben Stand wie die letzte Zeile von deploy.sh. A und B unterscheiden sich
+// nur in FLOVU_APP_VERSION; die steckt im ausgelieferten Programm-Bundle, so zeigt die Antwort selbst, welche Fassung läuft.
 //
 // Der Wegwerf-„Server“ bekommt eine Kopie von deploy/ und docker/postgres/init wie ein Server seinen
 // Checkout; Skripte und compose.yml laufen unverändert aus dieser Kopie. Der erste Start geht den Weg des Ernstfalls
@@ -24,7 +26,8 @@
 // Platzhalter nimmt die Sperre an, geprüft wird sie in den Unit-Tests.
 //
 // Kein Geheimnis und kein Wert der Server-Umgebungsdatei in der Ausgabe; abgeräumt werden Container, Netze,
-// Volumes und der Temp-Ordner — immer, auch bei Abbruch. Die gebauten Images bleiben für den nächsten Lauf.
+// Volumes und der Temp-Ordner — immer, auch bei Abbruch. Die gebauten Images bleiben für den nächsten Lauf, bis auf das
+// Programm von C, das das Aufräumen von deploy.sh selbst entfernt (der nächste Lauf baut es aus dem Zwischenspeicher neu).
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
@@ -74,6 +77,8 @@ const TAGS = {
   A: 'fluvo-app:deploy-check-a',
   B: 'fluvo-app:deploy-check-b',
   C: 'fluvo-app:deploy-check-c',
+  D: 'fluvo-app:deploy-check-d',
+  E: 'fluvo-app:deploy-check-e',
   ops: 'fluvo-ops:deploy-check',
   backup: 'fluvo-backup:deploy-check',
 };
@@ -175,6 +180,14 @@ async function buildImages() {
   );
   console.log(`…      Image ${TAGS.C} bauen (nie gesund)`);
   await run(['build', '-t', TAGS.C, context], { timeoutMs: BUILD_TIMEOUT_MS });
+  // Fassungen D und E: das Programm von B, je mit eigenem Digest — genug Fassungen, damit deploy.sh aufräumt.
+  for (const name of ['D', 'E']) {
+    const dir = join(state.tmp, `app-${name}`);
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'Dockerfile'), `FROM ${TAGS.B}\nLABEL flovu.deploy-check="${name}"\n`);
+    console.log(`…      Image ${TAGS[name]} bauen`); // fluvo-pii-ok: Name eines Wegwerf-Images
+    await run(['build', '-t', TAGS[name], dir], { timeoutMs: BUILD_TIMEOUT_MS });
+  }
 }
 
 // `<repo>@sha256:…` eines lokalen Images. Ohne containerd-Bildspeicher haben lokal gebaute Images keinen.
@@ -268,7 +281,9 @@ async function setUp() {
 
   const ops = await digestOf(TAGS.ops);
   const backup = await digestOf(TAGS.backup);
-  for (const name of ['A', 'B', 'C']) {
+  state.images.ops = ops;
+  state.images.backup = backup;
+  for (const name of ['A', 'B', 'C', 'D', 'E']) {
     const file = posix(join(state.tmp, `release-${name}.env`));
     state.images[name] = await digestOf(TAGS[name]);
     writeFileSync(
@@ -360,6 +375,7 @@ const deploy = (release) =>
     state.releases[release],
   ]);
 const rollback = () => script(posix(join(state.serverDir, 'rollback.sh')));
+const status = () => script(posix(join(state.serverDir, 'status.sh')));
 const recreateProxy = () => script(posix(join(state.serverDir, 'recreate-proxy.sh')));
 const temporaryCertificate = (verb, env) =>
   script(posix(join(state.serverDir, 'temporary-certificate.sh')), [verb], env);
@@ -721,7 +737,90 @@ async function checkAllowReadByCompose() {
   return findings;
 }
 
+// Die Zeile, mit der deploy.sh und rollback.sh nach Erfolg enden: Zeit und Images wie in der letzten Zeile von deploy.log.
+function expectedStateLine(kind) {
+  const match = /^(\S+) (deploy|rollback) ok app=(\S+) ops=(\S+) backup=(\S+) /.exec(logLines().at(-1) ?? '');
+  if (match === null) return undefined;
+  return `Stand: ${kind} ${match[1]} app=${match[3]} ops=${match[4]} backup=${match[5]}`;
+}
+const lastLine = (output) => output.split(/\r?\n/).filter((line) => line !== '').at(-1);
+
+// Ein Image auf dem Rechner, nach Name mit Digest.
+async function imagePresent(ref) {
+  return (await run(['image', 'inspect', '--format', '{{.Id}}', ref], { allowFail: true })).code === 0;
+}
+
+// Fremde Images der Aufstellung (Datenbank, Türsteher), wörtlich aus compose.yml.
+function foreignImages() {
+  const text = readFileSync(state.composeFile, 'utf8');
+  return [...new Set([...text.matchAll(/^\s*image: ([a-z0-9./_-]+:[^@\s]+@sha256:[0-9a-f]{64})\s*$/gm)].map((m) => m[1]))];
+}
+
+// Hält das Programm von B in einem angehaltenen Container fest; deploy.sh darf es dann nicht entfernen.
+const HOLDER = `${project}-haelt-b`;
+
+async function appRunsWith(name, release) {
+  const findings = [];
+  if ((await throughProxy(release, '/api/health')) === undefined) findings.push('/api/health durch den Türsteher: keine Antwort 200');
+  const id = (await compose(release, ['ps', '-q', 'app'])).stdout.trim().split('\n')[0] ?? '';
+  const image = id === '' ? '' : (await run(['inspect', '-f', '{{.Image}}', id])).stdout.trim();
+  if (image === '' || !state.images[name].endsWith(`@${image}`)) findings.push(`Container app läuft nicht mit dem Image von ${name}`);
+  return findings;
+}
+
+// deploy.log steht jetzt bei A (erfolgreich), B, C (gescheitert), A (Rückweg). Nach D sind es drei Fassungen (D, A, B):
+// Nichts wird entfernt. Nach E zählen E, D und A; älter sind C (gescheitert) und B. C verschwindet, B hält ein angehaltener
+// Container fest. Ops- und Sicherungs-Image teilen alle Fassungen, Datenbank und Türsteher stehen nicht in deploy.log:
+// Sie bleiben.
+async function checkCleanup() {
+  const findings = [];
+  const foreign = foreignImages();
+  if (foreign.length !== 2) findings.push(`compose.yml: ${foreign.length} fremde Images gefunden, erwartet 2`);
+
+  const d = await deploy('D');
+  findings.push(...scriptFindings('deploy D', d, true));
+  if (!/Aufräumen: keine alten Fassungen/.test(d.output)) findings.push('deploy D: Aufräumen meldet nicht „keine alten Fassungen“');
+  if (lastLine(d.output) !== expectedStateLine('Auslieferung')) findings.push('deploy D: letzte Zeile ist nicht die Stand-Zeile aus deploy.log');
+  for (const name of ['A', 'B', 'C']) {
+    if (!(await imagePresent(state.images[name]))) findings.push(`nach D: Image von ${name} fehlt`);
+  }
+
+  await run(['create', '--name', HOLDER, '--network', 'none', state.images.B]);
+  state.holderCreated = true;
+  const e = await deploy('E');
+  findings.push(...scriptFindings('deploy E', e, true));
+  // --allow-swap warnt auf jedem Entwicklungsrechner; hier zählt nur das Aufräumen.
+  if (/WARNUNG: Aufräumen/.test(e.output)) findings.push('deploy E: Warnung beim Aufräumen');
+  if (!e.output.includes(`Aufräumen: entfernt ${state.images.C}`)) findings.push('deploy E: Image von C nicht als entfernt gemeldet');
+  if (!e.output.includes(`Aufräumen: ${state.images.B} bleibt, ein Container benutzt es.`)) {
+    findings.push('deploy E: Image von B nicht als „bleibt, ein Container benutzt es“ gemeldet');
+  }
+  if (await imagePresent(state.images.C)) findings.push('nach E: Image von C ist noch da');
+  for (const name of ['A', 'B', 'D', 'E', 'ops', 'backup']) {
+    if (!(await imagePresent(state.images[name]))) findings.push(`nach E: Image von ${name} fehlt`);
+  }
+  for (const ref of foreign) {
+    if (!(await imagePresent(ref))) findings.push(`nach E: fremdes Image ${ref.split('@')[0]} fehlt`);
+  }
+  if (lastLine(e.output) !== expectedStateLine('Auslieferung')) findings.push('deploy E: letzte Zeile ist nicht die Stand-Zeile aus deploy.log');
+  findings.push(...(await appRunsWith('E', 'E')));
+
+  const shown = await status();
+  findings.push(...scriptFindings('status.sh', shown, true));
+  if (lastLine(shown.output) !== lastLine(e.output)) findings.push('status.sh nennt einen anderen Stand als deploy E');
+  if (findings.length > 0) {
+    for (const [label, result] of [['deploy D', d], ['deploy E', e], ['status.sh', shown]]) {
+      console.error(`  Ausgabe ${label}:\n${redact(result.output).replace(/^/gm, '    ')}`);
+    }
+  }
+  return findings;
+}
+
 async function cleanUp() {
+  if (state.holderCreated) {
+    const removed = await run(['rm', HOLDER], { allowFail: true }).catch(() => undefined);
+    if (removed?.code !== 0) console.error(`Hinweis: Container ${HOLDER} von Hand entfernen.`); // fluvo-pii-ok: Name eines Wegwerf-Containers
+  }
   // Vor dem Projekt: Die Attrappe hängt in dessen Netz und hielte es fest.
   if (state.caStarted) {
     const removed = await run(['rm', '-f', CA.container], { allowFail: true }).catch(() => undefined);
@@ -790,6 +889,7 @@ try {
     ['alter Name in der Server-Umgebungsdatei bricht vor jedem Schritt ab', checkLegacyName],
     ['Erlaubnisliste in einer Zeilenform, die Compose anders lesen kann: Abbruch oder enger Türsteher', checkAllowReadByCompose],
     ['echtes Zertifikat bleibt über jedes Neuerstellen', checkCertificateKept],
+    ['deploy D und E: alte Fassungen weg, gehaltene und fremde bleiben, status.sh nennt den Stand', checkCleanup],
   ];
   for (const [label, check] of steps) {
     if (!(await step(label, check))) break;

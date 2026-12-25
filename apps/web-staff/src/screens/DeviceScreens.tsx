@@ -1,15 +1,67 @@
-import { useRef, useState, type Dispatch, type RefObject } from 'react';
-import type { Action } from '../app-state';
+import { useEffect, useRef, useState, type Dispatch, type RefObject } from 'react';
+import type { AuthApi } from '../api/auth';
+import type { Action, State } from '../app-state';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { OutageNote } from '../connectivity/OutageNote';
-import { writeDeviceCode } from '../device-token';
-import { Brand } from '../icons';
+import { cleanDeviceCode, writeDeviceCode } from '../device-token';
+import { Brand, NoteIcon } from '../icons';
 import { useWorkHold } from '../pwa/work-holds';
+import { useDeviceCodeCheck, type DeviceCodeVerdict } from '../use-device-code-check';
 
 // Bildschirme rund um den Geräte-Code: einrichten, einen neuen Code aus dem Link übernehmen, Code nicht
-// speicherbar, Gerät dem Server unbekannt.
+// speicherbar, Gerät dem Server unbekannt. Einen neuen Code prüft der Server, bevor das Tablet ihn speichert.
 
-export function StorageUnavailableScreen({
+export type DeviceState = Extract<
+  State,
+  { readonly screen: 'setup' | 'storage_unavailable' | 'confirm_code' | 'device_unknown' }
+>;
+
+export function isDeviceState(state: State): state is DeviceState {
+  return (
+    state.screen === 'setup' ||
+    state.screen === 'storage_unavailable' ||
+    state.screen === 'confirm_code' ||
+    state.screen === 'device_unknown'
+  );
+}
+
+export function DeviceScreen({
+  state,
+  connection,
+  pendingHint,
+  api,
+  headingRef,
+  dispatch,
+}: {
+  readonly state: DeviceState;
+  readonly connection: ConnectionStatus;
+  // Beim Neu-Einrichten war eine Anlage unterwegs oder ungeklärt.
+  readonly pendingHint: boolean;
+  readonly api: Pick<AuthApi, 'listPeople'>;
+  // Überschrift des gezeigten Bildschirms; sie bekommt den Fokus.
+  readonly headingRef: RefObject<HTMLHeadingElement | null>;
+  readonly dispatch: Dispatch<Action>;
+}) {
+  const common = { headingRef, dispatch };
+  switch (state.screen) {
+    case 'storage_unavailable':
+      return <StorageUnavailableScreen {...common} />;
+    case 'confirm_code':
+      return <ConfirmCodeScreen {...common} incoming={state.incoming} api={api} />;
+    case 'device_unknown':
+      return <DeviceUnknownScreen {...common} pendingHint={pendingHint} />;
+    case 'setup':
+      return (
+        <SetupScreen {...common} connection={connection} pendingHint={pendingHint} api={api} />
+      );
+  }
+}
+
+type CodeProblem = Exclude<DeviceCodeVerdict, 'valid'>;
+
+const CHECKING_TEXT = 'Der Code wird geprüft.';
+
+function StorageUnavailableScreen({
   headingRef,
   dispatch,
 }: {
@@ -43,15 +95,48 @@ export function StorageUnavailableScreen({
   );
 }
 
-export function ConfirmCodeScreen({
+const KEPT_TEXT: Record<CodeProblem, { readonly title: string; readonly detail: string }> = {
+  rejected: {
+    title: 'Der neue Geräte-Code gilt nicht.',
+    detail: 'Der alte bleibt gespeichert. Weiter geht es mit „Alten Code behalten“.',
+  },
+  throttled: {
+    title: 'Zu viele Versuche.',
+    detail: 'Der alte bleibt gespeichert. Einen Moment warten und erneut versuchen.',
+  },
+  unchecked: {
+    title: 'Der neue Geräte-Code ist nicht geprüft.',
+    detail:
+      'Der alte bleibt gespeichert. Sobald der Server antwortet, noch einmal „Neuen Code übernehmen“ tippen.',
+  },
+};
+
+// Der alte Code kann noch gelten, und angezeigt wurde er nur einmal: Ersetzt wird er erst, wenn der Server den neuen
+// kennt, auch nicht ohne Antwort.
+function ConfirmCodeScreen({
   incoming,
+  api,
   headingRef,
   dispatch,
 }: {
   readonly incoming: string;
+  readonly api: Pick<AuthApi, 'listPeople'>;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly dispatch: Dispatch<Action>;
 }) {
+  const { checking, check } = useDeviceCodeCheck(api);
+  const [problem, setProblem] = useState<CodeProblem | null>(null);
+
+  const take = () => {
+    if (checking) return;
+    setProblem(null);
+    void check(incoming, (verdict) => {
+      if (verdict !== 'valid') setProblem(verdict);
+      else if (writeDeviceCode(incoming)) dispatch({ type: 'restart' });
+      else dispatch({ type: 'storage_unavailable' });
+    });
+  };
+
   return (
     <div className="app-shell">
       <header className="appbar">
@@ -65,14 +150,26 @@ export function ConfirmCodeScreen({
           Dieser Link enthält einen anderen Geräte-Code als den gespeicherten. Nur übernehmen, wenn
           das Tablet neu eingerichtet werden soll.
         </p>
+        {/* Beide Regionen stehen von Anfang an, damit Vorleser den Wechsel ansagen. */}
+        <p role="status">{checking ? CHECKING_TEXT : ''}</p>
+        <div role="alert">
+          {problem === null ? null : (
+            <div className="note note--error setup__note">
+              <NoteIcon />
+              <div>
+                <b>{KEPT_TEXT[problem].title}</b>
+                <span>{KEPT_TEXT[problem].detail}</span>
+              </div>
+            </div>
+          )}
+        </div>
         <div className="empty__acts">
           <button
             type="button"
             className="btn btn--primary btn--big"
-            onClick={() => {
-              if (writeDeviceCode(incoming)) dispatch({ type: 'restart' });
-              else dispatch({ type: 'storage_unavailable' });
-            }}
+            aria-busy={checking}
+            aria-disabled={checking ? true : undefined}
+            onClick={take}
           >
             Neuen Code übernehmen
           </button>
@@ -89,13 +186,17 @@ export function ConfirmCodeScreen({
   );
 }
 
-export function DeviceUnknownScreen({
+// Der Server kennt den gespeicherten Code nicht mehr, und er ist vom Tablet gelöscht: Der Weg zurück zum Einrichten
+// kostet keinen gültigen Code.
+function DeviceUnknownScreen({
   pendingHint,
   headingRef,
+  dispatch,
 }: {
   // Beim Neu-Einrichten war eine Anlage unterwegs oder ungeklärt.
   readonly pendingHint: boolean;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
+  readonly dispatch: Dispatch<Action>;
 }) {
   return (
     <div className="app-shell">
@@ -112,22 +213,31 @@ export function DeviceUnknownScreen({
           Inhaber richtet das Tablet ein. Wurde es gesperrt, etwa nach einem Verlust, wird es dort
           neu eingerichtet.
         </p>
+        <div className="empty__acts">
+          <button
+            type="button"
+            className="btn btn--primary btn--big"
+            onClick={() => dispatch({ type: 'need_setup' })}
+          >
+            Tablet einrichten
+          </button>
+        </div>
       </main>
     </div>
   );
 }
 
-export function SetupScreen({
+function SetupScreen({
   connection,
   pendingHint,
-  emptySubmit,
+  api,
   headingRef,
   dispatch,
 }: {
   readonly connection: ConnectionStatus;
   // Beim Neu-Einrichten war eine Anlage unterwegs oder ungeklärt.
   readonly pendingHint: boolean;
-  readonly emptySubmit: boolean;
+  readonly api: Pick<AuthApi, 'listPeople'>;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly dispatch: Dispatch<Action>;
 }) {
@@ -139,13 +249,12 @@ export function SetupScreen({
       <SetupForm
         connection={connection}
         pendingHint={pendingHint}
-        emptySubmit={emptySubmit}
+        api={api}
         headingRef={headingRef}
-        onSubmit={(code) => {
-          if (writeDeviceCode(code)) dispatch({ type: 'to_choice' });
+        onAccepted={(code, codeUnchecked) => {
+          if (writeDeviceCode(code)) dispatch({ type: 'to_choice', codeUnchecked });
           else dispatch({ type: 'storage_unavailable' });
         }}
-        onEmpty={() => dispatch({ type: 'setup_empty' })}
       />
     </div>
   );
@@ -175,30 +284,62 @@ function ResetPendingNote({
   );
 }
 
+const HINT_ID = 'device-code-hint';
+const ERROR_ID = 'device-code-error';
+
+type FieldProblem = 'empty' | 'rejected' | 'throttled';
+
+const FIELD_PROBLEM_TEXT: Record<FieldProblem, string> = {
+  empty: 'Bitte den Geräte-Code einfügen.',
+  rejected:
+    'Dieser Geräte-Code gilt nicht. Kopiere ihn noch einmal vollständig oder richte im Inhaber-Bereich ein neues Gerät ein.',
+  throttled: 'Zu viele Versuche. Einen Moment warten und erneut versuchen.',
+};
+
 function SetupForm({
   connection,
   pendingHint,
-  emptySubmit,
+  api,
   headingRef,
-  onSubmit,
-  onEmpty,
+  onAccepted,
 }: {
   readonly connection: ConnectionStatus;
   readonly pendingHint: boolean;
-  readonly emptySubmit: boolean;
+  readonly api: Pick<AuthApi, 'listPeople'>;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
-  readonly onSubmit: (code: string) => void;
-  readonly onEmpty: () => void;
+  // `unchecked`: Der Server hat nicht geantwortet, der Code gilt vorläufig.
+  readonly onAccepted: (code: string, unchecked: boolean) => void;
 }) {
   const [code, setCode] = useState('');
+  // Ein Objekt je Fund, damit derselbe Fund beim nächsten Absenden den Fokus wieder ins Feld holt.
+  const [problem, setProblem] = useState<{ readonly kind: FieldProblem } | null>(null);
+  const { checking, check } = useDeviceCodeCheck(api);
   useWorkHold(code !== '');
   const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (problem !== null) inputRef.current?.focus();
+  }, [problem]);
+
+  const submit = () => {
+    if (checking) return;
+    const cleaned = cleanDeviceCode(code);
+    if (cleaned === '') {
+      setProblem({ kind: 'empty' });
+      return;
+    }
+    setProblem(null);
+    void check(cleaned, (verdict) => {
+      if (verdict === 'rejected' || verdict === 'throttled') setProblem({ kind: verdict });
+      else onAccepted(cleaned, verdict === 'unchecked');
+    });
+  };
+
   return (
     <main className="empty">
       <h1 ref={headingRef} tabIndex={-1}>
         Tablet einrichten
       </h1>
-      {/* Einrichten bleibt möglich: der Code wird nur auf dem Tablet gespeichert. */}
+      {/* Einrichten bleibt möglich: Der Code wird gespeichert und beim Anmelden geprüft. */}
       {isOffline(connection) ? <OutageNote connection={connection} /> : null}
       <ResetPendingNote shown={pendingHint} afterSetup />
       <p>
@@ -209,13 +350,7 @@ function SetupForm({
         className="setup__form"
         onSubmit={(event) => {
           event.preventDefault();
-          const trimmed = code.trim();
-          if (trimmed.length > 0) onSubmit(trimmed);
-          else {
-            // Leeres Absenden: Feld markieren, Fokus hinein, Hinweis als Ansage (Review).
-            onEmpty();
-            inputRef.current?.focus();
-          }
+          submit();
         }}
       >
         <div className="field">
@@ -228,22 +363,37 @@ function SetupForm({
             className="field__input"
             type="text"
             autoComplete="off"
-            aria-invalid={emptySubmit}
-            aria-describedby="device-code-hint"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            readOnly={checking}
+            aria-invalid={problem !== null && problem.kind !== 'throttled'}
+            aria-describedby={problem === null ? HINT_ID : ERROR_ID}
             value={code}
-            onChange={(event) => setCode(event.target.value)}
+            onChange={(event) => {
+              setCode(event.target.value);
+              setProblem(null);
+            }}
           />
-          <p
-            className="field__hint"
-            id="device-code-hint"
-            {...(emptySubmit ? { role: 'alert' } : {})}
-          >
-            {emptySubmit
-              ? 'Bitte den Geräte-Code einfügen.'
-              : 'Der Code wurde beim Einrichten einmal angezeigt.'}
+          {problem === null ? (
+            <p className="field__hint" id={HINT_ID}>
+              {checking ? CHECKING_TEXT : 'Der Code wurde beim Einrichten einmal angezeigt.'}
+            </p>
+          ) : null}
+          {/* Beide Regionen stehen von Anfang an, damit Vorleser den Wechsel ansagen. */}
+          <p className="field__error" id={ERROR_ID} role="alert">
+            {problem === null ? '' : FIELD_PROBLEM_TEXT[problem.kind]}
+          </p>
+          <p className="visually-hidden" role="status">
+            {checking ? CHECKING_TEXT : ''}
           </p>
         </div>
-        <button type="submit" className="btn btn--primary btn--big">
+        <button
+          type="submit"
+          className="btn btn--primary btn--big"
+          aria-busy={checking}
+          aria-disabled={checking ? true : undefined}
+        >
           Einrichten
         </button>
       </form>

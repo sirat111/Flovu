@@ -236,12 +236,12 @@ describe('OwnerStaff', () => {
     expect(document.activeElement).toBe(name);
     expect(page.onSheetChange).toHaveBeenLastCalledWith(true);
 
-    fireEvent.click(within(create).getByRole('button', { name: 'Weiter zum PIN' }));
+    fireEvent.click(within(create).getByRole('button', { name: 'Weiter zur PIN' }));
     expect(within(create).getByText('Bitte einen Namen eingeben.')).toBeTruthy();
     expect(page.calls.create).toEqual([]);
 
     fireEvent.change(name, { target: { value: '  Mehmet (erfunden)  ' } });
-    fireEvent.click(within(create).getByRole('button', { name: 'Weiter zum PIN' }));
+    fireEvent.click(within(create).getByRole('button', { name: 'Weiter zur PIN' }));
 
     const pinSheet = await screen.findByRole('dialog', {
       name: 'Neue PIN für Mehmet (erfunden)',
@@ -419,15 +419,15 @@ describe('OwnerStaff', () => {
     fireEvent.change(within(sheet).getByLabelText('Name'), {
       target: { value: 'Mehmet (erfunden)' },
     });
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Weiter zum PIN' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Weiter zur PIN' }));
     await within(sheet).findByText(/Unklar, ob die Person angelegt wurde/);
 
     answer = { status: 'idempotency_key_reused' };
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Weiter zum PIN' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Weiter zur PIN' }));
     await within(sheet).findByText(/schon eine andere Person angelegt/);
 
     answer = undefined;
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Weiter zum PIN' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Weiter zur PIN' }));
     await screen.findByRole('dialog', { name: 'Neue PIN für Mehmet (erfunden)' });
     const keys = page.calls.create.map((c) => c.key);
     expect(keys).toHaveLength(3);

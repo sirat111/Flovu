@@ -101,17 +101,81 @@ test.describe('Annahme · Anmelden', () => {
     await expectNoAxeViolations(page);
   });
 
-  test('falscher Code: ganzseitig „nicht eingerichtet“ (axe)', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
-    await page.getByRole('textbox').fill('kein-echter-code-erfunden');
-    await page.getByRole('button', { name: /einrichten/i }).click();
-    await page.getByRole('button', { name: /^Annahme/ }).click();
-    await expect(
-      page.getByRole('heading', { name: /nicht als Annahme-Gerät eingerichtet/i }),
-    ).toBeVisible();
-    await expectNoAxeViolations(page);
-  });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`falscher Code: der Server lehnt ihn beim Absenden ab, der richtige geht danach mit Leerzeichen (axe, ${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width: 360, height: 740 });
+      await page.goto('/');
+      const field = page.getByRole('textbox', { name: 'Geräte-Code' });
+      await field.fill('kein-echter-code-erfunden');
+      await page.getByRole('button', { name: 'Einrichten' }).click();
+
+      await expect(
+        page.getByRole('alert').getByText(/Dieser Geräte-Code gilt nicht/),
+      ).toBeVisible();
+      await expect(field).toHaveValue('kein-echter-code-erfunden');
+      await expect(field).toBeFocused();
+      expect(await page.evaluate(() => localStorage.length)).toBe(0);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+      await expectNoAxeViolations(page);
+
+      const half = Math.floor(seed.deviceCode.length / 2);
+      await field.fill(` ${seed.deviceCode.slice(0, half)} ${seed.deviceCode.slice(half)} `);
+      await page.getByRole('button', { name: 'Einrichten' }).click();
+      await page.getByRole('button', { name: /^Annahme/ }).click();
+      await expect(tileOf(page, happy)).toBeVisible();
+    });
+
+    test(`gesperrtes Gerät: ganzseitig „nicht eingerichtet“, der Knopf führt zurück zum Einrichten (axe, ${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await setUpDevice(page, seed.deviceCode);
+      // Der Server kennt den Code ab jetzt nicht mehr, wie nach einer Sperre im Inhaber-Bereich.
+      await page.route('**/api/auth/people', (route) =>
+        route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'unauthorized' }),
+        }),
+      );
+      await page.reload();
+      await page.getByRole('button', { name: /^Annahme/ }).click();
+      await expect(
+        page.getByRole('heading', { name: /nicht als Annahme-Gerät eingerichtet/i }),
+      ).toBeVisible();
+      await expectNoAxeViolations(page);
+
+      await page.unroute('**/api/auth/people');
+      await page.getByRole('button', { name: 'Tablet einrichten' }).click();
+      await expect(page.getByRole('heading', { name: 'Tablet einrichten' })).toBeFocused();
+      await page.getByRole('textbox', { name: 'Geräte-Code' }).fill(seed.deviceCode);
+      await page.getByRole('button', { name: 'Einrichten' }).click();
+      await expect(page.getByRole('heading', { name: 'Wähle deinen Bereich' })).toBeVisible();
+    });
+
+    test(`Code nicht prüfbar: weiter zur Bereichswahl mit Hinweis (axe, ${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.route('**/api/auth/people', (route) => route.abort());
+      await page.goto('/');
+      await page.getByRole('textbox', { name: 'Geräte-Code' }).fill(seed.deviceCode);
+      await page.getByRole('button', { name: 'Einrichten' }).click();
+
+      await expect(page.getByRole('heading', { name: 'Wähle deinen Bereich' })).toBeFocused();
+      await expect(
+        page.getByRole('group', { name: 'Geräte-Code gespeichert, aber noch nicht geprüft.' }),
+      ).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+  }
 
   test('einrichten, anmelden, Neuladen bleibt angemeldet, abmelden (axe je Zustand)', async ({
     page,

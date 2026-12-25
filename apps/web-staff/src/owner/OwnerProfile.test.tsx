@@ -6,12 +6,15 @@ import { OwnerProfile } from './OwnerProfile';
 // Profil des Inhabers (Prototyp inhaber-profil): wer angemeldet ist, das Thema dieses Geräts, Abmelden über den
 // Weg des Bereichs. Erfundene Testdaten.
 
-function renderProfile(leave: 'idle' | 'pending' | 'failed' = 'idle') {
+function renderProfile(
+  leave: 'idle' | 'pending' | 'failed' = 'idle',
+  name = 'Inhaber Test (erfunden)',
+) {
   const onLeave = vi.fn();
   const onShowOverview = vi.fn();
   render(
     <OwnerProfile
-      name="Inhaber Test (erfunden)"
+      name={name}
       restaurantName="Test-Pizzeria (erfunden)"
       leave={leave}
       onLeave={onLeave}
@@ -46,6 +49,13 @@ describe('OwnerProfile', () => {
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Abmelden' }));
     expect(onLeave).toHaveBeenCalledTimes(1);
+  });
+
+  it('nennt „Inhaber“ nur einmal, wenn die Person so heißt', () => {
+    renderProfile('idle', 'Inhaber');
+    const panel = screen.getByRole('region', { name: 'Angemeldet' });
+    expect(panel.textContent?.match(/Inhaber/g)).toHaveLength(1);
+    expect(panel.textContent).toContain('Test-Pizzeria (erfunden)');
   });
 
   it('zeigt das laufende Abmelden am Knopf', () => {

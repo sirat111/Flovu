@@ -50,7 +50,7 @@ export interface ScreenToast {
 export type State =
   | { readonly screen: 'loading' }
   | { readonly screen: 'start_error'; readonly variant: ConnectVariant }
-  | { readonly screen: 'setup'; readonly emptySubmit: boolean }
+  | { readonly screen: 'setup' }
   | { readonly screen: 'storage_unavailable' }
   | { readonly screen: 'confirm_code'; readonly incoming: string }
   | { readonly screen: 'device_unknown' }
@@ -61,6 +61,8 @@ export type State =
       readonly active: SessionInfo | null;
       readonly denied: DeniedNote | null;
       readonly toast: ScreenToast | null;
+      // Eben eingerichtet, aber der Server hat den Geräte-Code nicht geprüft.
+      readonly codeUnchecked?: boolean;
     }
   | { readonly screen: 'owner'; readonly session: SessionInfo; readonly leave: OwnerLeave }
   // Angemeldet, aber nicht Inhaber: die Sitzung wird beendet, bevor die Wahl es sagt.
@@ -128,13 +130,12 @@ export type Action =
   | { readonly type: 'snapshot_check_failed'; readonly check: number }
   | { readonly type: 'retry_snapshot_check' }
   | { readonly type: 'need_setup' }
-  | { readonly type: 'setup_empty' }
   | { readonly type: 'storage_unavailable' }
   | { readonly type: 'confirm_code'; readonly incoming: string }
   | { readonly type: 'to_device_unknown' }
   | { readonly type: 'to_activation'; readonly token: string | null }
   // Neu auf die Wahl, ohne Sitzung (Start, Einrichten, Aktivierung).
-  | { readonly type: 'to_choice'; readonly toast?: string }
+  | { readonly type: 'to_choice'; readonly toast?: string; readonly codeUnchecked?: boolean }
   // Tipp aufs Logo in der Annahme: die Sitzung läuft weiter.
   | { readonly type: 'open_choice' }
   | { readonly type: 'choose_annahme' }

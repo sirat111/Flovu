@@ -65,6 +65,11 @@ export const loadOwnerShellChunk: LoadOwnerShell = async () => {
   return { default: OwnerPages };
 };
 
+// Ein neu eingerichtetes Restaurant legt die Person mit dem Namen „Inhaber“ an: Das Wort steht im Kopf nur einmal.
+function OwnerName({ name }: { readonly name: string }) {
+  return /^inhaber(in)?\b/i.test(name) ? name : `Inhaber ${name}`;
+}
+
 const PAGE_TITLE: Readonly<Record<OwnerView, string>> = {
   overview: 'Übersicht',
   closing: 'Tagesabschluss',
@@ -280,7 +285,7 @@ export function OwnerArea({
           {...(operator ? { target: 'Zur Annahme' } : {})}
         />
         <p className="top__meta">
-          <b>{session.restaurant.name}</b> · {operator ? name : `Inhaber ${name}`} ·{' '}
+          <b>{session.restaurant.name}</b> · {operator ? name : <OwnerName name={name} />} ·{' '}
           {formatBusinessDay(session.business_day)} ·{' '}
           {formatClock(session.server_time, session.timezone)}
         </p>

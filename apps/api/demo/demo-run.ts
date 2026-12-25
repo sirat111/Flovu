@@ -1180,7 +1180,7 @@ export async function runDemo(): Promise<void> {
     heading(
       5,
       'Inhaber legt Mitarbeiter an',
-      'Nur der Inhaber darf Personen anlegen — und zwar immer Annahme-Personen: eine Rolle im Body wird abgelehnt. Der PIN wird nur als Hash gespeichert und erscheint nirgends.',
+      'Nur der Inhaber darf Personen anlegen — und zwar immer Annahme-Personen: eine Rolle im Body wird abgelehnt. Die PIN wird nur als Hash gespeichert und erscheint nirgends.',
     );
     await expectStatus('POST /api/users mit role: owner im Body', 400, () =>
       post('/api/users', ownerPhoneCookie, {
@@ -1252,8 +1252,8 @@ export async function runDemo(): Promise<void> {
     // ------------------------------------------------------------------ 8) falscher PIN, Sperre
     heading(
       8,
-      'Falscher PIN und Sperre',
-      `Ein falscher PIN wird generisch abgelehnt; nach ${LOCK_ATTEMPTS} Fehlversuchen ist die Person 5 Minuten gesperrt.`,
+      'Falsche PIN und Sperre',
+      `Eine falsche PIN wird generisch abgelehnt; nach ${LOCK_ATTEMPTS} Fehlversuchen ist die Person 5 Minuten gesperrt.`,
     );
     await expectStatus('Anmeldung mit falschem PIN', 401, () =>
       login(tabletToken, staffId, PIN_WRONG),
