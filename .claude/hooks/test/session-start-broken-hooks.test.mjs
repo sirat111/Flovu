@@ -118,7 +118,7 @@ describe('session start: the hooks of this repo', () => {
     const endless = 'setInterval(() => {}, 1000);\nexport const report = () => new Promise(() => {});\n';
     write(project, '.claude/hooks/lib/main-folder.mjs', endless);
 
-    const output = sessionStart(project, { hook });
+    const output = sessionStart(project, { hook, realClock: true });
 
     expect(output).toContain('ACHTUNG: Der Stand des Hauptordners fehlt');
     expect(output).toMatch(/main-folder\.mjs ist gescheitert: nach \d+ Sekunden nicht fertig/);

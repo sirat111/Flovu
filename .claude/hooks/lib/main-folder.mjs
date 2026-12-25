@@ -174,10 +174,27 @@ async function heldFiles(folder) {
   return files.filter((_, index) => held[index]);
 }
 
+/**
+ * Wie `heldFiles`, sieht aber kurz noch einmal nach: Meist schreibt dort nur das Git einer zweiten startenden Sitzung.
+ * Verglichen wird jedes Mal neu, denn ist sie fertig, gibt es nichts mehr zu ersetzen.
+ */
+async function heldFilesAfterWaiting(folder, limitMs) {
+  // Der letzte Blick braucht selbst noch Zeit.
+  const lastLook = Date.now() + Math.min(BUSY_WAIT_MS, limitMs / 2);
+  for (;;) {
+    const held = await heldFiles(folder);
+    if (held === null || held.length === 0 || Date.now() >= lastLook) return held;
+    await sleep(BUSY_RETRY_MS);
+  }
+}
+
 async function mergeMain(folder, deadline) {
-  const held = await heldFiles(folder);
+  const held = await heldFilesAfterWaiting(folder, deadline - REPORT_RESERVE_MS - MERGE_MINIMUM_MS - Date.now());
   if (held === null) return 'welche Dateien sich ändern, ließ sich nicht feststellen';
   if (held.length > 0) return `ein Programm hält dort Dateien offen: ${listed(held)}`;
+  // Während des Wartens kann dort jemand den Zweig gewechselt haben. Ein Wechsel, der jetzt erst läuft, fällt hier nicht
+  // auf; das Nachziehen verwirft auch dann nichts (`--ff-only`).
+  if ((await readGit(folder, 'symbolic-ref', '--short', 'HEAD')) !== 'main') return 'dort wurde gerade der Zweig gewechselt';
   const left = deadline - REPORT_RESERVE_MS - Date.now();
   const limitMs = Math.min(MERGE_LIMIT_MS, Math.max(MERGE_MINIMUM_MS, left));
   const result = await gitRepeated(limitMs, folder, MERGE, (stderr) => BUSY.test(stderr));

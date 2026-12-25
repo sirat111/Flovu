@@ -24,6 +24,9 @@ import {
 
 const WARNING = 'ACHTUNG: Hauptordner';
 
+// Ein Test startet rund ein Dutzend Git-Prozesse nacheinander; unter Last waren das schon 17 Sekunden.
+vi.setConfig({ testTimeout: 60_000 });
+
 afterEach(removeFolders);
 afterEach(() => void vi.unstubAllEnvs());
 afterAll(removeTemplate);
@@ -135,6 +138,75 @@ describe('session start: the main folder follows main', () => {
   });
 });
 
+// Nur Windows kennt diese Art der Sperre. So hält auch das Git einer zweiten startenden Sitzung die Datei, die es gerade
+// schreibt.
+describe.runIf(process.platform === 'win32')('session start: a file that is held open for a moment', () => {
+  /** Hält `notes.md`, die der Hook ersetzen will; `looks` zählt, wie oft er nachsieht, ob sie frei ist. */
+  async function heldFile() {
+    const { base, github, main } = clonedRepo();
+    commit(github, 'notes.md', 'docs: newer notes');
+    const open = `$f = [IO.File]::Open('${join(main, 'notes.md')}', 'Open', 'Read', 'Read'); 'open'; [Console]::In.ReadLine(); $f.Close()`;
+    const holder = spawn('powershell', ['-NoProfile', '-Command', open], { stdio: ['pipe', 'pipe', 'ignore'] });
+    await once(holder.stdout, 'data');
+    const trace = join(base, 'git-trace.txt');
+    writeFileSync(trace, '');
+    return {
+      github,
+      main,
+      trace,
+      looks: () => readFileSync(trace, 'utf8').match(/ -z HEAD refs\/remotes\/origin\/main/g)?.length ?? 0,
+      release: async () => {
+        holder.stdin.end('\n');
+        await once(holder, 'close');
+      },
+    };
+  }
+
+  /** Startet den Hook, tut `meanwhile`, sobald er zum zweiten Mal nachsieht, und gibt die Datei dann frei. */
+  async function startWhileHeld({ main, trace, looks, release }, meanwhile = () => undefined) {
+    let ended = false;
+    const hook = startHook(main, { GIT_TRACE: trace }).finally(() => (ended = true));
+    try {
+      await vi.waitFor(() => expect(ended || looks() > 1).toBe(true), { timeout: 40_000, interval: 20 });
+      meanwhile();
+    } finally {
+      await release();
+    }
+    return (await hook).output;
+  }
+
+  it('looks again and pulls as soon as the file is free', async () => {
+    const held = await heldFile();
+
+    const output = await startWhileHeld(held);
+
+    expect(output).toContain('Hauptordner nachgezogen: 1 Commit');
+    expect(output).not.toContain(WARNING);
+    expect(head(held.main)).toBe(head(held.github));
+  });
+
+  it('leaves another branch alone that was checked out in the meantime', async () => {
+    const held = await heldFile();
+    const before = head(held.main);
+
+    const output = await startWhileHeld(held, () => git(held.main, 'switch', '-q', '-c', 'feat/fresh'));
+
+    expect(head(held.main)).toBe(before);
+    expect(output).toContain('dort wurde gerade der Zweig gewechselt');
+  });
+
+  it('looks only once when there is hardly any time left', async () => {
+    const { main, trace, looks, release } = await heldFile();
+    vi.stubEnv('GIT_TRACE', trace);
+    try {
+      expect(await reportInAHurry(main)).toContain('ein Programm hält dort Dateien offen: notes.md');
+      expect(looks()).toBe(1);
+    } finally {
+      await release();
+    }
+  });
+});
+
 describe('session start: a pull whose result cannot be read', () => {
   it('says so instead of blaming the branch', () => {
     const { github, main } = clonedRepo();
@@ -170,7 +242,7 @@ describe('session start: a pull that takes too long', () => {
     const { github, main } = slowPull(7);
     const temp = newFolder();
 
-    const { output, ms } = start(main, { env: temporary(temp) });
+    const { output, ms } = start(main, { realClock: true, env: temporary(temp) });
 
     expect(ms).toBeLessThan(HOOK_TIMEOUT_MS);
     expect(output).toContain('noch nicht fertig');
@@ -201,7 +273,7 @@ describe('session start: a git that never answers', () => {
     git(worktree, 'config', '--worktree', 'core.fsmonitor', `${hangWhile(hold.replaceAll('\\', '/'))}; :`);
     writeFileSync(hold, '');
 
-    const { output, ms } = start(main, { cwd: worktree });
+    const { output, ms } = start(main, { realClock: true, cwd: worktree });
     rmSync(hold);
 
     expect(ms).toBeLessThan(HOOK_TIMEOUT_MS);
@@ -219,7 +291,7 @@ describe('session start: a git that never answers', () => {
     writeFileSync(hold, '');
     const env = { PATH: `${bin}${delimiter}${process.env.PATH}`, REAL_PATH: process.env.PATH };
 
-    const { output, ms } = start(main, { env });
+    const { output, ms } = start(main, { realClock: true, env });
     rmSync(hold);
 
     expect(ms).toBeLessThan(HOOK_TIMEOUT_MS);
@@ -312,7 +384,7 @@ describe('session start: the main folder stays as it is', () => {
     const lock = join(main, '.git/index.lock');
     writeFileSync(lock, '');
 
-    const { output, ms } = expectUntouched(main, 'index.lock');
+    const { output, ms } = expectUntouched(main, 'index.lock', { realClock: true });
 
     expect(output).toContain(WARNING);
     expect(existsSync(lock)).toBe(true);
@@ -399,7 +471,7 @@ describe('session start: no answer from GitHub', () => {
     git(main, 'remote', 'set-url', 'origin', `http://127.0.0.1:${server.address().port}/flovu.git`);
 
     try {
-      const { ms } = expectUntouched(main, 'der Abruf von GitHub war nach 3 Sekunden nicht fertig');
+      const { ms } = expectUntouched(main, 'der Abruf von GitHub war nach 3 Sekunden nicht fertig', { realClock: true });
       expect(ms).toBeLessThan(HOOK_TIMEOUT_MS);
     } finally {
       await new Promise((resolve) => server.close(resolve));
