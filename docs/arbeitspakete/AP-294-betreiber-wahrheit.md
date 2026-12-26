@@ -84,6 +84,6 @@ Zweite Hälfte von „Vor dem Einschalten des Betreiber-Bereichs“. Der Bereich
 - Ein offenes Blatt in einer sonst leeren „Neuen Bestellung“ zählt nicht als offene Eingabe.
 - Nach „Zugriff beenden“ steht der Satz zur verworfenen Eingabe nur kurz da, weil es von selbst zurückgeht.
 - Steht die Seite ganz oben, liegt die Meldung 15 Sekunden über dem Balken mit demselben Satz; unten verdeckte sie „Speichern“. Bei etwa 760 bis 1024 px Breite verdeckt sie dort einen Teil von „Zugriff beenden“ (bei 800 px knapp die Hälfte); ein Tipp auf sie löst nichts aus.
-- Ist die Übersicht gerollt, steht die Meldung unter der klebenden Jetzt-Leiste. Beim Rollen dorthin gleitet die Leiste über sie. Bei sehr wenig Höhe kann ein hohes Fokusziel in der Übersicht so lange zum Teil verdeckt sein.
+- Ist die Übersicht gerollt, steht die Meldung unter der klebenden Jetzt-Leiste. Beim Rollen dorthin gleitet die Leiste über sie. Bei sehr wenig Höhe kann ein Fokusziel so lange zum Teil verdeckt sein (gemessen in der Übersicht bei 640 × 400 und 320 × 256), bei 320 × 180 rechnerisch auch ganz und in jeder Ansicht. Vor dem Einschalten messen; Ausweg: die Meldung dort mitrollen lassen.
 - Bei 320 px Breite kann der Hinweis unter einer hohen Rückfrage den unteren Rand ihres letzten Knopfs verdecken.
 - Nicht mit einem echten Vorleser (NVDA, TalkBack) geprüft.
