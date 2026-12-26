@@ -645,7 +645,9 @@ async function walkCreateStates(
   );
   await check('unklarer Ausgang');
 
-  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  // Taste statt Tipp: Bei 360 px steht der Knopf in WebKit fast da, wo eben „Trotzdem anlegen“ stand; ein zweiter Tipp
+  // binnen 400 ms zählt dort nicht (Tipp-Schutz), und so schnell ist nur die Maschine.
+  await page.getByRole('button', { name: 'Erneut versuchen' }).press('Enter');
   await expect(confirmationHeading(page)).toBeVisible();
   await check('Bestätigung');
 }
