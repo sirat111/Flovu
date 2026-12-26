@@ -10,6 +10,7 @@ import type { OrderChangedBonApi, ReprintDecisionOutcome } from '../api/order-ch
 import type { GetOrderDetailResult, TodaySheetApi } from '../api/orders';
 import { POSITION_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 import { isNewOrderSheetEntry } from '../new-order/use-sheet-history';
+import { fingerTap } from '../../test/finger-tap';
 import { historySettled } from '../../test/history-settle';
 import { TodaySheet } from './TodaySheet';
 
@@ -242,6 +243,21 @@ describe('TodaySheet with an open reprint notice', () => {
     });
     await waitFor(() => expect(view.getOrderDetail).toHaveBeenCalledTimes(2));
     expect(sheet().closest('[inert]')).toBeNull();
+  });
+
+  it('the second tap of a double tap on a choice does not close the sheet below', async () => {
+    const onClose = vi.fn();
+    renderSheet([order(NOTICE), order(undefined)], undefined, { onClose });
+    const notice = await screen.findByRole('alertdialog');
+    const first = { detail: 1, x: 700, y: 400, atMs: 1000 };
+    fingerTap(within(notice).getByRole('button', { name: 'Fahrer anders informiert' }), first);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    const close = within(sheet()).getByRole('button', { name: 'Schließen' });
+    fingerTap(close, { ...first, detail: 2, atMs: 1200 });
+    expect(onClose).not.toHaveBeenCalled();
+    fingerTap(close, { ...first, atMs: 2000 });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('after the choice: focus on the heading of the sheet and the outcome is announced', async () => {

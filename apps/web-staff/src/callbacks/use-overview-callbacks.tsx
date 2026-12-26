@@ -14,7 +14,6 @@ import {
 import { CallbackSheet } from './CallbackSheet';
 import { CallbackUndo } from './CallbackUndo';
 import type { CallbackTicketsView } from './use-callback-tickets';
-import { useTapPause } from './use-tap-pause';
 
 // Was die Übersicht mit den Rückruf-Zetteln tut: welches Blatt offen ist, wohin der Fokus danach geht, „Erledigt“ mit
 // „Rückgängig“. Liste und Befehl gehören der Hülle (`useCallbackTickets`), damit ein Wechsel der Ansicht nichts verliert.
@@ -206,6 +205,7 @@ export function useOverviewCallbacks({
   const undoId = view?.undoTicket?.ticket_id ?? null;
   const lostFocusRef = useRef(false);
   const reopenedRef = useRef<string | null>(null);
+  const [undone, setUndone] = useState(0);
   useEffect(() => {
     const lost = lostFocusRef.current;
     const reopened = reopenedRef.current;
@@ -221,7 +221,6 @@ export function useOverviewCallbacks({
   }, [undoId, contentRef, focusNext]);
 
   const onRowGone = useRowFocus(view?.open, focusNext);
-  const pauseTaps = useTapPause();
 
   // Eine Meldung zur Zeit: Kommt eine zu einem Befehl der Übersicht, ist „Rückgängig“ vorbei.
   const commit = view?.commit;
@@ -249,7 +248,6 @@ export function useOverviewCallbacks({
               resolvedRef.current = true;
               view.resolve(live ?? sheet.ticket);
               closeSheet();
-              pauseTaps();
             }}
             onShowOrder={(order) => {
               // Erst ist dieses Blatt zu und der Fokus wieder in der Liste, dann öffnet das der Bestellung.
@@ -264,6 +262,7 @@ export function useOverviewCallbacks({
             key={undoId}
             onUndo={() => {
               reopenedRef.current = undoId;
+              setUndone((count) => count + 1);
               view.undo();
             }}
             onExpired={view.commit}
@@ -279,6 +278,8 @@ export function useOverviewCallbacks({
   const outdatedSince = offline ? null : (view?.unknownSince ?? null);
   return {
     open: sheet !== null,
+    // Wie oft jemand „Rückgängig“ angetippt hat; geht die Meldung von selbst, zählt das nicht.
+    undone,
     waiting: waitingOf(view, outdatedSince !== null),
     section: view && (
       <OverviewSection
