@@ -3,7 +3,8 @@ import { bigint, check, date, integer, pgTable, timestamp, uuid } from 'drizzle-
 
 // Preisliste des Betreiber-Bereichs (ADR 0069): je Zeile eine ganze Fassung mit „gültig ab“. Sie gehört keinem
 // Restaurant und trägt deshalb keine `tenant_id` (Ausnahme von Regel 6). `fluvo_operator` darf lesen und anfügen, nie
-// ändern oder löschen; die Laufzeitrolle hat keinerlei Recht (Migration 0066).
+// ändern oder löschen; die Laufzeitrolle hat keinerlei Recht (Migration 0066). Auch der Eigentümerin fehlt das Recht zum
+// Ändern und Löschen (Migration 0076); deshalb darf keine Tabelle hierher verweisen.
 //
 // Je Modul eine Pflichtspalte statt einer zweiten Tabelle: So kann keine Fassung ein Modul auslassen. Die Module sind
 // `PRICE_LIST_MODULES` in `@fluvo/schemas`, die Grenzen stehen dort als `PRICE_LIST_MAX_CENTS` und

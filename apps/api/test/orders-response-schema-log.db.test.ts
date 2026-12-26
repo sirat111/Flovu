@@ -3,10 +3,10 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import type { ApiDeps } from '../src/deps.js';
 import {
+  appendOrderItemCopy,
   connectMigrator,
   closeQuietly,
   type DbClient,
-  runAsTenant,
   seedMenuTree,
   seedOrderableItem,
 } from '@fluvo/db/testing';
@@ -78,11 +78,7 @@ describe('a read route whose own answer breaks its schema logs path and code', (
       await setup.close();
     }
     // Ein Beleg, dessen eingefrorene Zeile nicht zu Einzelpreis und Menge passt.
-    await runAsTenant(migrator, session.tenantId, () =>
-      migrator.query(`update order_items set line_total_cents = 424242 where order_id = $1`, [
-        orderId,
-      ]),
-    );
+    await appendOrderItemCopy(migrator, session.tenantId, orderId, { lineTotalCents: 424242 });
     const lines: string[] = [];
     const app = buildApp({ deps, log: collectingLog(lines) });
     try {
@@ -97,7 +93,7 @@ describe('a read route whose own answer breaks its schema logs path and code', (
       const log = lines
         .map((line) => line.replace(/"time":\d+,?/, '').replace(/"responseTime":[\d.]+,?/, ''))
         .join('\n');
-      expect(log).toContain('"path":"positions.0.line_total_cents"');
+      expect(log).toContain('"path":"positions.1.line_total_cents"');
       expect(log).toContain('"code":"custom"');
       expect(log).toContain(`"tenant_id":"${session.tenantId}"`);
       expect(log).not.toContain(CONTACT_NAME);

@@ -3,8 +3,9 @@ import { bigint, check, index, pgTable, text, timestamp, uuid } from 'drizzle-or
 import { operatorAccounts } from './operator-accounts.js';
 
 // Protokoll des Betreiber-Bereichs (ADR 0069 A): je Handlung ein Eintrag, nur anfuegen — `fluvo_operator` darf lesen und
-// einfuegen, nie aendern oder loeschen (Migration 0055). Ohne `tenant_id` wie die Betreiber-Konten (Ausnahme von
-// Regel 6), ohne Personendaten: keine Quell-Adresse, kein eingetippter Name, keine Sitzungs-ID (Regel 8).
+// einfuegen, nie aendern oder loeschen (Migration 0055). Auch der Eigentuemerin fehlt dieses Recht (Migration 0076);
+// deshalb darf keine Tabelle hierher verweisen. Ohne `tenant_id` wie die Betreiber-Konten (Ausnahme von Regel 6), ohne
+// Personendaten: keine Quell-Adresse, kein eingetippter Name, keine Sitzungs-ID (Regel 8).
 //
 // Mit der Anmeldung (ADR 0071 Punkt 6, Migration 0057): `action` aus der festen Liste `OPERATOR_AUDIT_ACTIONS` in
 // `@fluvo/schemas` (dass der CHECK genau diese Liste nennt, belegt packages/db/test/operator-sign-in-columns.db.test.ts),
