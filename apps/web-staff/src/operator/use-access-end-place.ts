@@ -32,10 +32,15 @@ export function useAccessEndPlace(region: HTMLElement | null, shown: boolean): v
       place();
     };
     measure();
-    // Der Browser rollt nur beim Wechsel des Fokus: Erscheint sie über dem Feld, in dem jemand tippt, rollt es hier frei.
+    // Der Browser rollt nur beim Wechsel des Fokus: Erscheint sie über dem Feld, in dem jemand tippt, oder über dem Ziel
+    // der Tastatur, rollt es hier frei. Ein nur angetippter Knopf nicht: Dem Finger spränge die Seite weg.
     const focused = document.activeElement;
-    // Fehlt in manchen Umgebungen (jsdom).
-    if (focused !== null && covers(notice, focused) && typeof focused.scrollIntoView === 'function')
+    // `scrollIntoView` fehlt in manchen Umgebungen (jsdom).
+    if (
+      focused?.matches(':focus-visible') === true &&
+      covers(notice, focused) &&
+      typeof focused.scrollIntoView === 'function'
+    )
       focused.scrollIntoView({ block: 'nearest' });
     window.addEventListener('scroll', place, { passive: true });
     window.addEventListener('resize', measure);

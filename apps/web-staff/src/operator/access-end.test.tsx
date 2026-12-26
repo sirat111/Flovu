@@ -126,6 +126,7 @@ describe('Lage der Meldung kurz vor dem Ende', () => {
         <main className="overview">
           <section className="now" />
           <input aria-label="Feld" />
+          <button type="button">Bestellung</button>
         </main>
       </AccessEndScope>
     );
@@ -168,6 +169,23 @@ describe('Lage der Meldung kurz vor dem Ende', () => {
     rerender(show(true));
 
     expect(revealed).toEqual([field]);
+  });
+
+  it('rollt nicht zu einem Knopf, der den Fokus nur vom Antippen hat', () => {
+    // jsdom hält jeden Fokus für sichtbar; ein Browser tut es nach einem Tipp nur bei Feldern.
+    const button = () => screen.getByRole('button', { name: 'Bestellung' });
+    const { rerender } = render(show(false));
+    const matches = Element.prototype.matches;
+    vi.spyOn(button(), 'matches').mockImplementation(function (this: Element, selector) {
+      return selector !== ':focus-visible' && matches.call(this, selector);
+    });
+    button().focus();
+    fieldTop = 40;
+
+    rerender(show(true));
+
+    expect(said()).toHaveLength(1);
+    expect(revealed).toEqual([]);
   });
 
   it('rollt nicht, wenn sie das Feld nicht verdeckt', () => {
