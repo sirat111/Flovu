@@ -29,10 +29,10 @@ Eine kurze Netz-Störung hält die Image-Prüfung nicht mehr an. Testdaten trage
 - [x] Bricht das Laden des Vergleichs-Images ab, versucht es die Image-Prüfung insgesamt dreimal; danach nennt die Meldung den Grund und ob es am Netz, an der Registry, an Docker oder am Verweis im Dockerfile liegt; was beim nächsten Versuch gleich bliebe, wiederholt sie nicht
 - [x] Ein echter Fund der Image-Prüfung wird nie wiederholt und nie verdeckt
 - [x] `FLOVU_PORT` gilt für alle `serve:…:throwaway`-Befehle; ein ungültiger Wert hält an, bevor ein Container startet
-- [ ] Mobilnummern in Code und Testdaten stammen nur aus Bereichen, die die Bundesnetzagentur für Medienproduktionen reserviert; `pnpm check:traces` meldet jede andere (offen: zwei Dateien, siehe Schritt 5)
+- [x] Mobilnummern in Code und Testdaten stammen nur aus Bereichen, die die Bundesnetzagentur für Medienproduktionen reserviert; `pnpm check:traces` meldet jede andere
 - [x] Das Datenwörterbuch nennt jede Tabelle, die eine Migration anlegt; eine neue ohne Eintrag macht die Prüfkette rot
 - [x] `pnpm typecheck` prüft auch Werkzeuge und Hooks; was noch fehlt, steht als Liste in `tsconfig.tools.json`, die nur kürzer werden darf
-- [ ] `tools/` und `.claude/hooks` haben ein einheitliches Format in der Prüfkette
+- [x] `tools/` und `.claude/hooks` haben ein einheitliches Format in der Prüfkette
 - [x] Das Cockpit nimmt nur lokale Adressen an
 
 ## Team
@@ -49,14 +49,15 @@ Eine kurze Netz-Störung hält die Image-Prüfung nicht mehr an. Testdaten trage
 2. `FLOVU_PORT` an die Wegwerf-Befehle durchreichen, mit Eingabeprüfung.
 3. Mobilnummern durch reservierte ersetzen, Regel in `pnpm check:traces`.
 4. Datenwörterbuch berichtigen und ergänzen, Test gegen die Migrationen; veraltete Sätze in `packages/modules/README.md` und `vitest.config.ts`.
-5. Zwei Ausnahmen der Nummern-Regel auflösen, sobald dort niemand mehr arbeitet: `packages/modules/voice/test/fallback-agent-spec.test.ts` und `apps/web-staff/src/today/day-search.test.ts`; danach die Liste `STILL_OPEN` in `tools/process-traces/phone-numbers.mjs` löschen.
+5. Die zwei letzten Ausnahmen der Nummern-Regel ersetzt, die Liste der Ausnahmen gelöscht.
 6. Typprüfung für `tools/` und `.claude/hooks` (`tsconfig.tools.json`), Teil von `pnpm typecheck` und der Kurzprüfung. Nur Kommentare mit Typen, kein geändertes Verhalten. Dauer: rund 2 s.
 7. Cockpit: Anfragen nur unter `localhost` und `127.0.0.1` mit dem eigenen Port, sonst 403 ohne Inhalt; eine unlesbare Anfrage ergibt 400.
-8. Einheitliches Format als eigener Schritt, sobald niemand sonst in diesen Ordnern arbeitet: 187 Dateien. In `.prettierignore` wird aus `.claude/` dann `.claude/*` und `!.claude/hooks/`; die vier Zeilen zu `tools/` entfallen, dafür kommt `tools/cockpit/index.html` hinein. `tools/merge-gate/merge-gate.test.mjs` erwartet dort `.claude/` und zieht mit.
-9. Ausgenommene Ordner typisieren und aus der Liste streichen. Heute stehen dort: `.claude/hooks/lib/main-folder.mjs` und `session-state.mjs`, dazu in `tools/`: `backup-demo`, `cockpit`, `db-guard`, `deploy-check`, `doc-budget`, `lint-limits`, `pilot-db`, `proxy-check`, `restore-check`, `risikotests`, `server-check`, `work-packages`. Tests bleiben ausgenommen.
+8. Einheitliches Format für `tools/` und `.claude/hooks` als eigener Commit, 194 Skripte nachweislich ohne geändertes Verhalten (vorher und nachher gleich, wenn Leerraum und Kommentare entfallen). `.prettierignore` nimmt nur noch `tools/cockpit/index.html` aus. Fünf Werkzeug-Dateien lagen danach über der Größengrenze und sind zerlegt.
+9. **Offen, eigenes Paket:** ausgenommene Ordner typisieren und aus der Liste streichen. Heute stehen dort: `.claude/hooks/lib/main-folder.mjs` und `session-state.mjs`, dazu in `tools/`: `backup-demo`, `cockpit`, `db-guard`, `deploy-check`, `doc-budget`, `lint-limits`, `pilot-db`, `proxy-check`, `restore-check`, `risikotests`, `server-check`, `work-packages`. Tests bleiben ausgenommen.
 10. Aus der Prüfung eingearbeitet: `pnpm check:image` und `pnpm image:serve` laden das geprüfte Image nie nach (`--pull never`), Meldungen von Docker verlieren Zugangsdaten in Adressen, die Nummern-Regel liest auch `e2e/`, eine Änderung am Datenwörterbuch startet die Prüfkette; Datenwörterbuch an sieben älteren Stellen berichtigt.
 11. Drei Tests zu gleichzeitigen Änderungen (Angebote, Angebot am Telefon) zählen nur noch das Warten aufeinander; vorher machte ein kurzes Warten auf andere Testdateien sie manchmal rot.
-12. Drei Fragen in `docs/open-questions.md` ergänzen, sobald die Datei frei ist: Q112 um `operator_accounts` und `operator_price_list_versions`, Q10 um die Frist für `print_jobs`, Q98 um Adresse und Telefon in `tenants`.
+12. Q10, Q98 und Q112 in `docs/open-questions.md` ergänzt.
+13. Startet Docker einen Prüf-Container nicht, endet die Image-Prüfung mit Grund und nächstem Schritt, statt es wie einen Fund zu melden. Änderungen an `docs/betrieb-ernstfall.md` und `docs/entwicklung.md` starten die Prüfkette, weil Tests sie lesen.
 
 **Vorschlag (nicht umgesetzt):** `.claude/rules/typescript.md` verlangt für jeden Cast eine Begründung, sagt aber nichts über Casts in JSDoc-Kommentaren der Werkzeuge. Dort festlegen, ob sie ohne Begründung erlaubt sind.
 
