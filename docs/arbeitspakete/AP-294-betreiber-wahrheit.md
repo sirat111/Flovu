@@ -59,7 +59,7 @@ Zweite Hälfte von „Vor dem Einschalten des Betreiber-Bereichs“. Der Bereich
 
 ## Braucht von Sirat
 
-- Vorführung bestätigen; Nachträge zu ADR 0069 und 0075 annehmen oder ablehnen.
+- Vorführung bestätigen. Die Nachträge zu ADR 0069 und 0075 sind seit dem 2026-12-26 angenommen.
 - Vor dem Einschalten (Q116) entscheiden: Soll auch das Ende nach 15 Minuten ohne Handlung vorher angesagt werden? Soll „Zugriff beenden“ mit offener Eingabe erst nachfragen?
 
 ## Ergebnis

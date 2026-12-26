@@ -57,7 +57,7 @@ Bestellung und Zettel → Notfall-Agent → Rückweg-Warnung → Doku.
 
 ## Braucht von Sirat
 
-1. **Ja zum Nachtrag 2026-12-26 in [ADR 0068](../decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md)** (Notfall-Agent, Fassung 2) und zum Nachtrag 2026-12-26 in [ADR 0070](../decisions/0070-angebot-mit-nummer.md) (Rechnung der Wartestellen).
+1. **Erledigt am 2026-12-26:** Sirats Ja zum Nachtrag in [ADR 0068](../decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md) (Notfall-Agent, Fassung 2) und zum Nachtrag in [ADR 0070](../decisions/0070-angebot-mit-nummer.md) (Rechnung der Wartestellen).
 2. **Mergen** des Pull Requests.
 3. **Nach dem Ausliefern:** die neue Fassung des Notfall-Agenten veröffentlichen und einen Testanruf machen (Reihenfolge unten).
 

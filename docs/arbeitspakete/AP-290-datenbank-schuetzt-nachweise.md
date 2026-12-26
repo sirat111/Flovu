@@ -58,8 +58,8 @@ Bisher war nur die App selbst ausgesperrt. Danach lehnt die Datenbank Ändern, L
 
 ## Braucht von Sirat
 
-- **Ja zu den Rückroll-Ausnahmen:** `pnpm check:migrations` verlangt sie für 10 neue Trigger und einen Entzug von Rechten. Begründung je Zeile in Migration 0076: Die vorige App-Fassung fügt in diese Tabellen nur an und schreibt weiter. Empfehlung: ja.
-- **Ja zu zwei Nachträgen** vom 2026-12-26: [ADR 0069](../decisions/0069-betreiber-bereich-abrechnung-und-provision.md) (Schutz auch vor der Wartungsrolle) und [ADR 0066](../decisions/0066-kundeneintrag-und-loeschweg.md) (zwei Indizes, bisher bewusst weggelassen). Empfehlung: ja.
+- **Erledigt am 2026-12-26, Sirats Ja zu den Rückroll-Ausnahmen:** `pnpm check:migrations` verlangt sie für 10 neue Trigger und einen Entzug von Rechten. Begründung je Zeile in Migration 0076: Die vorige App-Fassung fügt in diese Tabellen nur an und schreibt weiter.
+- **Erledigt am 2026-12-26, Sirats Ja zu zwei Nachträgen:** [ADR 0069](../decisions/0069-betreiber-bereich-abrechnung-und-provision.md) (Schutz auch vor der Wartungsrolle) und [ADR 0066](../decisions/0066-kundeneintrag-und-loeschweg.md) (zwei Indizes, bisher bewusst weggelassen).
 - **Zur Kenntnis, nichts entschieden:** Muss später doch etwas aus einem Nachweis weichen, braucht das eine eigene Migration. Betroffen sind Q10 und Q112 (Fristen, Löschen eines Restaurants nach Vertragsende), Q46 (Zonenbezug) und S3 (Freitext im Kassenabschluss); siehe ADR 0069, Nachtrag Punkt 6.
 
 ## Ergebnis
