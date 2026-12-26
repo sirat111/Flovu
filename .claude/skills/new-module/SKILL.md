@@ -19,12 +19,11 @@ Module sind Sichten auf den Kern. Sie hängen nur von `core`, `schemas` und `db`
 packages/modules/<name>/
 ├── package.json          name: @fluvo/module-<name>
 ├── tsconfig.json         erweitert die Basis-Konfiguration
-└── src/
-    ├── index.ts          einzige öffentliche Schnittstelle: register<Name>Module(ctx)
-    ├── handlers.ts       Reaktionen auf Kern-Events
-    ├── routes.ts         Fastify-Routen des Moduls (falls nötig)
-    ├── providers/        Adapter für externe Anbieter (falls nötig)
-    └── *.test.ts
+├── src/
+│   ├── index.ts          einzige öffentliche Schnittstelle: register<Name>Module(ctx)
+│   ├── handlers.ts       Reaktionen auf Kern-Events
+│   └── providers/        Adapter für externe Anbieter (falls nötig)
+└── test/                 *.test.ts und *.db.test.ts
 ```
 
 `package.json` — Abhängigkeiten ausschließlich:
@@ -43,19 +42,18 @@ Dazu nur externe Bibliotheken, die das Modul selbst braucht (z. B. das SDK seine
 
 ## Anbindung
 
-```ts
-export function registerKitchenModule(ctx: ModuleContext) {
-  ctx.events.on('order.created', handlers.onOrderCreated);
-  ctx.events.on('order.advanced', handlers.onOrderAdvanced);
-  ctx.http.register(routes, { prefix: '/kitchen' });
-}
-```
+Vorbild ist das gebaute Druck-Modul: [`packages/modules/printing/src/index.ts`](../../../packages/modules/printing/src/index.ts). Der `ModuleContext` (`packages/core/src/event-registry.ts`) kennt genau zwei Wege:
+
+- `ctx.events.on(<Ereignis>, handler)`: Der Handler bekommt die Transaktion des Restaurants und das Ereignis (ADR 0056).
+- `ctx.timers.every(<Takt>)`: wiederkehrende Arbeit je Restaurant.
+
+Angemeldet wird das Modul an einer Stelle, `createModuleRegistry` in `apps/api/src/modules.ts`, unter seinem Schlüssel (`<NAME>_MODULE_KEY`). Routen meldet kein Modul an: Sie liegen in `apps/api/src/routes/` und rufen das Modul auf, Vorbild `cloudprnt.ts`.
 
 - Lesen: über Abfragen des Kerns bzw. `withTenant`.
 - Ändern: ausschließlich über Kern-Befehle (`advanceOrder`, …). Ein Modul schreibt nie direkt in `orders` oder `order_events`.
 - Eigene Tabellen des Moduls: mit `tenant_id` und RLS (Skill `fluvo-multi-tenant`), Migration in `packages/db`.
 - Braucht Modul A etwas von Modul B: Das ist ein Zeichen, dass die Information in den Kern gehört oder als Kern-Event fehlt.
-- Jede Route und jeder Handler prüft das Entitlement (`hasEntitlement(tenant, '<name>')`). Ohne Freischaltung: Route antwortet 404, Handler tut nichts.
+- Entitlement: Für jeden Handler fragt der Verteiler des Kerns `hasEntitlement(tx, tenantId, moduleKey)` (`packages/core/src/entitlement.ts`, heute immer `true`, ADR 0056 Punkt 7), für eine Route und einen Takt fragt niemand: Dort prüft das Modul bzw. die Route selbst. Ohne Freischaltung: Route antwortet 404, Handler und Takt tun nichts.
 - Event-Handler sind idempotent — Events können nach einem Absturz erneut zugestellt werden.
 
 ## Tests

@@ -42,7 +42,7 @@ Du denkst dabei an die Menschen, die flovu tatsächlich bedienen: die Annahme-Pe
 - Symbol-Knopf ohne `aria-label`; Symbol nicht `aria-hidden`.
 - Falsches ARIA: `aria-label` ohne Rolle, `role` überschreibt native Semantik, `aria-expanded`/`aria-controls` fehlen.
 - Überschriften-Ebene übersprungen; Seitenstruktur ohne `<main>`, `<nav>`, `<h1>`.
-- Dynamische Meldung ohne Live-Region („Offline — 3 Aktionen warten", Server hat Aktion abgelehnt).
+- Dynamische Meldung ohne Live-Region („Keine Verbindung", neue Bestellung, Server hat Aktion abgelehnt).
 - Positiver `tabIndex`; Fokus-Reihenfolge folgt nicht dem Ablauf (Bestellart → Artikel → Angaben → Zeit → Anlegen).
 - Layout bricht bei 200 % Zoom oder Textvergrößerung; Hauptknopf rutscht aus dem Bild.
 - `prefers-reduced-motion` ignoriert; etwas blinkt dauerhaft.

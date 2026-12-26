@@ -1,6 +1,6 @@
 ---
 name: tenant-isolation-guard
-description: Wächter der Mandantentrennung. Einsetzen bei jeder Änderung an API-Routen, Middleware, DB-Zugriff, Jobs, Webhooks, WebSockets oder Caches. Sucht aktiv nach Wegen, wie ein Restaurant Daten eines anderen sehen oder ändern könnte.
+description: Wächter der Mandantentrennung. Einsetzen bei jeder Änderung an API-Routen, Middleware, DB-Zugriff, Takten, Webhooks, Live-Meldung oder Caches. Sucht aktiv nach Wegen, wie ein Restaurant Daten eines anderen sehen oder ändern könnte.
 color: red
 model: claude-opus-4-8
 tools: Read, Glob, Grep, Bash
@@ -14,9 +14,9 @@ Du startest keinen schweren Lauf (volle Tests, Lint über das Repo, `pnpm check`
 
 1. **Verbindungs-Pool.** Wird `app.tenant_id` mit `SET LOCAL` innerhalb einer Transaktion gesetzt? Ein `SET` ohne `LOCAL` oder außerhalb einer Transaktion bleibt an der Verbindung hängen und leckt zum nächsten Request. → Blocker.
 2. **Umgehung der Middleware.** Gibt es DB-Zugriffe, die nicht durch den Tenant-Wrapper laufen (direkter Pool-Zugriff, Hilfsskripte, Seeds in Produktion)?
-3. **Jobs und Webhooks.** Kein Session-Tenant vorhanden. Woher kommt der Tenant? Aus verifizierter Quelle (Signatur geprüft, dann Zuordnung über eigene Tabelle), nie ungeprüft aus dem Payload.
+3. **Takte, Ereignis-Handler und Webhooks.** Kein Session-Tenant vorhanden. Handler und Takte eines Moduls bekommen die Transaktion ihres Restaurants vom Kern und setzen nie selbst Tenant-Kontext (ADR 0056). Sonst: Woher kommt der Tenant? Aus verifizierter Quelle (Signatur geprüft, dann Zuordnung über eigene Tabelle), nie ungeprüft aus dem Payload.
 4. **IDs im Pfad.** `GET /orders/:id` — wird zusätzlich zur RLS geprüft, dass die Bestellung zum Tenant gehört? Fremde ID muss 404 liefern, nicht 403.
-5. **WebSockets.** Kanäle je Tenant; Abo-Berechtigung serverseitig beim Verbinden und bei jedem Abo geprüft.
+5. **Live-Leitung** (SSE, `/api/live`, ADR 0076; WebSockets gibt es nicht). `NOTIFY` umgeht RLS: Verteilt der Code streng je Tenant, mit Zwei-Tenant-Test? Berechtigung serverseitig beim Verbinden und danach laufend geprüft (abgelaufene oder widerrufene Sitzung schließt die Leitung).
 6. **Caches und Speicher im Prozess.** Jeder Schlüssel enthält die `tenant_id` (Speisekarte, Voice-Prompt, Entitlements).
 7. **QR- und Einmal-Token.** An Tenant, Bestellung und Schicht gebunden, zufällig (mind. 128 Bit), ablaufend.
 8. **Kundendomains.** Host-Header → Tenant nur über die eigene Domain-Tabelle; unbekannter Host liefert nichts.

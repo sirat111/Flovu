@@ -1,6 +1,6 @@
 ---
 name: fluvo-multi-tenant
-description: Mandantentrennung in fluvo — tenant_id, Fastify-Middleware, PostgreSQL Row-Level-Security mit SET LOCAL, Drizzle-Muster, DB-Rollen, Zwei-Tenant-Test. Laden bei neuen Tabellen, Routen, Jobs, Webhooks oder WebSocket-Kanälen.
+description: Mandantentrennung in fluvo — tenant_id, Fastify-Middleware, PostgreSQL Row-Level-Security mit SET LOCAL, Drizzle-Muster, DB-Rollen, Zwei-Tenant-Test. Laden bei neuen Tabellen, Routen, Takten, Webhooks oder Änderungen an der Live-Meldung.
 ---
 
 # Mandantentrennung
@@ -105,8 +105,8 @@ DB-Tests laufen **nur** über `pnpm test:db` gegen echtes PostgreSQL in Docker, 
 | Voice-Webhook | Signatur prüfen → Agent-/Nummern-ID des Anbieters → eigene Zuordnungstabelle |
 | Zahlungs-Webhook | Signatur prüfen → Zahlungs-ID → eigene Tabelle |
 | CloudPRNT | Geräte-Token → `devices` → Tenant |
-| pg-boss-Job | `tenantId` im Job-Payload, vom Kern gesetzt |
-| WebSocket | Sitzung beim Verbinden; Kanalname enthält Tenant, Abo serverseitig geprüft |
+| Takt im Server | `listTenants` nennt nur Kennungen, `runTenant` arbeitet je Restaurant über `scope.transaction` |
+| Live-Leitung (ADR 0076) | Sitzung beim Verbinden; `createTenantSignals` verteilt streng je Tenant |
 
 Nie aus einem ungeprüften Feld im Request-Body.
 
