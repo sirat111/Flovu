@@ -10,7 +10,7 @@ import { useOverviewCallbacks, type OverviewCallbacks } from '../callbacks/use-o
 import { PrintStatusNotes, printNoteButtonsIn } from '../printing/PrintStatusNotes';
 import { useHoldPrintSaid } from '../printing/print-said';
 import { knownPrintStatus, type PrintStatusView } from '../printing/use-print-status';
-import { ackFailureOverList } from './needs-ack';
+import { ackFailureOverList, ackLaneKey } from './needs-ack';
 import { NowBar } from './NowBar';
 import { useServerClock } from './order-clock';
 import { OrderColumns } from './OrderColumns';
@@ -56,6 +56,7 @@ import {
   urlWithOrder,
   urlWithoutOrder,
 } from './order-url';
+import { useTapPause } from '../use-tap-pause';
 
 // Übersicht: offene Bestellungen in Spalten, darunter der Fuß „Erledigt heute: N“ (Prototyp
 // annahme-uebersicht; die erledigten Bestellungen selbst zeigt die Seite „Heute“). Lädt beim Öffnen, auf
@@ -367,6 +368,19 @@ export function OrdersView({
     toastShown: toast !== null,
     onDismissToast: dismissToast,
   });
+
+  const { open: callbackOpen, undone } = callbackLayer;
+  useTapPause(
+    [
+      selected?.id,
+      layer?.kind,
+      layer?.target.id,
+      callbackOpen,
+      undone,
+      lock.acknowledgingId,
+    ].join(),
+    ackLaneKey(state.kind === 'ready' ? state.list.orders : NO_ORDERS, callbacks?.view.open),
+  );
 
   const covered = sheetOpen || layer !== null || callbackLayer.open;
   useEffect(() => {

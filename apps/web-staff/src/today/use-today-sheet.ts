@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { isOwnStepBack, whenSettled } from '../new-order/use-sheet-history';
 import { readOrderIdFromUrl, urlWithOrder, urlWithoutOrder } from '../orders/order-url';
 import { printNoteButtonsIn } from '../printing/PrintStatusNotes';
+import { useTapPause } from '../use-tap-pause';
 import { viewFromPath } from '../view-url';
 
 // Welches Detailblatt auf „Heute“ offen ist, über die Adresse wie in der Übersicht: `/heute?order=<uuid>`
@@ -48,6 +49,7 @@ export function useTodaySheet(
     const id = readOrderIdFromUrl();
     return id === null ? null : { id, orderNumber: null };
   });
+  useTapPause(selected?.id ?? '');
   // Die Bestellung, auf deren Knopf der Fokus nach dem Schließen zurückgeht.
   const returnIdRef = useRef<string | null>(selected?.id ?? null);
   // Der Knopf, der das Blatt geöffnet hat; `null` beim Öffnen über die Adresse.

@@ -20,11 +20,12 @@ export function extrasSearch(sheet: Locator): Locator {
   return sheet.getByRole('searchbox', { name: 'Extra suchen' });
 }
 
-// Klappt die Liste auf; sie muss dafür zu sein. Danach steht der Fokus im Suchfeld.
+// Klappt die Liste auf; sie muss dafür zu sein. Danach steht der Fokus im Suchfeld. Mit der Taste: Ein Tipp gleich nach
+// dem, der das Blatt an derselben Stelle öffnete, gälte als Doppeltipp und zählte nicht (Tipp-Schutz).
 export async function expandExtras(sheet: Locator): Promise<void> {
   const toggle = extrasToggle(sheet);
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await toggle.click();
+  await toggle.press('Enter');
   await expect(extrasCollapse(sheet)).toHaveAttribute('aria-expanded', 'true');
   await expect(extrasSearch(sheet)).toBeFocused();
 }

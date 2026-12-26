@@ -4,11 +4,12 @@ Pfade meinen `apps/web-staff/src/`. Zielgerät: Android-Tablet quer (gemessen 12
 
 ## Tipp-Schutz für Blätter (`new-order/use-sheet-tap-guard.ts`)
 
-Ein Blatt erscheint, während der Finger noch liegt; der zweite Tipp eines Doppeltipps träfe sonst einen Knopf, den niemand gesehen hat. Der Hook wird von den Blättern in `new-order/`, `amend/` und `owner/` genutzt.
+Ein Blatt erscheint, während der Finger noch liegt; der zweite Tipp eines Doppeltipps träfe sonst einen Knopf, den niemand gesehen hat. Der Hook wird von den Blättern in `new-order/` und `owner/` genutzt, auch beim Ändern einer Bestellung.
 
 - **Modale Blätter nutzen `useSheetTapGuard`:** `onPointerDown` an Schleier **und** Blatt; jeder Klick-Handler (auch Schleier und kleine Knöpfe wie „× entfernen“) fragt zuerst `counts(event)`.
 - **Regel der Reihe nach:** (1) der zweite Klick einer Folge (`detail > 1`) zählt nie, vor allen Ausnahmen; (2) Tastatur (`detail 0`) zählt; (3) `pointerId < 0` zählt — Klick einer Bedienhilfe ohne Antippen; (4) `detail 1` zählt nur, wenn seit dem Einhängen ein `pointerdown` im Blatt kam. Keine Zeitsperre. Regeln 1–3 gibt es als `countsWithoutTap` — wiederverwenden, nicht nachbauen.
 - **Bewusst kein `isPrimary`-Filter und kein Abgleich der Zeiger-ID** zwischen `pointerdown` und `click`: liegt der Handballen zuerst auf oder liefert der Browser beim Klick eine andere ID, wären alle Knöpfe still tot. Dieses Aussperren wiegt schwerer als der Grenzfall „zweiter Finger berührt das Blatt“.
+- **Hülle, Übersicht, „Heute“, „Ändern“ und „Neue Bestellung“ nutzen `useTapPause` (`use-tap-pause.ts`):** Wechselt ein Tipp, was offen ist (Ansicht, Schritt, Blatt, Ebene), zählt an derselben Stelle ein Tipp nicht, der dem vorigen binnen 400 ms folgt oder binnen 300 ms nach dem Wechsel kommt, und nirgends einer, den der Browser als Folgeklick zählt (`detail` > 1; nicht auf Knöpfen mit `data-tap-moves`). Eine neue Ebene muss in diesen Schlüssel; was von selbst wechselt, und Mengen gehören nicht hinein, sonst gehen schnelle Tipps verloren. Rückt eine Reihe nach (zweiter Schlüssel, heute die Spalte „Quittieren“ samt den Rückruf-Zetteln darüber), zählt 300 ms lang kein Tipp auf Knöpfe mit `data-tap-moves`, gleich wo und auch ohne Tipp davor; was nur hinten dazukommt oder wegfällt, hält nichts auf. Die 300 ms rechnen bis zum Aufsetzen des Fingers, nicht bis zum Klick beim Abheben. Alles andere, Tastatur und Bedienhilfe wirken sofort. Der Hook sitzt oberhalb von allem, was mit `key` neu einhängt, sonst kennt er den Tipp davor nicht. Tests tippen mit `test/finger-tap.ts`.
 
 ## Vorschlagslisten (`new-order/use-box-tap.ts`)
 

@@ -10,7 +10,7 @@ import {
   type Request,
   type Response,
 } from '@playwright/test';
-import { expandExtras } from './extras-liste.js';
+import { expandExtras, extrasCollapse, extrasSearch, extrasToggle } from './extras-liste.js';
 
 // Stücke im Positionsblatt im echten Browser gegen den echten Server: Das Blatt zieht alle Positionen eines
 // Gerichts als einzelne Stücke zusammen, jedes Stück bekommt eigene Größe, Extras und Notiz, und beim
@@ -231,10 +231,11 @@ async function ticketWithFunghi(page: Page, quantity: number): Promise<QuoteAmou
 }
 
 async function openFirstLine(page: Page): Promise<void> {
+  // Taste statt Tipp: Der nächste Tipp trifft sofort das Blatt (Tipp-Schutz).
   await ticket(page)
     .getByRole('button', { name: /: Extras und Notiz$/ })
     .first()
-    .click();
+    .press('Enter');
   await expect(sheet(page)).toBeVisible();
 }
 
@@ -547,6 +548,16 @@ test.describe('Annahme · Positionsblatt: Stücke', () => {
       await sheet(page).getByRole('button', { name: 'Stück 2 entfernen' }).tap();
       await expect(sheet(page).getByRole('heading', { name: 'Stücke (2)' })).toBeVisible();
       await expect(piece(page, 1)).toBeFocused();
+    });
+
+    test('ein Tipp klappt die Extras auf, der Fokus steht im Suchfeld', async ({ page }) => {
+      await signIn(page, seed);
+      await ticketWithFunghi(page, 1);
+      await openFirstLine(page);
+
+      await extrasToggle(sheet(page)).tap();
+      await expect(extrasCollapse(sheet(page))).toHaveAttribute('aria-expanded', 'true');
+      await expect(extrasSearch(sheet(page))).toBeFocused();
     });
   });
 

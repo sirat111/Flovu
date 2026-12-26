@@ -396,7 +396,8 @@ async function addFunghiAndWaitForSum(page: Page): Promise<void> {
 // Schritt „Kunde“ (Prototyp): „Weiter: Kunde“ im Zettel, falls er noch nicht offen ist.
 async function toCustomerStep(page: Page): Promise<void> {
   const next = page.getByRole('button', { name: /^Weiter: Kunde$/ });
-  if ((await next.count()) > 0) await next.click();
+  // Taste statt Tipp: „Bestellung anlegen“ folgt sofort (Tipp-Schutz).
+  if ((await next.count()) > 0) await next.press('Enter');
   await expect(page.getByRole('heading', { name: 'Kunde' })).toBeVisible();
 }
 

@@ -138,6 +138,7 @@ import {
   useAmendSubmit,
   type LatestRead,
 } from './use-amend-submit';
+import { useTapPause } from '../use-tap-pause';
 
 // Ansicht „Bestellung ändern“ (Prototyp annahme-bestellung, `?amend=`; FA-11, ADR 0022): Karte und Zettel
 // über der Übersicht, Kopf mit „Übersicht“ und Bestellnummer, darunter wie im Prototyp Bestellart und, bei
@@ -811,6 +812,7 @@ function AmendEditor({
     onShowAreaChoice,
   });
   const { noticeOpen } = savedNotice;
+  useTapPause([submission.kind, step, sheetOpen, noticeOpen].join());
 
   // „Weiter ändern“, Escape und die Zurück-Geste schließen die Rückfrage gleich: Der Fokus geht dorthin, wo es weitergeht.
   const keepEditing = () => {

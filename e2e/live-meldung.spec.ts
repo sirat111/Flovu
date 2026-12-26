@@ -11,7 +11,7 @@ import {
   type Response,
 } from '@playwright/test';
 import { expandExtras } from './extras-liste.js';
-import { ackButton, acknowledgeAll, inject } from './live-aufbau.js';
+import { ackButton, acknowledgeAll, inject, tapOnceSeen } from './live-aufbau.js';
 
 // Live-Meldung der Annahme im echten Browser gegen den echten Server (ADR 0076): zwei angemeldete Tablets desselben
 // Restaurants. Eine KI-Bestellung und ein Rückruf-Zettel kommen über das Einspeis-Kommando herein (dieselben Kern-Befehle
@@ -367,7 +367,7 @@ test.describe('Annahme · Live-Meldung', () => {
       await pollLive(() => activeLoops(b.page)).toBeGreaterThan(0);
 
       // Quittieren auf A: der Server entscheidet, B zieht ohne Zutun nach, der Ton endet dort.
-      await ackButton(a.page).click();
+      await tapOnceSeen(ackButton(a.page));
       await pollLive(() => b.live.ringing).toBe(0);
       await pollLive(() => activeLoops(b.page)).toBe(0);
       await pollLive(async () => (await readAudio(b.page)).loopStops).toBeGreaterThan(0);
@@ -636,7 +636,8 @@ test.describe('Annahme · Live-Meldung', () => {
           layer: sheet,
           close: async () => {
             await sheet.getByRole('button', { name: 'Zurück' }).click();
-            await sheet.getByRole('button', { name: 'Schließen' }).click();
+            // „Schließen“ steht jetzt genau dort: Ein Klick im selben Augenblick gälte als Doppeltipp, die Taste nicht.
+            await sheet.getByRole('button', { name: 'Schließen' }).press('Enter');
           },
         },
         {
@@ -703,11 +704,12 @@ test.describe('Annahme · Live-Meldung', () => {
       try {
         await page.setViewportSize({ width, height: 640 });
         await acknowledgeEverything(page, a.live);
+        // Taste statt Tipp: Die Karte liegt danach an derselben Stelle (Tipp-Schutz).
         await page
           .getByRole('banner')
           .getByRole('group', { name: 'Neue Bestellung' })
           .getByRole('button', { name: /Abholung/ })
-          .click();
+          .press('Enter');
         await page
           .getByRole('tabpanel')
           .getByRole('button', { name: /^23 Pizza Funghi \(erfunden\), groß / })

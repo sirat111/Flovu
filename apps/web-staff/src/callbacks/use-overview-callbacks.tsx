@@ -131,19 +131,22 @@ function OutdatedSaid({
   );
 }
 
-// Jemand anders hat den Zettel erledigt, dessen Zeile den Fokus hatte: Er geht an das Nächste.
+// Jemand anders hat den Zettel erledigt, dessen Zeile den Fokus hatte: Er geht an das Nächste. Mit der Tastatur rollt es
+// ins Bild, sonst wäre der Fokus nicht zu sehen (WCAG 2.4.7); nach einem Tipp springt die Seite nicht weg.
 function useRowFocus(
   open: CallbackTicketsView['open'] | undefined,
   focusNext: (options?: FocusOptions) => void,
 ): (hadFocus: boolean) => void {
-  const lostRef = useRef(false);
+  const lostRef = useRef<FocusOptions | null>(null);
   useEffect(() => {
     const lost = lostRef.current;
-    lostRef.current = false;
-    if (lost) focusNext({ preventScroll: true });
+    lostRef.current = null;
+    if (lost !== null) focusNext(lost);
   }, [open, focusNext]);
   return useCallback((hadFocus: boolean) => {
-    if (hadFocus) lostRef.current = true;
+    // Die Zeile steht hier noch im Baum und hat den Fokus noch.
+    const byKeyboard = document.activeElement?.matches(':focus-visible') === true;
+    if (hadFocus) lostRef.current = { preventScroll: !byKeyboard };
   }, []);
 }
 
@@ -202,6 +205,7 @@ export function useOverviewCallbacks({
   const undoId = view?.undoTicket?.ticket_id ?? null;
   const lostFocusRef = useRef(false);
   const reopenedRef = useRef<string | null>(null);
+  const [undone, setUndone] = useState(0);
   useEffect(() => {
     const lost = lostFocusRef.current;
     const reopened = reopenedRef.current;
@@ -258,6 +262,7 @@ export function useOverviewCallbacks({
             key={undoId}
             onUndo={() => {
               reopenedRef.current = undoId;
+              setUndone((count) => count + 1);
               view.undo();
             }}
             onExpired={view.commit}
@@ -273,6 +278,8 @@ export function useOverviewCallbacks({
   const outdatedSince = offline ? null : (view?.unknownSince ?? null);
   return {
     open: sheet !== null,
+    // Wie oft jemand „Rückgängig“ angetippt hat; geht die Meldung von selbst, zählt das nicht.
+    undone,
     waiting: waitingOf(view, outdatedSince !== null),
     section: view && (
       <OverviewSection
