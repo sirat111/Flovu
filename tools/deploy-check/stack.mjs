@@ -59,6 +59,7 @@ import {
   throwawayTotpKey,
 } from '../server-check/stack-plan.mjs';
 import { findBash, posix, scriptSearchPath } from './bash.mjs';
+import { buildImages, digestOf, TAGS } from './release-images.mjs';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
 assertNoLegacyEnv(process.env);
@@ -76,15 +77,6 @@ const PUBLIC_HOST = 'app.deploy-check.test';
 // Eigener Name des Betreiber-Bereichs (ADR 0071 Punkt 1), ebenso erfunden.
 const OPERATOR_HOST = 'betrieb.deploy-check.test';
 const VERSIONS = { A: `deploy-check-a-${suffix}`, B: `deploy-check-b-${suffix}` };
-const TAGS = {
-  A: 'fluvo-app:deploy-check-a',
-  B: 'fluvo-app:deploy-check-b',
-  C: 'fluvo-app:deploy-check-c',
-  D: 'fluvo-app:deploy-check-d',
-  E: 'fluvo-app:deploy-check-e',
-  ops: 'fluvo-ops:deploy-check',
-  backup: 'fluvo-backup:deploy-check',
-};
 
 // Attrappe der Zertifikatsstelle im Netz des Türstehers; der Name in caServer ist ihr Name in diesem Netz.
 const CA = {
@@ -100,7 +92,6 @@ const THROWAWAY_ISSUER = 'flovu-wegwerf-zertifikat';
 // Aussteller des Zertifikats, das der Türsteher ohne strenge SNI zeigt, wenn er für einen Namen keines hat.
 const SUBSTITUTE_ISSUER = 'TRAEFIK DEFAULT CERT';
 
-const BUILD_TIMEOUT_MS = 1_800_000;
 // Erstes Deployment: Datenbank und Probe richten sich ein, bevor gesichert wird.
 const WAIT_SECONDS = 300;
 const SCRIPT_TIMEOUT_MS = 1_800_000;
@@ -162,53 +153,6 @@ function compose(release, args, options) {
 }
 
 // --- Aufbau ----------------------------------------------------------------------------------------
-
-async function buildImages() {
-  const builds = [
-    ['app', TAGS.A, ['--build-arg', `FLOVU_APP_VERSION=${VERSIONS.A}`]],
-    ['app', TAGS.B, ['--build-arg', `FLOVU_APP_VERSION=${VERSIONS.B}`]],
-    ['ops', TAGS.ops, []],
-    ['backup', TAGS.backup, []],
-  ];
-  for (const [target, tag, extra] of builds) {
-    console.log(`…      Image ${tag} bauen`);
-    await run(['build', '--target', target, ...extra, '-t', tag, ROOT], {
-      timeoutMs: BUILD_TIMEOUT_MS,
-    });
-  }
-  // Fassung C: das Programm von B, das startet, aber nie antwortet — die Gesundheitsprüfung schlägt fehl.
-  const context = join(state.tmp, 'broken-app');
-  mkdirSync(context);
-  writeFileSync(
-    join(context, 'Dockerfile'),
-    `FROM ${TAGS.B}\nCMD ["node", "-e", "setInterval(() => {}, 3600000)"]\n`,
-  );
-  console.log(`…      Image ${TAGS.C} bauen (nie gesund)`);
-  await run(['build', '-t', TAGS.C, context], { timeoutMs: BUILD_TIMEOUT_MS });
-  // Fassungen D und E: das Programm von B, je mit eigenem Digest — genug Fassungen, damit deploy.sh aufräumt.
-  for (const name of ['D', 'E']) {
-    const dir = join(state.tmp, `app-${name}`);
-    mkdirSync(dir);
-    writeFileSync(join(dir, 'Dockerfile'), `FROM ${TAGS.B}\nLABEL flovu.deploy-check="${name}"\n`);
-    console.log(`…      Image ${TAGS[name]} bauen`); // fluvo-pii-ok: Name eines Wegwerf-Images
-    await run(['build', '-t', TAGS[name], dir], { timeoutMs: BUILD_TIMEOUT_MS });
-  }
-}
-
-// `<repo>@sha256:…` eines lokalen Images. Ohne containerd-Bildspeicher haben lokal gebaute Images keinen.
-async function digestOf(tag) {
-  const out = await run(['image', 'inspect', '--format', '{{json .RepoDigests}}', tag]);
-  const repo = tag.slice(0, tag.indexOf(':'));
-  const digests = JSON.parse(out.stdout.trim()) ?? [];
-  const match = digests.find((entry) => new RegExp(`^${repo}@sha256:[0-9a-f]{64}$`).test(entry));
-  if (match === undefined) {
-    fail(
-      `${tag}: kein lokaler Digest — Docker mit containerd-Bildspeicher nötig ` +
-        '(daemon.json: "features": {"containerd-snapshotter": true}).',
-    );
-  }
-  return match;
-}
 
 async function ageRecipient() {
   // Der private Schlüssel landet nur in dieser Ausgabe und wird verworfen; die Sicherungen sind Wegwerf.
@@ -286,13 +230,13 @@ async function setUp() {
   state.serverEnv = posix(join(state.tmp, 'server.env'));
   writeFileSync(state.serverEnv, envText(serverEnvValues));
 
-  const ops = await digestOf(TAGS.ops);
-  const backup = await digestOf(TAGS.backup);
+  const ops = await digestOf(run, TAGS.ops);
+  const backup = await digestOf(run, TAGS.backup);
   state.images.ops = ops;
   state.images.backup = backup;
   for (const name of ['A', 'B', 'C', 'D', 'E']) {
     const file = posix(join(state.tmp, `release-${name}.env`));
-    state.images[name] = await digestOf(TAGS[name]);
+    state.images[name] = await digestOf(run, TAGS[name]);
     writeFileSync(
       file,
       envText({
@@ -987,7 +931,7 @@ process.once('SIGTERM', onSignal);
 
 try {
   state.tmp = mkdtempSync(join(tmpdir(), 'fluvo-deploy-check-'));
-  await buildImages();
+  await buildImages({ run, root: ROOT, tmp: state.tmp, versions: VERSIONS });
   await setUp();
   // Jeder Schritt baut auf dem vorigen auf; nach einem Befund ist der Rest nicht mehr aussagekräftig.
   const steps = [

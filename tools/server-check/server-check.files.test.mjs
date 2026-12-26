@@ -8,10 +8,10 @@ import {
   deployFiles,
   journaldFindings,
   legacyNameFindings,
-  pgHbaFindings,
   secretsExampleFindings,
-  serverTraefikFindings,
 } from './server-check.mjs';
+import { pgHbaFindings } from './pg-hba-check.mjs';
+import { serverTraefikFindings } from './proxy-routes-check.mjs';
 import { expectOnly, naming } from './findings.test-support.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');

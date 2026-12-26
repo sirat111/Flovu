@@ -3,14 +3,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  deployFiles,
   domainBindingFindings,
   hostNameFindings,
-  operatorAllowComposeFindings,
   operatorRouteFindings,
   serverDynamicFindings,
   templateCommentFindings,
-} from './server-check.mjs';
+} from './proxy-routes-check.mjs';
+import { deployFiles, operatorAllowComposeFindings } from './server-check.mjs';
 import { expectOnly, naming } from './findings.test-support.mjs';
 
 // Bindung des Türstehers an die Domain: Test- und Produktions-Adresse liegen unter derselben Domain und

@@ -83,6 +83,8 @@ describe('the operator account command in the program image', () => {
   });
 
   it('is started in the built program image by the image check', () => {
-    expect(read('tools/image-check/cli.mjs')).toMatch(/apps\/api\/ops\/operator-account\.ts/);
+    expect(read('tools/image-check/failed-start-cases.mjs')).toMatch(
+      /apps\/api\/ops\/operator-account\.ts/,
+    );
   });
 });
