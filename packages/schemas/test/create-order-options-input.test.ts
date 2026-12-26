@@ -18,6 +18,9 @@ const OPTION_IDS = Array.from(
   (_, i) => `aaaaaaaa-aaaa-4aaa-8aaa-0000000000${String(i).padStart(2, '0')}`,
 );
 
+const FIRST = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000000';
+const SECOND = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001';
+
 const base = {
   order_type: 'pickup',
   channel: 'voice',
@@ -39,10 +42,8 @@ describe('CreateOrderItemSchema — option_ids', () => {
   });
 
   it('accepts a position with one or several option_ids (UUIDs)', () => {
-    expect(CreateOrderInputSchema.safeParse(withItem([OPTION_IDS[0]!])).success).toBe(true);
-    expect(
-      CreateOrderInputSchema.safeParse(withItem([OPTION_IDS[0]!, OPTION_IDS[1]!])).success,
-    ).toBe(true);
+    expect(CreateOrderInputSchema.safeParse(withItem([FIRST])).success).toBe(true);
+    expect(CreateOrderInputSchema.safeParse(withItem([FIRST, SECOND])).success).toBe(true);
   });
 
   it('accepts exactly 10 option_ids but rejects 11 (upper bound)', () => {
@@ -51,16 +52,12 @@ describe('CreateOrderItemSchema — option_ids', () => {
   });
 
   it('accepts distinct option_ids but rejects a duplicated option_id', () => {
-    expect(
-      CreateOrderInputSchema.safeParse(withItem([OPTION_IDS[0]!, OPTION_IDS[1]!])).success,
-    ).toBe(true);
-    expect(
-      CreateOrderInputSchema.safeParse(withItem([OPTION_IDS[0]!, OPTION_IDS[0]!])).success,
-    ).toBe(false);
+    expect(CreateOrderInputSchema.safeParse(withItem([FIRST, SECOND])).success).toBe(true);
+    expect(CreateOrderInputSchema.safeParse(withItem([FIRST, FIRST])).success).toBe(false);
   });
 
   it('accepts uuid option_ids but rejects a non-uuid entry', () => {
-    expect(CreateOrderInputSchema.safeParse(withItem([OPTION_IDS[0]!])).success).toBe(true);
+    expect(CreateOrderInputSchema.safeParse(withItem([FIRST])).success).toBe(true);
     expect(CreateOrderInputSchema.safeParse(withItem(['not-a-uuid'])).success).toBe(false);
   });
 

@@ -97,7 +97,10 @@ describe('AmendPage: changed bon after saving', () => {
 
   it('one copy out and one waiting still counts as in the kitchen', async () => {
     const { api } = changedBonApi();
-    const { done } = await saved([{ copy_label: 'station', print: 'out' }, PENDING[1]!], api);
+    const { done } = await saved(
+      [{ copy_label: 'station', print: 'out' }, ...PENDING.slice(1)],
+      api,
+    );
 
     expect(textOf(done)).toContain(OFFER);
   });

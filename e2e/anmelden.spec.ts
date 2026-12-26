@@ -88,10 +88,13 @@ test.describe('Annahme · Anmelden', () => {
   test.beforeAll(() => {
     seed = seedAndRead();
     const counters = seed.people.filter((person) => person.role === 'annahme');
-    if (counters.length < 2) throw new Error('mindestens zwei Annahme-Personen nötig');
     // Eigene Person für den Sperr-Pfad, damit der Glückspfad nicht gesperrt wird.
-    happy = counters[0]!;
-    locked = counters[1]!;
+    const [first, second] = counters;
+    if (first === undefined || second === undefined) {
+      throw new Error('mindestens zwei Annahme-Personen nötig');
+    }
+    happy = first;
+    locked = second;
   });
 
   test('ohne Code: Einrichtungsbildschirm statt Personenliste (axe)', async ({ page }) => {

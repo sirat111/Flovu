@@ -32,13 +32,14 @@ async function answerStart(body: ReadableStream<Uint8Array>): Promise<string> {
     text += decoder.decode(part, { stream: true });
     bytes += part.length;
   }
-  // Damit die Verbindung frei wird.
+  // Damit die Verbindung frei wird; was von der Antwort zählt, ist schon gelesen.
   await reader.cancel().catch(() => undefined);
   return text;
 }
 
 async function isCounted(response: Response): Promise<boolean> {
   if (response.status < 200 || response.status > 299) {
+    // Damit die Verbindung frei wird; das Ergebnis steht mit dem Status fest.
     await response.body?.cancel().catch(() => undefined);
     return false;
   }

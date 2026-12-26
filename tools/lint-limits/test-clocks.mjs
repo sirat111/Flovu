@@ -1,7 +1,7 @@
 // Bremse gegen Tests, die auf einem vollen Rechner rot werden, obwohl nichts kaputt ist. Ein Test hat genau eine Uhr:
 // seine Zeitgrenze in Vitest oder Playwright, die nur einen Hänger melden soll. Gemeldet werden die Muster, die eine
 // zweite mitbringen; Umwege über Hüllen und Variablen (`promisify(execFile)`, `const options = …`) sieht die Regel nicht.
-const TEST_FILES = [
+export const TEST_FILES = [
   '**/*.test.{ts,tsx,mjs}',
   '**/*.test-support.{ts,tsx,mjs}',
   '**/test/**/*.{ts,tsx,mjs}',
