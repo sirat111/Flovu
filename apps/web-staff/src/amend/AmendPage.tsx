@@ -814,8 +814,7 @@ function AmendEditor({
     onDone: savedNotice.done,
     onShowAreaChoice,
   });
-  const { noticeOpen } = savedNotice;
-  useTapPause([submission.kind, step, sheetOpen, noticeOpen].join());
+  useTapPause([submission.kind, step, sheetOpen, savedNotice.noticeOpen].join());
 
   // „Weiter ändern“, Escape und die Zurück-Geste schließen die Rückfrage gleich: Der Fokus geht dorthin, wo es weitergeht.
   const keepEditing = () => {
@@ -825,7 +824,7 @@ function AmendEditor({
   const closeSheetByBack = () => (sheetGroup !== null ? positionSheet.onDone() : keepEditing());
   useEditorNavigation({
     sheetOpen,
-    noticeOpen,
+    noticeOpen: savedNotice.noticeOpen,
     backRef,
     logoRef,
     onCoverChange,
