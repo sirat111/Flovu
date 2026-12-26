@@ -1,23 +1,31 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { statusForRejection } from '../src/http-result.js';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { afterEach, describe, expect, it } from 'vitest';
+import { CreateOrderResultSchema, type CreateOrderResult } from '@fluvo/schemas';
+import { checkOutcome, sendOutcome } from '../src/http-result.js';
 
-// `total_changed` (ADR 0070 Punkt 1) ist eine erwartbare Ablehnung mit eigenem Inhalt — der neuen Summe — und geht
-// deshalb als 409 mit dem typisierten Ergebnis hinaus. Die Zuordnung steht ausdruecklich in `statusForRejection` und
-// haengt nicht am `default`: Aendert jemand den Rueckfall, bleibt dieser Code bei 409 und verliert seine Summe nicht.
+// `total_changed` (ADR 0070 Punkt 1) ist eine erwartbare Ablehnung mit eigenem Inhalt, der neuen Summe. Nur eine Antwort
+// mit 409 trägt sie hinaus; bei jedem anderen Status bliebe allein der Code übrig, und der Aufrufer könnte die neue
+// Summe nicht vorlesen.
 
-describe('statusForRejection — total_changed', () => {
-  it('answers 409', () => {
-    expect(statusForRejection('total_changed')).toBe(409);
-  });
+let app: FastifyInstance | undefined;
+afterEach(async () => {
+  await app?.close();
+  app = undefined;
+});
 
-  it('names total_changed in its own case, not through the default', () => {
-    const source = readFileSync(new URL('../src/http-result.ts', import.meta.url), 'utf8');
-    const start = source.indexOf('export function statusForRejection');
-    expect(start).toBeGreaterThanOrEqual(0);
-    const body = source.slice(start, source.indexOf('\n}\n', start));
-    const ownCase = body.indexOf("case 'total_changed':");
-    expect(ownCase).toBeGreaterThanOrEqual(0);
-    expect(ownCase).toBeLessThan(body.indexOf('default:'));
+async function answerTo(result: CreateOrderResult) {
+  app = Fastify({ logger: false });
+  app.get('/', (_request, reply) =>
+    sendOutcome(reply, checkOutcome(result, CreateOrderResultSchema), 201),
+  );
+  return app.inject({ method: 'GET', url: '/' });
+}
+
+describe('sendOutcome — total_changed', () => {
+  it('answers 409 and carries the new total', async () => {
+    const response = await answerTo({ ok: false, error: 'total_changed', total_cents: 2350 });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ ok: false, error: 'total_changed', total_cents: 2350 });
   });
 });
