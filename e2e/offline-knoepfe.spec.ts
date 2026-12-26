@@ -406,7 +406,7 @@ test.describe('Annahme · Übersicht: Befehle bei Ausfall', () => {
     await overview(page)
       .getByRole('region', { name: 'Jetzt' })
       .getByRole('button', { name: /^Quittieren/ })
-      .click({ force: true });
+      .dispatchEvent('click');
     await expect(toast(page)).toHaveText(OFFLINE_REASON);
 
     await comeBack(context, page);

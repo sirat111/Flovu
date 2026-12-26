@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AmendOrderOutcome } from '../api/orders';
+import { ADDRESS_MISSING_TEXT } from './amend-ticket';
+import { fingerTap } from '../../test/finger-tap';
 import { historySettled } from '../../test/history-settle';
 import {
   NUMBER,
@@ -115,6 +117,23 @@ describe('saving', () => {
     expect(page.onLeave).not.toHaveBeenCalled();
     expect(page.onShowAreaChoice).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: 'Änderung verwerfen?' })).toBeNull();
+  });
+
+  it('the second tap of a double tap on „Weiter ändern“ saves nothing', async () => {
+    const page = renderPage();
+    const view = await opened();
+    await changeOnce(view);
+    fireEvent.click(within(view).getByRole('button', { name: 'Abbrechen' }));
+    const back = within(await discardSheet()).getByRole('button', { name: 'Weiter ändern' });
+    const first = { detail: 1, x: 700, y: 700, atMs: 1000 };
+
+    fingerTap(back, first);
+    fingerTap(saveButton(view), { ...first, detail: 2, atMs: 1200 });
+    expect(page.onSend).not.toHaveBeenCalled();
+
+    fingerTap(saveButton(view), { ...first, atMs: 2000 });
+    await waitFor(() => expect(page.onSend).toHaveBeenCalledTimes(1));
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
   });
 
   it('a tap on a blocked save says why and sends nothing', async () => {
@@ -533,6 +552,34 @@ describe('leaving', () => {
       expect(screen.queryByRole('dialog', { name: 'Änderung verwerfen?' })).toBeNull(),
     );
     await waitFor(() => expect(focused()).toBe(next));
+  });
+
+  // „Änderung speichern“ tritt genau an die Stelle von „Weiter“.
+  it('the second tap of a double tap on „Weiter: Adresse“ does not try to save', async () => {
+    const customer = detail().customer;
+    if (customer === null) throw new Error('Kunde fehlt');
+    renderPage({
+      order: detail({
+        order_type: 'pickup',
+        delivery: null,
+        customer: { ...customer, address: null },
+      }),
+    });
+    const view = await opened();
+    fireEvent.click(
+      within(within(view).getByRole('group', { name: 'Bestellart' })).getByRole('button', {
+        name: /Lieferung/,
+      }),
+    );
+    const next = await within(view).findByRole('button', { name: 'Weiter: Adresse' });
+    const first = { detail: 1, x: 700, y: 700, atMs: 1000 };
+    fingerTap(next, first);
+    const status = listen();
+    fingerTap(saveButton(view), { ...first, detail: 2, atMs: 1200 });
+    expect(status.heard()).toEqual([]);
+
+    fingerTap(saveButton(view), { ...first, atMs: 2000 });
+    expect(status.heard()).toEqual([ADDRESS_MISSING_TEXT]);
   });
 
   it('„Abbrechen“ with a change and „Verwerfen“ leaves to the overview, not to the choice', async () => {

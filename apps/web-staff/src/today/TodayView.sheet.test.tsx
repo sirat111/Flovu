@@ -16,6 +16,7 @@ import type {
 } from '../api/orders';
 import { TodayView } from './TodayView';
 import { isNewOrderSheetEntry } from '../new-order/use-sheet-history';
+import { fingerTap } from '../../test/finger-tap';
 import { historySettled } from '../../test/history-settle';
 import { POSITION_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 
@@ -341,6 +342,20 @@ describe('TodayView: Blatt schließen', () => {
     if (!(scrim instanceof HTMLElement)) throw new Error('Schleier fehlt');
     fireEvent.click(scrim);
 
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('schließt nicht mit dem zweiten Tipp des Doppeltipps, der es geöffnet hat', async () => {
+    renderToday();
+    const first = { detail: 1, x: 700, y: 400, atMs: 1000 };
+    fingerTap(await openButton('4106'), first);
+    const dialog = screen.getByRole('dialog');
+    const close = within(dialog).getByRole('button', { name: 'Schließen' });
+    fingerTap(close, { ...first, detail: 2, atMs: 1200 });
+    expect(screen.queryByRole('dialog')).toBe(dialog);
+
+    // Ein Tipp an anderer Stelle zählt sofort.
+    fingerTap(close, { ...first, x: 1200, atMs: 1300 });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 

@@ -177,7 +177,8 @@ type OrderTypeLabel = 'Lieferung' | 'Abholung';
 // Öffnet „Neue Bestellung“ über den Kopfknopf der Bestellart. Danach steht der Fokus im Suchfeld.
 async function openNewOrder(page: Page, typeLabel: OrderTypeLabel): Promise<void> {
   const group = page.getByRole('banner').getByRole('group', { name: 'Neue Bestellung' });
-  await group.getByRole('button', { name: new RegExp(typeLabel) }).click();
+  // Taste statt Tipp: Die Karte liegt danach an derselben Stelle (Tipp-Schutz).
+  await group.getByRole('button', { name: new RegExp(typeLabel) }).press('Enter');
   await expect(page).toHaveURL(/\/neu$/);
   await expect(searchBox(page)).toBeFocused();
 }

@@ -186,7 +186,8 @@ function placeField(page: Page): Locator {
 // Schritt „Kunde und Adresse“ über „Weiter“ im Zettel, falls er noch nicht offen ist.
 async function toAddressStep(page: Page): Promise<void> {
   const next = page.getByRole('button', { name: /^Weiter: Kunde und Adresse$/ });
-  if ((await next.count()) > 0) await next.click();
+  // Taste statt Tipp: „Bestellung anlegen“ folgt sofort (Tipp-Schutz).
+  if ((await next.count()) > 0) await next.press('Enter');
   await expect(placeField(page)).toBeVisible();
 }
 

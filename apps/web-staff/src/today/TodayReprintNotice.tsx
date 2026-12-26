@@ -16,6 +16,7 @@ import { needsAcknowledgement } from '../orders/needs-ack';
 import { useWriteLock } from '../operator/write-lock';
 import { useNoticeHeldBack } from '../orders/use-detail-reprint';
 import type { DetailState } from './sheet-state';
+import { useTapPause } from '../use-tap-pause';
 
 // Offener Pflicht-Hinweis im Blatt der Seite „Heute“ (ADR 0022 Punkt 9), mit demselben Dialog wie die Übersicht. Er
 // liegt über dem Blatt, das so lange inert ist (`inert`). Nach einer protokollierten Wahl lädt das Blatt neu; der eben
@@ -146,6 +147,7 @@ export function useTodayReprint(
     silent === null &&
     !isUnrecorded &&
     (decided?.read !== order || notice.notice_seq > decided.seq);
+  useTapPause(String(open));
   const onExpiredChange = useNoticeHeldBack(open);
   useFocusWhenClosed(open, headingRef);
   const sayText = (text: string) => setSaid((last) => ({ id: (last?.id ?? 0) + 1, text }));

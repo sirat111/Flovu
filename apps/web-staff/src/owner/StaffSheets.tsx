@@ -25,7 +25,7 @@ import { SheetHeadRow } from '../SheetHead';
 import { useUnsavedGuard, type UnsavedGuard } from './use-unsaved-guard';
 
 // Blätter der Seite „Mitarbeiter und Geräte“ (Prototyp inhaber-mitarbeiter). Jedes Blatt hält nur seine Eingaben;
-// ob etwas gilt, sagt der Server, und die Seite schließt das Blatt nach einem Erfolg. Ein PIN lebt nur im
+// ob etwas gilt, sagt der Server, und die Seite schließt das Blatt nach einem Erfolg. Eine PIN lebt nur im
 // Arbeitsspeicher dieses Blatts, wird nie angezeigt und ist beim Senden schon aus dem Zustand genommen. Der
 // Geräte-Code steht nur im offenen Blatt und ist mit ihm weg.
 

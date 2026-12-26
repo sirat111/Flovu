@@ -6,6 +6,7 @@ import type {
   ReprintDecisionBody,
   ReprintNotice,
 } from '@fluvo/schemas';
+import { fingerTap } from '../../test/finger-tap';
 import { historySettled } from '../../test/history-settle';
 import { formatCents } from '../orders/format';
 import type { OrderChangedBonApi, ReprintDecisionOutcome } from '../api/order-changed-bon';
@@ -76,7 +77,7 @@ function decisionApi(
   return { api, recordReprintDecision, requestChangedBon };
 }
 
-async function saved(
+async function readyToSave(
   notice: ReprintNotice | undefined,
   api: OrderChangedBonApi,
   afterSave = detail({ total_cents: 3961, current_revision: 2 }),
@@ -104,6 +105,11 @@ async function saved(
   fireEvent.click(moreOf(view));
   await within(view).findByText(euro(3961));
   await waitFor(() => expect(saveButton(view).getAttribute('aria-disabled')).toBeNull());
+  return { page, view };
+}
+
+async function saved(...args: Parameters<typeof readyToSave>) {
+  const { page, view } = await readyToSave(...args);
   fireEvent.click(saveButton(view));
   const heading = await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
   const done = heading.closest('section');
@@ -265,6 +271,27 @@ describe('AmendPage: mandatory reprint notice after saving', () => {
     await act(async () => settle({ status: 'recorded' }));
 
     expect(recordReprintDecision).toHaveBeenCalledTimes(1);
+  });
+
+  it('the second tap of a double tap on „Speichern“ makes no choice, that on a choice does not leave the page', async () => {
+    const first = { detail: 1, x: 700, y: 700, atMs: 1000 };
+    const { api, recordReprintDecision } = decisionApi();
+    const { view, page } = await readyToSave(AMOUNT, api);
+    // Die Antwort des Servers kommt zwischen den beiden Tipps.
+    await act(async () => fingerTap(saveButton(view), first));
+    const dialog = screen.getByRole('alertdialog');
+    const print = within(dialog).getByRole('button', { name: 'Drucken' });
+    fingerTap(print, { ...first, detail: 2, atMs: 1200 });
+    expect(recordReprintDecision).not.toHaveBeenCalled();
+
+    const choice = { ...first, y: 560, atMs: 2000 };
+    await act(async () => fingerTap(print, choice));
+    expect(recordReprintDecision).toHaveBeenCalledTimes(1);
+    const done = await screen.findByRole('button', { name: 'Fertig' });
+    fingerTap(done, { ...choice, detail: 2, atMs: 2200 });
+    expect(page.onDone).not.toHaveBeenCalled();
+    fingerTap(done, { ...choice, atMs: 3000 });
+    expect(page.onDone).toHaveBeenCalledTimes(1);
   });
 
   it('busy: says it like the offer, stays open and retries with the same key', async () => {

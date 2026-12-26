@@ -127,7 +127,8 @@ async function openPositionSheet(page: Page): Promise<Locator> {
 // Rückfrage „Trotzdem anlegen“: Schritt „Kunde“, Name leer gelassen.
 async function openCreateSheet(page: Page): Promise<Locator> {
   const next = page.getByRole('button', { name: /^Weiter: Kunde$/ });
-  if ((await next.count()) > 0) await next.tap();
+  // Taste statt Tipp: „Bestellung anlegen“ folgt sofort (Tipp-Schutz).
+  if ((await next.count()) > 0) await next.press('Enter');
   await expect(page.getByRole('textbox', { name: /^Name/ })).toHaveValue('');
   await page.getByRole('button', { name: 'Bestellung anlegen' }).tap();
   const sheet = page.getByRole('dialog');

@@ -79,6 +79,7 @@ import {
 import { useReloadAnnouncement } from './pwa/AppVersionNote';
 import { SaidRegion } from './SaidRegion';
 import { TodayView } from './today/TodayView';
+import { useTapPause } from './use-tap-pause';
 import { pathForView, viewFromPath, type ShellView } from './view-url';
 
 // Angemeldete Hülle der Annahme (Prototyp annahme-uebersicht, `header.top`): Kopf mit Wortmarke,
@@ -125,6 +126,14 @@ function viewAtPath(locked: boolean): ShellView {
   if (wanted !== 'new' || !locked) return wanted;
   window.history.replaceState(null, '', pathForView('orders'));
   return 'orders';
+}
+
+// Der zweite Tipp eines Doppeltipps bedient nicht schon die neue Ansicht, etwa das Blatt nach „In der Übersicht
+// bearbeiten“.
+function useShellView(locked: boolean) {
+  const [view, setView] = useState<ShellView>(() => viewAtPath(locked));
+  useTapPause(view);
+  return [view, setView] as const;
 }
 
 // Im Betreiber-Zugriff gibt es keine Bereichswahl: Das Logo führt in den Inhaber-Bereich.
@@ -610,7 +619,7 @@ export function Shell({
   const sessionExpiredWhileShown = useCallback(() => {
     if (shellMountedRef.current) onSessionExpiredRef.current();
   }, []);
-  const [view, setView] = useState<ShellView>(() => viewAtPath(orderingLocked));
+  const [view, setView] = useShellView(orderingLocked);
   // Meldungen der Hülle. Jede ist ein neuer Textknoten (fortlaufender Schlüssel), damit auch eine
   // Wiederholung angesagt wird.
   const [notes, setNotes] = useState<{
@@ -719,7 +728,7 @@ export function Shell({
       setView(next);
       if (next !== 'orders') setCovered(false);
     },
-    [closeDraft],
+    [closeDraft, setView],
   );
 
   const show = useCallback(

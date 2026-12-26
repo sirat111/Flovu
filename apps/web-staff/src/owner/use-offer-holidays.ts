@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { OwnerOfferHoliday } from '@fluvo/schemas';
 import type { AddHolidayOutcome, OfferCommandOutcome, OwnerOffersApi } from '../api/owner-offers';
+import { useWorkHold } from '../pwa/work-holds';
 import {
   addedText,
   cleanLabel,
@@ -140,6 +141,17 @@ async function sendHolidayAdd(
   return outcome;
 }
 
+// Bricht ab, sobald der Inhaber die Seite verlässt.
+function useAbortOnLeave(): RefObject<AbortController | null> {
+  const abortRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    abortRef.current = controller;
+    return () => controller.abort();
+  }, []);
+  return abortRef;
+}
+
 // `holidays`: die zuletzt geladene Liste; zeigt sie den gehaltenen Tag, ist dessen Schlüssel erledigt. `why`: der
 // Sperrgrund der Seite (ohne Verbindung, Server gestört); er gilt für jeden Weg des Absendens, auch für Enter.
 export function useOfferHolidays(
@@ -151,19 +163,16 @@ export function useOfferHolidays(
   const [form, setForm] = useState<HolidayForm>(EMPTY);
   const [busy, setBusy] = useState<HolidayBusy>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  // Ein Neuladen nähme die Eingabe weg oder ließe offen, ob der Tag eingetragen ist.
+  useWorkHold(busy !== null || form.date !== '' || form.label !== '');
   // Sofort gesetzt, nicht erst nach dem Zeichnen: Ein Doppeltipp sendet nur einmal.
   const busyRef = useRef(false);
   const keyRef = useRef<Held | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const abortRef = useAbortOnLeave();
   const waitRef = useRef(inputs.wait);
   useEffect(() => {
     waitRef.current = inputs.wait;
   });
-  useEffect(() => {
-    const controller = new AbortController();
-    abortRef.current = controller;
-    return () => controller.abort();
-  }, []);
   useEffect(() => {
     const held = keyRef.current;
     if (held !== null && holidays?.some((h) => h.holiday_date === held.date) === true) {

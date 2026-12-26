@@ -22,6 +22,7 @@ import { Shell, type ShellProps } from './Shell';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore } from './new-order/use-drafts-store';
 import { POSITION_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
+import { fingerTap } from '../test/finger-tap';
 
 // Testhilfe: die Hülle mit eigenem Entwurfsspeicher, wie ihn in der App die App hält.
 function ShellWithDrafts(props: Omit<ShellProps, 'drafts'>) {
@@ -338,6 +339,24 @@ describe('Shell: „In der Übersicht bearbeiten“', () => {
     const overviewSheet = await screen.findByRole('dialog', { name: 'Bestellung 7106' });
     const heading = within(overviewSheet).getByRole('heading', { name: 'Bestellung 7106' });
     await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  // Das neue Blatt liegt genau dort, wo das alte lag.
+  it('bedient mit dem zweiten Tipp des Doppeltipps nicht schon das Blatt der Übersicht', async () => {
+    window.history.replaceState(null, '', '/heute');
+    renderShell();
+    const first = { detail: 1, x: 700, y: 400, atMs: 1000 };
+
+    const dialog = await openTodaySheet('7106');
+    fingerTap(within(dialog).getByRole('button', { name: 'In der Übersicht bearbeiten' }), first);
+    const overviewSheet = screen.getByRole('dialog');
+    expect(overviewSheet).not.toBe(dialog);
+    const close = within(overviewSheet).getByRole('button', { name: 'Schließen' });
+    fingerTap(close, { ...first, detail: 2, atMs: 1200 });
+    expect(screen.queryByRole('dialog')).toBe(overviewSheet);
+
+    fingerTap(close, { ...first, x: 1200, atMs: 1300 });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('hält Kopf und Leiste inert, solange das Blatt der Übersicht offen ist', async () => {

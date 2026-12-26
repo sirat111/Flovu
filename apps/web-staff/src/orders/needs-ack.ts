@@ -27,3 +27,14 @@ export function laterInAckLane(orders: readonly AckLaneItem[], id: string): read
   const ids = orders.filter(needsAcknowledgement).map((o) => o.id);
   return ids.slice(ids.indexOf(id) + 1);
 }
+
+// Was aufs Quittieren wartet, der Reihe nach, für den Tipp-Schutz (`useTapPause`): Fällt eine weg, rücken die übrigen
+// nach, in der Leiste „Jetzt“ und in der Spalte. Die Knöpfe dort tragen `data-tap-moves`. Über der Spalte stehen die
+// Rückruf-Zettel (`callers`): Kommt oder geht einer, verschiebt sie sich als Ganzes.
+export function ackLaneKey(
+  orders: readonly AckLaneItem[],
+  callers: readonly { readonly ticket_id: string }[] = [],
+): string {
+  const waiting = orders.filter(needsAcknowledgement).map((o) => o.id);
+  return waiting.length === 0 ? '' : `${callers.map((c) => c.ticket_id).join()};${waiting.join()}`;
+}
