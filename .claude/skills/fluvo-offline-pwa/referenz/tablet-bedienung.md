@@ -4,11 +4,12 @@ Pfade meinen `apps/web-staff/src/`. Zielgerät: Android-Tablet quer (gemessen 12
 
 ## Tipp-Schutz für Blätter (`new-order/use-sheet-tap-guard.ts`)
 
-Ein Blatt erscheint, während der Finger noch liegt; der zweite Tipp eines Doppeltipps träfe sonst einen Knopf, den niemand gesehen hat. Der Hook wird von den Blättern in `new-order/`, `amend/` und `owner/` genutzt.
+Ein Blatt erscheint, während der Finger noch liegt; der zweite Tipp eines Doppeltipps träfe sonst einen Knopf, den niemand gesehen hat. Der Hook wird von den Blättern in `new-order/` und `owner/` genutzt, auch beim Ändern einer Bestellung.
 
 - **Modale Blätter nutzen `useSheetTapGuard`:** `onPointerDown` an Schleier **und** Blatt; jeder Klick-Handler (auch Schleier und kleine Knöpfe wie „× entfernen“) fragt zuerst `counts(event)`.
 - **Regel der Reihe nach:** (1) der zweite Klick einer Folge (`detail > 1`) zählt nie, vor allen Ausnahmen; (2) Tastatur (`detail 0`) zählt; (3) `pointerId < 0` zählt — Klick einer Bedienhilfe ohne Antippen; (4) `detail 1` zählt nur, wenn seit dem Einhängen ein `pointerdown` im Blatt kam. Keine Zeitsperre. Regeln 1–3 gibt es als `countsWithoutTap` — wiederverwenden, nicht nachbauen.
 - **Bewusst kein `isPrimary`-Filter und kein Abgleich der Zeiger-ID** zwischen `pointerdown` und `click`: liegt der Handballen zuerst auf oder liefert der Browser beim Klick eine andere ID, wären alle Knöpfe still tot. Dieses Aussperren wiegt schwerer als der Grenzfall „zweiter Finger berührt das Blatt“.
+- **Hülle, Übersicht, „Heute“ und „Ändern“ nutzen `useTapPause` (`use-tap-pause.ts`):** Ändert sich, was offen ist (Ansicht, Schritt, Blatt, Ebene), zählt der zweite Tipp eines Doppeltipps nicht, beim Öffnen wie beim Schließen. Ein einzelner Tipp anderswo, Tastatur und Bedienhilfe wirken sofort. Eine neue Ebene dort muss in den Schlüssel, den die Seite übergibt; was von selbst verschwindet, gehört nicht hinein, sonst gehen schnelle Tipps verloren. Tests tippen mit `test/finger-tap.ts`.
 
 ## Vorschlagslisten (`new-order/use-box-tap.ts`)
 

@@ -56,6 +56,7 @@ import {
   urlWithOrder,
   urlWithoutOrder,
 } from './order-url';
+import { useTapPause } from '../use-tap-pause';
 
 // Übersicht: offene Bestellungen in Spalten, darunter der Fuß „Erledigt heute: N“ (Prototyp
 // annahme-uebersicht; die erledigten Bestellungen selbst zeigt die Seite „Heute“). Lädt beim Öffnen, auf
@@ -367,6 +368,9 @@ export function OrdersView({
     toastShown: toast !== null,
     onDismissToast: dismissToast,
   });
+
+  const { open: callbackOpen, undone } = callbackLayer;
+  useTapPause([selected?.id, layer?.kind, layer?.target.id, callbackOpen, undone].join());
 
   const covered = sheetOpen || layer !== null || callbackLayer.open;
   useEffect(() => {

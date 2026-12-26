@@ -636,7 +636,8 @@ test.describe('Annahme · Live-Meldung', () => {
           layer: sheet,
           close: async () => {
             await sheet.getByRole('button', { name: 'Zurück' }).click();
-            await sheet.getByRole('button', { name: 'Schließen' }).click();
+            // „Schließen“ steht jetzt genau dort: Ein Klick im selben Augenblick gälte als Doppeltipp, die Taste nicht.
+            await sheet.getByRole('button', { name: 'Schließen' }).press('Enter');
           },
         },
         {

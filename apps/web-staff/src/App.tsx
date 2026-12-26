@@ -34,6 +34,7 @@ import { createTransportSignal, type TransportSignal } from './connectivity/tran
 import { useConnectivity, type ConnectivityTicker } from './connectivity/use-connectivity';
 import { NO_OUTAGE_MARKS, nextOutageMarks, type OutageMarks } from './new-order/outage-marks';
 import { draftHoldsWork, newDraftId } from './new-order/order-draft';
+import { whenSettled } from './new-order/use-sheet-history';
 import {
   hasPendingSubmission,
   useDraftsStore,
@@ -1349,8 +1350,11 @@ function AppScreens({
     (state.screen === 'signin' && state.active === null) || state.screen === 'entering';
   // Auch an `state.screen`: die Zurück-Taste auf der Anmeldeseite kann die Adresse danach wieder auf
   // `/heute` oder ein Blatt stellen; beim Übergang zu „entering“ wird sie erneut zurückgesetzt.
+  // War ein Blatt offen, nimmt es beim Aushängen gerade seinen Eintrag zurück und landet auf dem der vorigen Seite:
+  // Erst dieser wird ersetzt, sonst bliebe deren Adresse stehen.
   useEffect(() => {
-    if (sessionChanges) startAtOverview();
+    if (!sessionChanges) return undefined;
+    return whenSettled(startAtOverview) ?? undefined;
   }, [sessionChanges, state.screen]);
 
   // Fokus bei jedem Flächenwechsel auf die Hauptüberschrift/den Hinweis der neuen Fläche. Der Schlüssel
