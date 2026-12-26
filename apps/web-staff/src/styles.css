@@ -939,15 +939,20 @@ html:has(.has-nav) {
   max-width: calc(100% - 2 * var(--space-3));
 }
 
-/* Die Jetzt-Leiste klebt oben; ihre Hoehe setzt die Leiste selbst als --now-height. So rollt der
-   Browser einen per Tastatur fokussierten Knopf nie unter sie (WCAG 2.4.11). */
-html {
-  scroll-padding-top: calc(var(--now-height, 0px) + var(--space-2));
-}
-
-/* Jetzt-Leiste in der Übersicht: Ränder kommen von .overview, nicht vom Baustein. */
+/* Die Jetzt-Leiste klebt oben, solange sie höchstens die halbe Fensterhöhe braucht; ihre Höhe setzt sie selbst als
+   --now-height. Bei starker Vergrößerung wäre sie höher als das Fenster und deckte die Liste zu: Dann rollt sie mit
+   (WCAG 1.4.10). Der Faktor macht aus „passt nicht“ einen Abstand weit außerhalb; einen Vergleich kennt calc() nicht.
+   svh statt dvh: Die Adressleiste des Browsers schaltet das Kleben beim Rollen nicht um. */
 .overview .now {
+  /* Ränder kommen von .overview, nicht vom Baustein. */
   margin: 0;
+  top: min(0px, (50svh - var(--now-height, 0px)) * 1000);
+}
+/* Klebt sie, rollt der Browser einen per Tastatur fokussierten Knopf nie unter sie (WCAG 2.4.11). */
+html {
+  scroll-padding-top: calc(
+    clamp(0px, (50svh - var(--now-height, 0px)) * 1000, var(--now-height, 0px)) + var(--space-2)
+  );
 }
 
 /* Wellen-Stufen im Blatt: die Welle liegt über der Liste; die Liste ist ein eigenes <ol>, damit sie

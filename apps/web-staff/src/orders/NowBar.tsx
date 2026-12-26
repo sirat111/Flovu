@@ -242,9 +242,9 @@ function AcknowledgeButton({
   );
 }
 
-// Die Leiste klebt oben und ist je nach Breite unterschiedlich hoch. Ihre Hoehe geht als
-// `--now-height` an die Seite, damit `scroll-padding-top` einen per Tastatur fokussierten Knopf nie
-// unter ihr laesst (WCAG 2.4.11).
+// Die Leiste klebt oben und ist je nach Breite unterschiedlich hoch. Ihre Höhe geht als `--now-height` an die Seite:
+// `styles.css` entscheidet damit, ob sie überhaupt klebt, und lässt einen per Tastatur fokussierten Knopf nie unter ihr
+// (WCAG 2.4.11).
 function useStickyHeight() {
   const observerRef = useRef<ResizeObserver | null>(null);
   useEffect(
