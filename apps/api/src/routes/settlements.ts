@@ -6,8 +6,8 @@ import { parseBody, sendOutcome } from '../http-result.js';
 import { commandInTenant } from '../command-in-tenant.js';
 import { actorOf, requireStaff, staffAuthOf } from '../plugins/auth.js';
 
-// STILLGELEGT (ADR 0033): fluvo kassiert vorerst nicht; diese Route ist in app.ts bewusst
-// nicht registriert. Rueckkehr = in app.ts wieder registrieren und den ruhenden HTTP-Test
+// STILLGELEGT (ADR 0033): fluvo kassiert vorerst nicht; diese Route ist in api-routes.ts bewusst
+// nicht registriert. Rueckkehr = in api-routes.ts wieder registrieren und den ruhenden HTTP-Test
 // (settlements-confirm) entsperren.
 
 // Der Kern prueft die Rolle selbst; die Rollenpruefung hier erspart nur die Transaktion.

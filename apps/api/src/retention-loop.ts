@@ -1,7 +1,7 @@
 import { RetentionPassError, type RetentionPassSummary } from '@fluvo/core';
 import type { FastifyBaseLogger } from 'fastify';
-import type { Ticker } from './dispatch-loop.js';
-import { sqlstateOf } from './sqlstate.js';
+import { createPassLoop, safelyFor, type PassLoop, type Ticker } from './pass-loop.js';
+import { sqlstateOf, withSqlstate } from './sqlstate.js';
 
 // Takt der Loeschfrist im Serverprozess (ADR 0066 Abschnitt 6, Regel 1): kein eigener Dienst, eine Schleife neben den
 // Routen wie der Verteiler. Der erste Durchlauf kommt kurz nach dem Start — bei haeufigen Neustarts liefe sonst nie
@@ -36,40 +36,9 @@ export type RetentionPassFailure =
   // Gefundene abgelaufene Ziele, die sich nicht loeschen liessen.
   | { readonly reason: 'skipped'; readonly count: number };
 
-export interface RetentionLoop {
-  start(): void;
-  stop(): Promise<void>;
-}
+export type RetentionLoop = PassLoop;
 
-// Kuerzer als beim Verteiler: Beide Schleifen enden nacheinander im Zeitbudget des Herunterfahrens. Ein abgebrochener
-// Durchlauf schadet nicht, die Durchsicht ist idempotent.
-const DEFAULT_CLOSE_TIMEOUT_MS = 2_000;
-
-// `tick` faengt jeden Fehler selbst ab (siehe `runOnce`) und wird deshalb nicht weiter behandelt.
-const timerTicker: Ticker = {
-  schedule(tick, delayMs) {
-    const handle = setTimeout(() => void tick(), delayMs);
-    return () => clearTimeout(handle);
-  },
-};
-
-// Eine Logzeile oder Meldung, deren Scheitern weder die uebrigen noch den naechsten Takt aufhaelt.
-function safely(log: FastifyBaseLogger, write: () => void): void {
-  try {
-    write();
-  } catch {
-    try {
-      log.error({ event: 'retention_log_failed' }, 'retention log line could not be written');
-    } catch {
-      // Auch die Meldung ueber den Ausfall liess sich nicht schreiben. Ein anderes Ziel als das Log gibt es hier nicht;
-      // der Takt muss trotzdem weiterlaufen.
-    }
-  }
-}
-
-function withSqlstate(sqlstate: string | undefined): { readonly sqlstate?: string } {
-  return sqlstate === undefined ? {} : { sqlstate };
-}
+const safely = safelyFor('retention');
 
 // Jeder Durchlauf schreibt eine Zeile nur mit Anzahlen, auch ohne Loeschung: Sie ist das Lebenszeichen der Durchsicht.
 function logSummary(
@@ -129,13 +98,6 @@ function logSummary(
 
 export function createRetentionLoop(options: RetentionLoopOptions): RetentionLoop {
   const { initialDelayMs, intervalMs, runPass, log, onFailure } = options;
-  const ticker = options.ticker ?? timerTicker;
-  const closeTimeoutMs = options.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS;
-
-  let started = false;
-  let stopped = false;
-  let cancelPlanned: (() => void) | undefined;
-  let running: Promise<void> | undefined;
 
   function report(failure: RetentionPassFailure): void {
     if (onFailure === undefined) return;
@@ -193,50 +155,13 @@ export function createRetentionLoop(options: RetentionLoopOptions): RetentionLoo
     logSummary(log, report, summary);
   }
 
-  async function tick(): Promise<void> {
-    cancelPlanned = undefined;
-    if (stopped) return;
-    try {
-      running = runOnce();
-      await running;
-    } finally {
-      running = undefined;
-      plan(intervalMs);
-    }
-  }
-
-  function plan(delayMs: number): void {
-    if (stopped) return;
-    cancelPlanned = ticker.schedule(tick, delayMs);
-  }
-
-  return {
-    start() {
-      if (started || stopped) return;
-      started = true;
-      plan(initialDelayMs);
-    },
-    async stop() {
-      stopped = true;
-      cancelPlanned?.();
-      cancelPlanned = undefined;
-      const current = running;
-      if (current === undefined) return;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timedOut = new Promise<boolean>((done) => {
-        timer = setTimeout(() => done(true), closeTimeoutMs);
-      });
-      const gaveUp = await Promise.race([current.then(() => false), timedOut]);
-      clearTimeout(timer);
-      if (gaveUp) {
-        // Der Durchlauf laeuft weiter, plant danach aber nichts mehr (`stopped`).
-        safely(log, () =>
-          log.warn(
-            { event: 'retention_stop_timed_out', close_timeout_ms: closeTimeoutMs },
-            'retention loop stop timed out',
-          ),
-        );
-      }
-    },
-  };
+  return createPassLoop({
+    name: 'retention',
+    log,
+    initialDelayMs,
+    intervalMs,
+    runOnce,
+    ticker: options.ticker,
+    closeTimeoutMs: options.closeTimeoutMs,
+  });
 }

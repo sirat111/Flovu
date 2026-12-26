@@ -4,6 +4,7 @@ import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 import {
   COMPLEXITY_LIMIT,
+  MAX_FILE_LINES_LIMIT,
   MAX_LINES_LIMIT,
   frozenLimitsFromResults,
   frozenOverrides,
@@ -15,7 +16,7 @@ import {
 // Regeln gelten (`__fixtures__` ist vom Lint ausgenommen und taugt deshalb nicht als Ablageort).
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const SIZE_RULES = ['complexity', 'max-lines-per-function'];
+const SIZE_RULES = ['complexity', 'max-lines-per-function', 'max-lines'];
 // Das Laden der Konfiguration samt Plugins dauert beim ersten Aufruf einige Sekunden.
 const LINT_TIMEOUT_MS = 60_000;
 // Die Probe-Dateien gehören zu keinem tsconfig; der typbasierte Parser würde sie ablehnen. Die
@@ -56,7 +57,7 @@ function describeWithLines(lines) {
 async function sizeFindings(relativePath, text, overrideConfig = []) {
   const eslint = new ESLint({
     cwd: root,
-    // Nur die beiden Größenregeln auswerten: der Test prüft die Bremse, nicht die übrigen Regeln.
+    // Nur die Größenregeln auswerten: der Test prüft die Bremse, nicht die übrigen Regeln.
     ruleFilter: ({ ruleId }) => SIZE_RULES.includes(ruleId),
     overrideConfig: [WITHOUT_TYPE_INFORMATION, ...overrideConfig],
   });
@@ -131,6 +132,93 @@ describe('size limits in the repository lint configuration', () => {
     },
     LINT_TIMEOUT_MS,
   );
+});
+
+// Eine Datei mit genau `lines` Zeilen, ohne Funktion: Leerzeilen und Kommentare zählen mit.
+function fileWithLines(lines) {
+  return [
+    '// Probe',
+    '',
+    ...Array.from({ length: lines - 2 }, (_, i) => `export const probe${i} = ${i};`),
+    '',
+  ].join('\n');
+}
+
+describe('file length limit in the repository lint configuration', () => {
+  it.each([
+    'packages/core/src/size-probe.ts',
+    'apps/web-staff/src/size-probe.tsx',
+    'tools/size-probe/size-probe.mjs',
+    '.claude/hooks/size-probe.mjs',
+  ])(
+    'reports %s one line above the limit, not at the limit',
+    async (file) => {
+      expect(await sizeFindings(file, fileWithLines(MAX_FILE_LINES_LIMIT))).toEqual([]);
+      expect(await sizeFindings(file, fileWithLines(MAX_FILE_LINES_LIMIT + 1))).toEqual([
+        'max-lines',
+      ]);
+    },
+    LINT_TIMEOUT_MS,
+  );
+
+  it.each([
+    'packages/core/test/size-probe.test.ts',
+    'tools/size-probe/size-probe.test.mjs',
+    'apps/api/demo/size-probe.ts',
+  ])(
+    'does not limit %s',
+    async (file) => {
+      expect(await sizeFindings(file, fileWithLines(MAX_FILE_LINES_LIMIT * 2))).toEqual([]);
+    },
+    LINT_TIMEOUT_MS,
+  );
+
+  it(
+    'keeps a frozen file at its frozen length',
+    async () => {
+      const file = 'packages/core/src/size-probe-frozen.ts';
+      const overrides = frozenOverrides({ [file]: { maxFileLines: MAX_FILE_LINES_LIMIT + 200 } });
+      const at = await sizeFindings(file, fileWithLines(MAX_FILE_LINES_LIMIT + 200), overrides);
+      const above = await sizeFindings(file, fileWithLines(MAX_FILE_LINES_LIMIT + 201), overrides);
+      expect([at, above]).toEqual([[], ['max-lines']]);
+    },
+    LINT_TIMEOUT_MS,
+  );
+
+  it(
+    'freezing the length of a tool script does not switch on the limits per function',
+    async () => {
+      const file = 'tools/size-probe/size-probe-frozen.mjs';
+      const overrides = frozenOverrides({ [file]: { maxFileLines: MAX_FILE_LINES_LIMIT + 200 } });
+      const text = functionWithComplexity(COMPLEXITY_LIMIT + 1).replaceAll(': number', '');
+      expect(await sizeFindings(file, text, overrides)).toEqual([]);
+      expect(() => frozenOverrides({ [file]: { complexity: COMPLEXITY_LIMIT + 5 } })).toThrow(
+        /complexity/,
+      );
+    },
+    LINT_TIMEOUT_MS,
+  );
+
+  it('rejects an entry at the general limit, so it goes once the file is split', () => {
+    expect(() =>
+      frozenOverrides({ 'apps/api/src/a.ts': { maxFileLines: MAX_FILE_LINES_LIMIT } }),
+    ).toThrow(/apps\/api\/src\/a\.ts/);
+  });
+
+  it('measures the length and renders it into the list', async () => {
+    const text = 'File has too many lines (1240). Maximum allowed is 1000.';
+    const results = [
+      {
+        filePath: join(root, 'apps', 'api', 'src', 'a.ts'),
+        messages: [{ ruleId: 'max-lines', message: text }],
+      },
+    ];
+    const frozen = frozenLimitsFromResults(results, root);
+    expect(frozen).toEqual({ 'apps/api/src/a.ts': { maxFileLines: 1240 } });
+    const source = renderFrozenLimits(frozen);
+    const loaded = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+    expect(loaded.FROZEN_LIMITS).toEqual(frozen);
+  });
 });
 
 describe('frozen limits of a single file', () => {

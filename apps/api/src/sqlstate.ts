@@ -12,3 +12,12 @@ export function sqlstateOf(error: unknown): string | undefined {
     return undefined;
   }
 }
+
+// Als Feld einer Logzeile und einer Meldung, nur wenn es einen gibt.
+export function withSqlstate(sqlstate: string | undefined): { readonly sqlstate?: string } {
+  return sqlstate === undefined ? {} : { sqlstate };
+}
+
+export function withErrorCode(sqlstate: string | undefined): { readonly errorCode?: string } {
+  return sqlstate === undefined ? {} : { errorCode: sqlstate };
+}

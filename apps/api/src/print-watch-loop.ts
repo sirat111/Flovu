@@ -1,10 +1,16 @@
 import { PRINTING_MODULE_KEY, type OverduePrintJob } from '@fluvo/module-printing';
 import { NO_ROUTE, type PrintWatchFailureType } from '@fluvo/schemas';
 import type { FastifyBaseLogger } from 'fastify';
-import type { Ticker } from './dispatch-loop.js';
 import type { ErrorReportPoint, ServerErrorContext } from './error-report/point.js';
+import {
+  createEntryGate,
+  createPassLoop,
+  safelyFor,
+  type PassLoop,
+  type Ticker,
+} from './pass-loop.js';
 import { REPORTED_JOBS_LIMIT, type PrintWatchPassResult } from './print-watch-pass.js';
-import { sqlstateOf } from './sqlstate.js';
+import { sqlstateOf, withErrorCode } from './sqlstate.js';
 
 // Waechter-Takt des Drucks im Serverprozess (Regel 1, ADR 0060): meldet jeden zu lange wartenden Bon einmal je Ursache
 // an den Meldeweg, mit Restaurant, Bestellung und vermutlicher Ursache. Ein stummer Drucker ohne wartenden Bon wird
@@ -20,40 +26,9 @@ export interface PrintWatchLoopOptions {
   readonly closeTimeoutMs?: number;
 }
 
-export interface PrintWatchLoop {
-  start(): void;
-  stop(): Promise<void>;
-}
+export type PrintWatchLoop = PassLoop;
 
-// Wie bei der Loeschfrist: Alle Schleifen enden nacheinander im Zeitbudget des Herunterfahrens. Ein abgebrochener
-// Durchlauf schadet nicht, er liest nur.
-const DEFAULT_CLOSE_TIMEOUT_MS = 2_000;
-
-// `tick` faengt jeden Fehler selbst ab (siehe `runOnce`) und wird deshalb nicht weiter behandelt.
-const timerTicker: Ticker = {
-  schedule(tick, delayMs) {
-    const handle = setTimeout(() => void tick(), delayMs);
-    return () => clearTimeout(handle);
-  },
-};
-
-// Eine Logzeile oder Meldung, deren Scheitern weder die uebrigen noch den naechsten Takt aufhaelt.
-function safely(log: FastifyBaseLogger, write: () => void): void {
-  try {
-    write();
-  } catch {
-    try {
-      log.error({ event: 'print_watch_log_failed' }, 'print watch log line could not be written');
-    } catch {
-      // Auch die Meldung ueber den Ausfall liess sich nicht schreiben. Ein anderes Ziel als das Log gibt es hier nicht;
-      // der Takt muss trotzdem weiterlaufen.
-    }
-  }
-}
-
-function withErrorCode(sqlstate: string | undefined): { readonly errorCode?: string } {
-  return sqlstate === undefined ? {} : { errorCode: sqlstate };
-}
+const safely = safelyFor('print_watch');
 
 // Gemeldete Auftraege je Restaurant, als Auftrag mit Ursache: Aendert sich die Ursache (Papier nachgelegt, jetzt Deckel
 // offen), ist das eine neue Meldung.
@@ -81,13 +56,7 @@ function rememberedAfter(previous: ReportedJobs, result: PrintWatchPassResult): 
 
 export function createPrintWatchLoop(options: PrintWatchLoopOptions): PrintWatchLoop {
   const { initialDelayMs, intervalMs, runPass, log, report } = options;
-  const ticker = options.ticker ?? timerTicker;
-  const closeTimeoutMs = options.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS;
 
-  let started = false;
-  let stopped = false;
-  let cancelPlanned: (() => void) | undefined;
-  let running: Promise<void> | undefined;
   // Gemeldete Auftraege je Restaurant, die noch warten. Nur was im letzten Durchlauf noch wartete, bleibt gemerkt: Ein
   // Bon, der gedruckt wurde und spaeter wieder wartet (Nachdruck), ist ein neuer Fall. Ein Restaurant, dessen Durchlauf
   // scheiterte, behaelt seine Eintraege, sonst kaeme danach jede seiner Meldungen noch einmal. Gedeckelt je Restaurant,
@@ -97,7 +66,7 @@ export function createPrintWatchLoop(options: PrintWatchLoopOptions): PrintWatch
   let reported: ReportedJobs = new Map();
   // Kein Restaurant gefunden ist ein Zustand, kein Ereignis je Takt: gemeldet beim Eintritt, wieder erst, nachdem
   // zwischendurch Restaurants gefunden wurden.
-  let noTenantsReported = false;
+  const entersNoTenants = createEntryGate();
 
   function reportFailure(
     type: PrintWatchFailureType,
@@ -114,12 +83,7 @@ export function createPrintWatchLoop(options: PrintWatchLoopOptions): PrintWatch
   }
 
   function handleNoTenants(result: PrintWatchPassResult): void {
-    if (result.tenantCount > 0) {
-      noTenantsReported = false;
-      return;
-    }
-    if (noTenantsReported) return;
-    noTenantsReported = true;
+    if (!entersNoTenants(result.tenantCount === 0)) return;
     safely(log, () =>
       log.error({ event: 'print_watch_no_tenants' }, 'print watch found no restaurant'),
     );
@@ -197,50 +161,13 @@ export function createPrintWatchLoop(options: PrintWatchLoopOptions): PrintWatch
     handle(result);
   }
 
-  async function tick(): Promise<void> {
-    cancelPlanned = undefined;
-    if (stopped) return;
-    try {
-      running = runOnce();
-      await running;
-    } finally {
-      running = undefined;
-      plan(intervalMs);
-    }
-  }
-
-  function plan(delayMs: number): void {
-    if (stopped) return;
-    cancelPlanned = ticker.schedule(tick, delayMs);
-  }
-
-  return {
-    start() {
-      if (started || stopped) return;
-      started = true;
-      plan(initialDelayMs);
-    },
-    async stop() {
-      stopped = true;
-      cancelPlanned?.();
-      cancelPlanned = undefined;
-      const current = running;
-      if (current === undefined) return;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timedOut = new Promise<boolean>((done) => {
-        timer = setTimeout(() => done(true), closeTimeoutMs);
-      });
-      const gaveUp = await Promise.race([current.then(() => false), timedOut]);
-      clearTimeout(timer);
-      if (gaveUp) {
-        // Der Durchlauf laeuft weiter, plant danach aber nichts mehr (`stopped`).
-        safely(log, () =>
-          log.warn(
-            { event: 'print_watch_stop_timed_out', close_timeout_ms: closeTimeoutMs },
-            'print watch loop stop timed out',
-          ),
-        );
-      }
-    },
-  };
+  return createPassLoop({
+    name: 'print_watch',
+    log,
+    initialDelayMs,
+    intervalMs,
+    runOnce,
+    ticker: options.ticker,
+    closeTimeoutMs: options.closeTimeoutMs,
+  });
 }

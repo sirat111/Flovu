@@ -11,8 +11,8 @@ import { parseBody, sendOutcome } from '../http-result.js';
 import { commandInTenant } from '../command-in-tenant.js';
 import { actorOf, requireStaff, staffAuthOf } from '../plugins/auth.js';
 
-// STILLGELEGT (ADR 0033): fluvo kassiert vorerst nicht; diese Routen sind in app.ts bewusst
-// nicht registriert. Rueckkehr = in app.ts wieder registrieren und die ruhenden HTTP-Tests
+// STILLGELEGT (ADR 0033): fluvo kassiert vorerst nicht; diese Routen sind in api-routes.ts bewusst
+// nicht registriert. Rueckkehr = in api-routes.ts wieder registrieren und die ruhenden HTTP-Tests
 // (shifts-begin, shifts-settle) entsperren.
 
 // Person, Geraet und Akteur kommen aus der Sitzung, nie aus dem Body.

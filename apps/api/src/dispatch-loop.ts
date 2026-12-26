@@ -7,19 +7,12 @@ import {
 import { pgError } from '@fluvo/db';
 import { SqlStateSchema } from '@fluvo/schemas';
 import type { FastifyBaseLogger } from 'fastify';
+import { createPassLoop, safelyFor, type PassLoop, type Ticker } from './pass-loop.js';
 
-// Takt des Outbox-Verteilers im Serverprozess (ADR 0056 Punkt 2): kein eigener Dienst, eine Schleife
-// neben den Routen. Der naechste Durchlauf wird erst geplant, wenn der vorige fertig ist; so ueberholen
-// sich zwei Durchlaeufe nie, auch wenn einer laenger dauert als der Takt. Geloggt werden nur IDs,
-// Anzahlen, feste Werte und SQLSTATEs, nie eine Meldung (Regel 8): ein fehlerfreier Durchlauf schreibt
-// nichts. Je gescheiterter Zustellung eine eigene Zeile, damit sie sich ueber Tenant und Bestellung
-// finden und mit `pnpm dispatch:requeue` wieder anstossen laesst (ADR 0056 Punkt 8).
-
-// Plant einen Rueckruf nach `delayMs` und gibt zurueck, wie er sich wieder abbestellen laesst. Tests
-// reichen einen Takt herein, den sie von Hand ausloesen.
-export interface Ticker {
-  schedule(tick: () => Promise<void>, delayMs: number): () => void;
-}
+// Takt des Outbox-Verteilers im Serverprozess (ADR 0056 Punkt 2). Geloggt werden nur IDs, Anzahlen, feste Werte und
+// SQLSTATEs, nie eine Meldung (Regel 8): ein fehlerfreier Durchlauf schreibt nichts. Je gescheiterter Zustellung eine
+// eigene Zeile, damit sie sich ueber Tenant und Bestellung finden und mit `pnpm dispatch:requeue` wieder anstossen
+// laesst (ADR 0056 Punkt 8).
 
 export interface DispatchLoopOptions {
   readonly intervalMs: number;
@@ -41,20 +34,10 @@ export type DispatchPassFailure =
   | { readonly reason: 'pass_failed'; readonly sqlstate?: string }
   | { readonly reason: 'tenant_failed'; readonly tenantId: string; readonly sqlstate?: string };
 
-export interface DispatchLoop {
-  start(): void;
-  stop(): Promise<void>;
-}
+export type DispatchLoop = PassLoop;
 
+// Laenger als bei den uebrigen Schleifen: Der Verteiler stellt zu, ihr Durchlauf liest nur oder laesst sich wiederholen.
 const DEFAULT_CLOSE_TIMEOUT_MS = 5_000;
-
-// `tick` faengt jeden Fehler selbst ab (siehe `runOnce`) und wird deshalb nicht weiter behandelt.
-export const timerTicker: Ticker = {
-  schedule(tick, delayMs) {
-    const handle = setTimeout(() => void tick(), delayMs);
-    return () => clearTimeout(handle);
-  },
-};
 
 // Nur SQLSTATEs und eine feste Liste von Netzwerkcodes, nie Meldungen: pg nennt darin Schluessel und
 // Werte. Ein anderer `code` (frei gesetzt von einer Bibliothek oder einem Handler) kann selbst Text tragen
@@ -75,20 +58,7 @@ function codesOf(errors: readonly unknown[]): string[] {
   });
 }
 
-// Schreibt eine Logzeile so, dass ihr Scheitern weder die uebrigen Zeilen noch den naechsten Takt
-// aufhaelt. Gemeldet wird der Ausfall selbst nur mit festem Text.
-function safely(log: FastifyBaseLogger, write: () => void): void {
-  try {
-    write();
-  } catch {
-    try {
-      log.error({ event: 'dispatch_log_failed' }, 'dispatch log line could not be written');
-    } catch {
-      // Auch die Meldung ueber den Ausfall liess sich nicht schreiben. Ein anderes Ziel als das Log
-      // gibt es hier nicht; der Takt muss trotzdem weiterlaufen, also bleibt es dabei.
-    }
-  }
-}
+const safely = safelyFor('dispatch');
 
 // Endgueltig gescheitert braucht einen Menschen (error), ein naechster Versuch steht noch aus (warn).
 function logDeliveryFailure(log: FastifyBaseLogger, failure: DispatchDeliveryFailure): void {
@@ -178,13 +148,6 @@ function passFailuresOf(error: unknown): DispatchPassFailure[] {
 
 export function createDispatchLoop(options: DispatchLoopOptions): DispatchLoop {
   const { intervalMs, runPass, log, onFinalFailure, onPassFailure } = options;
-  const ticker = options.ticker ?? timerTicker;
-  const closeTimeoutMs = options.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS;
-
-  let started = false;
-  let stopped = false;
-  let cancelPlanned: (() => void) | undefined;
-  let running: Promise<void> | undefined;
 
   // Ein werfender Durchlauf beendet die Schleife nicht: einmal laut loggen, im naechsten Takt weiter.
   async function runOnce(): Promise<void> {
@@ -209,48 +172,12 @@ export function createDispatchLoop(options: DispatchLoopOptions): DispatchLoop {
     logSummary(log, summary, onFinalFailure);
   }
 
-  async function tick(): Promise<void> {
-    cancelPlanned = undefined;
-    if (stopped) return;
-    try {
-      running = runOnce();
-      await running;
-    } finally {
-      running = undefined;
-      plan();
-    }
-  }
-
-  function plan(): void {
-    if (stopped) return;
-    cancelPlanned = ticker.schedule(tick, intervalMs);
-  }
-
-  return {
-    start() {
-      if (started || stopped) return;
-      started = true;
-      plan();
-    },
-    async stop() {
-      stopped = true;
-      cancelPlanned?.();
-      cancelPlanned = undefined;
-      const current = running;
-      if (current === undefined) return;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timedOut = new Promise<boolean>((done) => {
-        timer = setTimeout(() => done(true), closeTimeoutMs);
-      });
-      const gaveUp = await Promise.race([current.then(() => false), timedOut]);
-      clearTimeout(timer);
-      if (gaveUp) {
-        // Der Durchlauf laeuft weiter, plant danach aber nichts mehr (`stopped`).
-        log.warn(
-          { event: 'dispatch_stop_timed_out', close_timeout_ms: closeTimeoutMs },
-          'dispatch loop stop timed out',
-        );
-      }
-    },
-  };
+  return createPassLoop({
+    name: 'dispatch',
+    log,
+    intervalMs,
+    runOnce,
+    ticker: options.ticker,
+    closeTimeoutMs: options.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS,
+  });
 }

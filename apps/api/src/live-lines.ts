@@ -1,6 +1,6 @@
 import type { TenantSignals } from '@fluvo/db';
 import { LIVE_STREAM_BEAT_MS, LIVE_STREAM_EVENTS } from '@fluvo/schemas';
-import type { Ticker } from './dispatch-loop.js';
+import { timerTicker, type Ticker } from './pass-loop.js';
 
 // Verwaltung der offenen Leitungen der Live-Meldung (ADR 0076 Punkt 2 bis 4), ohne HTTP: wer eine bekommt, was sie sagt
 // und wann sie endet. Eine offene Leitung heisst immer: Signale kommen an und die Sitzung galt bei der letzten Pruefung.
@@ -61,14 +61,6 @@ export interface LiveLinesOptions {
   // Zufall zwischen 0 und 1.
   readonly random?: () => number;
 }
-
-// `tick` faengt jeden Fehler selbst ab und wird deshalb nicht weiter behandelt.
-const timerTicker: Ticker = {
-  schedule(tick, delayMs) {
-    const handle = setTimeout(() => void tick(), delayMs);
-    return () => clearTimeout(handle);
-  },
-};
 
 // Ohne `data`-Zeile verwirft der Browser das Ereignis; ihr Inhalt sagt nichts.
 function message(event: string): string {
