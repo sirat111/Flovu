@@ -1,5 +1,5 @@
 import { RETELL_FALLBACK_TEMPLATE_VERSION } from '@fluvo/module-voice';
-import type { FallbackAgentSpec, RetellNode, RetellSetup } from '@fluvo/schemas';
+import type { FallbackAgentSpec, RetellNode, RetellSharedSetup } from '@fluvo/schemas';
 
 // Beschreibung und Einrichtung des Notfall-Agenten für die Tests seiner Vorlage und Prüfliste. Die Sätze stehen hier
 // wörtlich aus dem Studio (`retell-ai/flow/bestellung/texte.md` S15, S16, S27), damit die Tests nicht gegen den Bauer
@@ -40,16 +40,13 @@ export function fallbackSpecWith(overrides: Partial<FallbackAgentSpec> = {}): Fa
 
 // Eine von Hand geschriebene, richtige Einrichtung des Notfall-Agenten: S16 → kalt per SIP REFER an die zweite Nummer →
 // bei Fehlschlag S15. Unabhängig vom Bauer, damit die Prüfliste nicht nur das erkennt, was der Bauer gerade baut.
-export function validFallbackSetup(): RetellSetup {
+export function validFallbackSetup(): RetellSharedSetup {
   return {
     flow: {
       start_speaker: 'agent',
       start_node_id: 'greeting',
       flex_mode: false,
-      global_prompt: '',
       model_config: { type: 'cascading', primary: { model: 'gpt-4.1' }, temperature: 0 },
-      tools: [],
-      default_dynamic_variables: {},
       nodes: [
         {
           id: 'greeting',
@@ -79,6 +76,7 @@ export function validFallbackSetup(): RetellSetup {
           id: 'transfer_failed',
           name: 'Durchstellen gescheitert',
           type: 'end',
+          speak_during_execution: true,
           instruction: { type: 'static_text', text: TRANSFER_FAILED },
         },
       ],
@@ -99,30 +97,29 @@ export function validFallbackSetup(): RetellSetup {
       reminder_max_count: 2,
       end_call_after_silence_ms: 30_000,
       enable_dynamic_responsiveness: true,
-      boosted_keywords: [],
       guardrail_config: { input_topics: [], output_topics: [] },
     },
   };
 }
 
 // Eine Kopie der richtigen Einrichtung, an der ein Test genau eine Stelle verdirbt.
-export function brokenFallback(mutate: (setup: RetellSetup) => void): RetellSetup {
+export function brokenFallback(mutate: (setup: RetellSharedSetup) => void): RetellSharedSetup {
   const setup = structuredClone(validFallbackSetup());
   mutate(setup);
   return setup;
 }
 
-export function nodeById(setup: RetellSetup, id: string): RetellNode {
+export function nodeById(setup: RetellSharedSetup, id: string): RetellNode {
   const node = setup.flow.nodes.find((n) => n.id === id);
   if (node === undefined) throw new Error(`Testaufbau: Knoten ${id} fehlt`);
   return node;
 }
 
-export function startNodeOf(setup: RetellSetup): RetellNode {
+export function startNodeOf(setup: RetellSharedSetup): RetellNode {
   return nodeById(setup, setup.flow.start_node_id);
 }
 
-export function transferNodesOf(setup: RetellSetup): RetellNode[] {
+export function transferNodesOf(setup: RetellSharedSetup): RetellNode[] {
   return setup.flow.nodes.filter((n) => n.type === 'transfer_call');
 }
 

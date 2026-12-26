@@ -279,3 +279,13 @@ Gilt ab `TEMPLATE_VERSION = 11` (AP-253); der Notfall-Agent ändert sich nicht. 
 - **Eine Sicherheitsliste.** Was für beide Agenten gilt (Ansage, Speicherung, Ereignisse, Testwerte, Rufnummern), steht einmal in `check-shared.ts`. Ein Punkt im Restaurantnamen verletzt keine Regel mehr; Rufnummern fallen auch mit Punkten auf, ein Datum in einem Namen nicht.
 - KI-Ansage, Datenschutz-Text, Modell, Spracherkennung und Sprechpausen bleiben wie in Version 11. Auch die Vorlage des Notfall-Agenten ändert sich nicht, nur seine Prüfung.
 - **Reihenfolge beim Ausliefern:** Server und Vorlage passen nur zusammen. Version 11 kennt weder `ask_phone` noch `summary_parts`: Am neuen Server bricht sie Lieferungen ohne übermittelte Nummer ab und nennt von großen Bestellungen nur die Artikelzahl. Darum KI aus, Server ausliefern, Version 12 veröffentlichen, KI an. Zurück ebenso bei ausgeschalteter KI: erst die ältere Agenten-Version veröffentlichen, dann den Server zurückstellen.
+
+## Nachtrag 2026-12-26: Notfall-Agent, Fassung 2 (AP-289)
+
+**Status: vorgeschlagen, wartet auf Sirat.** Gebaut und an der Attrappe geprüft, nie am echten Retell. Gilt ab `FALLBACK_TEMPLATE_VERSION = 2`; der Bestell-Agent ändert sich nicht. Alle Sätze bleiben wörtlich.
+
+- **Letzter Satz.** Das Ende trägt `speak_during_execution: true` wie die Enden des Bestell-Agenten. Ohne die Einstellung legt Retell laut Doku sofort auf, und der Gast hört S15 nicht. Neue Regel `end_speaks`: Jedes Ende spricht S15 als festen Text.
+- **Keine leeren Angaben.** `tools`, `boosted_keywords`, `global_prompt` und `default_dynamic_variables` gehen nicht mehr leer mit. Die Felder sind laut Doku freiwillig; was Retell bei einem fehlenden zurückgibt, sagt sie nicht. Die Gegenprobe nimmt deshalb fehlend, `null` und leer an und meldet jeden Eintrag mit Inhalt, den flovu nicht gesendet hat.
+- **Schon veröffentlichte Agenten der Fassung 1** nennt der Server weiter mit ihrer veröffentlichten Version: Sie laufen ohne den letzten Satz weiter, bis `pnpm voice:publish-agent` die neue Fassung live schaltet. Der Abgleich legt nach dem Ausliefern von selbst den neuen Entwurf an und meldet ihn (`fallback_publish_pending`); bleibt er liegen, erinnert `fallback_publish_pending_stale` nach ein bis zwei Tagen, dann täglich. Ein aufgegebener Abgleich (`failed`) braucht zuerst `pnpm voice:sync-agent`.
+- **Ohne Antwort des Servers** gilt der Nachtrag 2026-12-25 unverändert (Fassung an der Rufnummer, AP-203).
+- **Grenze.** Nach unserer Annahme ändert ein Abgleich nur gesendete Felder. Steht bei Retell in einem der vier Felder etwas von Hand Eingetragenes, scheitert er laut mit `verify_mismatch`, bis es dort entfernt ist; so lange geht auch eine neue zweite Nummer nicht live.

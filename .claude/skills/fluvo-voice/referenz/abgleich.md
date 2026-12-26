@@ -19,7 +19,7 @@ Wirft Teil 2, gibt `releasedOnThrow` die Sperre frei.
 - Die erste Version und jede neue Vorlagen-Version gehen nur per `pnpm voice:publish-agent` live.
 - Automatisch nur mit `FLOVU_VOICE_AUTO_PUBLISH=data_only`, nur vom Takt und nur bei reiner Namensänderung: Vorlagen-Version und Rahmen (`agentSpecFrameFingerprint`, alles außer den Namen) gleich der veröffentlichten Fassung (`shouldAutoPublish`).
 - Jede gebuchte Version des Bestell-Agenten steht in `voice_agent_publications` (die des Notfall-Agenten nie: ihr Fingerabdruck entsteht aus der zweiten Nummer).
-- **Rückweg:** `pnpm voice:restore-agent` bucht die vorige, sobald Retell sie als veröffentlicht bestätigt (`restore-agent.ts`), nur für den Bestell-Agenten; bei Retell ändert sich nichts. Solange eine zurückgenommene Version über der gebuchten liegt (`ROLLED_BACK`), veröffentlicht kein Takt von selbst, `voice:publish-agent` nur mit `--replace-restored`, und der Tageslauf prüft nur, ob Retell die Version noch als veröffentlicht führt.
+- **Rückweg:** `pnpm voice:restore-agent` bucht die vorige, sobald Retell sie als veröffentlicht bestätigt (`restore-agent.ts`), nur für den Bestell-Agenten; bei Retell ändert sich nichts. Solange eine zurückgenommene Version über der gebuchten liegt (`ROLLED_BACK`), veröffentlicht kein Takt von selbst, `voice:publish-agent` nur mit `--replace-restored`, und der Tageslauf prüft nur, ob Retell die Version noch als veröffentlicht führt. Gehört sie zu einer anderen Vorlagen-Version als der Server, warnt der Befehl (Notfallplan, Fall K), sperrt aber nicht.
 - `pnpm voice:sync-agent [--create]` legt an oder gleicht ab, veröffentlicht nie und holt einen `failed` zurück.
 
 ## Markieren und Takt

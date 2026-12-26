@@ -56,6 +56,7 @@ KI-Ansage („KI-Assistent von …“) → Aufnahme (`check_menu_item`) → bei 
 Rolle `fallback`, ADR 0068 Nachtrag 2026-12-17. Beschreibung `FallbackAgentSpec` (`fallback-agent-spec.ts`), Vorlage `buildFallbackSetup` (eigene `FALLBACK_TEMPLATE_VERSION`), Prüfliste `checkFallbackSetup` (`FALLBACK_SETUP_RULES`) in `template/fallback-*.ts`.
 
 - Ablauf: S16 wörtlich mit Restaurantname (Unterbrechung 0) → `cold_transfer` per `sip_refer` an die zweite Nummer → bei Fehlschlag S15. Höchstdauer 2 min, strengste Speicherstufe, kein Flex Mode, Datenschutz-Kurzhinweis aus wie beim Bestell-Agenten.
+- Sein Ende spricht S15 vor dem Auflegen (`speak_during_execution`, Regel `end_speaks`: fester Text). Werkzeuge, globalen Prompt, Variablen und Hörhilfe sendet er nicht, auch nicht leer (`RETELL_ORDER_ONLY_*_FIELDS`); die Gegenprobe verlangt, dass dort nichts steht.
 - Die zweite Nummer steht als feste E.164-Nummer **nur** im Durchstell-Knoten (bei Serverausfall kommt keine Variable an). Seine Prüfliste macht jede feste Nummer anderswo rot; die Regel `phone_number` des Bestell-Agenten macht jede rot. Ein Datum in einem Namen ist für beide keine Rufnummer.
 - Der Fingerabdruck enthält Rolle und Nummer: Eine neue zweite Nummer zieht nur den Notfall-Agenten nach. Er geht nie von selbst live, auch nicht mit `data_only`: Ein neuer Entwurf wird sofort als `fallback_publish_pending` gemeldet, live schaltet ihn `pnpm voice:publish-agent`. Bis dahin stellt er an die alte Nummer durch.
 - Er abonniert nur `call_ended`.

@@ -101,8 +101,8 @@ export interface VoiceOptions {
   readonly retellSourceIps: readonly string[];
   // Ohne Angabe das Modul `voice`; das Ende verwirft dort die Angebote des Anrufs.
   readonly callLog?: VoiceCallLog;
-  // Ohne Angabe die Pruef-Funktionen des Kerns unter dem Tenant des Agenten; `hooks` reicht bei `create_order` den
-  // Empfaenger der Testmarke herein.
+  // Ohne Angabe die Pruef-Funktionen des Kerns unter dem Tenant des Agenten; `hooks` reicht die Restzeit des Aufrufs
+  // herein, bei `create_order` dazu den Empfaenger der Testmarke.
   readonly checkPortFor?: (tenantId: string, hooks: CheckPortHooks) => OrderCheckPort;
   // Zuordnung Agent → Restaurant; ohne Angabe `resolveVoiceAgent` der Datenbank.
   readonly resolveAgent?: ResolveVoiceAgent;
