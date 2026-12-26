@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm, freigegeben 2026-12-23)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-26
-- **Phase:** Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 2.954296 — Risiko: In der größten Server-Datei und in fünf abgeschriebenen Takten geht eine Korrektur leicht vergessen
 - **Epic:** —
 - **In Arbeit seit:** 2026-12-26 · **Fertig am:** —
