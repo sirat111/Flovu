@@ -11,6 +11,7 @@ import type { OperatorSessionInfo } from '@fluvo/schemas';
 import { Toast } from '../orders/Toast';
 import { useLayers, type Layers } from '../use-layers';
 import { endsSoonSaid } from './AccessBanner';
+import { useAccessEndPlace } from './use-access-end-place';
 
 // Höchstens fünf Minuten vor dem spätesten Ende des Betreiber-Zugriffs (ADR 0075) sagt es die App je Zugriff einmal,
 // dringend, denn danach ist Getipptes weg. Liegt ein modaler Dialog offen, sagt und zeigt es der oberste
@@ -77,13 +78,15 @@ export function AccessEndScope({
   }, [inSheet]);
   const by = told.done ? null : told.by;
   const text = endsSoon ? endsSoonSaid(session) : null;
+  const onPage = text !== null && by === PAGE;
+  useAccessEndPlace(region, onPage);
   const channel = useMemo(() => ({ top, claim, text, by }), [top, claim, text, by]);
   return (
     <AccessEndContext value={channel}>
       {children}
       {/* Steht von Anfang an leer da, damit ein Vorleser die Meldung hört. */}
       <div ref={setRegion} role="alert" className="access-end">
-        {text !== null && by === PAGE ? (
+        {onPage ? (
           <Toast
             text={text}
             ms={SHOWN_MS}

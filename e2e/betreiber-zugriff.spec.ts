@@ -1,7 +1,10 @@
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { OperatorSessionInfoSchema } from '../packages/schemas/src/index.js';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import {
+  OpenOrdersResponseSchema,
+  OperatorSessionInfoSchema,
+} from '../packages/schemas/src/index.js';
 import {
   accessAuditOf,
   createOperatorAccount,
@@ -254,6 +257,155 @@ async function openOrder(
   const sheet = page.getByRole('dialog', { name: `Bestellung ${number}` });
   await expect(sheet.getByRole('heading', { name: `Bestellung ${number}` })).toBeVisible();
   return sheet;
+}
+
+// Balken und Meldung kurz vor dem spätesten Ende.
+const ENDS_SOON = /^Der Zugriff endet in höchstens 5 Minuten, um \d\d:\d\d\./;
+const endNotice = (page: Page) =>
+  page.locator('[role="alert"] .toast').filter({ hasText: ENDS_SOON });
+
+// Stellt die Uhr des Servers so viele Minuten vor das späteste Ende.
+async function setMinutesLeft(page: Page, minutes: number): Promise<void> {
+  await page.route('**/api/session', async (route) => {
+    const response = await route.fetch();
+    const session = OperatorSessionInfoSchema.parse(await response.json());
+    const serverTime = new Date(Date.parse(session.access_ends_at) - minutes * 60_000);
+    await route.fulfill({
+      response,
+      json: { ...session, server_time: serverTime.toISOString() },
+    });
+  });
+}
+
+// Was die Jetzt-Leiste trägt, gleich was die Fälle davor an den Bestellungen geändert haben: Entweder wartet alles aufs
+// Quittieren, oder alles ist über der Zeit; dann ist auch die Uhrzeit ein Knopf.
+async function setNowBar(page: Page, state: 'waiting' | 'overdue'): Promise<void> {
+  await page.route(/\/api\/orders\?(.*&)?view=open/, async (route) => {
+    const response = await route.fetch();
+    const list = OpenOrdersResponseSchema.parse(await response.json());
+    const due = new Date(Date.parse(list.server_time) - 10 * 60_000).toISOString();
+    const orders = list.orders.map((order) => ({
+      ...order,
+      acknowledged: state === 'overdue',
+      is_preorder: false,
+      due_at: due,
+    }));
+    await route.fulfill({ response, json: { ...list, orders } });
+  });
+}
+
+interface NoticeSpot {
+  readonly scrolled: number;
+  readonly barTop: number;
+  // Knöpfe der Jetzt-Leiste, von denen die Meldung etwas verdeckt.
+  readonly covered: readonly string[];
+  // Anteil der Meldung, der zu sehen ist.
+  readonly shown: number;
+}
+
+// Rollt die Übersicht vom Anfang bis weit hinter die Jetzt-Leiste und misst an jeder Stelle, was oben liegt.
+function noticeWhileScrolling(page: Page): Promise<readonly NoticeSpot[]> {
+  return page.evaluate(async () => {
+    const bar = document.querySelector<HTMLElement>('.overview .now');
+    const notice = document.querySelector<HTMLElement>('[role="alert"] .toast');
+    if (bar === null || bar.parentElement === null || notice === null) {
+      throw new Error('Jetzt-Leiste oder Meldung fehlt');
+    }
+    // Lang genug zum Rollen, gleich wie viele Bestellungen die Testdaten haben.
+    bar.parentElement.style.minHeight = '300vh';
+    // Verdeckt ist auch, was ein Tipp durch die Meldung hindurch noch träfe.
+    notice.style.pointerEvents = 'auto';
+    const steps = [0.1, 0.3, 0.5, 0.7, 0.9];
+    const topAt = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return steps.flatMap((x) =>
+        steps.map((y) =>
+          document.elementFromPoint(box.left + box.width * x, box.top + box.height * y),
+        ),
+      );
+    };
+    const isNotice = (top: Element | null) => top !== null && notice.contains(top);
+    const spots: NoticeSpot[] = [];
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const end = bar.getBoundingClientRect().top + 200;
+    for (let scrolled = 0; scrolled < end; scrolled += 20) {
+      window.scrollTo({ top: scrolled, behavior: 'instant' });
+      // Das Rollen meldet der Browser mit dem nächsten Bild; erst danach steht die Meldung an ihrer Stelle.
+      for (let frame = 0; frame < 2; frame += 1) await new Promise(requestAnimationFrame);
+      const own = topAt(notice);
+      spots.push({
+        scrolled,
+        barTop: Math.round(bar.getBoundingClientRect().top),
+        covered: [...bar.querySelectorAll('button')]
+          .filter((button) => topAt(button).some(isNotice))
+          .map((button) => button.textContent.trim()),
+        shown: own.filter(isNotice).length / own.length,
+      });
+    }
+    notice.style.removeProperty('pointer-events');
+    return spots;
+  });
+}
+
+// Überdeckt die Meldung etwas vom Ziel samt Fokus-Umriss (3 px Linie, 3 px Abstand)?
+async function underNotice(page: Page, target: Locator): Promise<boolean> {
+  const notice = await endNotice(page).boundingBox();
+  const box = await target.boundingBox();
+  if (notice === null || box === null) throw new Error('Meldung oder Ziel nicht messbar');
+  const outline = 6;
+  return (
+    box.x - outline < notice.x + notice.width &&
+    box.x + box.width + outline > notice.x &&
+    box.y - outline < notice.y + notice.height &&
+    box.y + box.height + outline > notice.y
+  );
+}
+
+// Trifft ein Tipp auf die Mitte der Meldung sie selbst? Nicht, wenn sie ihn durchlässt oder etwas über ihr liegt.
+function catchesTap(page: Page): Promise<boolean> {
+  return endNotice(page).evaluate((notice) => {
+    const box = notice.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return top !== null && notice.contains(top);
+  });
+}
+
+// Rollt das Ziel unter die Meldung und geht mit der Taste darauf: Der Browser muss es unter ihr hervorrollen.
+async function expectFocusClearOfNotice(page: Page, target: Locator, where: string): Promise<void> {
+  await expect(endNotice(page)).toBeVisible();
+  await target.evaluate(async (element) => {
+    const notice = document.querySelector('[role="alert"] .toast');
+    // „Bestellung ändern“ liegt über der Seite und rollt in sich.
+    const amend = element.closest('.amend');
+    const content =
+      amend === null
+        ? document.querySelector('main')
+        : amend.querySelector<HTMLElement>('.new-order');
+    if (notice === null || content === null) throw new Error('Meldung oder Inhalt fehlt');
+    content.style.minHeight = '300vh';
+    const middle = (of: Element) => {
+      const box = of.getBoundingClientRect();
+      return box.top + box.height / 2;
+    };
+    // Zweimal, denn beim ersten Rollen kann die Meldung unter die Jetzt-Leiste rücken.
+    for (let round = 0; round < 2; round += 1) {
+      (amend ?? window).scrollBy({ top: middle(element) - middle(notice), behavior: 'instant' });
+      for (let frame = 0; frame < 2; frame += 1) await new Promise(requestAnimationFrame);
+    }
+    const stops = [
+      ...document.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea'),
+    ].filter((stop) => stop.closest('[inert]') === null && stop.getClientRects().length > 0);
+    const next = stops[stops.findIndex((stop) => stop === element) + 1];
+    if (next === undefined) throw new Error('kein Tippziel nach dem Ziel');
+    next.focus({ preventScroll: true });
+  });
+  expect(await underNotice(page, target), `Vorbedingung ${where}: unter der Meldung`).toBe(true);
+  await page.keyboard.press('Shift+Tab');
+  await expect(target).toBeFocused();
+  await expect
+    .poll(() => underNotice(page, target), { message: `Fokus ${where} frei von der Meldung` })
+    .toBe(false);
+  await expect(endNotice(page), `Meldung steht noch ${where}`).toBeVisible();
 }
 
 async function markGone(page: Page, origin: string): Promise<void> {
@@ -619,37 +771,27 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
     ).toBeVisible();
 
     // Kurz vor dem spätesten Ende, mit gestellter Uhr des Servers: Balken und Meldung sagen es.
-    await page.route('**/api/session', async (route) => {
-      const response = await route.fetch();
-      const session: unknown = await response.json();
-      const { access_ends_at: endsAt } = OperatorSessionInfoSchema.parse(session);
-      const serverTime = new Date(Date.parse(endsAt) - 4 * 60_000).toISOString();
-      await route.fulfill({
-        response,
-        json: { ...OperatorSessionInfoSchema.parse(session), server_time: serverTime },
-      });
-    });
-    const soon = /^Der Zugriff endet in höchstens 5 Minuten, um \d\d:\d\d\./;
+    await setMinutesLeft(page, 4);
     for (const width of [1280, AXE_WIDTH_NARROW]) {
       await page.setViewportSize({ width, height: 800 });
       await page.reload();
-      await expect(accessBar(page).getByText(soon)).toBeVisible();
-      await expect(page.locator('[role="alert"] .toast').filter({ hasText: soon })).toBeVisible();
+      await expect(accessBar(page).getByText(ENDS_SOON)).toBeVisible();
+      await expect(endNotice(page)).toBeVisible();
       await axeBothSchemes(page, `endet-bald-${width}`);
       // Verdeckt ein Blatt den Balken, steht es im Blatt.
       await page.goto(`${origin}/inhaber/speisekarte`);
       await page.getByRole('button', { name: 'Kategorien', exact: true }).click();
       const sheet = page.getByRole('dialog', { name: 'Kategorien' });
-      await expect(sheet.locator('.sheet-live').getByText(soon)).toBeVisible();
+      await expect(sheet.locator('.sheet-live').getByText(ENDS_SOON)).toBeVisible();
       await expect(sheet.getByRole('button', { name: 'Zurück' })).toBeInViewport();
       await axeBothSchemes(page, `endet-bald-blatt-${width}`);
       await page.goto(`${origin}/`);
-      await expect(accessBar(page).getByText(soon)).toBeVisible();
+      await expect(accessBar(page).getByText(ENDS_SOON)).toBeVisible();
     }
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.unroute('**/api/session');
     await page.reload();
-    await expect(accessBar(page).getByText(soon)).toHaveCount(0);
+    await expect(accessBar(page).getByText(ENDS_SOON)).toHaveCount(0);
 
     // Eine angefangene Bestellung, die mit dem Ende verloren geht.
     await page
@@ -693,6 +835,154 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
     await page.goto(`${origin}/`);
     await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
     await expect(accessBar(page)).toHaveCount(0);
+  });
+
+  test('kurz vor dem Ende: Die Meldung verdeckt beim Rollen der Übersicht keinen Knopf der Jetzt-Leiste und lässt keinen Tipp durch', async ({
+    page,
+  }) => {
+    // Konto, Anmeldung und Übergabe, dazu je Breite zwei Stände der Leiste: mehr als die übliche Zeit.
+    test.slow();
+    await enterRestaurant(page, RESTAURANT_B);
+    await setMinutesLeft(page, 4);
+    const bar = page.getByRole('region', { name: 'Jetzt' });
+    for (const [state, button] of [
+      ['waiting', /^Quittieren/],
+      ['overdue', /(Lieferzeit|Abholzeit) ändern$/],
+    ] as const) {
+      await setNowBar(page, state);
+      for (const width of [360, 390, 600, 800, 1280]) {
+        const where = `bei ${width} px (${state})`;
+        await page.setViewportSize({ width, height: 800 });
+        await page.reload();
+        await expect(bar.getByRole('button', { name: button })).toBeVisible();
+        await expect(endNotice(page)).toBeVisible();
+        const spots = await noticeWhileScrolling(page);
+        // Weich, damit ein Lauf jede Breite nennt.
+        expect
+          .soft(
+            spots.filter((spot) => spot.covered.length > 0),
+            `verdeckte Knöpfe ${where}`,
+          )
+          .toEqual([]);
+        // Am Seitenanfang und unter der klebenden Leiste ist die Meldung ganz zu sehen, dazwischen nie ganz weg.
+        const resting = spots.filter((spot) => spot.scrolled === 0 || spot.barTop === 0);
+        expect(resting.length, `Leiste klebt ${where}`).toBeGreaterThan(2);
+        expect(
+          resting.filter((spot) => spot.shown < 1),
+          `Meldung ganz zu sehen ${where}`,
+        ).toEqual([]);
+        expect(
+          spots.filter((spot) => spot.shown < 0.3),
+          `Meldung nie verschwunden ${where}`,
+        ).toEqual([]);
+        // Wer sie wegtippen will, trifft sie und nicht, was darunter liegt.
+        expect.soft(await catchesTap(page), `Tipp auf die Meldung ${where}`).toBe(true);
+        await expect(endNotice(page), `Meldung steht noch ${where}`).toBeVisible();
+        await page.screenshot({
+          path: test.info().outputPath(`endet-bald-gerollt-${state}-${width}.png`),
+        });
+      }
+    }
+  });
+
+  test('kurz vor dem Ende: Ein Fokusziel unter der Meldung rollt frei, auch wenn sie erst über ihm erscheint', async ({
+    page,
+    baseURL,
+  }) => {
+    // Konto über das Hilfsskript, Anmeldung und Übergabe über zwei Rechnernamen: mehr als die übliche Zeit.
+    test.slow();
+    const origin = restaurantOrigin(baseURL);
+    await page.clock.install();
+    await enterRestaurant(page, RESTAURANT_B);
+    await setMinutesLeft(page, 4);
+
+    await page.setViewportSize({ width: 600, height: 800 });
+    await page.goto(`${origin}/`);
+    const row = page.getByRole('listitem').filter({ hasText: ACKNOWLEDGED });
+    await expectFocusClearOfNotice(
+      page,
+      row.getByRole('button', { name: /öffnen$/ }).first(),
+      'in der Übersicht',
+    );
+
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(`${origin}/heute`);
+    await expectFocusClearOfNotice(
+      page,
+      page
+        .getByRole('row')
+        .filter({ hasText: ACKNOWLEDGED })
+        .getByRole('button', { name: /öffnen$/ })
+        .first(),
+      'in „Heute“',
+    );
+
+    await page.setViewportSize({ width: AXE_WIDTH_NARROW, height: 800 });
+    await page.goto(`${origin}/inhaber/speisekarte`);
+    await expectFocusClearOfNotice(
+      page,
+      page.getByRole('button', { name: /^Bearbeiten/ }).nth(1),
+      'in der Speisekarte',
+    );
+
+    // Die Meldung kommt, während jemand in einem Feld ganz oben im Bild tippt.
+    await page.unroute('**/api/session');
+    await setMinutesLeft(page, 10);
+    await page.goto(`${origin}/heute`);
+    const search = page.getByRole('searchbox');
+    await search.focus();
+    await search.evaluate((field) => {
+      const main = document.querySelector('main');
+      if (main !== null) main.style.minHeight = '300vh';
+      window.scrollBy({ top: field.getBoundingClientRect().top - 40, behavior: 'instant' });
+    });
+    await expect(endNotice(page)).toHaveCount(0);
+    await page.clock.fastForward(6 * 60_000);
+    await expect(endNotice(page)).toBeVisible();
+    await expect(search).toBeFocused();
+    await expect
+      .poll(() => underNotice(page, search), { message: 'Suchfeld frei von der Meldung' })
+      .toBe(false);
+  });
+
+  test('kurz vor dem Ende: Über „Bestellung ändern“ steht die Meldung ganz oben und verdeckt kein Fokusziel', async ({
+    page,
+    baseURL,
+  }) => {
+    test.slow();
+    const origin = restaurantOrigin(baseURL);
+    await page.clock.install();
+    await enterRestaurant(page, RESTAURANT_B);
+    await setMinutesLeft(page, 10);
+    for (const width of [390, 800]) {
+      const where = `beim Ändern bei ${width} px`;
+      await page.setViewportSize({ width, height: 800 });
+      // Frisch geöffnet statt neu geladen: Sonst stünde noch der Verlaufseintrag der offenen Ansicht oben.
+      await page.goto(`${origin}/`);
+      const sheet = await openOrder(page, ACKNOWLEDGED);
+      await sheet.getByRole('button', { name: 'Ändern', exact: true }).click();
+      const view = page.getByRole('region', { name: /^Bestellung .+ ändern$/ });
+      const search = view.getByRole('searchbox').or(view.getByRole('combobox')).first();
+      await expect(search).toBeVisible();
+      await expect(endNotice(page)).toHaveCount(0);
+      // Die Übersicht dahinter ist gerollt und ihre Leiste klebt; für die Meldung zählt sie hier nicht.
+      const barTop = await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>('.overview .now');
+        if (bar === null || bar.parentElement === null) throw new Error('Jetzt-Leiste fehlt');
+        bar.parentElement.style.minHeight = '300vh';
+        window.scrollBy({ top: bar.getBoundingClientRect().top + 60, behavior: 'instant' });
+        return bar.getBoundingClientRect().top;
+      });
+      expect(barTop, `Vorbedingung ${where}: die Leiste dahinter klebt`).toBe(0);
+
+      await page.clock.fastForward(6 * 60_000);
+
+      await expect(endNotice(page)).toBeVisible();
+      expect.soft((await endNotice(page).boundingBox())?.y, `Lage ${where}`).toBeLessThan(40);
+      expect.soft(await catchesTap(page), `Meldung zu sehen ${where}`).toBe(true);
+      await shot(page, `endet-bald-aendern-${width}`);
+      await expectFocusClearOfNotice(page, search, where);
+    }
   });
 
   test('dasselbe Ticket ein zweites Mal: deutsche Seite statt Server-Antwort', async ({

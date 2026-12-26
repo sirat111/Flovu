@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { OperatorSessionInfo } from '@fluvo/schemas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OPERATOR as SESSION } from '../App.operator-access.test-support';
@@ -84,5 +84,99 @@ describe('Ansage kurz vor dem Ende des Betreiber-Zugriffs', () => {
     );
 
     expect(said()).toHaveLength(1);
+  });
+});
+
+// jsdom rechnet keine Lagen, der Test stellt sie; wie es im Browser aussieht, prüft `e2e/betreiber-zugriff.spec.ts`.
+describe('Lage der Meldung kurz vor dem Ende', () => {
+  const NOTICE = { x: 100, y: 24, width: 400, height: 80 };
+  let barTop = 300;
+  let fieldTop = 300;
+  const revealed: Element[] = [];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    barTop = 300;
+    fieldTop = 300;
+    revealed.length = 0;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.matches('.toast')) return DOMRect.fromRect(NOTICE);
+      if (this.matches('.now')) return DOMRect.fromRect({ y: barTop, width: 600, height: 120 });
+      return DOMRect.fromRect({ y: fieldTop, width: 600, height: 52 });
+    });
+    // Fehlt in jsdom.
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: Element) {
+        revealed.push(this);
+      },
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  function show(endsSoon: boolean) {
+    return (
+      <AccessEndScope session={SESSION} endsSoon={endsSoon}>
+        <main className="overview">
+          <section className="now" />
+          <input aria-label="Feld" />
+        </main>
+      </AccessEndScope>
+    );
+  }
+  const isBelowBar = () => said()[0]?.classList.contains('access-end--below');
+  const reservedHeight = () =>
+    document.documentElement.style.getPropertyValue('--access-end-height');
+
+  it('rückt unter die Jetzt-Leiste, sobald sie oben ankommt, und mit ihr zurück', () => {
+    render(show(true));
+    expect(isBelowBar()).toBe(false);
+
+    barTop = 0;
+    fireEvent.scroll(window);
+    expect(isBelowBar()).toBe(true);
+
+    barTop = 300;
+    fireEvent.scroll(window);
+    expect(isBelowBar()).toBe(false);
+  });
+
+  it('hält ihre Höhe beim Rollen frei, solange sie steht', () => {
+    render(show(true));
+    expect(reservedHeight()).toBe('80px');
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(said()).toHaveLength(0);
+    expect(reservedHeight()).toBe('');
+  });
+
+  it('rollt das Feld frei, in dem jemand tippt, wenn sie darüber erscheint', () => {
+    const { rerender } = render(show(false));
+    const field = screen.getByLabelText('Feld');
+    field.focus();
+    fieldTop = 40;
+
+    rerender(show(true));
+
+    expect(revealed).toEqual([field]);
+  });
+
+  it('rollt nicht, wenn sie das Feld nicht verdeckt', () => {
+    const { rerender } = render(show(false));
+    screen.getByLabelText('Feld').focus();
+
+    rerender(show(true));
+
+    expect(said()).toHaveLength(1);
+    expect(revealed).toEqual([]);
   });
 });

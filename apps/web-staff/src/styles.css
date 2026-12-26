@@ -17,13 +17,31 @@
 .access-bar {
   padding-top: var(--space-3);
 }
-/* Meldung kurz vor dem Ende des Zugriffs: oben beim Balken, der sie weiterträgt; unten steht die Leiste der Ansichten. */
+/* Meldung kurz vor dem Ende des Zugriffs: oben beim Balken, der sie weiterträgt; unten steht die Leiste der Ansichten.
+   Unter der Jetzt-Leiste (z-index 5): Beim Rollen gleitet die über sie hinweg, statt dass sie deren Knöpfe verdeckt. */
 .access-end .toast {
   top: var(--space-5);
   bottom: auto;
+  z-index: 4;
   width: max-content;
   border-radius: var(--radius-lg);
-  pointer-events: none;
+}
+/* Anders als die Meldungen unten (owner.css) fängt sie einen Tipp ab: Er träfe sonst, was unter ihr niemand sieht. */
+.access-end .toast:not(.toast--undo) {
+  pointer-events: auto;
+}
+/* Die Jetzt-Leiste klebt (`use-access-end-place.ts`): darunter. Der erste Teil ist ihre Höhe, solange sie klebt, sonst 0
+   (Erklärung bei `.overview .now`). */
+.access-end--below .toast {
+  top: max(
+    var(--space-5),
+    clamp(0px, (50svh - var(--now-height, 0px)) * 1000, var(--now-height, 0px)) + var(--space-2)
+  );
+}
+/* „Bestellung ändern“ (`.amend`, z-index 26) deckt Seite und Jetzt-Leiste zu: über ihr und wieder am oberen Rand. */
+html:has(.amend) .access-end .toast {
+  top: var(--space-5);
+  z-index: 30;
 }
 /* Läuft „Zugriff beenden“, zählt kein weiterer Tipp: im Kontrastdesign in der Systemfarbe für Gesperrtes. */
 @media (forced-colors: active) {
@@ -962,6 +980,20 @@ html {
   scroll-padding-top: calc(
     clamp(0px, (50svh - var(--now-height, 0px)) * 1000, var(--now-height, 0px)) + var(--space-2)
   );
+}
+/* Solange die Meldung zum Ende des Zugriffs steht, zählt sie dazu: ihre Lage unter der Leiste und ihre Höhe. */
+html:has(.access-end .toast) {
+  scroll-padding-top: calc(
+    max(
+        var(--space-5),
+        clamp(0px, (50svh - var(--now-height, 0px)) * 1000, var(--now-height, 0px)) + var(--space-2)
+      ) +
+      var(--access-end-height, 0px) + var(--space-2)
+  );
+}
+/* „Bestellung ändern“ rollt in sich, ohne Jetzt-Leiste. */
+html:has(.access-end .toast) .amend {
+  scroll-padding-top: calc(var(--space-5) + var(--access-end-height, 0px) + var(--space-2));
 }
 
 /* Wellen-Stufen im Blatt: die Welle liegt über der Liste; die Liste ist ein eigenes <ol>, damit sie
