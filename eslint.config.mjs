@@ -64,7 +64,7 @@ export default defineConfig(
       'no-empty': 'error',
     },
   },
-  // Werkzeuge und Hooks sind JavaScript ohne Typpruefung: Einen vertippten Namen faende sonst niemand vor dem Lauf.
+  // Werkzeuge und Hooks prueft die Typpruefung nicht ueberall (tsconfig.tools.json nimmt einige Ordner aus): Einen vertippten Namen faende dort sonst niemand vor dem Lauf.
   {
     files: ['tools/**/*.mjs', '.claude/**/*.mjs'],
     languageOptions: {

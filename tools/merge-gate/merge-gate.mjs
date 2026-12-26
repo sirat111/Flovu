@@ -70,7 +70,12 @@ const E2E_MATCHERS = E2E_PATHS.map(patternToRegExp);
 const DOCS_ONLY_MATCHERS = DOCS_ONLY_PATHS.map(patternToRegExp);
 
 // Doku, die ein Test der Kette liest: Eine Änderung daran kann ihn rot machen.
-const READ_BY_TESTS = new Set(['docs/konzept/vertraege/datenwoerterbuch.md']);
+const READ_BY_TESTS = new Set([
+  'docs/konzept/vertraege/datenwoerterbuch.md',
+  // Befehle darin müssen zum Entschlüsseln und zum Wegwerf-Zertifikat der Auslieferung passen.
+  'docs/betrieb-ernstfall.md',
+  'docs/entwicklung.md',
+]);
 
 /** @param {string} file */
 const isDocsOnly = (file) =>

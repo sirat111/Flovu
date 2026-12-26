@@ -1,7 +1,7 @@
 // Teil von `pnpm check`: bricht ab, sobald Code oder Tests Prozess-Prosa tragen oder eine Mobilnummer, die jemandem
 // gehören kann.
 import { fileURLToPath } from 'node:url';
-import { findUnreservedMobiles, isStillOpen } from './phone-numbers.mjs';
+import { findUnreservedMobiles } from './phone-numbers.mjs';
 import { NUMBER_ROOTS, SCAN_ROOTS, scanRepo } from './process-traces.mjs';
 
 const root = process.argv[2] ?? fileURLToPath(new URL('../..', import.meta.url));
@@ -24,7 +24,7 @@ report(
     '(.claude/rules/typescript.md); Verweise auf ADR, Qn, FA/TU und Migrationen sind erlaubt.',
 );
 
-const mobiles = scanRepo(root, findUnreservedMobiles, NUMBER_ROOTS).filter((found) => !isStillOpen(found));
+const mobiles = scanRepo(root, findUnreservedMobiles, NUMBER_ROOTS);
 report(
   mobiles,
   `${mobiles.length} Mobilnummer(n) in ${NUMBER_ROOTS.join(', ')}, die jemandem gehören können. Nur reservierte Nummern nehmen: ` +

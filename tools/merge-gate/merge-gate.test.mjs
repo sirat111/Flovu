@@ -192,11 +192,14 @@ describe('decideRuns', () => {
       expect(pr(['docs/konzept/oberflaechen/design-system/tokens.css']).check).toBe(true);
     });
 
-    it('runs for the data dictionary, a test reads it', () => {
-      const dictionary = 'docs/konzept/vertraege/datenwoerterbuch.md';
-      expect(existsSync(fileURLToPath(new URL(`../../${dictionary}`, import.meta.url)))).toBe(true);
-      expect(pr([dictionary]).check).toBe(true);
-      expect(pr(['docs/roadmap.md', dictionary]).check).toBe(true);
+    it.each([
+      'docs/konzept/vertraege/datenwoerterbuch.md',
+      'docs/betrieb-ernstfall.md',
+      'docs/entwicklung.md',
+    ])('runs for %s, a test reads it', (guide) => {
+      expect(existsSync(fileURLToPath(new URL(`../../${guide}`, import.meta.url)))).toBe(true);
+      expect(pr([guide]).check).toBe(true);
+      expect(pr(['docs/roadmap.md', guide]).check).toBe(true);
     });
 
     it('runs for files that only contain .md in their name', () => {

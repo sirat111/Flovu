@@ -24,7 +24,7 @@ import {
 import type { UpdateOfferInput } from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { untilWaitingOnLock } from './helpers/lock-wait.js';
+import { LOCK_WAIT_LIMIT_MS, untilWaitingOnLock } from './helpers/lock-wait.js';
 import { fixedDeps } from './helpers/clock.js';
 import {
   createdOffer,
@@ -40,7 +40,8 @@ import {
 // Angebot → Eintraege; Ein-/Ausschalten und Entfernen sperren nur das Angebot) gegen echtes PostgreSQL mit zwei
 // Verbindungen: Wer zuerst sperrt, gewinnt; der Spaetere sieht dessen Stand, es entsteht kein doppelter oder
 // ueberlappender Eintrag und kein Deadlock. Die Reihenfolge wird ohne feste Wartezeit erzwungen: Gewartet wird, bis die
-// zweite Verbindung an einer Sperre haengt (`pg_locks`). Erfundene Daten.
+// zweite Verbindung an einer Sperre haengt (`pg_locks`), bei der Bestellung an genau der der Pflege
+// (`pg_blocking_pids`). Erfundene Daten.
 
 const deps = fixedDeps(OFFER_CHANGED_AT);
 
@@ -368,8 +369,14 @@ describe('maintaining an offer while others change it or the menu', () => {
     // beide dieselbe Tabelle erweitern.
     const pids = [await ordering.pid, await maintainer.wait];
     let waited = false;
+    const deadline = Date.now() + LOCK_WAIT_LIMIT_MS;
     try {
       while (!finished && !waited) {
+        if (Date.now() >= deadline) {
+          throw new Error(
+            `Testaufbau: Die Bestellung (Verbindung ${pids[0]}) wartet nach ${LOCK_WAIT_LIMIT_MS} ms weder auf die Pflege noch ist sie fertig.`,
+          );
+        }
         const res = await migrator.query<{ waits: boolean }>(
           `select $2::int = any(pg_blocking_pids($1::int)) as waits`,
           pids,

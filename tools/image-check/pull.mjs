@@ -24,7 +24,7 @@ const LASTING = [
   },
   {
     pattern: /no space left on device|cannot connect to the docker daemon|failed to connect to the docker api|error during connect/i,
-    cause: `Ursache: Docker auf diesem Rechner (Speicherplatz oder Dienst). ${NO_FINDING}`,
+    cause: `Ursache: Docker auf diesem Rechner (Speicherplatz oder Dienst). ${NO_FINDING} Docker starten oder Platz schaffen, dann den Lauf wiederholen.`,
   },
 ];
 

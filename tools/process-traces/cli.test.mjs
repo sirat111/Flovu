@@ -53,11 +53,4 @@ describe('check:traces', () => {
     expect(code).toBe(1);
     expect(output).toContain('apps/api/src/x.ts:1');
   });
-
-  it('lets a known open number pass only in its own file', () => {
-    const text = "expect(phoneSuffixOf('Tel. 0170 1234567')).toBeNull();\n";
-    expect(check({ 'apps/web-staff/src/today/day-search.test.ts': text }).code).toBe(0);
-    rmSync(root, { recursive: true, force: true });
-    expect(check({ 'apps/web-staff/src/today/other.test.ts': text }).code).toBe(1);
-  });
 });

@@ -1,5 +1,6 @@
 // Modulgrenze nach Briefing §5.1: `packages/modules/*` importiert nur `@fluvo/core`,
-// `@fluvo/schemas`, `@fluvo/db` sowie npm-Pakete und Node-Builtins — nie ein anderes Modul.
+// `@fluvo/schemas`, `@fluvo/db` und Node-Builtins — nie ein anderes Modul. Welche npm-Pakete ein Ort laden darf, steht
+// in EXTERNAL_PACKAGES.
 // Module sprechen miteinander ausschließlich über Events des Kerns.
 //
 // Das Pfadmuster lässt den Zwischenschritt `__fixtures__/` zu, damit der Test
@@ -10,8 +11,8 @@
 const MODULE = '^packages/modules/(?:__fixtures__/)?([^/]+)/';
 const SAME_MODULE = '^packages/modules/(?:__fixtures__/)?$1/';
 
-// Oberflaechen-Apps (apps/*, ausser apps/api und apps/backup): nur @fluvo/schemas, npm-Pakete und
-// Node-Builtins. Die Backend-App apps/api und der Sicherungs-Container apps/backup sind ausgenommen
+// Oberflaechen-Apps (apps/*, ausser apps/api und apps/backup): nur @fluvo/schemas, die npm-Pakete aus
+// EXTERNAL_PACKAGES und Node-Builtins. Die Backend-App apps/api und der Sicherungs-Container apps/backup sind ausgenommen
 // (negatives Lookahead); fuer apps/backup gilt die eigene Regel backup-allowed-deps (ADR 0062 D4).
 // Wie bei MODULE laesst das Muster
 // den Zwischenschritt `__fixtures__/` zu, damit `apps/web-staff/test/module-boundary.test.ts` die

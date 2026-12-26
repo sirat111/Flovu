@@ -280,7 +280,7 @@ describe('phoneSuffixOf', () => {
   });
 
   it('lässt einen Begriff aus Buchstaben und Ziffern lokal (keine Server-Suche)', () => {
-    expect(phoneSuffixOf('Tel. 0170 1234567')).toBeNull();
+    expect(phoneSuffixOf('Tel. 0171 3920012')).toBeNull();
   });
 });
 

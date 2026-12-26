@@ -46,15 +46,3 @@ export function findUnreservedMobiles(text) {
       .map(([match]) => ({ line: index + 1, match, content: content.trim() })),
   );
 }
-
-// Bekannte Stellen, die noch eine solche Nummer tragen: je Datei genau diese. Ist sie ersetzt, fällt der Eintrag weg.
-/** @type {Record<string, string>} */
-const STILL_OPEN = {
-  'apps/web-staff/src/today/day-search.test.ts': '0170 1234567',
-  'packages/modules/voice/test/fallback-agent-spec.test.ts': '+491712312520',
-};
-
-/** @param {{ file: string, match: string }} found */
-export function isStillOpen({ file, match }) {
-  return STILL_OPEN[file] === match;
-}

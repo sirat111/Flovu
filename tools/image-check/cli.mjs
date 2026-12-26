@@ -73,6 +73,8 @@ const MIGRATOR_ENV = [...DB_BASE, 'FLOVU_MIGRATOR_USER', 'FLOVU_MIGRATOR_PASSWOR
 
 // Mit diesem Exit-Code meldet `docker run` einen eigenen Fehler, nicht den des Befehls im Container.
 const CONTAINER_NOT_STARTED = 125;
+const NOT_STARTED_NEXT =
+  'Das ist kein Befund am geprüften Image; die Prüfung ist nicht abgeschlossen. Docker prüfen (läuft der Dienst, ist Speicherplatz frei, gibt es das Netz aus --network?), dann den Lauf wiederholen.';
 const HEALTH_DEADLINE_MS = 60_000;
 const HEALTH_RETRY_MS = 250;
 // Ein Fehlstart endet in Sekunden; hängt er, ist das selbst der Befund.
@@ -230,10 +232,14 @@ async function runOnce(options, image, command, { timeoutMs = 120_000 } = {}) {
   track(name);
   try {
     // Ein Container lädt nie selbst ein Image nach: Das tut loadBaseImage, mit Wiederholung und Grund.
-    return await docker(
+    const result = await docker(
       ['run', '--rm', '--pull', 'never', '--name', name, ...options, image, ...command],
       { timeoutMs },
     );
+    if (result.code === CONTAINER_NOT_STARTED) {
+      throw new Abort(`Docker hat den Container nicht gestartet: ${failureReason(result)}\n${NOT_STARTED_NEXT}`);
+    }
+    return result;
   } finally {
     await cleanUp();
   }
@@ -259,9 +265,6 @@ async function search(
   { okCodes = [0], timeoutMs = 300_000, allowDenied = false } = {},
 ) {
   const result = await runOnce(['--network', 'none', ...options], image, command, { timeoutMs });
-  if (result.code === CONTAINER_NOT_STARTED) {
-    throw new Abort(`${what}: Docker hat den Container nicht gestartet: ${failureReason(result)}`);
-  }
   const denied =
     allowDenied &&
     result.code === 1 &&

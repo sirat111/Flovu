@@ -1,7 +1,8 @@
 // Vor cli.mjs geladen (`node --import`): ersetzt den Start von `docker` durch Antworten aus dem Speicher und die
 // Pausen durch keine, damit der echte Ablauf ohne Docker, Netz und Wartezeit läuft. Jeder Aufruf steht als Zeile
 // `CALL <json>` in der Ausgabe. FAKE_PULLS: je Ladeversuch der Fehlertext, leer heißt geladen. FAKE_NO_IMAGE=1: Das
-// geprüfte oder gezeigte Image liegt nicht auf dem Rechner.
+// geprüfte oder gezeigte Image liegt nicht auf dem Rechner. FAKE_NOT_STARTED: Container, deren Aufruf diesen Text enthält,
+// startet Docker nicht.
 import { EventEmitter } from 'node:events';
 import { syncBuiltinESMExports } from 'node:module';
 import childProcess from 'node:child_process';
@@ -30,6 +31,10 @@ function pull() {
 
 function listing(args) {
   const all = args.join(' ');
+  const refused = process.env.FAKE_NOT_STARTED;
+  if (refused !== undefined && all.includes(refused)) {
+    return failed(125, 'docker: Error response from daemon: erfunden.\n');
+  }
   const ofBase = args.includes(BASE);
   if (ofBase && !present) {
     return failed(125, `Unable to find image '${BASE}' locally\ndocker: TLS handshake timeout\n`);

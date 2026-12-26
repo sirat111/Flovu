@@ -57,6 +57,17 @@ function checkImage(signal, env, target = 'ops') {
   });
 }
 
+describe('a container Docker does not start', () => {
+  it('ends the check with the reason and the next step instead of a finding', async ({ signal }) => {
+    const { code, text } = await checkImage(signal, { FAKE_NOT_STARTED: 'apps/api/ops/migrate.ts' });
+    expect(code).toBe(1);
+    expect(text).toContain('Docker hat den Container nicht gestartet: docker: Error response from daemon: erfunden.');
+    expect(text).toContain('kein Befund am geprüften Image');
+    expect(text).toContain('wiederholen');
+    expect(text).not.toContain('Umbau-Läufer endet mit Exit-Code');
+  });
+});
+
 const comparisons = (calls) => calls.filter((args) => args.join(' ').includes('%y %m'));
 const isPull = (args) => args[0] === 'pull';
 

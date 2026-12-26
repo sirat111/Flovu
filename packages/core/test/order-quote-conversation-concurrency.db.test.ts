@@ -36,7 +36,7 @@ import {
 //
 // Ohne feste Wartezeit: Beim gleichzeitigen Ablegen schicken beide Befehle ihre erste Abfrage gemeinsam ab (Barriere).
 // Beim Ablegen gegen Anlegen laeuft der erste Befehl ganz durch und haelt seine Transaktion offen; der zweite muss dann
-// an einer Sperre warten (`pg_locks`), bis der erste committet. Laeuft er stattdessen durch, ist die Reihenfolge nicht
+// auf dessen Sperre warten (`pg_blocking_pids`), bis der erste committet. Laeuft er stattdessen durch, ist die Reihenfolge nicht
 // seriell. Erfundene Daten.
 
 interface Barrier {
