@@ -1,4 +1,5 @@
 import { MaintenanceSetupError } from '@fluvo/db/maintenance';
+import { RETELL_TEMPLATE_VERSION } from '@fluvo/module-voice';
 import { describe, expect, it } from 'vitest';
 import {
   RESTORE_VOICE_AGENT_USAGE,
@@ -21,7 +22,7 @@ const RESTORED: RestoreVoiceAgentForTenantResult = {
   ok: true,
   restored_version: 4,
   withdrawn_version: 6,
-  template_version: 11,
+  template_version: RETELL_TEMPLATE_VERSION,
 };
 
 async function run(
@@ -65,11 +66,30 @@ describe('runRestoreVoiceAgent', () => {
     expect(r.out).toContain(TENANT_ID);
     expect(r.out).toMatch(/Version 4\b/);
     expect(r.out).toMatch(/Version 6\b/);
-    expect(r.out).toMatch(/Vorlage 11\b/);
+    expect(r.out).toContain(`(Vorlage ${RETELL_TEMPLATE_VERSION})`);
     expect(r.out).toContain('pnpm voice:publish-agent');
     expect(r.out).toContain('--replace-restored');
     expect(r.err).toBe('');
   });
+
+  it.each([
+    ['older', RETELL_TEMPLATE_VERSION - 1],
+    ['newer', RETELL_TEMPLATE_VERSION + 1],
+  ])(
+    'warns when the template of the restored version is %s than that of the server, and restores it all the same',
+    async (_label, template) => {
+      const r = await run(ARGS, { ...RESTORED, template_version: template });
+      expect(r.code).toBe(0);
+      expect(r.out).toMatch(/Version 4\b/);
+      expect(r.out).toContain('--replace-restored');
+      expect(r.err).toMatch(/^Warnung:/);
+      expect(r.err).toContain(`Vorlage ${template}`);
+      expect(r.err).toContain(`Vorlage ${RETELL_TEMPLATE_VERSION}`);
+      expect(r.err).toContain('KI-Annahme');
+      expect(r.err).toContain('docs/betrieb-notfallplan.md, Fall K');
+      expect(r.err).toContain('nicht noch einmal ausführen');
+    },
+  );
 
   it.each<[string, RestoreVoiceAgentForTenantResult]>([
     ['no_previous_version', { ok: false, error: 'no_previous_version' }],
@@ -94,6 +114,9 @@ describe('runRestoreVoiceAgent', () => {
     });
     expect(r.code).toBe(1);
     expect(r.err).toContain('unklar');
+    // Die Fassung, die dann womöglich schon gilt, kann aus einer anderen Vorlage stammen.
+    expect(r.err).toContain('KI-Annahme');
+    expect(r.err).toContain('docs/betrieb-notfallplan.md, Fall K');
   });
 
   it('a wrong call is exit code 2 with the usage and reaches no port', async () => {

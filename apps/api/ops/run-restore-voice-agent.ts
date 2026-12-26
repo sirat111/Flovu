@@ -1,4 +1,5 @@
 import { safeFailureSummary } from '@fluvo/db/maintenance';
+import { RETELL_TEMPLATE_VERSION } from '@fluvo/module-voice';
 import type { RestoreVoiceAgentResult } from '@fluvo/schemas';
 import type { VoiceAdminConfig } from '../src/voice-env.js';
 import { DATABASE_HOST_MESSAGES, isTestEnvironment } from './local-database.js';
@@ -54,6 +55,13 @@ function failureLine(result: Extract<RestoreVoiceAgentForTenantResult, { ok: fal
   return `Abbruch (provider_error ${result.code}${http}): Retell hat die frühere Fassung nicht als veröffentlicht bestätigt. ${unchanged}`;
 }
 
+// Server und Vorlage passen nur zusammen (ADR 0068). Nur eine Warnung: Ob die ältere Fassung am Server von heute
+// trotzdem die bessere ist, entscheidet der Mensch.
+function templateWarning(templateVersion: number): string | undefined {
+  if (templateVersion === RETELL_TEMPLATE_VERSION) return undefined;
+  return `Warnung: Diese Fassung stammt aus Vorlage ${templateVersion}, der Server gehört zu Vorlage ${RETELL_TEMPLATE_VERSION}. Sie passen womöglich nicht zusammen. Ist die KI-Annahme noch an: jetzt zuerst ausschalten lassen. Sie bleibt aus, bis Server und Vorlage wieder zusammenpassen; wie, steht in docs/betrieb-notfallplan.md, Fall K. Diesen Befehl nicht noch einmal ausführen: Er geht jedes Mal eine Fassung weiter zurück.`;
+}
+
 export async function runRestoreVoiceAgent(
   argv: readonly string[],
   env: Env,
@@ -105,7 +113,7 @@ export async function runRestoreVoiceAgent(
   } catch (error) {
     // Riss die Verbindung beim Buchen, kann die frühere Fassung schon gelten; ein zweiter Lauf ginge dann eine weiter.
     io.err(
-      `Abbruch: ${safeFailureSummary(error)} – unklar, welche Fassung gilt. Vor einem zweiten Lauf die Logzeile voice.call_inbound des nächsten Anrufs ansehen (tenant_id ${args.tenantId}, decision accept_order), sie nennt die Fassung (agent_version): Der Befehl geht jedes Mal eine Fassung weiter zurück.`,
+      `Abbruch: ${safeFailureSummary(error)} – unklar, welche Fassung gilt; sie kann aus einer anderen Vorlage stammen als der Server. Ist die KI-Annahme noch an: jetzt zuerst ausschalten lassen (docs/betrieb-notfallplan.md, Fall K). Nicht gleich noch einmal ausführen: Der Befehl geht jedes Mal eine Fassung weiter zurück. Zum Klären in ruhiger Zeit während der Öffnungszeit, mit angemeldetem Tablet, kurz einschalten, selbst anrufen und wieder ausschalten; die Logzeile voice.call_inbound (tenant_id ${args.tenantId}, decision accept_order) nennt die Fassung (agent_version).`,
     );
     return 1;
   }
@@ -119,5 +127,7 @@ export async function runRestoreVoiceAgent(
   io.out(
     'Neue Anrufe hören sie sofort; laufende Gespräche enden mit der alten. Von selbst geht jetzt nichts mehr live, auch keine neuen Namen von der Karte, bis pnpm voice:publish-agent mit --replace-restored den Entwurf wieder veröffentlicht.',
   );
+  const warning = templateWarning(result.template_version);
+  if (warning !== undefined) io.err(warning);
   return 0;
 }

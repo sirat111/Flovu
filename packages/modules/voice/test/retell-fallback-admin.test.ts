@@ -155,6 +155,44 @@ describe('createRetellFallbackAgentAdmin: read back', () => {
     expect(await admin.readBack(ref, 0, fallbackSpecWith())).toEqual({ ok: true });
   });
 
+  // Ein Agent der ersten Fassung trägt diese Felder noch leer; ob Retell sie so, als `null` oder gar nicht zurückgibt,
+  // sagt seine Doku nicht.
+  it.each<[string, (empty: unknown) => unknown]>([
+    ['empty', (empty) => empty],
+    ['null', () => null],
+    ['nothing', () => undefined],
+  ])('fields the template leaves out may read back as %s', async (_label, valueOf) => {
+    const ref = await created();
+    emu.tamperFlow(ref.flowId, 0, (flow) => {
+      flow['tools'] = valueOf([]);
+      flow['global_prompt'] = valueOf('');
+      flow['default_dynamic_variables'] = valueOf({});
+    });
+    emu.tamperAgent(ref.agentId, 0, (agent) => {
+      agent['boosted_keywords'] = valueOf([]);
+    });
+    expect(await admin.readBack(ref, 0, fallbackSpecWith())).toEqual({ ok: true });
+  });
+
+  it.each<[string, 'flow' | 'agent', string, unknown]>([
+    ['a tool', 'flow', 'tools', [{ type: 'end_call' }]],
+    ['a prompt', 'flow', 'global_prompt', 'Probewort'],
+    ['a variable', 'flow', 'default_dynamic_variables', { probe: 'Wert' }],
+    ['a keyword', 'agent', 'boosted_keywords', ['Probewort']],
+  ])('%s added by hand is a mismatch, though the template does not send it', async (...added) => {
+    const [, place, field, value] = added;
+    const ref = await created();
+    const put = (body: Record<string, unknown>): void => {
+      body[field] = value;
+    };
+    if (place === 'flow') emu.tamperFlow(ref.flowId, 0, put);
+    else emu.tamperAgent(ref.agentId, 0, put);
+    expect(await admin.readBack(ref, 0, fallbackSpecWith())).toEqual({
+      ok: false,
+      error: 'verify_mismatch',
+    });
+  });
+
   it('another second number than the written one is a mismatch', async () => {
     const ref = await created();
     expect(await admin.readBack(ref, 0, OTHER)).toEqual({ ok: false, error: 'verify_mismatch' });

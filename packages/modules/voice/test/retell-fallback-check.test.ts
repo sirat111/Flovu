@@ -8,7 +8,7 @@ import {
   RETELL_FALLBACK_TEMPLATE_VERSION,
   RETELL_TEMPLATE_VERSION,
 } from '@fluvo/module-voice';
-import type { RetellNode, RetellSetup } from '@fluvo/schemas';
+import type { RetellNode, RetellSharedSetup } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 import {
   BASE_URL,
@@ -31,7 +31,7 @@ import { generated } from './helpers/retell-setup.js';
 // Rufnummer verboten (`phone_number`). Die Prüfliste des Bestell-Agenten bleibt dabei unverändert geschlossen.
 // Erfundene Namen, Rufnummern aus dem Bereich +49 30 23125 xxx.
 
-type Mutation = (setup: RetellSetup) => void;
+type Mutation = (setup: RetellSharedSetup) => void;
 
 const EXPECTED = { restaurantName: RESTAURANT_NAME, transferNumber: TRANSFER_NUMBER };
 const findings = (mutate: Mutation, restaurantName = RESTAURANT_NAME) =>
@@ -43,8 +43,8 @@ const setGreeting =
     startNodeOf(s).instruction = { type: 'static_text', text };
   };
 
-const transfer = (s: RetellSetup): RetellNode => nodeById(s, 'transfer');
-const failedEnd = (s: RetellSetup): RetellNode => nodeById(s, 'transfer_failed');
+const transfer = (s: RetellSharedSetup): RetellNode => nodeById(s, 'transfer');
+const failedEnd = (s: RetellSharedSetup): RetellNode => nodeById(s, 'transfer_failed');
 
 const secondTransfer = (number: string): RetellNode => ({
   id: 'transfer_two',
@@ -58,6 +58,17 @@ describe('checkFallbackSetup', () => {
   describe('passes', () => {
     it('a correct setup written by hand', () => {
       expect(checkFallbackSetup(validFallbackSetup(), EXPECTED)).toEqual([]);
+    });
+
+    it('with the fields it has no use for spelled out as empty', () => {
+      expect(
+        findings((s) => {
+          s.flow.tools = [];
+          s.flow.global_prompt = '';
+          s.flow.default_dynamic_variables = {};
+          s.agent.boosted_keywords = [];
+        }),
+      ).toEqual([]);
     });
 
     it('with the privacy notice S27 in the greeting', () => {
@@ -283,15 +294,6 @@ describe('checkFallbackSetup', () => {
 
     it.each<[string, Mutation]>([
       [
-        'in the closing sentence',
-        (s) => {
-          failedEnd(s).instruction = {
-            type: 'static_text',
-            text: `${TRANSFER_FAILED} Rufen Sie direkt unter 030 23125 001 an.`,
-          };
-        },
-      ],
-      [
         'in the global prompt',
         (s) => {
           s.flow.global_prompt = 'Im Zweifel an +49 30 23125 004 verweisen.';
@@ -300,7 +302,7 @@ describe('checkFallbackSetup', () => {
       [
         'in a default value',
         (s) => {
-          s.flow.default_dynamic_variables['zweite_nummer'] = '+493023125001';
+          s.flow.default_dynamic_variables = { zweite_nummer: '+493023125001' };
         },
       ],
       [
@@ -315,7 +317,7 @@ describe('checkFallbackSetup', () => {
           s.flow.nodes.push({
             id: 'unused',
             name: 'Ungenutzt',
-            type: 'end',
+            type: 'conversation',
             instruction: {
               type: 'static_text',
               text: 'Unter 0049-30-23125-001 erreichen Sie uns.',
@@ -327,23 +329,37 @@ describe('checkFallbackSetup', () => {
       expect(findings(mutate)).toEqual(['phone_number']);
     });
 
+    // Das Ende spricht genau S15: Eine Nummer dort verletzt beide Regeln.
+    it('phone_number and end_speaks — a number in the closing sentence', () => {
+      expect(
+        findings((s) => {
+          failedEnd(s).instruction = {
+            type: 'static_text',
+            text: `${TRANSFER_FAILED} Rufen Sie direkt unter 030 23125 001 an.`,
+          };
+        }),
+      ).toEqual(['phone_number', 'end_speaks']);
+    });
+
     it.each<[string, Mutation]>([
       [
         'a custom tool',
         (s) => {
-          s.flow.tools.push({
-            tool_id: 't_probe',
-            type: 'custom',
-            name: 'check_menu_item',
-            url: `${BASE_URL}/api/voice/retell/functions`,
-            method: 'POST',
-            description: 'Probe',
-            parameters: { type: 'object', properties: {} },
-            speak_during_execution: false,
-            speak_after_execution: false,
-            timeout_ms: 4_000,
-            max_retry: 0,
-          });
+          s.flow.tools = [
+            {
+              tool_id: 't_probe',
+              type: 'custom',
+              name: 'check_menu_item',
+              url: `${BASE_URL}/api/voice/retell/functions`,
+              method: 'POST',
+              description: 'Probe',
+              parameters: { type: 'object', properties: {} },
+              speak_during_execution: false,
+              speak_after_execution: false,
+              timeout_ms: 4_000,
+              max_retry: 0,
+            },
+          ];
         },
       ],
       [
@@ -365,6 +381,60 @@ describe('checkFallbackSetup', () => {
       ],
     ])('no_tools — %s', (_label, mutate) => {
       expect(findings(mutate)).toEqual(['no_tools']);
+    });
+
+    // Ohne die Einstellung legt Retell auf, ohne den Satz des Endes zu sprechen; ohne festen Text formuliert ihn das
+    // Sprachmodell.
+    it.each<[string, Mutation]>([
+      [
+        'the setting is missing',
+        (s) => {
+          delete failedEnd(s)['speak_during_execution'];
+        },
+      ],
+      [
+        'the setting is off',
+        (s) => {
+          failedEnd(s)['speak_during_execution'] = false;
+        },
+      ],
+      [
+        'a second end without it',
+        (s) => {
+          s.flow.nodes.push({
+            id: 'silent_end',
+            name: 'Stummes Ende',
+            type: 'end',
+            instruction: { type: 'static_text', text: TRANSFER_FAILED },
+          });
+        },
+      ],
+      [
+        'no end at all',
+        (s) => {
+          s.flow.nodes = s.flow.nodes.filter((node) => node.type !== 'end');
+        },
+      ],
+      [
+        'the model words the sentence',
+        (s) => {
+          failedEnd(s).instruction = { type: 'prompt', text: TRANSFER_FAILED };
+        },
+      ],
+      [
+        'another sentence',
+        (s) => {
+          failedEnd(s).instruction = { type: 'static_text', text: 'Auf Wiederhören!' };
+        },
+      ],
+      [
+        'no sentence at all',
+        (s) => {
+          delete failedEnd(s).instruction;
+        },
+      ],
+    ])('end_speaks — %s', (_label, mutate) => {
+      expect(findings(mutate)).toEqual(['end_speaks']);
     });
 
     it.each([120_001, 600_000])('max_call_duration — %i ms', (ms) => {

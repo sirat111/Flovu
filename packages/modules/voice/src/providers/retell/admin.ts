@@ -1,5 +1,7 @@
 import {
   RETELL_ASSET_NOT_FOUND_MESSAGE,
+  RETELL_ORDER_ONLY_AGENT_FIELDS,
+  RETELL_ORDER_ONLY_FLOW_FIELDS,
   RetellAgentIdSchema,
   RetellAgentStateSchema,
   RetellAgentVersionPageSchema,
@@ -12,6 +14,7 @@ import {
   type RetellAgentVersion,
   type RetellAgentVersionSummary,
   type RetellSetup,
+  type RetellSharedSetup,
   type VoiceAgentAdminError,
 } from '@fluvo/schemas';
 import type {
@@ -210,6 +213,9 @@ const NEVER_SET_NODE = [
   'finetune_conversation_examples',
   'finetune_transition_examples',
 ] as const;
+// Wer diese Felder nicht sendet, darf dort auch nichts Fremdes stehen haben.
+const ORDER_ONLY_AGENT = Object.keys(RETELL_ORDER_ONLY_AGENT_FIELDS);
+const ORDER_ONLY_FLOW = Object.keys(RETELL_ORDER_ONLY_FLOW_FIELDS);
 
 // Felder, deren Text im Gespräch nicht wirkt: Namen und Notizen fürs Dashboard, die Liste der Betonungen, die Retell
 // der Stimme vorgibt, und die Begrüßung, die ein Sprachagent nicht kennt.
@@ -270,6 +276,15 @@ function neverSet(read: unknown, fields: readonly string[]): boolean {
   return fields.every((field) => isUnset(values.get(field)));
 }
 
+// Von diesen Feldern muss fehlen oder leer sein, was fluvo hier nicht sendet; ein gesendetes prüft `sentMatches`.
+function unsentUnset(sent: unknown, read: unknown, fields: readonly string[]): boolean {
+  const sentFields = fieldsOf(sent);
+  return neverSet(
+    read,
+    fields.filter((field) => sentFields.get(field) === undefined),
+  );
+}
+
 // Eine von Hand umgestellte Spracherkennung kann einen anderen Anbieter wählen, also einen neuen
 // Unterauftragsverarbeiter (ADR 0068, Nachtrag „Version 11“). Wo fluvo keine sendet, gilt nur Retells Standard, auch
 // ausgeschrieben; eine gesendete prüft `sentMatches`.
@@ -286,13 +301,11 @@ function nodesClean(sentFlow: unknown, readFlow: unknown): boolean {
   const readNodes = fieldsOf(readFlow).get('nodes');
   if (!Array.isArray(sentNodes) || !Array.isArray(readNodes)) return false;
   return readNodes.every((node: unknown, i) => {
-    const sent = fieldsOf(sentNodes[i]);
-    const unsent = NEVER_SET_NODE.filter((field) => sent.get(field) === undefined);
-    return neverSet(node, unsent) && keepsRecognition(sentNodes[i], node);
+    return unsentUnset(sentNodes[i], node, NEVER_SET_NODE) && keepsRecognition(sentNodes[i], node);
   });
 }
 
-function agentBody(setup: RetellSetup, flowId: string, flowVersion: number) {
+function agentBody(setup: RetellSharedSetup, flowId: string, flowVersion: number) {
   return {
     ...setup.agent,
     response_engine: {
@@ -335,39 +348,53 @@ function unclear(answer: VoiceAgentAdminFailure): boolean {
 
 // Eine Agenten-Art für diesen Adapter: ihre Vorlagen-Version, ihr Bauer und ihre Prüfliste. Alles andere — die
 // Verbindung, der Ablauf aus Anlegen, Schreiben, Veröffentlichen und Gegenprobe — ist für Bestell- und Notfall-Agent
-// gleich, weil beide dieselbe `RetellSetup`-Form ergeben. Die Prüfliste bekommt die Beschreibung mit, weil der
-// Notfall-Agent die zweite Nummer daraus braucht.
+// gleich, weil beide die Form `RetellSharedSetup` ergeben. `checked`: die Einrichtung aus der Vorlage, nur wenn die
+// Prüfliste sie annimmt.
 interface RetellAgentVariant<S> {
   readonly templateVersion: number;
-  build(spec: S): RetellSetup;
-  check(spec: S, setup: RetellSetup): readonly string[];
+  build(spec: S): RetellSharedSetup;
+  checked(spec: S): RetellSharedSetup | undefined;
   menuNamesLeftOut(spec: S): boolean;
 }
 
-const ORDER_VARIANT: RetellAgentVariant<AgentSpec> = {
+// Eine Quelle für beides: Was geprüft und geschrieben wird, kommt aus demselben Bauer wie das, womit die Gegenprobe
+// vergleicht. Die Prüfliste bekommt die genaue Form ihres Bauers.
+function variantOf<S, T extends RetellSharedSetup>(parts: {
+  readonly templateVersion: number;
+  readonly build: (spec: S) => T;
+  readonly check: (setup: T, spec: S) => readonly string[];
+  readonly menuNamesLeftOut: (spec: S) => boolean;
+}): RetellAgentVariant<S> {
+  const { templateVersion, build, check, menuNamesLeftOut } = parts;
+  return {
+    templateVersion,
+    build,
+    checked: (spec) => {
+      const setup = build(spec);
+      return check(setup, spec).length === 0 ? setup : undefined;
+    },
+    menuNamesLeftOut,
+  };
+}
+
+const ORDER_VARIANT = variantOf<AgentSpec, RetellSetup>({
   templateVersion: TEMPLATE_VERSION,
   build: buildRetellSetup,
-  check: (_spec, setup) => checkRetellSetup(setup),
+  check: checkRetellSetup,
   menuNamesLeftOut,
-};
+});
 
-const FALLBACK_VARIANT: RetellAgentVariant<FallbackAgentSpec> = {
+const FALLBACK_VARIANT = variantOf<FallbackAgentSpec, RetellSharedSetup>({
   templateVersion: FALLBACK_TEMPLATE_VERSION,
   build: buildFallbackSetup,
-  check: (spec, setup) =>
+  check: (setup, spec) =>
     checkFallbackSetup(setup, {
       restaurantName: spec.restaurant_name,
       transferNumber: spec.transfer_number,
     }),
   // Der Notfall-Agent kennt keine Karte.
   menuNamesLeftOut: () => false,
-};
-
-// Die Einrichtung aus der Vorlage, nur wenn die Prüfliste sie annimmt.
-function checkedSetup<S>(variant: RetellAgentVariant<S>, spec: S): RetellSetup | undefined {
-  const setup = variant.build(spec);
-  return variant.check(spec, setup).length === 0 ? setup : undefined;
-}
+});
 
 // Die Verbindung zu Retell: Begrenzer, Frist, Umleitungs- und Größengrenze, Wiederholung. Jede Instanz hat ihren
 // eigenen Begrenzer; Retell begrenzt je Konto, darum teilen sich Verwaltung und Anrufliste eines Schlüssels eine.
@@ -555,7 +582,7 @@ async function createAgent<S>(
   variant: RetellAgentVariant<S>,
   spec: S,
 ): ReturnType<Admin['createAgent']> {
-  const setup = checkedSetup(variant, spec);
+  const setup = variant.checked(spec);
   if (setup === undefined) return failure('setup_rejected');
   const flowAnswer = await client.send('POST', '/create-conversation-flow', setup.flow);
   if (!flowAnswer.ok) return unclear(flowAnswer) ? { ...flowAnswer, uncertain: true } : flowAnswer;
@@ -620,7 +647,7 @@ async function writeDraft<S>(
   spec: S,
   options: WriteDraftOptions = {},
 ): ReturnType<Admin['writeDraft']> {
-  const setup = checkedSetup(variant, spec);
+  const setup = variant.checked(spec);
   if (setup === undefined) return failure('setup_rejected');
   const deadline = options.deadlineMs;
   const opened = await openDraft(client, ref, deadline);
@@ -725,8 +752,10 @@ async function readBack<S>(
     sentMatches(expectedAgent, agent.agent) &&
     sentMatches(setup.flow, flow.body) &&
     neverSet(agent.agent, NEVER_SET_AGENT) &&
+    unsentUnset(setup.agent, agent.agent, ORDER_ONLY_AGENT) &&
     keepsRecognition(setup.agent, agent.agent) &&
     neverSet(flow.body, NEVER_SET_FLOW) &&
+    unsentUnset(setup.flow, flow.body, ORDER_ONLY_FLOW) &&
     nodesClean(setup.flow, flow.body) &&
     !hasForeignText(expectedAgent, agent.agent) &&
     !hasForeignText(setup.flow, flow.body);

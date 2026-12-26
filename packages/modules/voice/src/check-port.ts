@@ -22,22 +22,24 @@ import {
   type OrderCheckContext,
 } from '@fluvo/core';
 import { isLockConflict, sql, withTenant, type Tx } from '@fluvo/db';
-import type {
-  AddressCheck,
-  CheckMenuItemArgs,
-  CreateOrderCheck,
-  KnownCustomerCheck,
-  MenuItemCheck,
-  OpeningCheck,
-  OrderRejectionReason,
-  OrderType,
-  QuoteOrderArgs,
-  RememberCustomerConsent,
-  SavedOrderQuoteCheck,
-  SavedQuoteDraft,
-  SaveOrderQuoteResult,
-  ValidateAddressArgs,
-  VoiceProviderName,
+import {
+  VOICE_CREATE_ORDER_DEADLINE_MS,
+  VOICE_FUNCTION_DEADLINE_MS,
+  type AddressCheck,
+  type CheckMenuItemArgs,
+  type CreateOrderCheck,
+  type KnownCustomerCheck,
+  type MenuItemCheck,
+  type OpeningCheck,
+  type OrderRejectionReason,
+  type OrderType,
+  type QuoteOrderArgs,
+  type RememberCustomerConsent,
+  type SavedOrderQuoteCheck,
+  type SavedQuoteDraft,
+  type SaveOrderQuoteResult,
+  type ValidateAddressArgs,
+  type VoiceProviderName,
 } from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
 import {
@@ -46,6 +48,7 @@ import {
   markCallEscalated,
   type LockedCall,
 } from './call-log.js';
+import { commitWaitMs, countdownFrom } from './commit-wait.js';
 import type { EscalationRequest } from './escalation-args.js';
 
 // Was der Server zum Anruf weiss, nie aus den Argumenten: Uhr und uebermittelte Rufnummer (`null`, wenn keine kam) wie
@@ -175,26 +178,43 @@ export interface TenantCheckPortOptions {
   // Route verkuerzt damit die Frist nur fuer Test-Restaurants. Scheitert das Lesen, wird nichts gemeldet und die
   // Transaktion scheitert mit ihm.
   readonly onTestMark?: (isTest: boolean) => void;
+  // Was von der Frist des Aufrufs uebrig ist, in Millisekunden, gezaehlt ab Eingang der Anfrage: So lange darf das
+  // Festschreiben von Bestellung und Rueckruf-Zettel warten. Ohne Angabe zaehlt die Frist der Funktion ab
+  // Aufruf des Ports.
+  readonly remainingMs?: () => number;
 }
 
-// Wie lange das Ablegen auf eine Sperre wartet, je Wartestelle. Eine Transaktion wartet hoechstens an fuenf Stellen:
-// Anlegen der Zeile des Anrufs (ein gleichzeitiges Anlegen derselben Anruf-ID), Sperren dieser Zeile (`for update`),
-// Gespraech, Tagesabschluss und das Ungueltigmachen in `order_quotes` (dort ggf. hinter dem Aufraeum-Takt). Fuenfmal
-// die Frist bleibt unter der harten Frist des Funktionsaufrufs (2 s), damit die Uebergabe den Anrufer noch erreicht.
-const QUOTE_LOCK_TIMEOUT = '350ms';
+// Wie lange das Ablegen auf eine Sperre wartet, je Wartestelle: Anlegen der Zeile des Anrufs (wartet auch, wenn es sie
+// schon gibt und jemand sie gerade aendert), Sperren dieser Zeile (`for update`), Gespraech, Tagesabschluss, das
+// Ungueltigmachen in `order_quotes` (dort ggf. hinter dem Aufraeum-Takt) und der Verweis des Angebots auf `tenants`
+// (hinter einer Aenderung von Zeiten oder Stammdaten). Bis zu fuenf belegte Stellen bleiben unter der harten Frist des
+// Funktionsaufrufs (2 s), damit die Uebergabe den Anrufer noch erreicht; danach uebergibt die Route bei Fristablauf.
+// Der Rueckruf-Zettel wartet an Anlegen und Sperren der Zeile des Anrufs, Gespraech, Rufnummern-Regel in `tenants` und
+// am Zettel selbst oder am Verweis auf seine Bestellung; zuletzt kommt sein Festschreiben (`allowCommitWait`).
+const QUOTE_LOCK_TIMEOUT_MS = 350;
 
-// Wie lange das Anlegen auf eine Sperre wartet, je Wartestelle. Eine Transaktion wartet hoechstens an neun Stellen:
-// Lesen der Testmarke in `tenants` (nur hinter einer Sperre der ganzen Tabelle, etwa durch eine Migration), Anlegen der
-// Zeile des Anrufs (ein gleichzeitiges Anlegen derselben Anruf-ID), Sperren dieser Zeile (`for update`), Gespraech,
-// Tagesabschluss, Rufnummern-Regel in `tenants` (hinter dem Setzen der Ortsvorwahl), Kundeneintrag (hinter einer
-// Loeschung derselben Nummer), Zaehler der Bestellnummern und
-// Rueckruf-Zettel; nach einer Preisaenderung statt der letzten vier das Ungueltigmachen der Angebote in `order_quotes`.
-// Neunmal die Frist bleibt unter der Frist von `create_order` (6 s); laeuft eine ab, antwortet die
-// Route 503 und Retell wiederholt.
-const ORDER_LOCK_TIMEOUT = '650ms';
+// Wie lange das Anlegen auf eine Sperre wartet, je Wartestelle: Lesen der Testmarke in `tenants` (nur hinter einer Sperre
+// der ganzen Tabelle, etwa durch eine Migration), Anlegen und Sperren der Zeile des Anrufs, Gespraech, Tagesabschluss,
+// Zaehler der Bestellnummern (Anlegen und Hochzaehlen), Verweis der Bestellung auf `tenants` (hinter einer Aenderung von
+// Zeiten oder Stammdaten), Rufnummern-Regel in `tenants` (hinter dem Setzen der Ortsvorwahl) und Rueckruf-Zettel; bei
+// einer Lieferung dazu der Verweis auf ihre Zone und der Kundeneintrag (hinter einer Loeschung derselben Nummer). Nach
+// einer Preisaenderung statt der Stellen ab dem Zaehler das Ungueltigmachen der Angebote und der Verweis des neuen. Zuletzt
+// kommt das Festschreiben (`allowCommitWait`).
+//
+// Bis zu neun belegte Stellen, das Festschreiben eingeschlossen, bleiben unter der Frist von `create_order` (6 s). Sind
+// noch mehr belegt oder laeuft eine Stelle ab, antwortet die Route 503, Retell wiederholt, und die Wiederholung findet die
+// Bestellung oder legt sie an. Eine neue Stelle gehoert in diese Liste.
+const ORDER_LOCK_TIMEOUT_MS = 650;
 
-async function limitLockWait(tx: Tx, timeout: string = QUOTE_LOCK_TIMEOUT): Promise<void> {
-  await tx.execute(sql`select set_config('lock_timeout', ${timeout}, true)`);
+async function limitLockWait(tx: Tx, timeoutMs: number): Promise<void> {
+  await tx.execute(sql`select set_config('lock_timeout', ${`${timeoutMs}ms`}, true)`);
+}
+
+// Das Festschreiben ist die letzte Wartestelle. Es bekommt, was von der Frist des Aufrufs uebrig ist, mindestens die Frist
+// je Stelle. Gilt fuer jeden Telefon-Befehl, dessen Ergebnis das Tablet zeigt. Zuletzt aufrufen, nach der letzten anderen
+// Sperre.
+async function allowCommitWait(tx: Tx, remainingMs: number, lockTimeoutMs: number): Promise<void> {
+  await limitLockWait(tx, commitWaitMs(remainingMs, lockTimeoutMs));
 }
 
 const FOREIGN: CallUnavailable = { unavailable: 'foreign_call' };
@@ -207,9 +227,9 @@ async function usableCall(
   tx: Tx,
   provider: VoiceProviderName,
   callId: string,
-  lockTimeout: string,
+  lockTimeoutMs: number,
 ): Promise<LockedCall | CallUnavailable> {
-  await limitLockWait(tx, lockTimeout);
+  await limitLockWait(tx, lockTimeoutMs);
   const call = await lockOrCreateOwnCall(tx, provider, callId);
   if (call === undefined) return FOREIGN;
   if (call.ended) return ENDED;
@@ -234,13 +254,13 @@ async function withUsableCall<T>(
   provider: VoiceProviderName,
   callId: string,
   work: (tx: Tx, call: LockedCall) => Promise<T | AfterCommit>,
-  lockTimeout: string = QUOTE_LOCK_TIMEOUT,
+  lockTimeoutMs: number = QUOTE_LOCK_TIMEOUT_MS,
 ): Promise<T | CallUnavailable> {
   try {
     const result = await withTenant(
       tenantId,
       async (tx): Promise<T | AfterCommit | CallUnavailable> => {
-        const call = await usableCall(tx, provider, callId, lockTimeout);
+        const call = await usableCall(tx, provider, callId, lockTimeoutMs);
         if ('unavailable' in call) return call;
         return work(tx, call);
       },
@@ -289,8 +309,24 @@ export function tenantCheckPort(
       withTenant(tenantId, (tx) => tenantExpectsContactName(tx, orderType)),
     saveQuote: (args, ctx, seal) => saveQuote(tenantId, provider, args, ctx, seal),
     createOrder: (quoteId, ctx, seal, consent) =>
-      createOrderOfCall(tenantId, provider, quoteId, ctx, seal, consent, options.onTestMark),
-    openCallbackTicket: (request, ctx) => openTicketOfCall(tenantId, provider, request, ctx),
+      createOrderOfCall(
+        tenantId,
+        provider,
+        quoteId,
+        ctx,
+        seal,
+        consent,
+        options.onTestMark,
+        options.remainingMs ?? countdownFrom(VOICE_CREATE_ORDER_DEADLINE_MS),
+      ),
+    openCallbackTicket: (request, ctx) =>
+      openTicketOfCall(
+        tenantId,
+        provider,
+        request,
+        ctx,
+        options.remainingMs ?? countdownFrom(VOICE_FUNCTION_DEADLINE_MS),
+      ),
     supersedeQuotes: (ctx) =>
       withUsableCall(tenantId, provider, ctx.callId, async (tx, call) => {
         await supersedeQuotesOfCall(tx, call, ctx.now);
@@ -500,6 +536,7 @@ async function createOrderOfCall(
   seal: OrderSeal,
   consent: RememberCustomerConsent | undefined,
   onTestMark: ((isTest: boolean) => void) | undefined,
+  remainingMs: () => number,
 ): Promise<CreateOrderCheck | OrderCallUnavailable> {
   const deps = { now: () => ctx.now, newId: randomUUID };
   return sealed(() =>
@@ -532,6 +569,7 @@ async function createOrderOfCall(
           order_id: created.order_id,
         });
         const ordered = await orderedCheckOf(tx, created.order_id);
+        await allowCommitWait(tx, remainingMs(), ORDER_LOCK_TIMEOUT_MS);
         if (!seal({ check: ordered })) throw new NotSealed();
         return ordered;
       }
@@ -559,12 +597,13 @@ async function openTicketOfCall(
   provider: VoiceProviderName,
   request: EscalationRequest,
   ctx: CheckCallContext,
+  remainingMs: () => number,
 ): Promise<CallbackTicketOpened | TicketCallUnavailable> {
   try {
     return await withTenant(
       tenantId,
       async (tx): Promise<CallbackTicketOpened | TicketCallUnavailable> => {
-        await limitLockWait(tx);
+        await limitLockWait(tx, QUOTE_LOCK_TIMEOUT_MS);
         const call = await lockOrCreateOwnCall(tx, provider, ctx.callId);
         if (call === undefined) return { unavailable: 'foreign_call' };
         const opened = await openCallbackTicket(
@@ -585,6 +624,7 @@ async function openTicketOfCall(
         );
         if (!opened.ok) throw new Error('openCallbackTicket: gepruefte Eingabe abgelehnt');
         await markCallEscalated(tx, call);
+        await allowCommitWait(tx, remainingMs(), QUOTE_LOCK_TIMEOUT_MS);
         return {
           outcome: 'ticket_opened',
           has_callback_number: opened.has_callback_number,
@@ -620,7 +660,7 @@ async function withUsableCallOrRepeat<T>(
 ): Promise<T | CallUnavailable> {
   try {
     return await withTenant(tenantId, async (tx): Promise<T | CallUnavailable> => {
-      await limitLockWait(tx, ORDER_LOCK_TIMEOUT);
+      await limitLockWait(tx, ORDER_LOCK_TIMEOUT_MS);
       onTestMark?.(await tenantIsTest(tx));
       const call = await lockOrCreateOwnCall(tx, provider, callId);
       if (call === undefined) return FOREIGN;

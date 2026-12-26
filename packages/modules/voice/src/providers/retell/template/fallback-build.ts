@@ -7,9 +7,7 @@ import {
   RETELL_PRIVACY_TEXT,
   RETELL_SETUP_LIMITS,
   type FallbackAgentSpec,
-  type RetellAgentSettings,
-  type RetellFlow,
-  type RetellSetup,
+  type RetellSharedSetup,
 } from '@fluvo/schemas';
 import { RETELL_MODEL } from './version.js';
 
@@ -20,8 +18,12 @@ import { RETELL_MODEL } from './version.js';
 //
 // Kein Server, keine Werkzeuge, keine Variablen: Der Agent läuft gerade dann, wenn der Server nichts liefert; eine
 // Variable bliebe als Klammer stehen oder würde leer gesprochen. Name und Datenschutzhinweis stehen deshalb fest im Text.
+//
+// Was er nicht braucht (Werkzeuge, globaler Prompt, Variablen, Hörhilfe), fehlt ganz, statt leer mitzugehen: Lässt Retell
+// eine leere Angabe beim Zurücklesen weg, hielte die Gegenprobe das für eine Abweichung, und der Agent ginge nicht live.
+// Dass dort nichts steht, prüft sie trotzdem.
 
-export const FALLBACK_TEMPLATE_VERSION = 1;
+export const FALLBACK_TEMPLATE_VERSION = 2;
 
 const VOICE_ID = 'cartesia-Lina';
 const TIMEZONE = 'Europe/Berlin';
@@ -44,15 +46,12 @@ function greetingOf(spec: FallbackAgentSpec): string {
   return `${RETELL_FALLBACK_GREETING_PREFIX}${spec.restaurant_name}. ${noticeOf(spec)}${RETELL_FALLBACK_GREETING_SUFFIX}`;
 }
 
-function flowOf(spec: FallbackAgentSpec): RetellFlow {
+function flowOf(spec: FallbackAgentSpec): RetellSharedSetup['flow'] {
   return {
     start_speaker: 'agent',
     start_node_id: NODE.greeting,
     flex_mode: false,
-    global_prompt: '',
     model_config: { type: 'cascading', primary: { model: RETELL_MODEL }, temperature: 0 },
-    tools: [],
-    default_dynamic_variables: {},
     nodes: [
       {
         id: NODE.greeting,
@@ -84,13 +83,15 @@ function flowOf(spec: FallbackAgentSpec): RetellFlow {
         id: NODE.transferFailed,
         name: 'Durchstellen gescheitert S15',
         type: 'end',
+        // Sonst legte Retell sofort auf, und der Gast hörte S15 nicht.
+        speak_during_execution: true,
         instruction: { type: 'static_text', text: RETELL_FALLBACK_TRANSFER_FAILED },
       },
     ],
   };
 }
 
-function agentOf(spec: FallbackAgentSpec): RetellAgentSettings {
+function agentOf(spec: FallbackAgentSpec): RetellSharedSetup['agent'] {
   const limits = RETELL_SETUP_LIMITS;
   return {
     agent_name: RETELL_FALLBACK_AGENT_NAME,
@@ -109,7 +110,6 @@ function agentOf(spec: FallbackAgentSpec): RetellAgentSettings {
     reminder_max_count: limits.reminderMaxCount,
     end_call_after_silence_ms: limits.endCallAfterSilenceMs,
     enable_dynamic_responsiveness: limits.dynamicResponsiveness,
-    boosted_keywords: [],
     guardrail_config: {
       input_topics: [...limits.guardrailInputTopics],
       output_topics: [...limits.guardrailOutputTopics],
@@ -117,7 +117,7 @@ function agentOf(spec: FallbackAgentSpec): RetellAgentSettings {
   };
 }
 
-export function buildFallbackSetup(spec: FallbackAgentSpec): RetellSetup {
+export function buildFallbackSetup(spec: FallbackAgentSpec): RetellSharedSetup {
   if (spec.template_version !== FALLBACK_TEMPLATE_VERSION) {
     throw new Error('buildFallbackSetup: spec was made for another template version');
   }

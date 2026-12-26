@@ -3,9 +3,9 @@ import {
   RETELL_PRIVACY_TEXT,
   RETELL_SETUP_LIMITS,
   type RetellEdge,
-  type RetellFlow,
   type RetellNode,
   type RetellSetup,
+  type RetellSharedSetup,
 } from '@fluvo/schemas';
 
 // Was mehrere Prüflisten gleich lesen müssen. Oben die Hilfen für die Regeln des Bestell-Agenten (`check.ts`,
@@ -15,6 +15,8 @@ import {
 
 // Ist die Regel eingehalten?
 export type Check = (setup: RetellSetup) => boolean;
+// Dasselbe für beide Agenten.
+type SharedCheck = (setup: RetellSharedSetup) => boolean;
 
 export const VARIABLE = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 
@@ -41,7 +43,7 @@ export function toolRefsOf(node: RetellNode): string[] {
   return [...(node.tool_ids ?? []), ...(node.tool_id === undefined ? [] : [node.tool_id])];
 }
 
-export function startNodeOf(flow: RetellFlow): RetellNode | undefined {
+export function startNodeOf(flow: RetellSharedSetup['flow']): RetellNode | undefined {
   return flow.nodes.find((node) => node.id === flow.start_node_id);
 }
 
@@ -132,4 +134,4 @@ export const SHARED_RULES = {
     LIMITS.webhookEvents.every((event) => agent.webhook_events.includes(event)) &&
     isPlainServerUrl(agent.webhook_url, RETELL_EVENTS_PATH) &&
     (agent.post_call_analysis_data ?? []).length === 0,
-} as const satisfies Readonly<Record<string, Check>>;
+} as const satisfies Readonly<Record<string, SharedCheck>>;
