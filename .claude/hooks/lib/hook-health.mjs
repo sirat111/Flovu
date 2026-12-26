@@ -13,8 +13,13 @@ const LOAD_CHECK_LIMIT_MS = 3_000;
 // Die Form, in der dieses Repo seine Hooks einträgt.
 const OWN_SCRIPT = /^node "\$CLAUDE_PROJECT_DIR\/([^"$]+\.mjs)"$/;
 
-/** Alle eingetragenen Befehle, jeder einmal. */
+/**
+ * Alle eingetragenen Befehle, jeder einmal.
+ * @typedef {Record<string, { hooks: { type?: string, command?: string }[] }[]>} HookSettings
+ * @param {string} root
+ */
 function registeredCommands(root) {
+  /** @type {{ hooks?: HookSettings }} */
   const { hooks = {} } = JSON.parse(readFileSync(join(root, SETTINGS), 'utf8'));
   const commands = Object.values(hooks).flatMap((groups) =>
     groups.flatMap((group) => group.hooks.map((hook) => hook.command ?? `(Art ${hook.type})`)),
@@ -22,7 +27,12 @@ function registeredCommands(root) {
   return [...new Set(commands)];
 }
 
-/** Grund je Datei, die sich nicht laden lässt. In einem eigenen Prozess, damit der Stand auf der Platte zählt. */
+/**
+ * Grund je Datei, die sich nicht laden lässt. In einem eigenen Prozess, damit der Stand auf der Platte zählt.
+ * @param {string} root
+ * @param {string[]} files
+ * @returns {Promise<Record<string, string>>}
+ */
 async function loadErrors(root, files) {
   if (files.length === 0) return {};
   try {
@@ -33,11 +43,12 @@ async function loadErrors(root, files) {
     });
     return JSON.parse(stdout);
   } catch (error) {
-    const detail = String(error.stderr || error.message).trim().split(/\r?\n/).at(-1);
+    const detail = /** @type {string} */ (String(error.stderr || error.message).trim().split(/\r?\n/).at(-1));
     throw new Error(`Ladeprüfung gescheitert (${detail.slice(0, 200)})`, { cause: error });
   }
 }
 
+/** @param {{ root: string }} session */
 export async function report({ root }) {
   let commands;
   try {

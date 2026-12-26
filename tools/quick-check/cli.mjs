@@ -16,20 +16,30 @@ import { planChecks } from './plan.mjs';
 import { runJobs } from './runner.mjs';
 
 const MAX_LINES = 40;
+/** @param {string} text */
 const say = (text) => process.stdout.write(`${text}\n`);
+/** @param {number} ms */
 const seconds = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
 
+/**
+ * @param {string} output
+ * @param {string} script
+ */
 function shorten(output, script) {
   const lines = output.trim().split(/\r?\n/);
   if (lines.length <= MAX_LINES) return lines;
   return [...lines.slice(0, MAX_LINES), `… ${lines.length - MAX_LINES} weitere Zeilen, vollständig: pnpm ${script}`];
 }
 
+/** @param {string[]} lines */
 const indent = (lines) => lines.map((line) => `  ${line}`).join('\n');
 
 const MODES = new Set(['--push', '--contents']);
 
-/** `names`: was hochgeladen wird (Commits oder Tags); `null` heißt der Ordner. */
+/**
+ * `names`: was hochgeladen wird (Commits oder Tags); `null` heißt der Ordner.
+ * @param {string[]} args
+ */
 function parseArgs([mode, ...names]) {
   if (mode === undefined) return { names: null, withTools: true };
   if (!MODES.has(mode) || names.length === 0) {
@@ -38,6 +48,10 @@ function parseArgs([mode, ...names]) {
   return { names, withTools: mode === '--push' };
 }
 
+/**
+ * @param {string} root
+ * @param {string[] | null} names
+ */
 function contentsOf(root, names) {
   if (names === null) return contentFindings(changedContent(root, baseOf(root)));
   const tips = [...new Set(names.map((name) => commitOf(root, name)))];
@@ -51,7 +65,12 @@ function contentsOf(root, names) {
   ];
 }
 
-/** Typen, Lint und die übrigen Werkzeuge lesen den Ordner, also nur den ausgecheckten Stand. */
+/**
+ * Typen, Lint und die übrigen Werkzeuge lesen den Ordner, also nur den ausgecheckten Stand.
+ * @param {string} root
+ * @param {string[] | null} names
+ * @returns {{ checkedOut: boolean, notes: string[] }}
+ */
 function toolScope(root, names) {
   if (names === null) return { checkedOut: true, notes: [] };
   const head = commitOf(root, 'HEAD');
@@ -67,7 +86,11 @@ function toolScope(root, names) {
   return { checkedOut, notes };
 }
 
-/** Nur ein Hinweis: Ob die Prüfer da waren, prüft der Merge-Wächter. Deshalb hält hier auch ein Fehler nicht an. */
+/**
+ * Nur ein Hinweis: Ob die Prüfer da waren, prüft der Merge-Wächter. Deshalb hält hier auch ein Fehler nicht an.
+ * @param {string} root
+ * @param {string[]} names
+ */
 async function reviewerNotes(root, names) {
   try {
     // Kurz, damit ein hängendes Git das Hochladen nicht über die Zeitgrenze des Hooks hinaus aufhält.
@@ -85,6 +108,10 @@ async function reviewerNotes(root, names) {
   }
 }
 
+/**
+ * @param {string} root
+ * @returns {import('./plan.mjs').Scripts}
+ */
 const scriptsOf = (root) => JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
 
 async function main() {

@@ -17,6 +17,7 @@ export const LIMIT_MS = 110_000;
 /** Danach beendet der Hook eine Kurzprüfung, die sich nicht selbst beendet hat. */
 export const HARD_LIMIT_MS = 125_000;
 
+/** @type {Map<number | null, string>} */
 const OUTCOMES = new Map([
   [EXIT.green, 'green'],
   [EXIT.findings, 'findings'],
@@ -24,13 +25,14 @@ const OUTCOMES = new Map([
 ]);
 
 // Mit allen Kindern, sonst rechnen Typprüfung und Lint nach dem Abbruch weiter.
+/** @param {import('node:child_process').ChildProcess} child */
 function killTree(child) {
   if (process.platform === 'win32') {
     spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => child.kill());
     return;
   }
   try {
-    process.kill(-child.pid, 'SIGKILL');
+    process.kill(-(/** @type {number} */ (child.pid)), 'SIGKILL');
   } catch {
     child.kill('SIGKILL');
   }
@@ -40,6 +42,8 @@ function killTree(child) {
  * Lässt die Kurzprüfung des Ordners `root` über `tips` laufen. `outcome`: `green`, `findings`, `incomplete`, `crashed`
  * oder `hung` (hat ihre eigene Zeitgrenze nicht eingehalten). Hat ein älterer Zweig sie noch nicht, sucht die Fassung
  * neben dieser Datei nur nach verbotenen Inhalten (`contentsOnly`).
+ * @param {{ root: string, tips: string[], limitMs?: number }} options
+ * @returns {Promise<{ outcome: string, contentsOnly: boolean, text: string }>}
  */
 export function runQuickCheck({ root, tips, limitMs = HARD_LIMIT_MS }) {
   const contentsOnly = !existsSync(join(root, SCRIPT));
@@ -60,6 +64,7 @@ export function runQuickCheck({ root, tips, limitMs = HARD_LIMIT_MS }) {
     }, limitMs);
     child.stdout.setEncoding('utf8').on('data', (chunk) => (text += chunk));
     child.stderr.setEncoding('utf8').on('data', (chunk) => (text += chunk));
+    /** @param {string} outcome */
     const finish = (outcome) => {
       clearTimeout(timer);
       resolve({ outcome, contentsOnly, text: text.trim() });

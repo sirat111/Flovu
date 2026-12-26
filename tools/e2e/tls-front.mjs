@@ -29,7 +29,11 @@ export function throwawayCertificate() {
   }
 }
 
-/** Nimmt TLS an und reicht den Klartext an `targetPort` auf demselben Rechner weiter. */
+/**
+ * Nimmt TLS an und reicht den Klartext an `targetPort` auf demselben Rechner weiter.
+ * @param {{ key: Buffer, cert: Buffer }} certificate
+ * @param {number} targetPort
+ */
 export function tlsFront(certificate, targetPort) {
   return createServer(certificate, (browser) => {
     const server = connect(targetPort, LOOPBACK);

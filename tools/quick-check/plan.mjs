@@ -1,5 +1,10 @@
 // Welche Prüfungen eine Änderung braucht. Die Aufrufe stammen aus den Skripten in package.json, damit Kurzprüfung und
 // `pnpm check` dasselbe prüfen. Typen, Lint und Format laufen nur über das, was die Änderung berührt.
+/**
+ * @typedef {{ path: string, exists: boolean }} ChangedPath
+ * @typedef {Record<string, string>} Scripts
+ * @typedef {{ name: string, script: string, entry: string, args: string[], repair: string }} Job
+ */
 const ENTRY = {
   tsc: 'node_modules/typescript/bin/tsc',
   depcruise: 'node_modules/dependency-cruiser/bin/dependency-cruiser.mjs',
@@ -21,18 +26,26 @@ const TYPED = /\.(?:[cm]?[jt]s|[jt]sx|json)$/;
 /** Ändern die Typen überall: Pakete, Fassungen, gemeinsame Einstellungen. */
 const TYPES_EVERYWHERE = /(?:^|\/)package\.json$|^pnpm-(?:lock|workspace)\.yaml$|(?:^|\/)tsconfig[^/]*\.json$/;
 const GRAPH = /^(?:apps|packages|tools)\/|^\.dependency-cruiser\.cjs$/;
-const NO_TYPES = /^(?:docs|retell-ai|\.claude|\.github)\//;
-const OWN_PROGRAM = /^apps\/(?:web-staff|web-operator|backup)\//;
-/** Was die eigenständigen Typ-Teile lesen. Ein unbekannter Teil läuft bei jeder Änderung. */
+const NO_TYPES = /^(?:docs|retell-ai|\.claude(?!\/hooks\/)|\.github)\//;
+const OWN_PROGRAM = /^(?:apps\/(?:web-staff|web-operator|backup)|\.claude\/hooks)\//;
+/**
+ * Was die eigenständigen Typ-Teile lesen. Ein unbekannter Teil läuft bei jeder Änderung.
+ * @type {Map<string, (path: string) => boolean>}
+ */
 const READS = new Map([
   ['tsconfig.typecheck.json', (path) => !OWN_PROGRAM.test(path) && !path.startsWith('e2e/')],
   ['e2e/tsconfig.json', (path) => !OWN_PROGRAM.test(path)],
   ['apps/web-staff/tsconfig.json', (path) => /^(?:apps\/web-staff|packages\/schemas)\//.test(path)],
   ['apps/web-operator/tsconfig.json', (path) => /^(?:apps\/web-operator|packages\/schemas)\//.test(path)],
   ['apps/backup/tsconfig.json', (path) => path.startsWith('apps/backup/')],
+  ['tsconfig.tools.json', (path) => /^(?:tools|\.claude\/hooks)\//.test(path)],
 ]);
 
-/** Die Aufrufe eines Skripts aus package.json, je einer in Wörtern ohne Anführungszeichen und ohne den Befehlsnamen. */
+/**
+ * Die Aufrufe eines Skripts aus package.json, je einer in Wörtern ohne Anführungszeichen und ohne den Befehlsnamen.
+ * @param {Scripts} scripts
+ * @param {string} name
+ */
 function callsOf(scripts, name) {
   if (scripts[name] === undefined) throw new Error(`Skript \`${name}\` fehlt in package.json.`);
   return scripts[name].split('&&').map((command) => {
@@ -41,18 +54,28 @@ function callsOf(scripts, name) {
   });
 }
 
+/** @param {string[]} args */
 const configOf = (args) => args[args.indexOf('-p') + 1];
 
-/** Die Einstellungsdateien aller Teile von `pnpm typecheck`. */
+/**
+ * Die Einstellungsdateien aller Teile von `pnpm typecheck`.
+ * @param {Scripts} scripts
+ */
 export const typeProjects = (scripts) => callsOf(scripts, 'typecheck').map(configOf);
 
+/**
+ * @param {string} config
+ * @param {string[]} paths
+ */
 function needsTypes(config, paths) {
   const reads = READS.get(config);
   if (reads === undefined) return true;
   return paths.some((path) => TYPES_EVERYWHERE.test(path) || (TYPED.test(path) && !NO_TYPES.test(path) && reads(path)));
 }
 
+/** @param {string[]} paths */
 function inParts(paths) {
+  /** @type {string[][]} */
   const parts = [[]];
   let size = 0;
   for (const path of paths) {
@@ -60,12 +83,21 @@ function inParts(paths) {
       parts.push([]);
       size = 0;
     }
-    parts.at(-1).push(path);
+    /** @type {string[]} */ (parts.at(-1)).push(path);
     size += path.length + 1;
   }
   return parts;
 }
 
+/**
+ * @param {string} name
+ * @param {string} script
+ * @param {keyof typeof ENTRY} tool
+ * @param {string[]} args
+ * @param {string[]} paths
+ * @param {string} repair
+ * @returns {Job[]}
+ */
 function overFiles(name, script, tool, args, paths, repair) {
   if (paths.length === 0) return [];
   const parts = inParts(paths);
@@ -78,13 +110,20 @@ function overFiles(name, script, tool, args, paths, repair) {
   }));
 }
 
-/** ESLint-Aufruf aus dem Skript `lint`, ohne „das ganze Repo“ (`.`) und ohne eigene Arbeiter: Für wenige Dateien kosten sie mehr, als sie bringen. */
+/**
+ * ESLint-Aufruf aus dem Skript `lint`, ohne „das ganze Repo“ (`.`) und ohne eigene Arbeiter: Für wenige Dateien kosten sie mehr, als sie bringen.
+ * @param {Scripts} scripts
+ */
 function lintArgs(scripts) {
   const [words] = callsOf(scripts, 'lint');
   return [...words.filter((word) => word !== '.' && !word.startsWith('--concurrency')), '--no-warn-ignored'];
 }
 
-/** `changed` aus `changedPaths`, `scripts` aus package.json. */
+/**
+ * `changed` aus `changedPaths`, `scripts` aus package.json.
+ * @param {{ changed: ChangedPath[], scripts: Scripts }} input
+ * @returns {{ jobs: Job[], notes: string[] }}
+ */
 export function planChecks({ changed, scripts }) {
   const paths = changed.map(({ path }) => path);
   const existing = changed.filter(({ exists }) => exists).map(({ path }) => path);

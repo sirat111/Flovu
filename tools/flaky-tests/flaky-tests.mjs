@@ -6,9 +6,22 @@ const DAY_MS = 86_400_000;
 // GitHub gibt je Anfrage höchstens 1000 Läufe heraus und sagt nicht, dass etwas fehlt.
 const DAYS_PER_QUESTION = 5;
 
+/**
+ * @typedef {{
+ *   id: number, name: string, event: string, head_sha: string, created_at: string, run_attempt: number,
+ *   conclusion: string | null, html_url: string, path: string, repository: { id: number },
+ *   head_repository: { id: number } | null
+ * }} WorkflowRun
+ * @typedef {{ id: number, attempt: number, conclusion: string | null, name: string, at: string, sha: string, url: string }} Attempt
+ * @param {number} ms
+ */
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 
-/** Der Zeitraum der letzten `count` Tage bis heute, in Stücken `von..bis` für die Suche von GitHub. */
+/**
+ * Der Zeitraum der letzten `count` Tage bis heute, in Stücken `von..bis` für die Suche von GitHub.
+ * @param {Date} now
+ * @param {number} count
+ */
 export function days(now, count) {
   const last = now.getTime();
   const spans = [];
@@ -22,6 +35,7 @@ export function days(now, count) {
 /**
  * Die Prüfungen dieses Repos. Ein Lauf aus einer fremden Kopie bringt Testnamen und Fehlertexte mit, die ein Fremder
  * schreibt; Vorschläge von Dependabot sind eigene Abläufe von GitHub.
+ * @param {WorkflowRun[]} runs
  */
 export const ownRuns = (runs) =>
   runs.filter(
@@ -37,12 +51,17 @@ const PREFIX = /^[^\t]*\t[^\t]*\t\uFEFF?\S+Z ?/;
 const INVISIBLE = /[\p{Cc}\p{Cf}]/gu;
 const LINE_LIMIT = 2_000;
 
+/** @param {string} log */
 const plainLines = (log) =>
   log
     .split(/\r?\n/)
     .map((text) => text.slice(0, LINE_LIMIT).replace(PREFIX, '').replace(COLOURS, '').replace(INVISIBLE, ''));
 
-/** Die Namen der roten Tests in einem Protokoll, jeder einmal. */
+/**
+ * Die Namen der roten Tests in einem Protokoll, jeder einmal.
+ * @param {string} log
+ * @returns {string[]}
+ */
 export function failedTests(log) {
   const names = new Set();
   for (const text of plainLines(log)) {
@@ -61,7 +80,10 @@ export function failedTests(log) {
   return [...names];
 }
 
-/** Die erste Fehlerzeile, die etwas sagt. */
+/**
+ * Die erste Fehlerzeile, die etwas sagt.
+ * @param {string} log
+ */
 export function firstError(log) {
   return plainLines(log)
     .map((text) => /^##\[error\](.+)$/.exec(text)?.[1].trim())
@@ -71,14 +93,18 @@ export function firstError(log) {
 /**
  * Alle Versuche je Ablauf, Anlass und Commit, der älteste zuerst. `conclusionOf(id, versuch)` liefert das Ergebnis eines früheren
  * Versuchs; der letzte steht im Lauf selbst.
+ * @param {WorkflowRun[]} runs
+ * @param {(id: number, attempt: number) => Promise<string> | string} conclusionOf
+ * @returns {Promise<Attempt[][]>}
  */
 export async function attemptsByCommit(runs, conclusionOf) {
+  /** @type {Map<string, Attempt[]>} */
   const groups = new Map();
   for (const run of [...runs].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const key = `${run.name}\n${run.event}\n${run.head_sha}`;
     if (!groups.has(key)) groups.set(key, []);
     for (let attempt = 1; attempt <= run.run_attempt; attempt += 1) {
-      groups.get(key).push({
+      /** @type {Attempt[]} */ (groups.get(key)).push({
         id: run.id,
         attempt,
         conclusion: attempt === run.run_attempt ? run.conclusion : await conclusionOf(run.id, attempt),
@@ -93,6 +119,7 @@ export async function attemptsByCommit(runs, conclusionOf) {
 }
 
 // So endet ein Lauf, den die Zeitgrenze des Ablaufs beendet, ein neuer Commit oder ein Mensch.
+/** @type {Set<string | null>} */
 const STOPPED = new Set(['cancelled', 'timed_out']);
 
 /**
@@ -103,11 +130,17 @@ const STOPPED = new Set(['cancelled', 'timed_out']);
  *   undecided  wiederholt und nie grün, je Versuch mit den roten Tests; ob es ein Wackler war, ist offen
  *   unread     rot, aber ohne lesbares Protokoll; die Liste ist dann unvollständig
  *   repeated   Zahl der roten oder abgebrochenen Versuche mit Grün danach
+ * @param {Attempt[][]} groups
+ * @param {(attempt: Attempt) => Promise<string | undefined> | string | undefined} logOf
  */
 export async function flakyTests(groups, logOf) {
+  /** @type {Map<string, Attempt[]>} */
   const tests = new Map();
+  /** @type {(Attempt & { reason: string })[]} */
   const other = [];
+  /** @type {(Attempt & { failed: string[] })[]} */
   const undecided = [];
+  /** @type {Attempt[]} */
   const unread = [];
   let repeated = 0;
   for (const group of groups) {
@@ -129,6 +162,10 @@ export async function flakyTests(groups, logOf) {
       else for (const name of failed) tests.set(name, [...(tests.get(name) ?? []), one]);
     }
   }
+  /**
+   * @param {Attempt} a
+   * @param {Attempt} b
+   */
   const newestFirst = (a, b) => b.at.localeCompare(a.at);
   return {
     tests: [...tests]
@@ -141,9 +178,14 @@ export async function flakyTests(groups, logOf) {
   };
 }
 
+/** @param {Attempt} one */
 const place = ({ at, name, attempt, url }) => `${at.slice(0, 10)} · ${name}, Versuch ${attempt} · ${url}`;
 
-/** Die Liste als Text. */
+/**
+ * Die Liste als Text.
+ * @param {Awaited<ReturnType<typeof flakyTests>>} result
+ * @param {{ from: string | undefined, to: string | undefined, runs: number }} span
+ */
 export function summary({ tests, other, undecided, unread, repeated }, { from, to, runs }) {
   const lines = [
     `${runs} Läufe vom ${from} bis ${to}, davon ${repeated} rot oder abgebrochen und danach auf demselben Commit grün.`,

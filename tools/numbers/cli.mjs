@@ -10,27 +10,45 @@ import { KINDS, formatNumber, nextFree } from './numbers.mjs';
 import { HOLD_MS, activeReservations, fileName, reserveNumber } from './reservations.mjs';
 import { fetchRemotes, numbersInFolder, placesByNumber, repositoryAt } from './sources.mjs';
 
+/**
+ * @param {string} text
+ * @import { Kind } from './numbers.mjs'
+ * @import { Reservation } from './reservations.mjs'
+ */
 const note = (text) => process.stderr.write(`${text}\n`);
 
+/** @param {string[]} places */
 const placeNames = (places) =>
   places.length > 3 ? `${places.slice(0, 3).join(', ')} und ${places.length - 3} weitere` : places.join(', ');
 
+/**
+ * @param {string} cwd
+ * @param {string} dir
+ * @param {number} now
+ */
 function showState(cwd, dir, now) {
   const reservations = activeReservations(dir, now);
-  for (const [kind, { label }] of Object.entries(KINDS)) {
+  for (const [kind, { label }] of /** @type {[Kind, { label: string }][]} */ (Object.entries(KINDS))) {
     const own = reservations.filter((r) => r.kind === kind);
     const next = nextFree([...placesByNumber(cwd, kind).keys()], (n) => own.some((r) => r.number === n));
     process.stdout.write(`${label}: nächste freie Nummer ${formatNumber(kind, next)}\n`);
   }
   for (const { kind, number, holder, at } of reservations) {
     const hours = Math.floor((now - at) / 3_600_000);
-    process.stdout.write(`  ${formatNumber(kind, number)} reserviert seit ${hours} Std. von ${holder}\n`);
+    process.stdout.write(`  ${formatNumber(/** @type {Kind} */ (kind), number)} reserviert seit ${hours} Std. von ${holder}\n`);
   }
   if (reservations.length > 0) process.stdout.write(`Zurückgeben: Datei löschen in ${dir}\n`);
 }
 
 // Das Journal der Migrationen ist lückenlos (packages/db/test/migration-journal.test.ts). Fehlt hier eine
 // kleinere Nummer, liegt sie in einem anderen Zweig und muss zuerst nach main.
+/**
+ * @param {string} cwd
+ * @param {string} root
+ * @param {string} dir
+ * @param {number} number
+ * @param {number} now
+ */
 function noteMigrationGap(cwd, root, dir, number, now) {
   const here = new Set(numbersInFolder(root, 'migration'));
   const places = placesByNumber(cwd, 'migration');
@@ -38,17 +56,21 @@ function noteMigrationGap(cwd, root, dir, number, now) {
   for (let missing = Math.max(0, ...here) + 1; missing < number; missing += 1) {
     const reservation = reservations.find((r) => r.number === missing);
     if (!places.has(missing) && reservation?.holder === root) {
-      const file = join(dir, fileName(reservations.find((r) => r.number === number)));
+      const file = join(dir, fileName(/** @type {Reservation} */ (reservations.find((r) => r.number === number))));
       note(`${formatNumber('migration', missing)} ist schon für diesen Ordner reserviert: zuerst diese Nummer nehmen.`);
       note(`Die neue zurückgeben, falls sie zu viel ist: Datei löschen, ${file}`);
       continue;
     }
-    const where = places.has(missing) ? placeNames(places.get(missing)) : `reserviert von ${reservation?.holder ?? 'unbekannt'}`;
+    const where = places.has(missing) ? placeNames(/** @type {string[]} */ (places.get(missing))) : `reserviert von ${reservation?.holder ?? 'unbekannt'}`;
     note(`${formatNumber('migration', missing)} fehlt in diesem Ordner (${where}).`);
     note('Migrationen müssen lückenlos sein: erst diesen Stand einmischen, dann `pnpm db:generate`.');
   }
 }
 
+/**
+ * @param {string[]} args
+ * @param {string} cwd
+ */
 function main([kind, ...rest], cwd) {
   if (rest.length > 0 || (kind !== undefined && !Object.hasOwn(KINDS, kind))) {
     note(`Aufruf: pnpm number [${Object.keys(KINDS).join('|')}]`);
@@ -73,11 +95,11 @@ function main([kind, ...rest], cwd) {
   const number = reserveNumber({
     dir,
     kind,
-    usedNumbers: () => [...placesByNumber(cwd, kind).keys()],
+    usedNumbers: () => [...placesByNumber(cwd, /** @type {Kind} */ (kind)).keys()],
     holder: root,
     now,
   });
-  process.stdout.write(`${formatNumber(kind, number)}\n`);
+  process.stdout.write(`${formatNumber(/** @type {Kind} */ (kind), number)}\n`);
   note(`Reserviert für diesen Ordner, höchstens ${HOLD_MS / 86_400_000} Tage; danach zählt nur noch die Datei.`);
   if (kind === 'migration') noteMigrationGap(cwd, root, dir, number, now);
   return 0;

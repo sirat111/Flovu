@@ -2,7 +2,10 @@
 // Schreiben und die Kurzprüfung (tools/quick-check) vor dem Hochladen, gleich womit geschrieben wurde.
 import { findSecrets, isEnvFile } from '../lib.mjs';
 
-/** Dateien, die unabhängig vom Inhalt nicht ins Repo gehören; sonst `null`. */
+/**
+ * Dateien, die unabhängig vom Inhalt nicht ins Repo gehören; sonst `null`.
+ * @param {string} file
+ */
 export function forbiddenFile(file) {
   if (isEnvFile(file)) return '.env-Dateien gehören nicht ins Repo.';
   if (/\.(wav|mp3|ogg|m4a|flac|webm)$/i.test(file)) return 'Audiodateien gehören nicht ins Repo (kein Audio speichern).';
@@ -14,6 +17,9 @@ export function forbiddenFile(file) {
  * Verstöße in `text`, dem neuen Teil von `file` (Pfad im Repo, mit `/`). `wholeFile` heißt: `text` ist die ganze
  * Datei. Geheimnisse zählen überall, auch in `.claude/`, denn auch das geht nach GitHub; die übrigen Regeln gelten
  * für Code, nicht für Doku und das Betriebssystem der Agenten, die sie beschreiben.
+ * @param {string} file
+ * @param {string} text
+ * @param {{ wholeFile?: boolean }} [options]
  */
 export function forbiddenContent(file, text, { wholeFile = false } = {}) {
   const findings = findSecrets(text).map(
@@ -63,7 +69,7 @@ export function forbiddenContent(file, text, { wholeFile = false } = {}) {
   if (wholeFile && /\.sql$/i.test(file)) {
     const exempt = new Set(['tenants']);
     for (const [, rawName, body] of text.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?([\w."]+)\s*\(([\s\S]*?)\)\s*;/gi)) {
-      const name = rawName.replace(/"/g, '').split('.').pop();
+      const name = /** @type {string} */ (rawName.replace(/"/g, '').split('.').pop());
       if (exempt.has(name) || name.startsWith('pgboss')) continue;
       if (!/\btenant_id\b/i.test(body)) findings.push(`Tabelle "${name}" hat keine Spalte tenant_id. Ausnahme nur mit ADR, dann den Namen in \`exempt\` (.claude/hooks/lib/forbidden-content.mjs) eintragen.`);
       const rls = new RegExp(`alter\\s+table\\s+[\\w."]*"?${name}"?\\s+enable\\s+row\\s+level\\s+security`, 'i');

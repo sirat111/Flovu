@@ -2,6 +2,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+/** @param {...string} args */
 export async function gh(...args) {
   try {
     const { stdout } = await promisify(execFile)('gh', args, {

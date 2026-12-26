@@ -11,8 +11,15 @@ const NOBODY = { GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x', GIT_COMMITTER_NAME
 const DIFF = ['--text', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/'];
 const HEADER = /^diff --git a\/(.*) b\/\1$/;
 
-/** Jede geänderte Stelle mit ihren neuen und entfernten Zeilen, aus einem Diff ohne umgebende Zeilen. */
+/**
+ * Jede geänderte Stelle mit ihren neuen und entfernten Zeilen, aus einem Diff ohne umgebende Zeilen.
+ * @typedef {{ path: string, added: string[], removed: string[] }} Change
+ * @typedef {{ path: string, text: string }} Question
+ * @typedef {ReturnType<typeof createBranch>} Branch
+ * @param {string} text
+ */
 function parseDiff(text) {
+  /** @type {Change[]} */
   const places = [];
   let inHunk = false;
   for (const line of text.split('\n')) {
@@ -23,12 +30,12 @@ function parseDiff(text) {
       places.push({ path, added: [], removed: [] });
       inHunk = false;
     } else if (line.startsWith('@@ ')) {
-      if (inHunk) places.push({ path: places.at(-1).path, added: [], removed: [] });
+      if (inHunk) places.push({ path: /** @type {Change} */ (places.at(-1)).path, added: [], removed: [] });
       inHunk = true;
     } else if (inHunk && line.startsWith('+')) {
-      places.at(-1).added.push(line.slice(1).replace(/\r$/, ''));
+      /** @type {Change} */ (places.at(-1)).added.push(line.slice(1).replace(/\r$/, ''));
     } else if (inHunk && line.startsWith('-')) {
-      places.at(-1).removed.push(line.slice(1).replace(/\r$/, ''));
+      /** @type {Change} */ (places.at(-1)).removed.push(line.slice(1).replace(/\r$/, ''));
     }
   }
   return places;
@@ -36,8 +43,17 @@ function parseDiff(text) {
 
 const QUESTIONS = 'docs/open-questions.md';
 
-/** Liest den Zweig im Ordner `folder`, `timeoutMs` gilt je Git-Aufruf. Jeder unerwartete Fehler wirft. */
+/**
+ * Liest den Zweig im Ordner `folder`, `timeoutMs` gilt je Git-Aufruf. Jeder unerwartete Fehler wirft.
+ * @param {string} folder
+ * @param {{ timeoutMs?: number }} [options]
+ */
 export function createBranch(folder, { timeoutMs = 120_000 } = {}) {
+  /**
+   * @param {string[]} args
+   * @param {number[]} [expectedCodes]
+   * @returns {Promise<{ code: number, stdout: string }>}
+   */
   async function run(args, expectedCodes = [0]) {
     try {
       const { stdout } = await promisify(execFile)('git', ['--no-optional-locks', '-c', 'core.quotePath=false', ...args], {
@@ -54,12 +70,24 @@ export function createBranch(folder, { timeoutMs = 120_000 } = {}) {
       throw new Error(`git ${args[0]}: ${reason}`, { cause: error });
     }
   }
+  /** @param {...string} args */
   const git = async (...args) => (await run(args)).stdout.trim();
+  /**
+   * @param {string} head
+   * @param {string} [main]
+   */
   const base = (head, main = 'origin/main') => git('merge-base', main, head);
 
+  /**
+   * @param {string} head
+   * @param {string} commit
+   */
   const contains = async (head, commit) => (await run(['merge-base', '--is-ancestor', commit, head], [0, 1, 128])).code === 0;
 
-  /** Ohne Commits, die in einem anderen stecken: Dessen Prüfer hat auch gesehen, wie ein Konflikt des älteren gelöst ist. */
+  /**
+   * Ohne Commits, die in einem anderen stecken: Dessen Prüfer hat auch gesehen, wie ein Konflikt des älteren gelöst ist.
+   * @param {string[]} commits
+   */
   async function newest(commits) {
     const kept = [];
     for (const commit of new Set(commits)) {
@@ -72,7 +100,10 @@ export function createBranch(folder, { timeoutMs = 120_000 } = {}) {
   return {
     base,
 
-    /** Holt `head` und `main` von GitHub, ohne einen Zweig anzufassen, und liefert den Stand von `main`, der in `head` steckt. */
+    /**
+     * Holt `head` und `main` von GitHub, ohne einen Zweig anzufassen, und liefert den Stand von `main`, der in `head` steckt.
+     * @param {string} head
+     */
     async fetchBase(head) {
       const [main] = (await git('ls-remote', '--exit-code', 'origin', 'refs/heads/main')).split('\t');
       await git('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--no-auto-maintenance', '--refmap=', 'origin', main, head);
@@ -82,6 +113,8 @@ export function createBranch(folder, { timeoutMs = 120_000 } = {}) {
     /**
      * `main` mit den geprüften Commits, von Git allein zusammengeführt. Was in einem Zweig anders ist, hat kein Prüfer
      * gesehen: später geschriebener Code ebenso wie ein von Hand gelöster Konflikt.
+     * @param {string} main
+     * @param {string[]} commits
      */
     async expected(main, commits) {
       let state = main;
@@ -93,12 +126,19 @@ export function createBranch(folder, { timeoutMs = 120_000 } = {}) {
       return state;
     },
 
+    /**
+     * @param {string} from
+     * @param {string} to
+     */
     changes: async (from, to) => parseDiff((await run(['diff', '-U0', ...DIFF, from, to, '--'])).stdout),
 
     /** Steckt `commit` in `head`? Ein Commit, den es hier nicht gibt, steckt nicht darin (Code 128). */
     contains,
 
-    /** Die Überschriften aller Fragen (`### Q69 · …`) in der Doku eines Commits. */
+    /**
+     * Die Überschriften aller Fragen (`### Q69 · …`) in der Doku eines Commits.
+     * @param {string} commit
+     */
     async questions(commit) {
       const { stdout } = await run(['grep', '--text', '--no-color', '--no-line-number', '-z', '-E', '^#{1,6} +[*]*Q[0-9]+', commit, '--', 'docs/*.md'], [0, 1]);
       const questions = stdout.split('\n').filter(Boolean).map((line) => {

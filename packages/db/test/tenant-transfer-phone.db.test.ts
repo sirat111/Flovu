@@ -74,9 +74,9 @@ describe('tenants.transfer_phone', () => {
   });
 
   it.each([
-    ['an Austrian number', '+4312312533'],
-    ['the national form', '03012312533'],
-    ['a trunk 0 after +49', '+4903012312533'],
+    ['a British number', '+442079460533'],
+    ['the national form', '03023125533'],
+    ['a trunk 0 after +49', '+4903023125533'],
     ['separators', '+49 30 23125 313'],
     ['too short', '+493012'],
     ['too long', '+49301234567890123'],

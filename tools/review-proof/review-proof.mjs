@@ -12,6 +12,7 @@ import { LOCAL_RULES } from '../../.claude/hooks/lib/high-risk.mjs';
 import { startText } from '../../.claude/hooks/lib/pr-merge.mjs';
 import { LOCAL_REVIEWERS, fileList, formatProof, openReviews, readProofs, requiredReviews, reviewText } from '../../.claude/hooks/lib/reviews.mjs';
 
+/** @import { ProofEntry, Reviewers } from '../../.claude/hooks/lib/reviews.mjs' */
 const SELF = 'node tools/review-proof/cli.mjs';
 export const USAGE = `Aufruf:
   ${SELF} plan                                        nötige Prüfer und der Stand, den sie prüfen
@@ -21,12 +22,20 @@ export const USAGE = `Aufruf:
 /** Ein Fehler, den der Aufrufer beheben kann; der Text sagt, wie. */
 class Refusal extends Error {}
 
+/**
+ * @typedef {(args: string[], env?: Record<string, string>) => string} Git
+ * @param {string} folder
+ * @returns {Git}
+ */
 function gitIn(folder) {
   return (args, env = {}) =>
     execFileSync('git', args, { cwd: folder, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } }).trim();
 }
 
-/** Der Ordner, wie er gerade ist, als loser Commit. Ist alles eingecheckt, ist es HEAD. */
+/**
+ * Der Ordner, wie er gerade ist, als loser Commit. Ist alles eingecheckt, ist es HEAD.
+ * @param {Git} git
+ */
 function currentState(git) {
   if (git(['status', '--porcelain']) === '') return git(['rev-parse', 'HEAD']);
   const scratch = mkdtempSync(join(tmpdir(), 'flovu-review-proof-'));
@@ -42,6 +51,7 @@ function currentState(git) {
   }
 }
 
+/** @param {string[]} results */
 function parseResults(results) {
   return results.map((result) => {
     const [, reviewer, verdict] = /^([a-z0-9-]+)=(ok|blocker)$/.exec(result) ?? [];
@@ -54,6 +64,12 @@ function parseResults(results) {
 /**
  * `session` ist die Kennung dieser Sitzung, wie sie im Protokoll steht, `github` kommt aus `createGitHub`, `runs` liefert
  * die Läufe (runs.mjs), `say` gibt Text aus. Ergebnis: Endcode.
+ * @param {string[]} words
+ * @param {{
+ *   folder: string, session: string, github: import('../../.claude/hooks/lib/pr-merge.mjs').GitHub,
+ *   runs: () => import('./runs.mjs').Run[], say: (text: string) => unknown
+ * }} tools
+ * @returns {Promise<number>}
  */
 export async function reviewProof([command, ...args], { folder, session, github, runs, say }) {
   const git = gitIn(folder);
@@ -80,6 +96,7 @@ export async function reviewProof([command, ...args], { folder, session, github,
     say(`Aufheben; sobald es den Pull Request gibt, jedes … durch ok oder blocker ersetzen und ausführen:\n${SELF} post <PR> ${state} ${required.map(({ reviewer }) => `${reviewer}=…`).join(' ')}`);
   }
 
+  /** @param {string} number */
   async function headOf(number) {
     const { state, headRefOid } = await github.view(number);
     if (state !== 'OPEN') throw new Refusal(`Pull Request ${number} ist nicht offen.`);
@@ -89,7 +106,12 @@ export async function reviewProof([command, ...args], { folder, session, github,
     return headRefOid;
   }
 
-  /** Schreibt die Einträge und sagt, was dem Wächter dann noch fehlt. */
+  /**
+   * Schreibt die Einträge und sagt, was dem Wächter dann noch fehlt.
+   * @param {string} number
+   * @param {string} head
+   * @param {ProofEntry[]} entries
+   */
   async function publish(number, head, entries) {
     await github.comment(number, formatProof(entries));
     say('Eingetragen.');
@@ -101,6 +123,7 @@ export async function reviewProof([command, ...args], { folder, session, github,
     else say(`Der Nachweis ist vollständig. Hat der Wächter deswegen angehalten, ihn ${startText(number)}`);
   }
 
+  /** @param {string} name */
   function stateOf(name) {
     try {
       return git(['rev-parse', '--verify', '--end-of-options', `${name}^{commit}`]);
@@ -109,6 +132,10 @@ export async function reviewProof([command, ...args], { folder, session, github,
     }
   }
 
+  /**
+   * @param {{ reviewer: string }[]} results
+   * @param {string} state
+   */
   function requireRuns(results, state) {
     if (results.length === 0) return;
     if (!session) throw new Refusal('Nur aus einer Claude-Sitzung: Sonst ist nicht belegbar, wer geprüft hat.');
@@ -122,11 +149,17 @@ export async function reviewProof([command, ...args], { folder, session, github,
     throw new Refusal(`${names}: kein abgeschlossener Lauf in dieser Sitzung nach diesem Stand (nicht gestartet, noch nicht fertig, vor dem Stand oder nicht protokolliert). Erst „plan“, dann den Prüfer starten, dann eintragen.`);
   }
 
-  /** Der Commit, unter dem das Ergebnis steht. Ein Stand von vor dem Einchecken wird zum Kopf des Pull Requests, wenn seither nichts dazukam. */
+  /**
+   * Der Commit, unter dem das Ergebnis steht. Ein Stand von vor dem Einchecken wird zum Kopf des Pull Requests, wenn seither nichts dazukam.
+   * @param {{ reviewer: string, ok: boolean }[]} results
+   * @param {string} state
+   * @param {string} head
+   */
   async function reviewedCommit(results, state, head) {
     if (await branch.contains(head, state)) return state;
     const since = await branch.changes(await branch.expected(await branch.base(head), [state]), head);
     // Ein Blocker nur, wenn gar nichts dazukam: Wo er behoben wurde, sagt die Zuordnung nicht.
+    /** @type {Reviewers} */
     const involved = Object.fromEntries(results.map(({ reviewer, ok }) => [reviewer, ok ? reviewers[reviewer] : [{ paths: ['**'] }]]));
     const unseen = requiredReviews({ changes: since, reviewers: involved, areas });
     if (unseen.length > 0) {
@@ -136,6 +169,7 @@ export async function reviewProof([command, ...args], { folder, session, github,
     return head;
   }
 
+  /** @param {string[]} args */
   async function post([number, name, ...rest]) {
     const results = parseResults(rest);
     const state = stateOf(name);
@@ -145,8 +179,10 @@ export async function reviewProof([command, ...args], { folder, session, github,
     await publish(number, head, results.map((result) => ({ ...result, commit })));
   }
 
+  /** @param {string[]} args */
   async function adopt([number, ...sources]) {
     const head = await headOf(number);
+    /** @type {ProofEntry[]} */
     const entries = [];
     for (const source of sources) {
       for (const entry of readProofs(await github.comments(source))) if (!entry.ok || (await branch.contains(head, entry.commit))) entries.push(entry);
@@ -155,6 +191,7 @@ export async function reviewProof([command, ...args], { folder, session, github,
     await publish(number, head, entries);
   }
 
+  /** @param {string[]} list */
   const areNumbers = (list) => list.every((value) => /^[1-9]\d*$/.test(value));
   try {
     if (command === 'plan' && args.length === 0) await plan();

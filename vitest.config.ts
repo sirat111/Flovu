@@ -1,12 +1,13 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
-// Drei getrennte Projekte:
-//   unit      — schnelle Tests ohne Netz/DB (*.test.ts, aber nicht *.db.test.ts)
-//   db        — Tests gegen echtes PostgreSQL (*.db.test.ts), nur ueber `pnpm test:db`
-//   web-staff — Komponententests der Oberflaeche (*.test.tsx) in jsdom mit React-Plugin
+// Fuenf getrennte Projekte:
+//   unit         — schnelle Tests ohne Netz/DB (*.test.ts und die *.test.mjs der Werkzeuge, nicht *.db.test.ts)
+//   db           — Tests gegen echtes PostgreSQL (*.db.test.ts)
+//   db-operator  — dasselbe mit der Rolle `fluvo_operator`, eine Datei nach der anderen
+//   web-staff    — Komponententests der Oberflaeche (*.test.tsx) in jsdom mit React-Plugin
 //   web-operator — dasselbe fuer die Betreiber-App
-// `pnpm test` laeuft unit, web-staff und web-operator (ohne DB), `pnpm test:db` nur db.
+// `pnpm test` laeuft unit, web-staff und web-operator (ohne DB), `pnpm test:db` db und db-operator.
 
 // Mehr Zeit als die 5 Sekunden, die Vitest je Test vorgibt: unter Last (volle Prüfkette,
 // Abdeckungsmessung über alle Projekte) kippten wechselnde Tests in diese Grenze, ohne dass etwas
@@ -35,7 +36,7 @@ const OPERATOR_ROLE_DB_TESTS = [
 
 export default defineConfig({
   test: {
-    // Abdeckung über alle drei Projekte (`pnpm test:coverage`, braucht die laufende Datenbank).
+    // Abdeckung über alle Projekte (`pnpm test:coverage`, braucht die laufende Datenbank).
     // Gemessen wird der Laufzeitcode von Backend und Tablet-App; nicht Teil von `pnpm check`.
     coverage: {
       provider: 'v8',
@@ -96,6 +97,8 @@ export default defineConfig({
             'tools/pilot-db/**/*.test.mjs',
             // Prüfung eines gebauten Images: Dateiliste und Laufzeit-Einstellungen, ohne Docker.
             'tools/image-check/**/*.test.mjs',
+            // Übersichtsseite: startet sie auf einem freien Port und fragt sie ab.
+            'tools/cockpit/**/*.test.mjs',
             // Wegwerf-Datenbank je Arbeitsordner: Docker und Prüfkette am Ersatz, ohne Prozesse.
             'tools/throwaway-db/**/*.test.mjs',
             // Attrappe von Speicher und Wächter für die Vorführung der Sicherung.

@@ -17,12 +17,19 @@ const NO_PROJECT = 'Der Hauptordner ist kein lesbares Git-Repo, also ist nicht e
 const SPLIT_COMMAND =
   'Hochladen in einen eigenen Befehl setzen. Die Kurzprüfung läuft vor der ganzen Befehlszeile und sähe sonst nur den Stand davor.';
 
+/**
+ * @param {string} dir
+ * @param {...string} args
+ */
 function git(dir, ...args) {
   const result = spawnSync('git', ['--no-optional-locks', ...args], { cwd: dir, encoding: 'utf8', windowsHide: true });
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
-/** Wurzel des Arbeitsordners und der gemeinsame Git-Ordner aller Arbeitsordner; `null` außerhalb eines Repos. */
+/**
+ * Wurzel des Arbeitsordners und der gemeinsame Git-Ordner aller Arbeitsordner; `null` außerhalb eines Repos.
+ * @param {string} dir
+ */
 function checkoutAt(dir) {
   const answer = git(dir, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir');
   if (answer === null) return null;
@@ -30,11 +37,16 @@ function checkoutAt(dir) {
   return { root, commonDir: realpathSync.native(commonDir) };
 }
 
+/** @param {string[]} args */
 function parsePush(args) {
   // Hinter einer Umleitung steht ihr Ziel.
   const words = args.filter((arg, i) => !/^[<>]{1,2}$/.test(arg) && !/^[<>]{1,2}$/.test(args[i - 1] ?? ''));
   const options = words.filter((word) => word.startsWith('-'));
   const values = words.filter((word, i) => !word.startsWith('-') && !VALUE_OPTIONS.has(words[i - 1]));
+  /**
+   * @param {string} letter
+   * @param {...string} names
+   */
   const has = (letter, ...names) => options.some((option) => names.includes(option) || new RegExp(`^-(?!-)[a-zA-Z]*${letter}`).test(option));
   return {
     uploadsNothing: has('d', '--delete') || has('n', '--dry-run'),
@@ -47,17 +59,26 @@ function parsePush(args) {
   };
 }
 
-/** Commits und Tags, auf die der Push zeigt. Was sich nicht auflösen lässt (Variable), zählt als der ausgecheckte Stand. */
+/**
+ * Commits und Tags, auf die der Push zeigt. Was sich nicht auflösen lässt (Variable), zählt als der ausgecheckte Stand.
+ * @param {string} dir
+ * @param {ReturnType<typeof parsePush>} push
+ */
 function tipsOf(dir, { allBranches, allTags, withHead, sources }) {
   const patterns = [...(allBranches ? ['refs/heads'] : []), ...(allTags ? ['refs/tags'] : [])];
   const listed = patterns.length > 0 ? (git(dir, 'for-each-ref', '--format=%(objectname)', ...patterns) ?? '').split(/\r?\n/) : [];
   const named = withHead ? ['HEAD'] : sources.filter((source) => source !== '');
+  /** @param {string} name */
   const resolve = (name) => git(dir, 'rev-parse', '--verify', '--quiet', '--end-of-options', name);
   const tips = [...listed.filter(Boolean), ...named].map((name) => (resolve(`${name}^{commit}`) === null ? resolve('HEAD') : resolve(name)));
   return [...new Set(tips)].filter((tip) => tip !== null);
 }
 
-/** Ein Tag mit Nachricht zählt immer: Seinen Commit kann GitHub schon haben, die Nachricht nicht. */
+/**
+ * Ein Tag mit Nachricht zählt immer: Seinen Commit kann GitHub schon haben, die Nachricht nicht.
+ * @param {string} dir
+ * @param {string} tip
+ */
 function isNew(dir, tip) {
   if (git(dir, 'cat-file', '-t', tip) === 'tag') return true;
   // `null` (Git scheitert) zählt als neu: lieber einmal zu viel prüfen.
@@ -68,9 +89,12 @@ function isNew(dir, tip) {
  * Je Ordner, aus dem hochgeladen wird, die Commits, die GitHub noch nicht hat; in `errors`, was sich nicht feststellen
  * lässt. Ohne Eintrag: Löschen, Probeläufe, nichts Neues und Repos, die nicht zu `projectDir` gehören. Deren
  * Kurzprüfung zu starten hieße fremden Code auszuführen.
+ * @param {import('./shell-command.mjs').Call[]} calls
+ * @param {string} projectDir
  */
 export function plannedPushes(calls, projectDir) {
   const project = checkoutAt(projectDir);
+  /** @type {Map<string, Set<string>>} */
   const folders = new Map();
   const errors = new Set();
   const moved = new Set();

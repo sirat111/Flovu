@@ -29,6 +29,11 @@ describe('welche Prüfungen eine Änderung braucht', () => {
     expect(names('apps/web-staff/src/x.tsx').filter((name) => name.startsWith('Typen'))).toEqual([TYPES('apps/web-staff/tsconfig.json')]);
   });
 
+  it('ein Werkzeug und ein Hook brauchen die Typen der Werkzeuge, ein Hook nur diese', () => {
+    expect(names('tools/numbers/cli.mjs')).toContain(TYPES('tsconfig.tools.json'));
+    expect(names('.claude/hooks/lib/git.mjs').filter((name) => name.startsWith('Typen'))).toEqual([TYPES('tsconfig.tools.json')]);
+  });
+
   it('ein gemeinsames Schema oder eine neue Paket-Fassung betrifft alle, die es benutzen', () => {
     const types = (...paths) => names(...paths).filter((name) => name.startsWith('Typen'));
     expect(types('packages/schemas/src/x.ts')).toHaveLength(4);
@@ -95,7 +100,7 @@ describe('passt zu package.json', () => {
       });
       expect(missed).toEqual([]);
     },
-    // Fünf Programme aufbauen, ohne zu prüfen: unter Last mehr als die übliche Grenze.
+    // Alle Programme aufbauen, ohne zu prüfen: unter Last mehr als die übliche Grenze.
     120_000,
   );
 });

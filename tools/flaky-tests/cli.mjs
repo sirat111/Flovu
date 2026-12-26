@@ -5,19 +5,26 @@ import { promisify } from 'node:util';
 import { attemptsByCommit, days, flakyTests, ownRuns, summary } from './flaky-tests.mjs';
 
 const run = promisify(execFile);
+/** @param {...string} args */
 const gh = async (...args) => (await run('gh', args, { maxBuffer: 256 * 1024 * 1024 })).stdout;
 
 const MAX_DAYS = 90;
 const USAGE = `Aufruf: pnpm flaky [--tage=1…${MAX_DAYS}]\n`;
 
+/** @param {string[]} args */
 function daysFrom(args) {
   if (args.length === 0) return 30;
   const count = Number(/^--tage=(\d+)$/.exec(args[0])?.[1]);
   return args.length === 1 && count >= 1 && count <= MAX_DAYS ? count : undefined;
 }
 
+/**
+ * @param {string} span
+ * @returns {Promise<import('./flaky-tests.mjs').WorkflowRun[]>}
+ */
 async function runsIn(span) {
   const query = `repos/{owner}/{repo}/actions/runs?per_page=100&created=${span}`;
+  /** @type {{ total_count: number, workflow_runs: import('./flaky-tests.mjs').WorkflowRun[] }[]} */
   const pages = JSON.parse(await gh('api', '--paginate', '--slurp', query));
   const runs = pages.flatMap(({ workflow_runs: page }) => page);
   // Lieber abbrechen als eine Liste zeigen, in der still etwas fehlt.
@@ -27,9 +34,14 @@ async function runsIn(span) {
   return runs;
 }
 
+/**
+ * @param {number} id
+ * @param {number} attempt
+ */
 const conclusionOf = async (id, attempt) =>
   (await gh('api', `repos/{owner}/{repo}/actions/runs/${id}/attempts/${attempt}`, '--jq', '.conclusion')).trim();
 
+/** @param {import('./flaky-tests.mjs').Attempt} one */
 async function logOf({ id, attempt }) {
   try {
     return await gh('run', 'view', String(id), '--attempt', String(attempt), '--log-failed');
@@ -50,7 +62,7 @@ if (count === undefined) {
   const own = ownRuns(runs);
   const result = await flakyTests(await attemptsByCommit(own, conclusionOf), logOf);
   const [from] = spans[0].split('..');
-  const to = spans.at(-1).split('..')[1];
+  const to = /** @type {string} */ (spans.at(-1)).split('..')[1];
   process.stdout.write(summary(result, { from, to, runs: own.length }));
   if (own.length === 0 || result.unread.length > 0) process.exitCode = 1;
 }

@@ -20,12 +20,20 @@ if (outside || !existsSync(abs) || file.startsWith('.claude/') || file.includes(
 
 const isCode = isCodeFile(file);
 const isFormattable = isCode || /\.(json|css|astro|md|ya?ml)$/.test(file);
+/** @type {string[]} */
 const findings = [];
 
+/** @param {string} name */
 const bin = (name) => {
   const p = join(root, 'node_modules', '.bin', process.platform === 'win32' ? `${name}.cmd` : name);
   return existsSync(p) ? p : null;
 };
+/**
+ * @param {string} cmd
+ * @param {string[]} args
+ * @param {string} cwd
+ * @param {number} timeout
+ */
 const run = (cmd, args, cwd, timeout) =>
   spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout, shell: process.platform === 'win32' });
 

@@ -8,6 +8,7 @@ const names = process.argv.slice(2);
 if (names.length === 0) throw new Error('Mindestens ein Skript nennen.');
 
 // Strg+C: 130 unter Linux, 0xC000013A unter Windows.
+/** @type {Set<number | null>} */
 const INTERRUPTED = new Set([130, 0xc000013a]);
 
 const red = [];

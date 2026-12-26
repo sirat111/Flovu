@@ -14,6 +14,7 @@ import {
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
+/** @type {import('./architecture-doc.mjs').RepoFiles} */
 const fs = {
   exists: (path) => existsSync(join(root, path)),
   readText: (path) => {

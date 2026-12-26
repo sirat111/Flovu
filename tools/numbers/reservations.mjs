@@ -13,10 +13,17 @@ import { nextFree } from './numbers.mjs';
 // Lang genug für ein Wochenende zwischen Planen und Schreiben.
 export const HOLD_MS = 3 * 24 * 60 * 60 * 1000;
 
+/** @typedef {{ kind: string, number: number, generation: number, holder: string, at: number }} Reservation */
 const FILE_NAME = /^([a-z]+)-(\d+)\.(\d+)$/;
+/** @param {Pick<Reservation, 'kind' | 'number' | 'generation'>} reservation */
 export const fileName = ({ kind, number, generation }) => `${kind}-${number}.${generation}`;
 
 // Zwischen Auflisten und Lesen kann jemand seine Reservierung von Hand zurückgegeben haben.
+/**
+ * @template T
+ * @param {() => T} read
+ * @returns {T | undefined}
+ */
 function unlessGone(read) {
   try {
     return read();
@@ -26,6 +33,10 @@ function unlessGone(read) {
   }
 }
 
+/**
+ * @param {string} dir
+ * @returns {Reservation[]}
+ */
 function readAll(dir) {
   const names = unlessGone(() => readdirSync(dir)) ?? [];
   return names.flatMap((name) => {
@@ -38,8 +49,16 @@ function readAll(dir) {
   });
 }
 
+/**
+ * @param {Reservation} reservation
+ * @param {number} now
+ */
 const isActive = (reservation, now) => now - reservation.at < HOLD_MS;
 
+/**
+ * @param {string} dir
+ * @param {number} now
+ */
 export function activeReservations(dir, now) {
   return readAll(dir)
     .filter((reservation) => isActive(reservation, now))
@@ -48,6 +67,10 @@ export function activeReservations(dir, now) {
 
 // `usedNumbers` liefert die Nummern aller vorhandenen Dateien und läuft erst nach dem Lesen der Reservierungen:
 // Ist eine Reservierung schon verfallen oder zurückgegeben, ist eine Datei zu ihrer Nummer dann sicher zu sehen.
+/**
+ * @param {{ dir: string, kind: string, usedNumbers: () => number[], holder: string, now: number }} options
+ * @returns {number}
+ */
 export function reserveNumber({ dir, kind, usedNumbers, holder, now }) {
   mkdirSync(dir, { recursive: true });
   for (;;) {

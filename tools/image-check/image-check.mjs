@@ -11,6 +11,18 @@
 
 import { dockerfileImage } from '../pin-check/pin-check.mjs';
 
+/**
+ * @typedef {'app' | 'ops' | 'backup'} Target
+ * @typedef {Map<string, string>} FileEntries
+ * @typedef {{ path: string, change: string }} Change
+ * @typedef {{ added: Record<string, string>, rewritten: string[], removed: string[] }} ExpectedChanges
+ * @typedef {{
+ *   User?: string, WorkingDir?: string, Env?: string[] | null, OnBuild?: string[] | null,
+ *   Volumes?: Record<string, unknown> | null, ExposedPorts?: Record<string, unknown> | null,
+ *   Entrypoint?: string[] | null, Cmd?: string[] | null, Labels?: Record<string, string> | null
+ * }} ImageConfig
+ * @type {string[]}
+ */
 export const TARGETS = ['app', 'ops', 'backup'];
 
 // Die Workspace-Pakete, die das Server-Image installiert (ein Einheitstest gleicht sie mit
@@ -70,14 +82,20 @@ export const TEST_FILE_GLOBS = [
 ];
 const TEST_FILE = /\.(?:test|spec|test-support|fixture|mock|e2e)\.[^/]+$/;
 
-/** Liegt die Datei (Pfad relativ zum Repo oder zu /app) in einem Testordner oder ist sie eine Testdatei? */
+/**
+ * Liegt die Datei (Pfad relativ zum Repo oder zu /app) in einem Testordner oder ist sie eine Testdatei?
+ * @param {string} path
+ */
 export function isTestPath(path) {
   const segments = path.toLowerCase().split('/');
   const base = segments.at(-1) ?? '';
   return segments.slice(0, -1).some((s) => TEST_DIRS.has(s)) || TEST_FILE.test(base);
 }
 
-/** Glob-Muster, das einen Namen in jeder Groß-/Kleinschreibung trifft (für .dockerignore). */
+/**
+ * Glob-Muster, das einen Namen in jeder Groß-/Kleinschreibung trifft (für .dockerignore).
+ * @param {string} name
+ */
 export function caseInsensitiveGlob(name) {
   return [...name]
     .map((c) =>
@@ -102,6 +120,7 @@ export const OPERATOR_COMMAND_FILES = [
   'apps/api/ops/ops-output.ts',
 ];
 
+/** @param {string} text */
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const WORKSPACE = `(?:${WORKSPACE_PACKAGES.map(escape).join('|')})`;
 const SOURCE_PACKAGES = `(?:${WORKSPACE_PACKAGES.filter((d) => d.startsWith('packages/'))
@@ -179,6 +198,7 @@ const NODE_MODULES = {
   backup: /^(?:apps\/backup\/)?node_modules(?:\/|$)/,
 };
 
+/** @param {Target} target */
 const allowedFor = (target) =>
   target === 'backup'
     ? ALLOWED.backup
@@ -193,7 +213,9 @@ const DATA_FILE = /\.(?:csv|sql|tar|tgz|zip|gz|bz2|xz|zst|7z)$/;
 
 // Paketnamen hinter jedem `node_modules`-Ordner, auch die Ordner des pnpm-Speichers
 // (`.pnpm/@scope+name@1.2.3_peer/…`).
+/** @param {string[]} segments */
 function packageNames(segments) {
+  /** @type {string[]} */
   const names = [];
   segments.forEach((segment, i) => {
     if (segment !== 'node_modules') return;
@@ -212,6 +234,10 @@ function packageNames(segments) {
   return names;
 }
 
+/**
+ * @param {string} path
+ * @param {Target} target
+ */
 function isForbidden(path, target) {
   if (!path.startsWith('/app/')) return true;
   const relative = path.slice('/app/'.length).toLowerCase();
@@ -232,7 +258,11 @@ function isForbidden(path, target) {
   return !allowedFor(target).some((pattern) => pattern.test(relative));
 }
 
-/** Alle verbotenen Pfade in der Reihenfolge der Eingabe; unbekanntes Ziel wirft. */
+/**
+ * Alle verbotenen Pfade in der Reihenfolge der Eingabe; unbekanntes Ziel wirft.
+ * @param {string[]} paths
+ * @param {Target} target
+ */
 export function findForbiddenPaths(paths, target) {
   if (!TARGETS.includes(target)) {
     throw new Error(`Unbekanntes Ziel. Erlaubt: ${TARGETS.join(', ')}.`);
@@ -243,6 +273,7 @@ export function findForbiddenPaths(paths, target) {
 // Pflichtdateien je Ziel, zusätzlich zur Positivliste: Was erlaubt ist, muss nicht da sein. Ohne die Seite der
 // Betreiber-App startete der Server mit eingeschaltetem Betreiber-Bereich nicht (ADR 0071 Punkt 1); ohne den
 // Konto-Befehl ließe sich auf dem Server kein Konto anlegen (Punkt 7).
+/** @type {Record<Target, string[]>} */
 const REQUIRED = {
   app: [
     '/app/apps/web-operator/dist/index.html',
@@ -252,7 +283,11 @@ const REQUIRED = {
   backup: [],
 };
 
-/** Pflichtdateien des Ziels, die in der Dateiliste fehlen; unbekanntes Ziel wirft. */
+/**
+ * Pflichtdateien des Ziels, die in der Dateiliste fehlen; unbekanntes Ziel wirft.
+ * @param {string[]} paths
+ * @param {Target} target
+ */
 export function findMissingRequiredFiles(paths, target) {
   if (!TARGETS.includes(target)) {
     throw new Error(`Unbekanntes Ziel. Erlaubt: ${TARGETS.join(', ')}.`);
@@ -261,11 +296,13 @@ export function findMissingRequiredFiles(paths, target) {
   return REQUIRED[target].filter((path) => !present.has(path));
 }
 
+/** @typedef {{ entries?: { tag: string, idx: number }[] } | null | undefined} Journal */
 const MIGRATIONS_DIR = '/app/packages/db/migrations/';
 
 /**
  * Migrationen und Snapshots, die das Journal von drizzle-kit nicht nennt — etwa eine untergeschobene
  * SQL-Datei mit gültigem Namen. Ein unlesbares Journal wirft, statt still nichts zu finden.
+ * @param {Journal} journal
  */
 function journalEntries(journal) {
   const entries = journal?.entries;
@@ -277,6 +314,10 @@ function journalEntries(journal) {
   return entries;
 }
 
+/**
+ * @param {string[]} paths
+ * @param {Journal} journal
+ */
 export function findUnjournaledMigrations(paths, journal) {
   const entries = journalEntries(journal);
   const sql = new Set(entries.map((e) => `${e.tag.toLowerCase()}.sql`));
@@ -299,6 +340,8 @@ export function findUnjournaledMigrations(paths, journal) {
  * Migrationen des Journals, deren SQL-Datei im Image fehlt, in der Reihenfolge des Journals. Der Umbau-Läufer
  * wendet nur an, was im Image liegt: Fehlt eine, bliebe die Datenbank still hinter dem Programm zurück. Ein
  * unlesbares Journal wirft.
+ * @param {string[]} paths
+ * @param {Journal} journal
  */
 export function findMissingMigrations(paths, journal) {
   const entries = journalEntries(journal);
@@ -327,7 +370,10 @@ export const KEY_PATTERNS = [
 ];
 const KEY_EXPRESSIONS = KEY_PATTERNS.map((source) => new RegExp(source));
 
-/** Enthält der Text eine bekannte Schlüsselform? */
+/**
+ * Enthält der Text eine bekannte Schlüsselform?
+ * @param {string} text
+ */
 export function findKeyMaterial(text) {
   return KEY_EXPRESSIONS.some((expression) => expression.test(text));
 }
@@ -335,6 +381,8 @@ export function findKeyMaterial(text) {
 /**
  * Auswertung von `grep -c` (`pfad:anzahl` je durchsuchter Datei): die Pfade mit Treffer, nie Inhalte.
  * Fehlt der Anker in der Ausgabe, hat die Suche nicht gegriffen — das wirft.
+ * @param {string} output
+ * @param {string} anchor
  */
 export function keyScanFindings(output, anchor) {
   const counts = output
@@ -352,7 +400,12 @@ export function keyScanFindings(output, anchor) {
   return counts.filter((c) => c.count > 0).map((c) => c.path);
 }
 
-/** Eine Suche ohne ihren Anker ist gescheitert, nicht leer. */
+/**
+ * Eine Suche ohne ihren Anker ist gescheitert, nicht leer.
+ * @param {string[]} list
+ * @param {string} anchor
+ * @param {string} what
+ */
 export function requireAnchor(list, anchor, what) {
   if (!list.includes(anchor))
     throw new Error(`${what}: Anker ${anchor} fehlt — Suche gescheitert.`);
@@ -361,6 +414,8 @@ export function requireAnchor(list, anchor, what) {
 /**
  * Antworten einer Schreibrechte-Suche (`W <pfad>` beschreibbar, `A <pfad>` Anker erreicht): die
  * beschreibbaren Pfade. Kam die Suche nicht bis zum Anker, ist sie gescheitert — das wirft.
+ * @param {string[]} records
+ * @param {string} anchor
  */
 export function writableFindings(records, anchor) {
   const writable = records.filter((r) => r.startsWith('W ')).map((r) => r.slice(2));
@@ -372,7 +427,11 @@ export function writableFindings(records, anchor) {
 
 const ENTRY_FIELDS = 6;
 
-/** Ausgabe von `find … -printf '%y %m %u %g %s %T@ %p\0'` als Pfad → Angaben. */
+/**
+ * Ausgabe von `find … -printf '%y %m %u %g %s %T@ %p\0'` als Pfad → Angaben.
+ * @param {string} text
+ * @returns {FileEntries}
+ */
 export function parseFileEntries(text) {
   const entries = new Map();
   for (const record of text.split('\0')) {
@@ -385,6 +444,7 @@ export function parseFileEntries(text) {
 
 // Ordner vergleicht man nach Art, Rechten, Eigentümer und Gruppe: Größe und Zeit ändern sich schon, wenn
 // darin eine Datei entsteht oder verschwindet.
+/** @param {string} meta */
 function comparable(meta) {
   const fields = meta.split(' ');
   return fields[0] === 'd' ? fields.slice(0, 4).join(' ') : meta;
@@ -393,15 +453,20 @@ function comparable(meta) {
 /**
  * Unterschiede außerhalb von /app zwischen Basis-Image und Ziel-Image: neue, geänderte (auch Eigentümer
  * und Gruppe) und unerwartet entfernte Dateien und Ordner. `expectedRemoved` nennt gewollt entfernte Pfade samt allem darunter.
+ * @param {FileEntries} base
+ * @param {FileEntries} image
+ * @param {string[]} expectedRemoved
+ * @returns {Change[]}
  */
 export function diffOutsideApp(base, image, expectedRemoved) {
   const changes = [];
   for (const [path, meta] of image) {
     if (!base.has(path)) changes.push({ path, change: 'neu' });
-    else if (comparable(base.get(path)) !== comparable(meta)) {
+    else if (comparable(/** @type {string} */ (base.get(path))) !== comparable(meta)) {
       changes.push({ path, change: 'geändert' });
     }
   }
+  /** @param {string} path */
   const expected = (path) => expectedRemoved.some((e) => path === e || path.startsWith(`${e}/`));
   for (const path of base.keys()) {
     if (!image.has(path) && !expected(path)) changes.push({ path, change: 'entfernt' });
@@ -413,6 +478,7 @@ export function diffOutsideApp(base, image, expectedRemoved) {
 // (Dockerfile): Node aus dem Node-Image, der Sicherungsordner, das Paket age samt der Buchhaltung von
 // dpkg und apt, und die entfernte Paketquelle von PostgreSQL. Neue Einträge mit Art, Rechten,
 // Eigentümer und Gruppe; die Dateien der Buchhaltung bekommen neuen Inhalt, behalten aber ihre Rechte.
+/** @type {ExpectedChanges} */
 export const BACKUP_OUTSIDE_APP = {
   added: {
     '/usr/local/bin/node': 'f 755 root root',
@@ -438,6 +504,7 @@ export const BACKUP_OUTSIDE_APP = {
   removed: ['/etc/apt/sources.list.d/pgdg.list'],
 };
 
+/** @param {string} meta */
 const kind = (meta) => meta.split(' ').slice(0, 4).join(' ');
 
 /**
@@ -445,16 +512,20 @@ const kind = (meta) => meta.split(' ').slice(0, 4).join(' ');
  * erwartete mit anderer Art, Rechten, Eigentümer oder Gruppe (`abweichend`) oder ohne Eintrag (`fehlt`),
  * geänderte außerhalb der Buchhaltung oder mit neuen Rechten, unerwartet entfernte und gebliebene, die
  * entfernt sein sollten (`nicht entfernt`).
+ * @param {FileEntries} base
+ * @param {FileEntries} image
+ * @param {ExpectedChanges} expected
  */
 export function outsideAppChanges(base, image, expected) {
+  /** @type {Change[]} */
   const findings = [];
   for (const change of diffOutsideApp(base, image, expected.removed)) {
     const { path } = change;
-    const meta = image.get(path);
+    const meta = /** @type {string} */ (image.get(path));
     if (change.change === 'neu' && path in expected.added) {
       if (kind(meta) !== expected.added[path]) findings.push({ path, change: 'abweichend' });
     } else if (change.change === 'geändert' && expected.rewritten.includes(path)) {
-      if (kind(meta) !== kind(base.get(path))) findings.push(change);
+      if (kind(meta) !== kind(/** @type {string} */ (base.get(path)))) findings.push(change);
     } else {
       findings.push(change);
     }
@@ -468,7 +539,11 @@ export function outsideAppChanges(base, image, expected) {
   return findings;
 }
 
-/** Das fremde Image, auf dem das Ziel aufbaut; ohne Tag und Digest wirft es. */
+/**
+ * Das fremde Image, auf dem das Ziel aufbaut; ohne Tag und Digest wirft es.
+ * @param {string} text
+ * @param {Target} [target]
+ */
 export function baseImageFromDockerfile(text, target = 'app') {
   if (!TARGETS.includes(target)) {
     throw new Error(`Unbekanntes Ziel. Erlaubt: ${TARGETS.join(', ')}.`);
@@ -480,12 +555,15 @@ export function baseImageFromDockerfile(text, target = 'app') {
   return image;
 }
 
-/** Ersetzt Werte und ihre URL-kodierte Form durch `***`; zu kurze Werte bleiben, sie wären kein Schutz. */
+/**
+ * Ersetzt Werte und ihre URL-kodierte Form durch `***`; zu kurze Werte bleiben, sie wären kein Schutz.
+ * @param {(string | undefined)[]} values
+ * @returns {(text: string) => string}
+ */
 export function makeRedactor(values) {
   const hidden = [
     ...new Set(
-      values
-        .filter((value) => typeof value === 'string' && value.length >= 4)
+      /** @type {string[]} */ (values.filter((value) => typeof value === 'string' && value.length >= 4))
         .flatMap((value) => [value, encodeURIComponent(value)]),
     ),
   ].sort((a, b) => b.length - a.length);
@@ -509,6 +587,7 @@ const SECRET_WORDS = new Set([
 
 // Geurteilt wird nur nach dem Namen. Datenbank-Zugang (PG…, DATABASE_URL) gehört ebenso wie jedes
 // Geheimnis in die Datei des Servers, nie ins Image (ADR 0059 Frage 7).
+/** @param {string} name */
 function isSecretName(name) {
   const upper = name.toUpperCase();
   if (upper.startsWith('PG') || upper === 'DATABASE_URL') return true;
@@ -528,11 +607,19 @@ const BACKUP_ENTRYPOINT = ['node', 'apps/backup/src/main.ts'];
 // Ohne Befehl beim Start läuft der Zeitplan (ADR 0062 D5); der Befehl der Basis startete Postgres.
 const BACKUP_CMD = ['serve'];
 
+/**
+ * @param {unknown} actual
+ * @param {string[]} expected
+ */
 const sameList = (actual, expected) =>
   Array.isArray(actual) &&
   actual.length === expected.length &&
   actual.every((item, i) => item === expected[i]);
 
+/**
+ * @param {string} name
+ * @param {Target} target
+ */
 function forbiddenEnvName(name, target) {
   if (target !== 'backup') return isSecretName(name);
   if (BACKUP_INHERITED_ENV.has(name)) return false;
@@ -542,8 +629,11 @@ function forbiddenEnvName(name, target) {
 /**
  * Regelverstöße der Image-Einstellungen (`docker image inspect` → `Config`). Jeder Fund nennt höchstens
  * den Namen einer Variablen, nie ihren Wert.
+ * @param {ImageConfig} config
+ * @param {Target} target
  */
 export function checkImageConfig(config, target) {
+  /** @type {{ rule: string, message: string, name?: string }[]} */
   const violations = [];
   const user = (config.User ?? '').split(':')[0] ?? '';
   if (target === 'backup') {
@@ -617,8 +707,10 @@ const ASSIGNMENT = /(?:^|[^A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]*)=/g;
 /**
  * Namen aller Zuweisungen mit Geheimnis-Wort in Bau-Verlauf und Labels (`NAME=…`), je Name einmal, in der
  * Reihenfolge des Auftretens. Werte kommen nie zurück.
+ * @param {string[]} texts
  */
 export function findSecretAssignments(texts) {
+  /** @type {string[]} */
   const names = [];
   for (const text of texts) {
     for (const match of text.matchAll(ASSIGNMENT)) {
@@ -632,6 +724,8 @@ export function findSecretAssignments(texts) {
 /**
  * Funde in Bau-Verlauf und Labels: Zuweisungen mit Geheimnis-Wort (Namen), Bau-Schritte (Nummer ab 1)
  * und Labels (Name) mit einer Schlüsselform. Werte kommen nie zurück; ein leerer Verlauf wirft.
+ * @param {string[]} steps
+ * @param {Record<string, string> | null | undefined} labels
  */
 export function historyFindings(steps, labels) {
   if (steps.length === 0) throw new Error('Bau-Verlauf leer — Abfrage gescheitert.');
@@ -651,6 +745,8 @@ export function historyFindings(steps, labels) {
  * fremden Basis-Images trägt eigene Zuweisungen (etwa `PGDATA=` oder `key=` beim Einrichten der
  * Paketquelle); bewertet wird nur, was der eigene Bau darüber legt. Endet der Verlauf nicht genau mit dem
  * der Basis, oder liegt kein eigener Schritt darüber, wirft es.
+ * @param {string[]} steps
+ * @param {string[]} baseSteps
  */
 export function historyAboveBase(steps, baseSteps) {
   if (baseSteps.length === 0) throw new Error('Bau-Verlauf der Basis leer — Abfrage gescheitert.');
@@ -669,7 +765,10 @@ const PACKAGE_MANAGER = [
   /^\/opt\/yarn-[^/]+$/,
 ];
 
-/** Pfade von npm, npx, yarn, pnpm und corepack. */
+/**
+ * Pfade von npm, npx, yarn, pnpm und corepack.
+ * @param {string[]} paths
+ */
 export function findPackageManagers(paths) {
   return paths.filter((path) =>
     PACKAGE_MANAGER.some((pattern) => pattern.test(path.toLowerCase())),
@@ -681,6 +780,10 @@ const THROWAWAY_DATABASE = /^[a-z0-9]+(?:_[a-z0-9]+)*_image_check$/;
 // Die Image-Prüfung migriert und startet den Server gegen die Datenbank. Sie läuft deshalb nur gegen
 // eine erkennbare Wegwerf-Datenbank (`…_image_check`), nie gegen Entwicklung, Tests oder Pilot. Der
 // Name ist Infrastruktur-Konfiguration, kein Personenbezug, und darf in der Meldung stehen.
+/**
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {{ ok: true } | { ok: false, reason: string }}
+ */
 export function checkThrowawayDatabase(env) {
   const database = env.PGDATABASE ?? '';
   if (database.toLowerCase().includes('pilot')) {

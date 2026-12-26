@@ -6,6 +6,7 @@ import { createGitHub } from '../../.claude/hooks/lib/pr-merge.mjs';
 import { reviewProof } from './review-proof.mjs';
 import { readRuns } from './runs.mjs';
 
+/** @param {...string} args */
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', windowsHide: true }).trim();
 
 try {

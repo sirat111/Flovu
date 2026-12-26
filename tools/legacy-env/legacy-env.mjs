@@ -105,18 +105,25 @@ export const LEGACY_ENV_NAMES = Object.freeze([
 
 const LEGACY = new Set(LEGACY_ENV_NAMES);
 
-/** Die gesetzten alten Namen, sortiert. Auch ein leer gesetzter Name zählt. */
+/**
+ * Die gesetzten alten Namen, sortiert. Auch ein leer gesetzter Name zählt.
+ * @param {Readonly<Record<string, string | undefined>>} env
+ */
 export function findLegacyEnvNames(env) {
   return Object.keys(env)
     .filter((name) => LEGACY.has(name) && env[name] !== undefined)
     .sort();
 }
 
-/** Neuer Name zu einem alten. */
+/**
+ * Neuer Name zu einem alten.
+ * @param {string} name
+ */
 export function newNameOf(name) {
   return name.replace(/^FLUVO_/, 'FLOVU_');
 }
 
+/** @param {readonly string[]} names */
 export function legacyEnvMessage(names) {
   const pairs = names.map((name) => `${name} → ${newNameOf(name)}`);
   return (
@@ -125,7 +132,10 @@ export function legacyEnvMessage(names) {
   );
 }
 
-/** Bricht ab, wenn ein alter Name gesetzt ist. Am Anfang jedes Werkzeugs aufrufen, vor dem Lesen. */
+/**
+ * Bricht ab, wenn ein alter Name gesetzt ist. Am Anfang jedes Werkzeugs aufrufen, vor dem Lesen.
+ * @param {Readonly<Record<string, string | undefined>>} env
+ */
 export function assertNoLegacyEnv(env) {
   const names = findLegacyEnvNames(env);
   if (names.length > 0) throw new Error(legacyEnvMessage(names));

@@ -94,7 +94,7 @@ for (const { error, files, text } of findings.length ? [] : pendingCommits(calls
     const reason = forbiddenFile(file);
     if (reason !== null) findings.push(`${file} ginge in den Commit. ${reason}`);
   }
-  for (const name of findSecrets(text)) findings.push(`${name} in den Änderungen für diesen Commit erkannt. Entfernen, Schlüssel beim Anbieter erneuern.`);
+  for (const name of findSecrets(/** @type {string} */ (text))) findings.push(`${name} in den Änderungen für diesen Commit erkannt. Entfernen, Schlüssel beim Anbieter erneuern.`);
 }
 
 if (findings.length) reject('Befehl blockiert', findings);

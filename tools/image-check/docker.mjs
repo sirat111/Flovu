@@ -4,6 +4,11 @@ import { spawn } from 'node:child_process';
 // Ein Image-Name, Netz- oder Containername darf nicht mit `-` beginnen, sonst läse Docker ihn als Option.
 const REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._/:@-]*$/;
 
+/**
+ * @typedef {{ code: number | null, stdout: string, stderr: string }} DockerResult
+ * @param {unknown} value
+ * @param {string} what
+ */
 export function assertReference(value, what) {
   if (typeof value !== 'string' || !REFERENCE.test(value)) {
     throw new Error(`Ungültiger Wert für ${what}.`);
@@ -13,6 +18,10 @@ export function assertReference(value, what) {
 
 /** Ein Docker-Aufruf hat seine Frist überschritten; die Meldung nennt nur den Befehl. */
 export class DockerTimeout extends Error {
+  /**
+   * @param {string} command
+   * @param {number} timeoutMs
+   */
   constructor(command, timeoutMs) {
     super(`docker ${command} nach ${Math.round(timeoutMs / 1000)} s`);
     this.name = 'DockerTimeout';
@@ -22,6 +31,7 @@ export class DockerTimeout extends Error {
 /**
  * Die Umgebung ohne DOCKER_*-Werte: Sie könnten Docker an einen fremden Rechner, eine fremde
  * Konfiguration oder einen fremden Kontext lenken. Docker nimmt dann den Standard dieses Rechners.
+ * @param {NodeJS.ProcessEnv} env
  */
 export function withoutDockerOverrides(env) {
   return Object.fromEntries(
@@ -29,6 +39,11 @@ export function withoutDockerOverrides(env) {
   );
 }
 
+/**
+ * @param {string[]} args
+ * @param {{ timeoutMs?: number, env?: NodeJS.ProcessEnv }} [options]
+ * @returns {Promise<DockerResult>}
+ */
 export function docker(
   args,
   { timeoutMs = 120_000, env = withoutDockerOverrides(process.env) } = {},

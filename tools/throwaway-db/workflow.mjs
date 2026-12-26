@@ -27,6 +27,7 @@ import {
   parseOwnedContainers,
   pinnedPostgisImage,
   selectOrphans,
+  servePortFrom,
 } from './throwaway-db.mjs';
 
 const READY_POLL_MS = 500;
@@ -42,15 +43,22 @@ const RUN_SETTLE_MS = 2_000;
 
 class Abort extends Error {}
 
+/**
+ * @param {string} text
+ * @param {number} [count]
+ */
 const tail = (text, count = 10) => text.trimEnd().split('\n').slice(-count).join('\n');
+/** @param {number} ms */
 const seconds = (ms) => (ms / 1000).toFixed(1);
 
+/** @param {Partial<NodeJS.ErrnoException> | undefined} error */
 function describeError(error) {
   if (error instanceof Abort) return error.message;
   if (error instanceof DockerTimeout) return `Frist überschritten (${error.message}).`;
   return `unerwarteter Fehler (${error?.name ?? 'unbekannt'}${error?.code ? `, ${error.code}` : ''}).`;
 }
 
+/** @param {string} repoRoot */
 function readPinnedImage(repoRoot) {
   const pinned = pinnedPostgisImage(readFileSync(join(repoRoot, 'docker-compose.yml'), 'utf8'));
   if (!pinned.ok) throw new Abort(pinned.reason);
@@ -61,6 +69,7 @@ function readPinnedImage(repoRoot) {
 // Betreiber-Bereichs (ADR 0069 A).
 const SETUP_SCRIPTS = ['20-fluvo-roles.sh', '30-fluvo-backup-role.sh', '40-fluvo-operator-role.sh'];
 
+/** @param {string} repoRoot */
 function setupScripts(repoRoot) {
   return SETUP_SCRIPTS.map((fileName) => {
     const script = join(repoRoot, 'docker', 'postgres', 'init', fileName);
@@ -70,18 +79,47 @@ function setupScripts(repoRoot) {
   });
 }
 
+/**
+ * @typedef {object} Context
+ * @property {NodeJS.ProcessEnv} env
+ * @property {string} [platform]
+ * @property {number} pid
+ * @property {string} repoRoot
+ * @property {(args: string[], options: { env: NodeJS.ProcessEnv, timeoutMs: number }) => Promise<import('../image-check/docker.mjs').DockerResult>} docker
+ * @property {(options: { env: NodeJS.ProcessEnv, cwd: string }) => Promise<{ code: number | null }>} runCheck
+ * @property {string} [script]
+ * @property {(pid: number) => boolean} isAlive
+ * @property {() => number} now
+ * @property {(ms: number) => Promise<unknown>} sleep
+ * @property {number} readyTimeoutMs
+ * @property {(text: string) => unknown} print
+ * @property {(text: string) => unknown} printError
+ * @property {(handler: () => Promise<void>) => () => unknown} onInterrupt
+ * @param {Context} ctx
+ * @returns {Promise<number>}
+ */
 export async function runThrowawayCheck(ctx) {
+  /** @type {string[]} */
   const secrets = [];
+  /** @param {string} text */
   const redact = (text) => makeRedactor(secrets)(text);
   const baseEnv = withoutDockerOverrides(ctx.env);
   const platform = ctx.platform ?? process.platform;
+  /**
+   * @param {string[]} args
+   * @param {number} [timeoutMs]
+   * @param {NodeJS.ProcessEnv} [env]
+   */
   const docker = (args, timeoutMs = SHORT_TIMEOUT_MS, env = baseEnv) =>
     ctx.docker(args, { env, timeoutMs });
 
   let interrupted = false;
+  /** @type {string | undefined} */
   let container;
+  /** @type {Promise<boolean> | undefined} */
   let removal;
 
+  /** @param {string} name */
   async function removeContainer(name) {
     let last = '';
     for (let attempt = 1; attempt <= REMOVE_ATTEMPTS; attempt += 1) {
@@ -170,6 +208,11 @@ export async function runThrowawayCheck(ctx) {
     }
   }
 
+  /**
+   * @param {string} image
+   * @param {string[]} initScripts
+   * @param {import('./throwaway-db.mjs').Credentials} credentials
+   */
   async function startContainer(image, initScripts, credentials) {
     container = newContainerName();
     let run;
@@ -206,16 +249,16 @@ export async function runThrowawayCheck(ctx) {
       '--format',
       '{{.Names}}',
     ]);
-    if (listed.code !== 0 || listed.stdout.includes(container)) await removeOwn();
+    if (listed.code !== 0 || listed.stdout.includes(/** @type {string} */ (container))) await removeOwn();
   }
 
   async function isRunning() {
-    const state = await docker(['inspect', '--format', '{{.State.Running}}', container]);
+    const state = await docker(['inspect', '--format', '{{.State.Running}}', /** @type {string} */ (container)]);
     return state.code === 0 && state.stdout.trim() === 'true';
   }
 
   async function setupFailure() {
-    const logs = await docker(['logs', '--tail', String(LOG_LINES), container]);
+    const logs = await docker(['logs', '--tail', String(LOG_LINES), /** @type {string} */ (container)]);
     const text = tail(`${logs.stdout}\n${logs.stderr}`, LOG_LINES);
     const detail = text.trim() === '' ? '' : `\n${redact(text)}`;
     return new Abort(
@@ -224,7 +267,7 @@ export async function runThrowawayCheck(ctx) {
   }
 
   async function readPort() {
-    const result = await docker(['port', container, '5432/tcp']);
+    const result = await docker(['port', /** @type {string} */ (container), '5432/tcp']);
     if (result.code !== 0)
       throw new Abort(`docker port ist fehlgeschlagen (Exit-Code ${result.code}).`);
     const parsed = parseDockerPort(result.stdout);
@@ -239,7 +282,7 @@ export async function runThrowawayCheck(ctx) {
       // Erst über TCP bereit: Während der Ersteinrichtung lauscht PostgreSQL nur am Socket im Container.
       const result = await docker([
         'exec',
-        container,
+        /** @type {string} */ (container),
         'pg_isready',
         '--host',
         '127.0.0.1',
@@ -265,6 +308,9 @@ export async function runThrowawayCheck(ctx) {
   }
 
   try {
+    const script = ctx.script ?? 'check';
+    const serve = servePortFrom(ctx.env, script);
+    if (!serve.ok) throw new Abort(serve.reason);
     const image = readPinnedImage(ctx.repoRoot);
     const initScripts = setupScripts(ctx.repoRoot);
     await probe();
@@ -286,11 +332,16 @@ export async function runThrowawayCheck(ctx) {
     ctx.print(`Wegwerf-Datenbank ${container} startet auf 127.0.0.1:${port} …`);
     if (!(await waitUntilReady())) return await interruptedExit();
     ctx.print(
-      `Wegwerf-Datenbank bereit nach ${seconds(ctx.now() - startedAt)} s — starte pnpm ${ctx.script ?? 'check'}.`,
+      `Wegwerf-Datenbank bereit nach ${seconds(ctx.now() - startedAt)} s — starte pnpm ${script}.`,
     );
 
     const check = await ctx.runCheck({
-      env: checkChainEnv(ctx.env, { port, credentials, database: THROWAWAY_DATABASE }),
+      env: checkChainEnv(ctx.env, {
+        port,
+        credentials,
+        database: THROWAWAY_DATABASE,
+        servePort: serve.port,
+      }),
       cwd: ctx.repoRoot,
     });
     if (interrupted) return await interruptedExit();
@@ -300,7 +351,7 @@ export async function runThrowawayCheck(ctx) {
     if (interrupted) return await interruptedExit();
     if (!removed) return code === 0 ? 1 : code;
     ctx.print(
-      `Wegwerf-Datenbank ${container} entfernt. pnpm ${ctx.script ?? 'check'} endete mit Exit-Code ${code}.`,
+      `Wegwerf-Datenbank ${container} entfernt. pnpm ${script} endete mit Exit-Code ${code}.`,
     );
     return code;
   } catch (error) {

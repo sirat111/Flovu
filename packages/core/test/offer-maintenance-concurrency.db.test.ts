@@ -348,7 +348,9 @@ describe('maintaining an offer while others change it or the menu', () => {
   async function orderWhileHeld<T>(shop: OfferShop, maintain: (tx: Tx) => Promise<T>) {
     const held = gate();
     const release = gate();
+    const maintainer = gate<number>();
     const maintaining = withTenant(shop.tenantId, async (tx) => {
+      maintainer.open(await pidOf(tx));
       const result = await maintain(tx);
       held.open();
       await release.wait;
@@ -362,15 +364,17 @@ describe('maintaining an offer while others change it or the menu', () => {
       finished = true;
     };
     ordering.result.then(finish, finish);
-    const pid = await ordering.pid;
+    // Nur ein Warten auf die Pflege zaehlt. Kurz warten kann die Bestellung auch auf andere Testdateien, etwa wenn
+    // beide dieselbe Tabelle erweitern.
+    const pids = [await ordering.pid, await maintainer.wait];
     let waited = false;
     try {
       while (!finished && !waited) {
-        const res = await migrator.query<{ n: string }>(
-          `select count(*)::text as n from pg_locks where not granted and pid = $1`,
-          [pid],
+        const res = await migrator.query<{ waits: boolean }>(
+          `select $2::int = any(pg_blocking_pids($1::int)) as waits`,
+          pids,
         );
-        waited = Number(res.rows[0]?.n ?? '0') > 0;
+        waited = res.rows[0]?.waits === true;
         await new Promise((resolve) => setImmediate(resolve));
       }
     } finally {

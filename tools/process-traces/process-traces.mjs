@@ -28,9 +28,16 @@ const TRACE = new RegExp(
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', 'migrations', '__fixtures__']);
 const CODE_FILE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|sql)$/;
 export const SCAN_ROOTS = ['apps', 'packages', 'tools/osm-streets', 'tools/onboard-sheet', 'tools/voice-bench', 'tools/e2e'];
+/** Mobilnummern stehen auch in den Browser-Tests. */
+export const NUMBER_ROOTS = [...SCAN_ROOTS, 'e2e'];
 
-/** Erster Treffer je Zeile, Zeilen ab 1 gezählt. */
+/**
+ * Erster Treffer je Zeile, Zeilen ab 1 gezählt.
+ * @typedef {{ line: number, match: string, content: string }} Trace
+ * @param {string} text
+ */
 export function findProcessTraces(text) {
+  /** @type {Trace[]} */
   const traces = [];
   text.split(/\r?\n/).forEach((content, index) => {
     const hit = TRACE.exec(content);
@@ -39,6 +46,10 @@ export function findProcessTraces(text) {
   return traces;
 }
 
+/**
+ * @param {string} dir
+ * @returns {string[]}
+ */
 function codeFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -47,10 +58,15 @@ function codeFiles(dir) {
   });
 }
 
-/** Alle Treffer unter den SCAN_ROOTS; Pfade relativ zu root, immer mit "/". */
-export function scanRepo(root) {
-  return SCAN_ROOTS.flatMap((scanRoot) => codeFiles(join(root, scanRoot))).flatMap((file) =>
-    findProcessTraces(readFileSync(file, 'utf8')).map((trace) => ({
+/**
+ * Alle Treffer von `find` unter den Ordnern `roots`; Pfade relativ zu root, immer mit "/".
+ * @param {string} root
+ * @param {(text: string) => Trace[]} [find]
+ * @param {string[]} [roots]
+ */
+export function scanRepo(root, find = findProcessTraces, roots = SCAN_ROOTS) {
+  return roots.flatMap((scanRoot) => codeFiles(join(root, scanRoot))).flatMap((file) =>
+    find(readFileSync(file, 'utf8')).map((trace) => ({
       file: relative(root, file).split(sep).join('/'),
       ...trace,
     })),

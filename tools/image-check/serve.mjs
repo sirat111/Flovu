@@ -9,6 +9,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { assertReference, docker } from './docker.mjs';
+import { failureReason } from './pull.mjs';
 import {
   OPTIONAL_PASSED_THROUGH,
   PASSED_THROUGH,
@@ -29,6 +30,10 @@ const TLS_FIELDS = ['FLOVU_TLS_CERT_FILE', 'FLOVU_TLS_KEY_FILE'];
 // Fester Name: Ein liegengebliebener Container der letzten Vorführung lässt sich so finden und entfernen.
 const CONTAINER = 'fluvo-image-serve';
 
+/**
+ * @param {string} message
+ * @returns {never}
+ */
 function fail(message) {
   console.error(`Abbruch: ${message}`);
   process.exit(1);
@@ -36,6 +41,7 @@ function fail(message) {
 
 const args = process.argv.slice(2);
 if (args.length > 1) fail('Aufruf: pnpm image:serve [image]');
+/** @type {string} */
 let image;
 try {
   image = assertReference(args[0] ?? 'fluvo-app:local', 'image');
@@ -48,9 +54,10 @@ const missing = [...PASSED_THROUGH, ...TLS_FIELDS].filter((name) => (env[name] ?
 if (missing.length > 0) fail(`Umgebung unvollständig (fehlt: ${missing.join(', ')}).`);
 
 // Felder nur beim Namen nennen: Pfade gehören nicht in die Ausgabe.
+/** @type {Record<string, string>} */
 const sources = {};
 for (const name of TLS_FIELDS) {
-  const source = tlsMountSource(env[name], process.cwd());
+  const source = tlsMountSource(/** @type {string} */ (env[name]), process.cwd());
   if (!source.ok) fail(`${name}: Pfad mit Komma oder Anführungszeichen wird nicht eingehängt.`);
   if (!existsSync(source.path)) fail(`${name}: Datei nicht gefunden.`);
   sources[name] = source.path;
@@ -66,6 +73,8 @@ const optional = OPTIONAL_PASSED_THROUGH.filter((name) => (env[name] ?? '') !== 
 const dockerArgs = [
   'run',
   '--rm',
+  '--pull',
+  'never',
   '--name',
   CONTAINER,
   '--network',
@@ -106,6 +115,11 @@ async function removeContainer() {
   return true;
 }
 
+// Gezeigt wird nur, was hier gebaut wurde: Docker lädt nichts nach.
+const present = await docker(['image', 'inspect', '--format', '{{.Id}}', image], { env: dockerEnv });
+if (present.code !== 0) {
+  fail(`Image ${image} nicht gefunden (${failureReason(present)}). Fehlt es, zuerst bauen.`);
+}
 if (!(await removeContainer())) process.exit(1);
 const silent = silentLogNotice(env);
 if (silent !== null) console.error(silent);
@@ -120,7 +134,7 @@ let interrupted = false;
 process.on('SIGINT', () => {
   interrupted = true;
 });
-child.on('error', (error) => fail(`docker nicht startbar (${error.code ?? error.name}).`));
+child.on('error', (/** @type {NodeJS.ErrnoException} */ error) => fail(`docker nicht startbar (${error.code ?? error.name}).`));
 child.on('close', (code) => {
   const notice = exitNotice(code, { interrupted });
   if (notice !== null) console.error(notice);

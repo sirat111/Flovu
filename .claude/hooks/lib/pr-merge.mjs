@@ -8,6 +8,29 @@ import { decisionClaims } from './decisions.mjs';
 import { LOCAL_RULES, RULES_PATH, combineRules, highRiskReasons } from './high-risk.mjs';
 import { LOCAL_REVIEWERS, REVIEWERS_PATH, fileList, openReviews, readProofs, reviewText } from './reviews.mjs';
 
+/**
+ * @import { Branch } from './branch.mjs'
+ * @import { ChangedFile, Reason, Rules } from './high-risk.mjs'
+ * @import { OpenReview, Reviewers } from './reviews.mjs'
+ * @import { HookInput } from '../lib.mjs'
+ * @typedef {{ name?: string, context?: string, workflowName?: string, startedAt?: string, status?: string, conclusion?: string, state?: string }} CheckItem
+ * @typedef {{
+ *   number: number, state: string, isDraft: boolean, isCrossRepository: boolean, baseRefName: string,
+ *   headRefOid: string, mergeStateStatus: string, createdAt: string, statusCheckRollup: CheckItem[] | null
+ * }} PullRequest
+ * @typedef {'merged' | 'closed' | 'draft' | 'fork' | 'other-base' | 'red' | 'conflict'} StopOutcome
+ * @typedef {{ action: 'stop', outcome: StopOutcome, failed?: string[] }} Stop
+ * @typedef {Stop | { action: 'merge' | 'update', green?: false } | { action: 'wait', green: boolean }} Decision
+ * @typedef {{ reasons: Reason[], decisions: { path: string, text: string }[], reviews: OpenReview[] }} Held
+ * @typedef {{ outcome: 'merged', byGuard: boolean }
+ *   | { outcome: 'red', failed: string[] }
+ *   | { outcome: 'protected' | 'unreviewed' } & Held
+ *   | { outcome: 'merge-refused' | 'stuck' | 'github-error', detail: string }
+ *   | { outcome: 'closed' | 'draft' | 'fork' | 'other-base' | 'conflict' | 'not-new' | 'always-behind' | 'timeout' }
+ * } Ending
+ * @typedef {{ number: number, updates: number } & Ending} WatchResult
+ * @typedef {ReturnType<typeof createGitHub>} GitHub
+ */
 export const REPO = 'sirat111/Flovu';
 // Woraus der Wächter selbst besteht. Gestartet wird er auch aus Arbeitsordnern; entscheiden darf nur die Fassung
 // auf main, sonst könnte ein Zweig sich mit einem gelockerten Wächter selbst freigeben.
@@ -42,10 +65,12 @@ const PASSED = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
 const UNFINISHED = new Set(['', 'PENDING', 'EXPECTED']);
 
 // Nach einer Wiederholung stehen alter und neuer Lauf nebeneinander; es zählt der neuere.
+/** @param {CheckItem[] | null} rollup */
 function latestChecks(rollup) {
+  /** @type {Map<string, { name: string, startedAt: string, result: string }>} */
   const latest = new Map();
   for (const item of rollup ?? []) {
-    const name = item.name ?? item.context;
+    const name = /** @type {string} */ (item.name ?? item.context);
     const key = `${item.workflowName ?? ''}/${name}`;
     const startedAt = item.startedAt ?? '';
     const known = latest.get(key);
@@ -56,9 +81,18 @@ function latestChecks(rollup) {
   return [...latest.values()];
 }
 
+/**
+ * @param {StopOutcome} outcome
+ * @param {{ failed?: string[] }} [extra]
+ * @returns {Stop}
+ */
 const stop = (outcome, extra = {}) => ({ action: 'stop', outcome, ...extra });
 
-/** Was mit dem Pull Request in diesem Augenblick zu tun ist: merge, update, wait oder stop. */
+/**
+ * Was mit dem Pull Request in diesem Augenblick zu tun ist: merge, update, wait oder stop.
+ * @param {PullRequest} pr
+ * @returns {Decision}
+ */
 export function decide(pr) {
   if (pr.state === 'MERGED') return stop('merged');
   if (pr.state !== 'OPEN') return stop('closed');
@@ -82,11 +116,16 @@ export function decide(pr) {
 }
 
 // `gh` am Anfang eines Befehls, auch nach `&&`, in `$(…)`, nach `$url =` oder Umgebungsvariablen.
+/** @param {string} sub */
 const ghCommand = (sub) => new RegExp(`(?:^|[\\n;&|(=])\\s*(?:\\w+=\\S*\\s+)*gh\\s+pr\\s+${sub}\\b[^\\n;&|]*`, 'i');
 const CREATE = ghCommand('create');
 const READY = ghCommand('ready');
 
-/** Der Pull Request, den ein Befehl erstellt oder freigegeben hat; null, wenn der Befehl das nicht tat. */
+/**
+ * Der Pull Request, den ein Befehl erstellt oder freigegeben hat; null, wenn der Befehl das nicht tat.
+ * @param {HookInput} input
+ * @returns {{ number: number, created: boolean, unclear?: false } | { unclear: true } | null}
+ */
 export function pullRequestFromHook(input) {
   const command = String(input.tool_input?.command ?? '');
   const response = input.tool_response ?? {};
@@ -101,7 +140,7 @@ export function pullRequestFromHook(input) {
   const numbers = [...new Set([...output.matchAll(pattern)].map((match) => Number(match[1])))];
   if (numbers.length === 1) return { number: numbers[0], created: Boolean(create) };
   if (numbers.length === 0) {
-    if (/\s--(?:help|dry-run|web|undo)\b/.test((create ?? ready)[0])) return null;
+    if (/\s--(?:help|dry-run|web|undo)\b/.test(/** @type {RegExpExecArray} */ (create ?? ready)[0])) return null;
     if (/https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/i.test(output)) return null;
   }
   return { unclear: true };
@@ -110,10 +149,17 @@ export function pullRequestFromHook(input) {
 const VIEW_FIELDS =
   'number,state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeStateStatus,createdAt,statusCheckRollup';
 
-/** Alle Zugriffe auf GitHub; `gh` ruft die Kommandozeile auf und liefert ihre Ausgabe. */
+/**
+ * Alle Zugriffe auf GitHub; `gh` ruft die Kommandozeile auf und liefert ihre Ausgabe.
+ * @param {(...args: string[]) => Promise<string>} gh
+ */
 export function createGitHub(gh) {
   const api = `repos/${REPO}/pulls`;
   // null, wenn es die Datei in diesem Stand nicht gibt; jeder andere Fehler hält den Merge auf.
+  /**
+   * @param {string} path
+   * @param {string} ref
+   */
   const readText = async (path, ref) => {
     try {
       const content = await gh('api', `repos/${REPO}/contents/${path}?ref=${ref}`, '--jq', '.content');
@@ -123,12 +169,24 @@ export function createGitHub(gh) {
       throw error;
     }
   };
+  /**
+   * @param {string} path
+   * @param {string} ref
+   */
   const readJson = async (path, ref) => JSON.parse((await readText(path, ref)) ?? 'null');
   return {
+    /**
+     * @param {number | string} number
+     * @returns {Promise<PullRequest>}
+     */
     view: async (number) =>
       JSON.parse(await gh('pr', 'view', String(number), '--repo', REPO, '--json', VIEW_FIELDS)),
     // Über die Schnittstelle statt `gh pr view --json files`: das endet nach 100 Dateien. Bei Umbenennungen
     // zählt auch der alte Ort. Der Inhalt kommt nur bei Code mit.
+    /**
+     * @param {number | string} number
+     * @returns {Promise<ChangedFile[]>}
+     */
     files: async (number) => {
       const jq =
         '.[] | {path: .filename, previous: .previous_filename, status: .status, changes: .changes, ' +
@@ -141,22 +199,37 @@ export function createGitHub(gh) {
     },
     // Die Liste auf main zählt mit, sonst könnte ein Zweig sie für sich selbst lockern. Fehlt sie dort noch,
     // gilt nur die eigene.
+    /** @returns {Promise<Rules>} */
     rulesOnMain: async () => (await readJson(RULES_PATH, 'main')) ?? {},
+    /** @returns {Promise<Reviewers>} */
     reviewersOnMain: async () => (await readJson(REVIEWERS_PATH, 'main')) ?? {},
     // Nur vom Inhaber des Repos, ältester zuerst: Das Repo ist öffentlich, kommentieren kann jeder.
+    /**
+     * @param {number | string} number
+     * @returns {Promise<(string | null)[]>}
+     */
     comments: async (number) => {
       const jq = '.[] | select(.author_association == "OWNER") | .body | @json';
       const lines = await gh('api', '--paginate', `repos/${REPO}/issues/${number}/comments?per_page=100`, '--jq', jq);
       return lines.split('\n').filter(Boolean).map((line) => JSON.parse(line));
     },
     // Am Konto und daran erkannt, dass GitHub selbst den Commit erzeugt und signiert hat: Den Verfasser kann jeder setzen.
+    /** @param {number | string} number */
     dependabotCommits: async (number) => {
       const jq = '.[] | select(.author.login == "dependabot[bot]" and .committer.login == "web-flow" and .commit.verification.verified) | .sha';
       const lines = await gh('api', '--paginate', `${api}/${number}/commits?per_page=100`, '--jq', jq);
       return lines.split('\n').filter(Boolean);
     },
+    /**
+     * @param {number | string} number
+     * @param {string} body
+     */
     comment: (number, body) => gh('pr', 'comment', String(number), '--repo', REPO, '--body', body),
     // Skripte und Namen fremder Pakete; eine neue Fassung allein braucht keinen Menschen.
+    /**
+     * @param {string} ref
+     * @param {string} path
+     */
     manifest: async (ref, path) => {
       const { scripts = {}, ...rest } = (await readJson(path, ref)) ?? {};
       const specs = Object.entries({ ...rest.dependencies, ...rest.devDependencies, ...rest.optionalDependencies });
@@ -164,6 +237,7 @@ export function createGitHub(gh) {
       return JSON.stringify({ scripts, packages: packages.toSorted() });
     },
     outdatedGuardFiles: async () => {
+      /** @param {string | null | undefined} text */
       const lines = (text) => text?.replaceAll('\r\n', '\n');
       const outdated = [];
       for (const [path, own] of OWN) {
@@ -171,17 +245,36 @@ export function createGitHub(gh) {
       }
       return outdated;
     },
+    /**
+     * @param {number | string} number
+     * @param {string} sha
+     */
     merge: (number, sha) =>
       gh('pr', 'merge', String(number), '--repo', REPO, '--merge', '--match-head-commit', sha),
+    /**
+     * @param {number | string} number
+     * @param {string} sha
+     */
     update: (number, sha) =>
       gh('api', '--method', 'PUT', `${api}/${number}/update-branch`, '-f', `expected_head_sha=${sha}`),
   };
 }
 
 const STALE_GUARD = 'Der Wächter läuft nicht in der Fassung von main';
+/**
+ * @param {string | null} path
+ * @returns {path is string}
+ */
 const isManifest = (path) => path !== null && /(?:^|\/)package\.json$/.test(path);
 
-/** Warum die Änderung die Stufe „hoch“ hat. */
+/**
+ * Warum die Änderung die Stufe „hoch“ hat.
+ * @param {GitHub} github
+ * @param {number} number
+ * @param {string} sha
+ * @param {Rules} rules
+ * @returns {Promise<Reason[]>}
+ */
 async function highRisk(github, number, sha, rules) {
   const files = await github.files(number);
   const manifests = files.flatMap(({ path, previous }) => [path, previous]).filter(isManifest);
@@ -196,7 +289,11 @@ async function highRisk(github, number, sha, rules) {
   ];
 }
 
-/** Alles, was dem Merge im Weg steht; null, wenn der Wächter mergen darf. */
+/**
+ * Alles, was dem Merge im Weg steht; null, wenn der Wächter mergen darf.
+ * @param {{ github: GitHub, branch: Branch, number: number, pr: PullRequest }} input
+ * @returns {Promise<{ outcome: 'protected' | 'unreviewed' } & Held | null>}
+ */
 async function holdOf({ github, branch, number, pr }) {
   const head = pr.headRefOid;
   const areas = combineRules(LOCAL_RULES, await github.rulesOnMain());
@@ -223,10 +320,15 @@ async function holdOf({ github, branch, number, pr }) {
 
 const MAX_QUOTES = 10;
 
+/** @param {number | string} number */
 export const startText = (number) => `neu starten (im Hintergrund): node .claude/hooks/pr-merge-guard.mjs ${number}`;
+/** @param {number | string} number */
 export const againText = (number) => `Danach den Wächter ${startText(number)}`;
 
-/** Was zu tun ist, in der Reihenfolge, in der es zu tun ist: erst die Prüfer, dann fragt Jarvis Sirat. */
+/**
+ * Was zu tun ist, in der Reihenfolge, in der es zu tun ist: erst die Prüfer, dann fragt Jarvis Sirat.
+ * @param {{ number: number, outcome: string } & Held} held
+ */
 export function heldText({ number, outcome, reasons, decisions, reviews }) {
   const parts = ['CI grün, aber NICHT gemergt.'];
   if (reviews.length > 0) {
@@ -258,17 +360,24 @@ export function heldText({ number, outcome, reasons, decisions, reviews }) {
 /**
  * Beobachtet einen Pull Request, bis er gemergt ist oder ein Mensch gebraucht wird. `github` kommt aus `createGitHub`,
  * `branch` aus branch.mjs; gemergt wird nur genau der Commit, dessen Prüfungen grün waren.
+ * @param {{ number: number, github: GitHub, branch: Branch, now: () => number, sleep: (ms: number) => Promise<unknown>, justCreated?: boolean }} options
  */
 export async function watchPullRequest({ number, github, branch, now, sleep, justCreated = false }) {
   const start = now();
   let updates = 0;
+  /** @type {string | null} */
   let updatedSha = null;
   let mergeAttempts = 0;
   let refusal = 'Merge angenommen, aber ohne Wirkung';
   let errors = 0;
+  /** @type {string | null} */
   let lastError = null;
   let stuck = 0;
-  const end = (outcome, extra = {}) => ({ number, updates, outcome, ...extra });
+  /**
+   * @param {WatchResult['outcome']} outcome
+   * @param {object} [extra]
+   */
+  const end = (outcome, extra = {}) => /** @type {WatchResult} */ ({ number, updates, outcome, ...extra });
 
   for (let first = true; now() - start < LIMITS.totalMs; first = false) {
     if (!first) await sleep(LIMITS.pollMs);
