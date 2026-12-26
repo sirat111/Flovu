@@ -6,6 +6,7 @@ import {
   StoredPriceListVersionSchema,
 } from '@fluvo/schemas';
 import { sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { appendOperatorAudit } from './audit.js';
 import type { OperatorTx } from './tx.js';
 
@@ -59,18 +60,45 @@ export interface NewPriceListVersion {
   readonly terms: PriceListTerms;
   // Das handelnde Betreiber-Konto, fuer das Protokoll.
   readonly accountId: string;
+  // Die zuletzt gesehene Fassung; `null` vor der ersten.
+  readonly expectedVersionId: string | null;
+}
+
+export type AppendPriceListVersionResult =
+  | { readonly ok: true; readonly version: StoredPriceListVersion }
+  | { readonly ok: false; readonly error: 'conflict' };
+
+// Die zuletzt angelegte Fassung, gleich ab wann sie gilt; `null` vor der ersten.
+export async function latestPriceListVersionId(tx: OperatorTx): Promise<string | null> {
+  const result = await tx.execute<{ id: unknown }>(
+    sql`select id from operator_price_list_versions order by seq desc limit 1`,
+  );
+  return z
+    .uuid()
+    .nullable()
+    .parse(result.rows[0]?.id ?? null);
 }
 
 // Fuegt eine Fassung und ihren Protokolleintrag an, beides in der Transaktion des Aufrufers. Alle Werte sind geprueft,
 // bevor etwas geschrieben wird, und der Eintrag kommt zuerst: Danach kann nur noch die Datenbank ablehnen, und ihr
 // Fehler verwirft die ganze Transaktion. So bleibt nie das eine ohne das andere, auch wenn ein Aufrufer den Fehler
 // schluckt und festschreibt. Ob „gueltig ab“ vor heute liegt, prueft der Server mit seiner Uhr.
+//
+// Ist die zuletzt gesehene Fassung nicht mehr die letzte, ist es ein Konflikt und nichts wird geschrieben: Die Eingabe
+// entstand auf altem Stand und naehme die Aenderung dazwischen zurueck. Anlegen geht nacheinander, damit zwei zugleich
+// sich sehen (die Sperre wirkt nur unter `read committed`, der Vorgabe); anders als beim Vertrag gibt es keine Nummer
+// je Fassung, an der sie sich traefen.
 export async function appendPriceListVersion(
   tx: OperatorTx,
   version: NewPriceListVersion,
-): Promise<StoredPriceListVersion> {
+): Promise<AppendPriceListVersionResult> {
   const terms = PriceListTermsSchema.parse(version.terms);
   const prices = terms.module_prices_cents;
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended('operator_price_list_versions', 0))`,
+  );
+  if ((await latestPriceListVersionId(tx)) !== version.expectedVersionId)
+    return { ok: false, error: 'conflict' };
   await appendOperatorAudit(tx, {
     action: 'operator.price_list_versioned',
     accountId: version.accountId,
@@ -86,7 +114,7 @@ export async function appendPriceListVersion(
                 ${prices.phone_ai}, ${prices.whatsapp})
         returning ${COLUMNS}`,
   );
-  return versionOf(result.rows[0]);
+  return { ok: true, version: versionOf(result.rows[0]) };
 }
 
 // Alle Fassungen: spaetestes „gueltig ab“ zuerst, bei gleichem Datum die zuletzt angelegte zuerst.

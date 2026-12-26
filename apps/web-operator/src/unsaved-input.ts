@@ -93,6 +93,16 @@ export function refusedFate({ doubtful }: Attempts): RefusedFate {
   return doubtful ? 'unclear' : 'lost';
 }
 
+// Was eine Ablehnung heißt, nachdem ein früherer Versuch ohne Antwort blieb: Eine neuere Fassung ist dann vermutlich die
+// eigene (`probably`), und bei jeder anderen Ablehnung ist weiter offen, ob etwas angelegt ist.
+export function toldAfter<K extends string>(
+  kind: K | 'conflict' | 'unclear',
+  { doubtful }: Attempts,
+): K | 'conflict' | 'unclear' | 'probably' {
+  if (!doubtful) return kind;
+  return kind === 'conflict' ? 'probably' : 'unclear';
+}
+
 // Wie ein Speichern ausgehen kann. Eine neue Art gehört hierher, sonst wüsste niemand, was mit der Eingabe ist.
 export type SaveResultKind =
   'created' | 'conflict' | 'rejected' | 'valid-from-in-past' | 'signed-out' | 'unclear';

@@ -1,4 +1,4 @@
-import type { OperatorContractResponse } from '@fluvo/schemas/operator-contract';
+import type { ContractVersion, OperatorContractResponse } from '@fluvo/schemas/operator-contract';
 import { useCallback } from 'react';
 import { Link } from '../../../router';
 import { useAfterSave } from '../../../unsaved-input';
@@ -9,7 +9,7 @@ import { loadContract, type ContractResult } from './api';
 import { ContractHistory } from './ContractHistory';
 import { BookedModules, ContractFacts } from './ContractTerms';
 import { newContractPath } from './paths';
-import { cancelledSince, currentOf, nextUpcoming } from './rules';
+import { cancelledSince, currentOf, livingAfter, nextUpcoming } from './rules';
 import { FAILED, STATUS_WORDS } from './words';
 
 // Block „Vertrag“ auf der Kundenseite: was heute gilt, was noch kommt, der Verlauf und der Weg zu einer neuen Fassung.
@@ -28,6 +28,12 @@ function NewVersionLink({
     <Link className="btn btn--primary op-start" to={newContractPath(tenantId)}>
       {first ? 'Vertrag anlegen' : 'Neue Fassung'}
     </Link>
+  );
+}
+
+function comingLine(next: ContractVersion | null) {
+  return next === null ? null : (
+    <p className="op-line">{`Ab ${formatDay(next.terms.valid_from)} gilt eine neue Fassung: ${STATUS_WORDS[next.terms.status]}.`}</p>
   );
 }
 
@@ -51,10 +57,6 @@ function Summary({
   }
   const current = currentOf(versions);
   const next = nextUpcoming(versions);
-  const nextLine =
-    next === null ? null : (
-      <p className="op-line">{`Ab ${formatDay(next.terms.valid_from)} gilt eine neue Fassung: ${STATUS_WORDS[next.terms.status]}.`}</p>
-    );
   const tail = (
     <>
       <NewVersionLink tenantId={tenantId} first={false} />
@@ -72,17 +74,18 @@ function Summary({
       </>
     );
   }
+  const { terms } = current;
   const since = cancelledSince(versions);
   if (since !== null) {
+    // Kommt nur noch Gekündigtes, gibt es keine neue Fassung anzukündigen.
     return (
       <>
-        {nextLine}
+        {comingLine(livingAfter(versions, terms.valid_from)[0] ?? null)}
         <p className="op-line">{`Gekündigt: Seit ${formatDay(since)} besteht kein Vertrag mehr.`}</p>
         {tail}
       </>
     );
   }
-  const { terms } = current;
   return (
     <>
       <ContractFacts
@@ -96,7 +99,7 @@ function Summary({
         ]}
         terms={terms}
       />
-      {nextLine}
+      {comingLine(next)}
       <BookedModules terms={terms} />
       {tail}
     </>

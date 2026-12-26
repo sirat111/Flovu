@@ -83,7 +83,8 @@ function ArchivedPriceSheetBody({
   const extraId = (optionId: string, sizeKey: string) => `${baseId}-x-${optionId}-${sizeKey}`;
   const locked = why ?? (sending ? BUSY_WHY : null);
   const unsaved = useUnsavedGuard({
-    dirty: !sending && [...Object.values(prices), ...Object.values(extras)].some((t) => t !== ''),
+    dirty: [...Object.values(prices), ...Object.values(extras)].some((t) => t !== ''),
+    saving: sending,
     // Während gesendet wird, bleibt das Blatt stehen.
     onClose: () => {
       if (!sending) onClose();

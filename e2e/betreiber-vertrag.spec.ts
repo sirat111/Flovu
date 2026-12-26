@@ -308,6 +308,22 @@ test('Vertrag: ableiten, ändern, anlegen, zweite Fassung, Verlauf, zweites Fens
   await retry.click();
   await expect(history(page)).toBeVisible();
 
+  // Kündigen, während ab morgen noch eine Pause geplant ist: Die Frage nennt sie, danach bleibt es gekündigt.
+  const versions = await history(page).getByRole('rowheader').count();
+  await contractBlock(page).getByRole('link', { name: 'Neue Fassung' }).click();
+  await later.getByLabel('Status').selectOption({ label: 'gekündigt' });
+  await checkLooks(page, 'kuendigen');
+  await createButton(page).click();
+  const question = page.getByRole('dialog', { name: 'Auch die spätere Fassung kündigen?' });
+  await expect(question).toContainText(germanDay(tomorrow));
+  await checkLooks(page, 'kuendigen-frage');
+  await question.getByRole('button', { name: 'Mit kündigen' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Kunde', exact: true })).toBeFocused();
+  await expect(contractBlock(page).getByText(/^Gekündigt/)).toBeVisible();
+  await expect(contractBlock(page).getByText(/gilt eine neue Fassung/)).toHaveCount(0);
+  await expect(history(page).getByRole('rowheader')).toHaveCount(versions + 2);
+  await checkLooks(page, 'gekuendigt');
+
   await expectNothingStored(page);
   const url = new URL(page.url());
   expect(url.search + url.hash).toBe('');

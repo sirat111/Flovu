@@ -535,7 +535,8 @@ function OwnerHoursPage({
 
   const unsaved = useUnsavedGuard({
     open: sheetOpen,
-    dirty: !busy && sheet !== null && isChanged(sheet),
+    dirty: sheet !== null && isChanged(sheet),
+    saving: busy,
     onClose: () => {
       if (sheet?.kind === 'confirm') leaveConfirm(sheet);
       else closeSheet();

@@ -10,7 +10,8 @@ import type { AccessPage } from './access-path';
 // nichts aufzuräumen.
 // Nach „Zugriff beenden“ mit geprüftem Rückweg (`returnTo`) steht die Seite nur kurz, bis die Kundenseite im
 // Betreiber-Bereich lädt: Sie sagt, dass es zurückgeht, und bietet dieselbe Adresse als Link, falls der Wechsel
-// ausbleibt. Ohne Rückweg — auch nach einem Neuladen, denn die Adresse liegt nur im Arbeitsspeicher — kein Link.
+// ausbleibt. Endete der Zugriff von selbst, führt nur der Link zurück: Wer gerade tippte, soll erst lesen, was war.
+// Ohne Rückweg — auch nach einem Neuladen, denn die Adresse liegt nur im Arbeitsspeicher — kein Link.
 // Der Absatz beschreibt die Überschrift (`aria-describedby`): Der Fokus liegt auf ihr, und ein Vorleseprogramm liest so
 // auch, dass es zurückgeht.
 
@@ -56,6 +57,9 @@ const RETURNING = {
 // Blieb beim Ende eine Anlage ohne Bestätigung, geht es nicht von selbst zurück: Den Ausgang zeigt nur der Betrieb.
 const UNCLEAR_DETAIL =
   'Der Betreiber-Zugriff auf diesen Betrieb ist beendet. Eine Bestellung blieb ohne Bestätigung: In der Übersicht des Betriebs nachsehen, ob sie angelegt ist, bevor sie noch einmal aufgenommen wird.';
+// Der zweite Satz, weil auch Abgeschicktes ohne Antwort noch im Blatt steht: Es kann gespeichert sein.
+const DISCARDED = 'Eine offene Eingabe wurde verworfen.';
+const MAYBE_SAVED = 'War sie schon abgeschickt, im Betrieb nachsehen, ob sie gespeichert ist.';
 const RETURN_LINK = 'Zur Seite des Betriebs im Betreiber-Bereich';
 // Dasselbe in einem Fenster, dessen Zugriff nicht mehr der des Browsers ist: Die Übersicht gehörte dort womöglich schon
 // einem anderen Betrieb.
@@ -67,15 +71,20 @@ const CURRENT_LINK = 'Neu laden und weiter';
 export function AccessPageView({
   page,
   returnTo,
+  returning,
+  inputDiscarded,
   orderUnclear = false,
 }: {
   readonly page: AccessPage;
   readonly returnTo: string | null;
+  readonly returning: boolean;
+  readonly inputDiscarded: boolean;
   readonly orderUnclear?: boolean;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const detailId = useId();
-  const { title, detail } = returnTo === null ? TEXT[page] : RETURNING;
+  const discardedId = useId();
+  const { title, detail } = returning ? RETURNING : TEXT[page];
   const unclearDetail = page === 'other_access' ? UNCLEAR_OTHER_DETAIL : UNCLEAR_DETAIL;
   const link =
     returnTo !== null
@@ -96,9 +105,18 @@ export function AccessPageView({
         <Brand area={null} />
       </header>
       <main className="empty">
-        <h1 ref={headingRef} tabIndex={-1} aria-describedby={detailId}>
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          aria-describedby={inputDiscarded ? `${discardedId} ${detailId}` : detailId}
+        >
           {title}
         </h1>
+        {inputDiscarded ? (
+          <p id={discardedId}>
+            <b>{DISCARDED}</b> {MAYBE_SAVED}
+          </p>
+        ) : null}
         <p id={detailId}>{orderUnclear ? unclearDetail : detail}</p>
         {link === null ? null : (
           <div className="empty__acts">

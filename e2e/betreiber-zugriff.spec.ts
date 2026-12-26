@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { OperatorSessionInfoSchema } from '../packages/schemas/src/index.js';
 import {
   accessAuditOf,
   createOperatorAccount,
@@ -12,9 +13,10 @@ import { axeBothSchemes, LOCK_REASON, shot } from './betreiber-im-betrieb.js';
 // Der Betreiber im Betrieb eines Restaurants als Ganzes (ADR 0075), im echten Browser über beide Rechnernamen: von
 // der Kundenseite über die erneute Code-Abfrage in die Restaurant-App, dort durchgehend der Hinweisbalken und die
 // Bestellungen: Was der Server erlaubt, geht wie beim Personal und steht als „Betreiber“ im Verlauf; das Übrige ist mit
-// Grund gesperrt. Nichts auf dem Rechner abgelegt, kein Ausfall-Stand eines anderen Restaurants,
-// Anfrage, Beginn und Ende im Betreiber-Protokoll, „Zugriff beenden“, ein Ende von der Betreiber-Seite und ein zweites Einlösen
-// desselben Tickets. Keine festen Wartezeiten — nur Warten auf Zustand. Restaurants, Konten und Bestellungen sind
+// Grund gesperrt. Nichts auf dem Rechner abgelegt, kein Ausfall-Stand eines anderen Restaurants, Anfrage, Beginn und Ende
+// im Betreiber-Protokoll, „Zugriff beenden“, ein Ende von der Betreiber-Seite und ein zweites Einlösen desselben Tickets,
+// die Ansage kurz vor dem spätesten Ende und die Endseite nach einem Ende ohne Knopf. Keine festen Wartezeiten — nur
+// Warten auf Zustand. Restaurants, Konten und Bestellungen sind
 // erfunden.
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -616,6 +618,48 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
       page.getByRole('heading', { name: 'Offene Bestellungen', level: 1 }),
     ).toBeVisible();
 
+    // Kurz vor dem spätesten Ende, mit gestellter Uhr des Servers: Balken und Meldung sagen es.
+    await page.route('**/api/session', async (route) => {
+      const response = await route.fetch();
+      const session: unknown = await response.json();
+      const { access_ends_at: endsAt } = OperatorSessionInfoSchema.parse(session);
+      const serverTime = new Date(Date.parse(endsAt) - 4 * 60_000).toISOString();
+      await route.fulfill({
+        response,
+        json: { ...OperatorSessionInfoSchema.parse(session), server_time: serverTime },
+      });
+    });
+    const soon = /^Der Zugriff endet in höchstens 5 Minuten, um \d\d:\d\d\./;
+    for (const width of [1280, AXE_WIDTH_NARROW]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.reload();
+      await expect(accessBar(page).getByText(soon)).toBeVisible();
+      await expect(page.locator('[role="alert"] .toast').filter({ hasText: soon })).toBeVisible();
+      await axeBothSchemes(page, `endet-bald-${width}`);
+      // Verdeckt ein Blatt den Balken, steht es im Blatt.
+      await page.goto(`${origin}/inhaber/speisekarte`);
+      await page.getByRole('button', { name: 'Kategorien', exact: true }).click();
+      const sheet = page.getByRole('dialog', { name: 'Kategorien' });
+      await expect(sheet.locator('.sheet-live').getByText(soon)).toBeVisible();
+      await expect(sheet.getByRole('button', { name: 'Zurück' })).toBeInViewport();
+      await axeBothSchemes(page, `endet-bald-blatt-${width}`);
+      await page.goto(`${origin}/`);
+      await expect(accessBar(page).getByText(soon)).toBeVisible();
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.unroute('**/api/session');
+    await page.reload();
+    await expect(accessBar(page).getByText(soon)).toHaveCount(0);
+
+    // Eine angefangene Bestellung, die mit dem Ende verloren geht.
+    await page
+      .getByRole('group', { name: 'Neue Bestellung' })
+      .getByRole('button', { name: /Mitnehmen/ })
+      .click();
+    await page.getByRole('tab', { name: /Kunde/ }).click();
+    await page.getByRole('textbox', { name: /Name/ }).fill('Testkunde Ende (erfunden)');
+    await page.getByRole('button', { name: 'Übersicht' }).click();
+
     // Im zweiten Tab derselbe Betreiber, abgemeldet.
     const operator = await context.newPage();
     await operator.goto('/');
@@ -626,12 +670,20 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
     // Ohne Takt im Zugriff merkt die App es mit der nächsten Handlung.
     await expectBar(page, RESTAURANT_C, 'vor der nächsten Handlung');
     await page.getByRole('button', { name: 'Neu laden' }).click();
-    await expect(page.getByRole('heading', { name: 'Zugriff beendet', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Zugriff beendet', level: 1 })).toBeFocused();
+    await expect(page.getByText('Eine offene Eingabe wurde verworfen.')).toBeVisible();
+    // Der Weg zurück ist ein Link; von selbst verlässt die Seite niemanden.
+    await expect(
+      page.getByRole('link', { name: 'Zur Seite des Betriebs im Betreiber-Bereich' }),
+    ).toHaveAttribute('href', /\/kunden\/[0-9a-f-]{36}$/);
     await expect(page).toHaveURL(`${origin}/zugriff/abgelaufen`);
     await expect(accessBar(page)).toHaveCount(0);
     await markGone(page, origin);
     expect(await page.evaluate(async () => (await fetch('/api/session')).status)).toBe(401);
-    await shot(page, 'abgelaufen');
+    for (const width of [1280, AXE_WIDTH_NARROW]) {
+      await page.setViewportSize({ width, height: 800 });
+      await axeBothSchemes(page, `abgelaufen-${width}`);
+    }
     expect(accessAuditOf(entered.login).map((entry) => entry.action)).toEqual([
       'operator.customer_access_requested',
       'operator.customer_access_started',

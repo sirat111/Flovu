@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { Question } from './leave-question';
 import type { RefusedFate } from './unsaved-input';
 
 // Was eine Seite von der Hülle braucht, ohne sie zu kennen: Ansagen für Vorleser (höflich und dringend) und die
@@ -8,6 +9,8 @@ export interface PageHooks {
   // Führt aus, was Getipptes verwirft, etwa „Abbrechen“; ist etwas geändert, erst nach der Rückfrage. Für Links braucht es
   // das nicht: Vor jedem Seitenwechsel fragt die App von selbst.
   readonly leave: (changed: boolean, run: () => void) => void;
+  // Eigene Rückfrage der Seite, etwa vor dem Senden: `run` läuft erst nach dem Ja.
+  readonly ask: (question: Question, run: () => void) => void;
   // Höflich: etwa wenn Felder erscheinen oder verschwinden.
   readonly say: (text: string) => void;
   readonly shout: (text: string) => void;
@@ -33,6 +36,7 @@ export interface LateFailure {
 
 const NOTHING: PageHooks = {
   leave: (_changed, run) => run(),
+  ask: (_question, run) => run(),
   say: () => undefined,
   shout: () => undefined,
   sessionLost: () => undefined,

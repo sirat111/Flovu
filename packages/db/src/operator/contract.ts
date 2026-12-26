@@ -103,17 +103,24 @@ export interface AppendContractVersionInput {
   // Die zuletzt gesehene Nummer; `null` vor der ersten Fassung.
   readonly expectedVersionNo: number | null;
   readonly terms: ContractTerms;
+  // Nur bei einer Kündigung: Fassungen, die danach beginnen, werden mit gekündigt.
+  readonly cancelLater?: true;
 }
 
 export type AppendContractVersionResult =
   | { readonly ok: true; readonly version_no: number }
-  | { readonly ok: false; readonly error: 'unknown_customer' | 'conflict' };
+  | { readonly ok: false; readonly error: 'unknown_customer' | 'conflict' | 'later_versions' };
 
 const CONFLICT = { ok: false, error: 'conflict' } as const;
 
 // Fassung und Protokollzeile entstehen in einer Transaktion. Eine Nummer, die nicht die letzte ist, ist ein Konflikt,
 // auch bei gleichem Inhalt: Ein doppelter Klick schriebe sonst eine Fassung, die niemand löschen kann. Zwei gleichzeitige
 // Anfügen treffen sich an der Nummer; das zweite wartet und bekommt einen Konflikt statt eines Fehlers.
+//
+// Eine Kündigung bleibt eine: Beginnt danach noch eine nicht gekündigte Fassung, gälte der Vertrag ab dann von selbst
+// wieder. Ohne `cancelLater` wird deshalb nichts geschrieben; damit entsteht für jeden solchen Tag in derselben
+// Transaktion eine gekündigte Fassung mit denselben Werten, die spätere mit der höchsten Nummer. Ein Neubeginn ist eine
+// Fassung, die jemand nach der Kündigung anlegt.
 //
 // Der Typ verlangt geprüfte Angaben; geprüft wird trotzdem hier: Ungültiges ist ein Fehler im aufrufenden Code und
 // wirft, bevor etwas geschrieben wird.
@@ -123,26 +130,48 @@ export async function appendContractVersion(
   const { accountId, tenantId } = input;
   const expectedVersionNo = ContractVersionNoSchema.nullable().parse(input.expectedVersionNo);
   const terms = ContractTermsSchema.parse(input.terms);
+  if (input.cancelLater === true && terms.status !== 'cancelled')
+    throw new Error('contract: only a cancellation cancels later versions');
   return withOperatorCustomer(tenantId, async (tx) => {
-    const known = await tx.execute(
-      sql`select 1 from tenant_directory where tenant_id = ${tenantId}`,
+    const reading = await readContractVersions(tx, tenantId);
+    if (reading.state === 'unknown_customer') return { ok: false, error: 'unknown_customer' };
+    const { versions } = reading;
+    const latestNo = versions.reduce(
+      (highest, version) => Math.max(highest, version.version_no),
+      0,
     );
-    if (known.rows.length === 0) return { ok: false, error: 'unknown_customer' };
-    const latest = await tx.execute<{ version_no: unknown }>(
-      sql`select max(version_no) as version_no from operator_contract_versions where tenant_id = ${tenantId}`,
-    );
-    const latestNo = ContractVersionNoSchema.nullable().parse(latest.rows[0]?.version_no ?? null);
-    if (latestNo !== expectedVersionNo) return CONFLICT;
-    const versionNo = await insertVersion(tx, tenantId, (latestNo ?? 0) + 1, terms);
-    if (versionNo === null) return CONFLICT;
-    await appendOperatorAudit(tx, {
-      action: 'operator.contract_versioned',
-      accountId,
-      customerTenantId: tenantId,
-      via: 'web',
-    });
-    return { ok: true, version_no: versionNo };
+    if (latestNo !== (expectedVersionNo ?? 0)) return CONFLICT;
+    const later = terms.status === 'cancelled' ? livingAfter(versions, terms.valid_from) : [];
+    if (later.length > 0 && input.cancelLater !== true)
+      return { ok: false, error: 'later_versions' };
+    const added = [terms, ...later.map((each) => ({ ...each, status: 'cancelled' as const }))];
+    for (const [index, next] of added.entries()) {
+      const versionNo = await insertVersion(tx, tenantId, latestNo + 1 + index, next);
+      if (versionNo === null) {
+        if (index === 0) return CONFLICT;
+        // Die erste neue Nummer hält jede andere Anfrage auf; ist eine spätere vergeben, stimmt etwas nicht. Werfen
+        // nimmt die Kündigung zurück, statt sie halb stehen zu lassen.
+        throw new Error('contract: a later version number was already taken');
+      }
+      await appendOperatorAudit(tx, {
+        action: 'operator.contract_versioned',
+        accountId,
+        customerTenantId: tenantId,
+        via: 'web',
+      });
+    }
+    return { ok: true, version_no: latestNo + added.length };
   });
+}
+
+// Was nach einem Tag beginnt und nicht gekündigt ist, frühester Tag zuerst. Je Tag zählt nur die höchste Nummer, die
+// anderen sind ersetzt; `versions` nennt sie zuerst.
+function livingAfter(versions: readonly StoredContractVersion[], day: string): ContractTerms[] {
+  const byDay = new Map<string, ContractTerms>();
+  for (const { terms } of versions) {
+    if (terms.valid_from > day && !byDay.has(terms.valid_from)) byDay.set(terms.valid_from, terms);
+  }
+  return [...byDay.values()].filter((terms) => terms.status !== 'cancelled').reverse();
 }
 
 // `null`, wenn eine andere Anfrage dieselbe Nummer inzwischen angelegt hat. Die Anlagezeit setzt die Datenbank.

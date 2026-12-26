@@ -225,6 +225,23 @@ test('Preisliste: Fassungen anlegen und berichtigen, Stichtag, Fehler, Neuladen,
     await expect(versionsTable(page).getByRole('rowheader')).toHaveCount(3);
   }
 
+  // Zweites Fenster: Dort entsteht zuerst eine Fassung; das erste nimmt sie nicht zurück und behält seine Eingaben.
+  await openForm(page);
+  await base.fill('44,44');
+  const second = await page.context().newPage();
+  await second.goto('/preisliste/neu');
+  await create(second);
+  await second.close();
+  await createButton(page).click();
+  await expect(
+    page.getByText('Inzwischen gibt es eine neuere Fassung.', { exact: true }),
+  ).toBeVisible();
+  await expect(base).toHaveValue('44,44');
+  await checkLooks(page, 'zweites-fenster');
+  await page.getByRole('link', { name: 'Alle Fassungen ansehen' }).click();
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
+  await expect(versionsTable(page)).toBeVisible();
+
   // Server nicht erreichbar: Meldung und „Erneut versuchen“.
   await page.route(LIST_API, (route) => route.abort());
   await page.reload();
@@ -249,5 +266,5 @@ test('Preisliste: Fassungen anlegen und berichtigen, Stichtag, Fehler, Neuladen,
   await expectNothingStored(page);
   const url = new URL(page.url());
   expect(url.search + url.hash).toBe('');
-  expect(consoleTexts.join('\n')).not.toMatch(/11,11|22,22|33,33|1111|2222|3333/);
+  expect(consoleTexts.join('\n')).not.toMatch(/11,11|22,22|33,33|44,44|1111|2222|3333|4444/);
 });

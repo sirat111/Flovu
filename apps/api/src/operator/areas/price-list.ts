@@ -1,6 +1,7 @@
 import {
   appendPriceListVersion,
   findPriceListVersionOn,
+  latestPriceListVersionId,
   listPriceListVersions,
   withOperator,
 } from '@fluvo/db/operator';
@@ -32,13 +33,20 @@ const EffectiveQuerySchema = z.object({ on: PriceListDateSchema }).strict();
 
 const BAD_REQUEST: CreatePriceListVersionError = { error: 'bad_request' };
 const VALID_FROM_IN_PAST: CreatePriceListVersionError = { error: 'valid_from_in_past' };
+const VERSION_CONFLICT: CreatePriceListVersionError = { error: 'version_conflict' };
 
 export const priceListArea: OperatorAreaPlugin = async (area, { now }) => {
   area.get('/price-list', async (_request, reply) => {
     const today = berlinDate(now());
-    const versions = await withOperator((tx) => listPriceListVersions(tx));
+    // Der Stand zuerst: Entsteht zwischen den beiden Abfragen eine Fassung, steht sie schon in der Liste und das nächste
+    // Anlegen ist ein Konflikt. Andersherum nähme es eine Fassung zurück, die niemand gesehen hat.
+    const { latest, versions } = await withOperator(async (tx) => ({
+      latest: await latestPriceListVersionId(tx),
+      versions: await listPriceListVersions(tx),
+    }));
     const body: OperatorPriceListResponse = {
       today,
+      latest_version_id: latest,
       versions: withPriceListStatus(versions, today),
     };
     return reply.code(200).send(checkReply(OperatorPriceListResponseSchema, body));
@@ -54,20 +62,23 @@ export const priceListArea: OperatorAreaPlugin = async (area, { now }) => {
   });
 
   area.post('/price-list', async (request, reply) => {
-    const terms = CreatePriceListVersionBodySchema.safeParse(request.body);
-    if (!terms.success) return reply.code(400).send(BAD_REQUEST);
+    const parsed = CreatePriceListVersionBodySchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send(BAD_REQUEST);
+    const { terms, expected_version_id: expectedVersionId } = parsed.data;
     const today = berlinDate(now());
-    if (terms.data.valid_from < today) return reply.code(400).send(VALID_FROM_IN_PAST);
+    if (terms.valid_from < today) return reply.code(400).send(VALID_FROM_IN_PAST);
     const { accountId } = operatorSessionOf(request);
     // In der Transaktion geprüft: Verletzt die Antwort ihr Schema, ist keine Fassung angelegt.
     const checked = await withOperator(async (tx) => {
-      const stored = await appendPriceListVersion(tx, { terms: terms.data, accountId });
+      const result = await appendPriceListVersion(tx, { terms, accountId, expectedVersionId });
+      if (!result.ok) return null;
       // Die eben angelegte Fassung ist die jüngste ihres Datums, ihr Zustand hängt also an keiner anderen.
-      const [version] = withPriceListStatus([stored], today);
+      const [version] = withPriceListStatus([result.version], today);
       if (version === undefined) throw new Error('price list: a version without a status');
       const body: CreatePriceListVersionResponse = { version };
       return { data: checkReply(CreatePriceListVersionResponseSchema, body) };
     });
+    if (checked === null) return reply.code(409).send(VERSION_CONFLICT);
     return reply.code(201).send(checked.data);
   });
 };
