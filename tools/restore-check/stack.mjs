@@ -573,7 +573,10 @@ async function cleanUp() {
       // Einmal-Container (`run`), die ein Abbruch stehen ließ, hängen am Projekt-Label.
       const left = await docker(['ps', '-a', '-q', '--filter', `label=com.docker.compose.project=${step.project}`]).catch(() => undefined);
       const ids = lines(left?.stdout ?? '');
-      if (ids.length > 0) await docker(['rm', '-f', '-v', ...ids]).catch(() => undefined);
+      if (ids.length > 0) {
+        const removed = await docker(['rm', '-f', '-v', ...ids]).catch(() => undefined);
+        if (removed?.code !== 0) console.error(`Hinweis: Container ${ids.join(', ')} von Hand entfernen.`);
+      }
       if (down === undefined || down.code !== 0) {
         console.error(`Hinweis: Abräumen des Projekts ${step.project} scheiterte; docker ps -a, docker network ls prüfen.`);
       }

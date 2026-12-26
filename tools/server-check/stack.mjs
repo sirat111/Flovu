@@ -946,15 +946,25 @@ async function checkDockerRestart(httpsPort) {
 // --- Ablauf ----------------------------------------------------------------------------------------
 
 async function cleanUp() {
-  for (const name of helpers)
-    await run(['rm', '-f', name], { allowFail: true }).catch(() => undefined);
+  // Bleibt etwas stehen, belegt es die festen Subnetze für den nächsten Lauf: melden, aber den eigentlichen Fehler des
+  // Laufs nicht verdecken.
+  for (const name of helpers) {
+    const removed = await run(['rm', '-f', name], { allowFail: true }).catch(() => undefined);
+    if (removed?.code !== 0) console.error(`Hinweis: Container ${name} von Hand entfernen.`);
+  }
   if (state.composeEnv !== undefined) {
-    await compose(['--profile', 'ops', 'down', '--remove-orphans', '--timeout', '10'], {
+    const down = await compose(['--profile', 'ops', 'down', '--remove-orphans', '--timeout', '10'], {
       allowFail: true,
     }).catch(() => undefined);
+    if (down?.code !== 0) {
+      console.error(
+        `Hinweis: Abräumen des Projekts ${project} scheiterte; docker ps -a, docker network ls prüfen.`,
+      );
+    }
   }
   if (state.persistDir !== undefined) {
     const postgis = postgisImageFromDockerfile(readFileSync(join(ROOT, 'Dockerfile'), 'utf8'));
+    // Reste meldet das Entfernen des Temp-Ordners darunter.
     await asRootInTmp(postgis, ['rm', '-rf', `/work/${state.persistDir}`]).catch(() => undefined);
   }
   if (state.tmp !== undefined) {

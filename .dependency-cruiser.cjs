@@ -5,7 +5,7 @@
 // Das Pfadmuster lässt den Zwischenschritt `__fixtures__/` zu, damit der Test
 // `packages/modules/test/module-boundary.test.ts` die Regel an absichtlich verbotenen
 // Importen nachweisen kann. Echte Module liegen nie unter `__fixtures__/`; für sie gilt die
-// Regel unverändert. `pnpm depcruise` schließt `__fixtures__` und die Build-Ausgabe `/dist/` per
+// Regel unverändert. `pnpm depcruise` schließt `__fixtures__` und unsere Build-Ausgabe `dist/` per
 // `--exclude` aus: Die nachgeladenen Chunks importieren einander im Kreis, das sagt nichts über den Quelltext.
 const MODULE = '^packages/modules/(?:__fixtures__/)?([^/]+)/';
 const SAME_MODULE = '^packages/modules/(?:__fixtures__/)?$1/';
@@ -97,12 +97,91 @@ const OPERATOR_DB_REACHABLE = [
   // entscheidet die Datenbank.
   '^packages/db/src/schema/',
 ];
-// Ein Paket des Arbeitsbereichs nach pnpm-workspace.yaml: apps/*, packages/modules/*, die übrigen packages/* und
-// tools/osm-streets, das einzige Werkzeug dort und das einzige, das `pnpm depcruise` mitprüft. Die Gruppe ist der
-// Ordner des Pakets. pnpm zählt nur Ordner mit package.json; das Muster nimmt jeden Ordner dieser Ebene (etwa auch
-// packages/modules/test) und grenzt damit eher strenger ab.
+// Ein Paket des Arbeitsbereichs nach pnpm-workspace.yaml: apps/*, packages/modules/*, die übrigen packages/* und die
+// drei Werkzeuge mit eigener package.json. Die Gruppe ist der Ordner des Pakets. pnpm zählt nur Ordner mit
+// package.json; das Muster nimmt jeden Ordner dieser Ebene (etwa auch packages/modules/test) und grenzt damit eher
+// strenger ab.
 const WORKSPACE_PACKAGE =
-  '^(apps/[^/]+|packages/modules/[^/]+|packages/(?!modules/)[^/]+|tools/osm-streets)/';
+  '^(apps/[^/]+|packages/modules/[^/]+|packages/(?!modules/)[^/]+|tools/(?:osm-streets|onboard-sheet|voice-bench))/';
+
+// Fremdpakete je Ort (Regel 10: Anbieter hinter Adaptern). Was hier nicht steht, ist verboten, auch wenn es schon
+// installiert ist. Ein neues Paket kommt nur nach Rückfrage bei Sirat dazu, und das Paket eines Anbieters nie für einen
+// ganzen Ort, sondern mit eigener Regel nur in seinem Adapter-Ordner (Vorbild: s3-only-in-storage-adapter).
+const EXTERNAL_PACKAGES = [
+  { place: 'core', from: '^packages/core/', allowed: [] },
+  { place: 'modules', from: '^packages/modules/', allowed: [] },
+  { place: 'schemas', from: '^packages/schemas/', allowed: ['zod'] },
+  { place: 'db', from: '^packages/db/', allowed: ['drizzle-orm', 'pg', 'zod'] },
+  {
+    place: 'api',
+    from: '^apps/api/',
+    allowed: ['@fastify/cookie', '@fastify/static', 'fastify', 'zod'],
+  },
+  { place: 'backup', from: '^apps/backup/', allowed: ['@aws-sdk/client-s3', 'pg', 'zod'] },
+  { place: 'web', from: '^apps/web-(?:staff|operator)/', allowed: ['react', 'react-dom'] },
+  { place: 'tools', from: '^tools/', allowed: ['@playwright/test', 'eslint', 'zod'] },
+];
+// Tests, Bau-Einstellungen und Typ-Verweise laufen nie im Betrieb und dürfen zusätzlich die Werkzeuge laden. Anbieter
+// bleiben auch hier verboten.
+const NOT_RUNTIME = [
+  '\\.(?:test|test-support)\\.[a-z]+$',
+  '^(?:apps|packages|tools)/.+/test/',
+  '^packages/modules/test/',
+  '^(?:apps|packages|tools)/[^/]+/[^/]+\\.config\\.ts$',
+  '^apps/web-staff/src/vite-env\\.d\\.ts$',
+  '^apps/web-staff/src/pwa/pwa-config\\.ts$',
+];
+const TOOL_PACKAGES = [
+  '@testing-library/react',
+  '@vitejs/plugin-react',
+  'dependency-cruiser',
+  'drizzle-kit',
+  'typescript',
+  'vite',
+  'vite-plugin-pwa',
+  'vitest',
+];
+// Eigene Dateien des Repos; alles andere ist ein Fremdpaket, installiert (node_modules/…) oder nicht (nur der Name).
+const OWN_FILES =
+  '^(?:apps|packages|tools|e2e|\\.claude)/(?!.*node_modules/)|^[^/]+\\.config\\.ts$';
+const installedPackages = (names) =>
+  names.map((name) => `(?:^|/)node_modules/${name.replaceAll('.', '\\.')}/`);
+const externalPackagesOutside = (names) => ({
+  dependencyTypesNot: ['core'],
+  pathNot: [OWN_FILES, ...installedPackages(names)],
+});
+
+// Werkzeuge sind JavaScript ohne package.json und können ein Paket nicht über seinen Namen laden. Wo eines trotzdem den
+// Code eines Pakets braucht, steht es hier mit Ziel und Grund; jeder andere Weg per Pfad ist verboten.
+const TOOL_PATHS_INTO_PACKAGES = [
+  {
+    // Nennt Sicherungen so, wie der Container es tut, und liest das Löschregister mit dessen Code.
+    tool: 'restore-check',
+    from: '^tools/restore-check/(?:restore-plan|stack)\\.mjs$',
+    to: '^apps/backup/src/(?:names|register/entry|register/fetch)\\.ts$',
+  },
+  {
+    // Vergleicht das Auslieferungs-Skript mit dem Befehl und dem Wartungs-Code, die es wirklich aufruft.
+    tool: 'deploy-check',
+    from: '^tools/deploy-check/deploy-script\\.test-support\\.mjs$',
+    to: '^(?:apps/api/ops/run-migrate|packages/db/src/maintenance/index)\\.ts$',
+  },
+  {
+    // Prüft, dass die Wegwerf-Datenbank zu den Schutzsperren der DB-Tests passt.
+    tool: 'throwaway-db',
+    from: '^tools/throwaway-db/(?:env-source-flag|throwaway-db)\\.test\\.mjs$',
+    to: '^packages/db/test/helpers/(?:test-env-source|assert-local-db)\\.ts$',
+  },
+];
+
+// Anbieter eines Moduls: je Anbieter ein Ordner unter src/providers/.
+const PROVIDERS = '^packages/modules/[^/]+/src/providers/';
+const PROVIDER_CONNECTION = [
+  // Der Eingang des Moduls reicht den Adapter an den Server weiter.
+  '^packages/modules/[^/]+/src/index\\.ts$',
+  // Die Attrappe für Tests und Vorführung prüft dieselbe Vorlage wie der echte Adapter; Laufzeitcode lädt sie nie.
+  '^packages/modules/voice/src/testing/fake-agent-admin\\.ts$',
+];
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -224,7 +303,7 @@ module.exports = {
     {
       name: 'operator-db-unreachable-outside-operator-code',
       comment:
-        'Der Betreiber-Zugang @fluvo/db/operator meldet sich als fluvo_operator an (ADR 0069 A). Erreichen dürfen ihn — unmittelbar oder über beliebig viele Schritte — nur sein eigener Ordner packages/db/src/operator, die Tests von packages/db (nicht deren Helfer, die als @fluvo/db/testing hinausgehen), der Betreiber-Ordner des Abrechnungs-Moduls packages/modules/billing/src/operator, die Betreiber-Anmeldung packages/core/src/operator-auth, der Betreiber-Ordner apps/api/src/operator und die Betreiber-Skripte apps/api/ops/operator-*. Sonst kein Ort, auch nicht über einen Betreiber-Ort oder eine Testdatei, die ihn weiterreicht, und nicht als Weiterreichung an anderer Stelle in packages/db. Die spätere Einhängestelle der Betreiber-Routen kommt mit den Routen.',
+        'Der Betreiber-Zugang @fluvo/db/operator meldet sich als fluvo_operator an (ADR 0069 A). Erreichen dürfen ihn — unmittelbar oder über beliebig viele Schritte — nur sein eigener Ordner packages/db/src/operator, die Tests von packages/db (nicht deren Helfer, die als @fluvo/db/testing hinausgehen), der Betreiber-Ordner des Abrechnungs-Moduls packages/modules/billing/src/operator, die Betreiber-Anmeldung packages/core/src/operator-auth, der Betreiber-Ordner apps/api/src/operator und die Betreiber-Skripte apps/api/ops/operator-*. Sonst kein Ort, auch nicht über einen Betreiber-Ort oder eine Testdatei, die ihn weiterreicht, und nicht als Weiterreichung an anderer Stelle in packages/db. Wer die App baut, erreicht ihn über die Einhängestelle app.ts; die Regel darunter grenzt diesen Weg ein.',
       severity: 'error',
       from: {
         pathNot: [
@@ -301,6 +380,73 @@ module.exports = {
       from: { path: WORKSPACE_PACKAGE },
       to: { dependencyTypes: ['local'], pathNot: ['^$1/', '(?:^|/)node_modules/'] },
     },
+    ...EXTERNAL_PACKAGES.map(({ place, from, allowed }) => ({
+      name: `external-packages-${place}`,
+      comment: `Fremdpakete an diesem Ort: ${allowed.join(', ') || 'keine'}. Ein Anbieter gehört in seinen Adapter (Regel 10), ein neues Paket braucht eine Rückfrage. Liste: EXTERNAL_PACKAGES.`,
+      severity: 'error',
+      from: { path: from, pathNot: NOT_RUNTIME },
+      to: externalPackagesOutside(allowed),
+    })),
+    {
+      name: 'external-packages-unlisted-place',
+      comment:
+        'Dieser Ordner hat noch keine Liste erlaubter Fremdpakete. Beim Anlegen einer App oder eines Pakets in EXTERNAL_PACKAGES eintragen.',
+      severity: 'error',
+      from: {
+        path: '^(?:apps|packages)/',
+        pathNot: [...EXTERNAL_PACKAGES.map(({ from }) => from), ...NOT_RUNTIME],
+      },
+      to: externalPackagesOutside([]),
+    },
+    {
+      name: 'external-packages-tests',
+      comment:
+        'Tests und Bau-Einstellungen laden nur die Fremdpakete des Codes und die Werkzeuge aus TOOL_PACKAGES, nie einen Anbieter.',
+      severity: 'error',
+      from: { path: NOT_RUNTIME },
+      to: externalPackagesOutside([
+        ...EXTERNAL_PACKAGES.flatMap(({ allowed }) => allowed),
+        ...TOOL_PACKAGES,
+      ]),
+    },
+    {
+      name: 'provider-only-through-connection-point',
+      comment:
+        'Ein Anbieter unter src/providers/ ist nur über den Eingang des Moduls (src/index.ts) erreichbar. Der neutrale Teil kennt allein die neutralen Typen, sonst wird ein Anbieterwechsel still teuer (Regel 10).',
+      severity: 'error',
+      from: { pathNot: [PROVIDERS, ...PROVIDER_CONNECTION] },
+      to: { path: PROVIDERS },
+    },
+    {
+      name: 'providers-do-not-know-each-other',
+      comment: 'Ein Anbieter liest nie aus dem Ordner eines anderen.',
+      severity: 'error',
+      from: { path: '^packages/modules/([^/]+)/src/providers/([^/]+)/' },
+      to: { path: PROVIDERS, pathNot: '^packages/modules/$1/src/providers/$2/' },
+    },
+    {
+      name: 'schemas-allowed-deps',
+      comment:
+        'packages/schemas steht ganz unten: Es importiert aus dem Repo nur eigene Dateien, nie @fluvo/core, auch nicht über dessen Neben-Eingänge (ADR 0020). Das Fremdpaket regelt external-packages-schemas.',
+      severity: 'error',
+      from: { path: '^packages/schemas/' },
+      to: { path: '^(?:apps|packages|tools)/', pathNot: '^packages/schemas/' },
+    },
+    {
+      name: 'tools-no-path-into-packages',
+      comment:
+        'Ein Werkzeug greift nicht per Pfad in ein Paket. Mit package.json lädt es das Paket über seinen Namen; sonst gehört es mit Ziel und Grund in TOOL_PATHS_INTO_PACKAGES.',
+      severity: 'error',
+      from: { path: '^tools/', pathNot: TOOL_PATHS_INTO_PACKAGES.map(({ from }) => from) },
+      to: { path: '^(?:apps|packages)/', dependencyTypes: ['local'] },
+    },
+    ...TOOL_PATHS_INTO_PACKAGES.map(({ tool, from, to }) => ({
+      name: `tools-path-exception-${tool}`,
+      comment: 'Dieses Werkzeug darf per Pfad nur sein eingetragenes Ziel laden.',
+      severity: 'error',
+      from: { path: from },
+      to: { path: '^(?:apps|packages)/', pathNot: to, dependencyTypes: ['local'] },
+    })),
     {
       name: 'no-circular',
       comment:
@@ -329,6 +475,17 @@ module.exports = {
       severity: 'error',
       from: { path: '^(?:apps|packages)/.+/src/', pathNot: '\\.test\\.tsx?$' },
       to: { path: '^(?:apps|packages)/.+/test/' },
+    },
+    {
+      name: 'no-test-doubles-in-src',
+      comment:
+        'Die Attrappen eines Moduls unter src/testing/ sind für Tests und Vorführung da; Produktionscode lädt sie nie.',
+      severity: 'error',
+      from: {
+        path: '^(?:apps|packages)/.+/src/',
+        pathNot: ['\\.test\\.tsx?$', '^packages/modules/[^/]+/src/testing/'],
+      },
+      to: { path: '^packages/modules/[^/]+/src/testing/' },
     },
   ],
   options: {
