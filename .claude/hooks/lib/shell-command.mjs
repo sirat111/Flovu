@@ -5,6 +5,10 @@
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 
+/**
+ * @typedef {{ name: string, args: string[], dir: string | null }} Call `dir` ist null, wenn der Ordner erst zur Laufzeit feststeht.
+ * @typedef {{ word: string, kind?: undefined } | { kind: string, word?: undefined }} Token
+ */
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'pwsh', 'powershell']);
 // Führen ihren Text als Befehl aus, ohne einen Schalter wie `-c`.
 const EVALUATES = new Set(['eval', 'iex', 'invoke-expression']);
@@ -13,7 +17,11 @@ const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', 
 const WRAPPERS = new Set(['env', 'sudo', 'nohup', 'timeout', 'nice', 'xargs', 'command', 'exec']);
 const ASSIGNMENT = /^\w+=/;
 
-/** Pfad auflösen; `null`, wenn er erst zur Laufzeit feststeht. */
+/**
+ * Pfad auflösen; `null`, wenn er erst zur Laufzeit feststeht.
+ * @param {string | null} base
+ * @param {string | undefined} path
+ */
 export function resolvePath(base, path) {
   if (path === undefined || /[$%`*]/.test(path)) return null;
   const local = path.replace(/^~(?=[\\/]|$)/, () => homedir());
@@ -23,7 +31,11 @@ export function resolvePath(base, path) {
   return resolve(base, native);
 }
 
-/** Das Ende von `$(…)`, wenn `start` hinter der Klammer steht. */
+/**
+ * Das Ende von `$(…)`, wenn `start` hinter der Klammer steht.
+ * @param {string} text
+ * @param {number} start
+ */
 function closingParen(text, start) {
   let depth = 1;
   for (let i = start; i < text.length; i += 1) {
@@ -35,6 +47,10 @@ function closingParen(text, start) {
 }
 
 // Heredoc-Texte sind Daten, außer eine Shell führt sie aus. PowerShell kennt dafür @'…'@.
+/**
+ * @param {string} text
+ * @param {string[]} nested
+ */
 function withoutHeredocs(text, nested) {
   return text
     .replace(/@(['"])\r?\n[\s\S]*?\n\1@/g, "''")
@@ -45,14 +61,21 @@ function withoutHeredocs(text, nested) {
     });
 }
 
-/** Zerlegt in Wörter; `'('`, `')'` und `';'` trennen als eigene Zeichen, Umleitungen bleiben Wörter. */
+/**
+ * Zerlegt in Wörter; `'('`, `')'` und `';'` trennen als eigene Zeichen, Umleitungen bleiben Wörter.
+ * @param {string} text
+ * @param {string[]} nested
+ */
 function tokenize(text, nested) {
+  /** @type {Token[]} */
   const tokens = [];
+  /** @type {string | null} */
   let word = null;
   const flush = () => {
     if (word !== null) tokens.push({ word });
     word = null;
   };
+  /** @param {string} kind */
   const separate = (kind) => {
     flush();
     tokens.push({ kind });
@@ -99,14 +122,16 @@ function tokenize(text, nested) {
   return tokens;
 }
 
-/** Name und Argumente eines Aufrufs, ohne vorangestellte Schlüsselwörter, Umgebungswerte und Hüllen. */
+/**
+ * Name und Argumente eines Aufrufs, ohne vorangestellte Schlüsselwörter, Umgebungswerte und Hüllen.
+ * @param {string[]} words
+ * @returns {{ name: string, args: string[] } | null}
+ */
 function toCall(words) {
   let start = 0;
   while (start < words.length && (KEYWORDS.has(words[start]) || ASSIGNMENT.test(words[start]))) start += 1;
   if (start >= words.length) return null;
-  const name = words[start]
-    .split(/[\\/]/)
-    .at(-1)
+  const name = /** @type {string} */ (words[start].split(/[\\/]/).at(-1))
     .replace(/\.exe$/i, '')
     .toLowerCase();
   const args = words.slice(start + 1);
@@ -117,7 +142,12 @@ function toCall(words) {
 
 const VALUE_OPTIONS = new Set(['-c', '--git-dir', '--work-tree', '--namespace', '--exec-path']);
 
-/** Liest `git -C <Ordner>` und lässt nur Unterbefehl und dessen Argumente übrig. */
+/**
+ * Liest `git -C <Ordner>` und lässt nur Unterbefehl und dessen Argumente übrig.
+ * @param {string[]} args
+ * @param {string | null} base
+ * @returns {Call}
+ */
 function gitCall(args, base) {
   let dir = base;
   let i = 0;
@@ -128,13 +158,22 @@ function gitCall(args, base) {
   return { name: 'git', args: args.slice(i), dir };
 }
 
-/** Alle Aufrufe der Befehlszeile in Reihenfolge: `{ name, args, dir }`. */
+/**
+ * Alle Aufrufe der Befehlszeile in Reihenfolge: `{ name, args, dir }`.
+ * @param {string} text
+ * @param {string | null} base
+ * @returns {Call[]}
+ */
 export function parseCommand(text, base) {
+  /** @type {string[]} */
   const nested = [];
   const tokens = tokenize(withoutHeredocs(text, nested), nested);
+  /** @type {Call[]} */
   const calls = [];
+  /** @type {(string | null)[]} */
   const outer = [];
   let dir = base;
+  /** @type {string[]} */
   let words = [];
   const finish = () => {
     const call = toCall(words);

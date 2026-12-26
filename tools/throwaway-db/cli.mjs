@@ -32,8 +32,10 @@ if (invocation === null) {
 }
 const { script, extra } = invocation;
 
+/** @type {Set<() => Promise<void>>} */
 const interruptHandlers = new Set();
 let stopping = false;
+/** @type {import('node:child_process').ChildProcess | undefined} */
 let activeCheck;
 
 // Die Prüfkette läuft als eigener Prozessbaum (pnpm → vitest → Worker). Unter Windows beendet ein
@@ -46,7 +48,7 @@ function stopCheckChain() {
       stdio: 'ignore',
       windowsHide: true,
     });
-    killer.on('error', (error) => {
+    killer.on('error', (/** @type {NodeJS.ErrnoException} */ error) => {
       process.stderr.write(
         `Hinweis: Prüfkette ließ sich nicht beenden (taskkill: ${error?.code ?? error?.name ?? 'unbekannt'}).\n`,
       );
@@ -87,6 +89,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   });
 }
 
+/** @param {number} pid */
 function isAlive(pid) {
   try {
     process.kill(pid, 0);
@@ -97,6 +100,10 @@ function isAlive(pid) {
   }
 }
 
+/**
+ * @param {{ env: NodeJS.ProcessEnv, cwd: string }} options
+ * @returns {Promise<{ code: number | null }>}
+ */
 function runCheck({ env, cwd }) {
   const { command, args } = pnpmCommand(process.env, [script, ...extra]);
   return new Promise((resolve, reject) => {
@@ -110,6 +117,7 @@ function runCheck({ env, cwd }) {
   });
 }
 
+/** @type {import('./workflow.mjs').Context} */
 const ctx = {
   env: process.env,
   pid: process.pid,

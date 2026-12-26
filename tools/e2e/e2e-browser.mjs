@@ -13,6 +13,7 @@ export const WEBKIT_SPECS = [
   'uebersicht.spec.ts',
 ];
 
+/** @param {Readonly<Record<string, string | undefined>>} env */
 export function e2eBrowserFrom(env) {
   const name = env[BROWSER_VARIABLE] ?? '';
   if (name === '') return 'chromium';

@@ -21,7 +21,7 @@ import { enterAsDemoOperator } from './demo-operator-staff-access.js';
 // Die zweite Nummer zum Durchstellen (Nachtrag ADR 0013) in Alltagssprache: anlegen, ablehnen, aendern, wer darf was,
 // das Nachtragen per `pnpm onboard --tenant --apply` bei einem Restaurant mit Karte, und dass Restaurant B unberuehrt
 // bleibt. Die Nummer kann ein privates Handy sein: Die Vorfuehrung nennt nie eine, und am Ende prueft sie, dass weder
-// ihre Ausgabe noch das Server-Log eine Rufnummer enthaelt. Alle Nummern erfunden (+49 30 23125 …, +49 171 23125 …).
+// ihre Ausgabe noch das Server-Log eine Rufnummer enthaelt. Alle Nummern erfunden (+49 30 23125 …, +49 171 39200 …).
 
 const NOW = new Date('2026-12-08T11:00:00.000Z');
 const OPERATOR_HOST = 'betrieb.flovu.test';
@@ -29,13 +29,13 @@ const RESTAURANT_HOST = 'app.flovu.test';
 const OPERATOR_ORIGIN = `https://${OPERATOR_HOST}`;
 const TOTP_KEY = randomBytes(32);
 
-const MOBILE_A = '+49 171 23125 80';
-const MOBILE_A_NEW = '+49 171 23125 81';
+const MOBILE_A = '+49 171 39200 80';
+const MOBILE_A_NEW = '+49 171 39200 81';
 const MAIN_A = '+49 30 23125 802';
 const NUMBER_B = '+49 30 23125 803';
 const CSV_OTHER = '+49 30 23125 804';
 // Ziffernfolgen, an denen jede der Nummern zu erkennen waere, gleich in welcher Schreibweise.
-const DIGITS = /23125|\+49\d/;
+const DIGITS = /23125|39200|\+49\d/;
 
 type App = ReturnType<typeof buildApp>;
 
@@ -162,7 +162,7 @@ async function roles(s: Section, tenantA: string, ownerA: string): Promise<void>
   ui.print('\n   (4) Der Inhaber ersetzt die Nummer');
   const changed = await put(app, ownerA, MOBILE_A_NEW)();
   ui.check(
-    changed.statusCode === 200 && (await transferPhoneOf(migrator, tenantA)) === '+491712312581',
+    changed.statusCode === 200 && (await transferPhoneOf(migrator, tenantA)) === '+491713920081',
     'Neue Nummer gespeichert (erwartet HTTP 200)',
   );
   const events = await eventsOf(migrator, tenantA);
@@ -175,7 +175,7 @@ async function roles(s: Section, tenantA: string, ownerA: string): Promise<void>
   const annahme = await seedStaffCookie(migrator, tenantA, NOW, 'annahme');
   const refused = await put(app, annahme, MOBILE_A)();
   ui.check(
-    refused.statusCode === 403 && (await transferPhoneOf(migrator, tenantA)) === '+491712312581',
+    refused.statusCode === 403 && (await transferPhoneOf(migrator, tenantA)) === '+491713920081',
     'Abgelehnt (erwartet HTTP 403), die Nummer bleibt',
   );
 }
@@ -207,7 +207,7 @@ async function operatorAccess(s: Section, tenantA: string, store: StaffAccess): 
   );
   const write = await put(app, cookie, MOBILE_A, RESTAURANT_HOST)();
   ui.check(
-    write.statusCode === 403 && (await transferPhoneOf(migrator, tenantA)) === '+491712312581',
+    write.statusCode === 403 && (await transferPhoneOf(migrator, tenantA)) === '+491713920081',
     'Ändern: abgelehnt (erwartet HTTP 403), die Nummer bleibt',
   );
 }
@@ -323,7 +323,7 @@ export async function demoTransferPhone(
     ui.print('\n   (1) Restaurant A anlegen, mit Durchstellnummer (ein Handy)');
     const tenantA = await newRestaurant(migrator, 'Restaurant A Durchstellen (erfunden)', MOBILE_A);
     ui.check(
-      (await transferPhoneOf(migrator, tenantA)) === '+491712312580',
+      (await transferPhoneOf(migrator, tenantA)) === '+491713920080',
       'Gespeichert (erwartet: die eingegebene Nummer, einheitlich als +49…)',
     );
     await runAsTenant(migrator, tenantA, () =>

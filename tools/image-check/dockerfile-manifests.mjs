@@ -2,7 +2,10 @@
 // grün, aber das Paket fehlt in der Installation des Images und sein Symlink zeigt ins Leere — deshalb
 // prüft ein Einheitstest das, nicht erst der Bau.
 
-/** Die Muster unter `packages:` in pnpm-workspace.yaml (Kommentare und weitere Schlüssel übersprungen). */
+/**
+ * Die Muster unter `packages:` in pnpm-workspace.yaml (Kommentare und weitere Schlüssel übersprungen).
+ * @param {string} yaml
+ */
 export function workspacePatterns(yaml) {
   const patterns = [];
   let inPackages = false;
@@ -18,7 +21,11 @@ export function workspacePatterns(yaml) {
   return patterns;
 }
 
-/** Paketordner, deren `package.json` keine COPY-Zeile im Dockerfile hat. */
+/**
+ * Paketordner, deren `package.json` keine COPY-Zeile im Dockerfile hat.
+ * @param {string} dockerfile
+ * @param {string[]} packageDirs
+ */
 export function findMissingManifestCopies(dockerfile, packageDirs) {
   const copied = new Set();
   for (const line of dockerfile.split(/\r?\n/)) {

@@ -9,6 +9,7 @@ import {
   type FixedOperatorAccountResult,
 } from './demo-operator-fixture.js';
 import { ensureDemoCustomers, type DemoCustomersResult } from './demo-operator-customers.js';
+import { parseServerEnv } from '../src/server-env.js';
 
 // Lokale Vorfuehrung des Betreiber-Bereichs, nur ueber `pnpm serve:betreiber:throwaway` (ADR 0071): startet den
 // Server mit eingeschaltetem Bereich unter `operator.localhost`, legt ein erfundenes Vorfuehr-Konto an und zeigt Name,
@@ -28,7 +29,8 @@ assertDemoDatabase(process.env);
 
 const OPERATOR_HOST = 'operator.localhost';
 const HOST = '127.0.0.1';
-const PORT = 3000;
+// Derselbe Wert, auf dem der Server lauscht: `FLOVU_PORT` des Aufrufers, sonst dessen Vorgabe.
+const PORT = parseServerEnv(process.env).port;
 const STEP_MS = 30_000;
 const READY_TIMEOUT_MS = 60_000;
 const READY_POLL_MS = 250;

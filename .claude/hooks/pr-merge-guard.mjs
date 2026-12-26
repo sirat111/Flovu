@@ -13,6 +13,10 @@ import { REPO, againText, createGitHub, heldText, pullRequestFromHook, watchPull
 const github = createGitHub(gh);
 const branch = createBranch(fileURLToPath(new URL('../..', import.meta.url)));
 
+/**
+ * @import { WatchResult } from './lib/pr-merge.mjs'
+ * @type {{ [Outcome in WatchResult['outcome']]: (result: WatchResult & { outcome: Outcome }) => string }}
+ */
 const TEXT = {
   merged: (r) =>
     (r.byGuard ? 'CI grün, gemergt.' : 'Bereits gemergt, nicht durch den Wächter.') +
@@ -33,17 +37,27 @@ const TEXT = {
   timeout: (r) => `NICHT gemergt: Die CI wurde in knapp drei Stunden nicht fertig. ${againText(r.number)}`,
 };
 
+/**
+ * @param {string} text
+ * @param {number} code
+ */
 function finish(text, code) {
   process.stderr.write(`Merge-Wächter: ${text}\n`);
   process.exitCode = code;
 }
 
+/**
+ * @param {number} number
+ * @param {boolean} justCreated
+ * @param {number} mergedCode
+ */
 async function watch(number, justCreated, mergedCode) {
   const result = await watchPullRequest({ number, github, branch, sleep, now: Date.now, justCreated });
   const updated = result.updates > 0 ? ' main wurde in den Zweig geholt; lokal erst `git pull`.' : '';
-  finish(`${REPO}#${number} — ${TEXT[result.outcome](result)}${updated}`, result.outcome === 'merged' ? mergedCode : 2);
+  finish(`${REPO}#${number} — ${/** @type {(result: WatchResult) => string} */ (TEXT[result.outcome])(result)}${updated}`, result.outcome === 'merged' ? mergedCode : 2);
 }
 
+/** @param {string[]} args */
 async function main([manual]) {
   if (manual !== undefined) {
     if (/^[1-9]\d*$/.test(manual)) await watch(Number(manual), false, 0);

@@ -407,6 +407,32 @@ describe('runThrowawayCheck', () => {
   });
 });
 
+describe('runThrowawayCheck — port of the served app', () => {
+  const withPort = (value, script) =>
+    context(fakeDocker(), { env: { ...callerEnv(), FLOVU_PORT: value }, script });
+
+  it('hands the port of the caller to the served app', async () => {
+    expect(await runThrowawayCheck(withPort('3100', 'serve:e2e:env'))).toBe(0);
+    expect(checkRuns[0].env.FLOVU_PORT).toBe('3100');
+  });
+
+  it('keeps the port away from the check chain', async () => {
+    expect(await runThrowawayCheck(withPort('3100', 'check'))).toBe(0);
+    expect(checkRuns[0].env).not.toHaveProperty('FLOVU_PORT');
+  });
+
+  it('stops before any container when the port is no port number', async () => {
+    const fake = fakeDocker();
+    const env = { ...callerEnv(), FLOVU_PORT: 'erfunden' };
+    const code = await runThrowawayCheck(context(fake, { env, script: 'serve:e2e:env' }));
+    expect(code).toBe(1);
+    expect(fake.calls).toEqual([]);
+    expect(checkRuns).toEqual([]);
+    expect(output()).toContain('FLOVU_PORT');
+    expect(output()).not.toContain('erfunden');
+  });
+});
+
 describe('runThrowawayCheck — orphans, removal and exit codes', () => {
   it('passes the platform to the container label and to the orphan listing', async () => {
     const fake = fakeDocker();

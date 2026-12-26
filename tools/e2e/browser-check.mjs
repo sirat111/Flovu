@@ -8,6 +8,8 @@ const INSTALL_COMMAND = 'pnpm exec playwright install';
 /**
  * Erste Zeile einer Fehlermeldung ohne Pfade: Was vor `ms-playwright` oder im Benutzerordner steht,
  * enthält den Benutzernamen und gehört nicht in die Ausgabe.
+ * @param {unknown} error
+ * @param {string} homeDir
  */
 function describeError(error, homeDir) {
   const text = error instanceof Error ? error.message : String(error);
@@ -20,6 +22,8 @@ function describeError(error, homeDir) {
 /**
  * Startet den Browser über `launch` und schließt ihn wieder.
  * Ergebnis: `{ ok: true }` oder `{ ok: false, message }` mit einer Meldung für Menschen.
+ * @param {{ launch: () => Promise<{ close: () => Promise<void> }>, version: string, homeDir?: string, browser?: string }} options
+ * @returns {Promise<{ ok: true } | { ok: false, message: string }>}
  */
 export async function checkBrowser({ launch, version, homeDir = '', browser: name = 'chromium' }) {
   let browser;

@@ -1,0 +1,38 @@
+{
+  "extends": "./tsconfig.base.json",
+  // Typprüfung der Werkzeuge und Hooks, Teil von `pnpm typecheck`. Sie sind JavaScript, ihre Typen stehen als JSDoc im
+  // Kommentar. Die Datei heißt bewusst nicht `tsconfig.json`, siehe tsconfig.typecheck.json.
+  "compilerOptions": {
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
+    "lib": ["ES2025"],
+    "types": ["node"],
+    // Zwei Schalter milder als im übrigen Code: Die Werkzeuge zerlegen überall Text (`split`, Treffer eines Ausdrucks) und
+    // melden `error.message`. Streng geprüft brächte das nur unbelegte Zusicherungen, keinen gefundenen Fehler.
+    "noUncheckedIndexedAccess": false,
+    "useUnknownInCatchVariables": false
+  },
+  "include": ["tools/**/*.mjs", ".claude/hooks/**/*.mjs"],
+  // Ab `main-folder.mjs`: noch ohne Typen. Diese Liste wird nur kürzer (tools/quick-check/tools-types.test.mjs).
+  "exclude": [
+    "**/node_modules/**",
+    "**/*.test.mjs",
+    "**/*.test-support.mjs",
+    ".claude/hooks/test/**",
+    ".claude/hooks/lib/main-folder.mjs",
+    ".claude/hooks/lib/session-state.mjs",
+    "tools/backup-demo/**",
+    "tools/cockpit/**",
+    "tools/db-guard/**",
+    "tools/deploy-check/**",
+    "tools/doc-budget/**",
+    "tools/lint-limits/**",
+    "tools/pilot-db/**",
+    "tools/proxy-check/**",
+    "tools/restore-check/**",
+    "tools/risikotests/**",
+    "tools/server-check/**",
+    "tools/work-packages/**"
+  ]
+}

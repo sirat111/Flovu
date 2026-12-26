@@ -9,17 +9,26 @@ import { resolvePath } from './shell-command.mjs';
 const DELETES = new Set(['rm', 'remove-item', 'ri', 'rmdir', 'rd', 'del', 'erase']);
 const RECURSIVE = /^-(?:-recursive|rec\w*|[fvid]*r[fvid]*)$/i;
 
+/**
+ * @param {string} parent
+ * @param {string} child
+ */
 const contains = (parent, child) => {
   const path = relative(parent, child);
   return path === '' || (path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path));
 };
 
+/** @param {string} root */
 function worktrees(root) {
   const list = spawnSync('git', ['worktree', 'list', '--porcelain'], { cwd: root, encoding: 'utf8' });
   const lines = (list.stdout ?? '').split(/\r?\n/).filter((line) => line.startsWith('worktree '));
   return lines.map((line) => resolve(line.slice('worktree '.length)));
 }
 
+/**
+ * @param {string | null} path
+ * @param {string} root
+ */
 function findingFor(path, root) {
   if (path === null || !existsSync(path)) return null;
   if (contains(path, root)) return 'Das löscht den ganzen Projektordner. Nur durch Sirat.';
@@ -31,7 +40,11 @@ function findingFor(path, root) {
   return `In ${relative(root, path)} liegen ungesicherte Änderungen. Erst sichern oder Sirat fragen.`;
 }
 
-/** Meldungen zu allen rekursiven Lösch-Aufrufen aus `parseCommand`; `root` ist der Hauptordner. */
+/**
+ * Meldungen zu allen rekursiven Lösch-Aufrufen aus `parseCommand`; `root` ist der Hauptordner.
+ * @param {import('./shell-command.mjs').Call[]} calls
+ * @param {string} root
+ */
 export function deleteFindings(calls, root) {
   return calls
     .filter(({ name, args }) => DELETES.has(name) && args.some((arg) => RECURSIVE.test(arg)))
