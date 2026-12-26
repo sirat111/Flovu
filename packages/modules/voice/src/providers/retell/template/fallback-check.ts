@@ -1,9 +1,9 @@
 import {
   RETELL_FALLBACK_GREETING_PREFIX,
   RETELL_FALLBACK_GREETING_SUFFIX,
-  type RetellFlow,
+  RETELL_FALLBACK_TRANSFER_FAILED,
   type RetellNode,
-  type RetellSetup,
+  type RetellSharedSetup,
 } from '@fluvo/schemas';
 import {
   freeOfPhoneNumbers,
@@ -32,7 +32,7 @@ export interface FallbackSetupExpectation {
 // Leitplanke R6 für den Notfall-Agenten: 2 Minuten.
 const MAX_CALL_DURATION_MS = 120_000;
 
-function transferNodesOf(flow: RetellFlow): RetellNode[] {
+function transferNodesOf(flow: RetellSharedSetup['flow']): RetellNode[] {
   return flow.nodes.filter((node) => node.type === 'transfer_call');
 }
 
@@ -48,7 +48,7 @@ function noticeInGreeting(text: string, restaurantName: string): string | undefi
     : undefined;
 }
 
-type FallbackCheck = (setup: RetellSetup, expected: FallbackSetupExpectation) => boolean;
+type FallbackCheck = (setup: RetellSharedSetup, expected: FallbackSetupExpectation) => boolean;
 
 export const FALLBACK_SETUP_RULES = [
   'greeting',
@@ -62,6 +62,7 @@ export const FALLBACK_SETUP_RULES = [
   'transfer_number_fixed',
   'phone_number',
   'no_tools',
+  'end_speaks',
   'max_call_duration',
   'webhook',
 ] as const;
@@ -106,7 +107,7 @@ const RULES: Readonly<Record<(typeof FALLBACK_SETUP_RULES)[number], FallbackChec
       }),
     ),
   no_tools: ({ flow }) =>
-    flow.tools.length === 0 &&
+    (flow.tools ?? []).length === 0 &&
     flow.nodes.every(
       (node) =>
         node.type !== 'function' &&
@@ -114,11 +115,25 @@ const RULES: Readonly<Record<(typeof FALLBACK_SETUP_RULES)[number], FallbackChec
         node.tool_id === undefined &&
         (node.tool_ids ?? []).length === 0,
     ),
+  // Es gibt ein Ende, und jedes spricht S15 als festen Text: Ohne die Einstellung legt Retell sofort auf, ohne festen Text
+  // formuliert das Sprachmodell.
+  end_speaks: ({ flow }) => {
+    const ends = flow.nodes.filter((node) => node.type === 'end');
+    return (
+      ends.length > 0 &&
+      ends.every(
+        (node) =>
+          node.speak_during_execution === true &&
+          node.instruction?.type === 'static_text' &&
+          node.instruction.text === RETELL_FALLBACK_TRANSFER_FAILED,
+      )
+    );
+  },
   max_call_duration: ({ agent }) => agent.max_call_duration_ms <= MAX_CALL_DURATION_MS,
 };
 
 export function checkFallbackSetup(
-  setup: RetellSetup,
+  setup: RetellSharedSetup,
   expected: FallbackSetupExpectation,
 ): readonly string[] {
   return FALLBACK_SETUP_RULES.filter((rule) => !RULES[rule](setup, expected));

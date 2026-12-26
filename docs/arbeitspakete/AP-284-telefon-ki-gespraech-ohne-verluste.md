@@ -104,7 +104,7 @@ Alle neun Punkte sind gebaut. Die Handannahme ändert sich nur um die zwei Hinwe
 
 **Reste**
 
-- Der Notfall-Agent spricht seinen letzten Satz womöglich nicht: Seinem Ende fehlt die Einstellung, vor dem Auflegen zu sprechen. Braucht eine neue Fassung seiner Vorlage.
+- Notfall-Agent, letzter Satz vor dem Auflegen: gebaut in [AP-289](AP-289-telefon-andrang.md).
 - Nach zweimal „nicht verstanden“ darf die KI das Gespräch beenden, bevor der Server anbietet, das eine Gericht wegzulassen.
 - Lehnt der Kern eine Bestellung nach dem Ja ab und der Gast legt auf, meldet das niemand.
 - Nennt der Gast die Straße erst auf die Rückfrage des Angebots, wird sie nicht mehr gegen die Postleitzahl geprüft; vorgelesen werden beide.

@@ -396,6 +396,8 @@ export const RetellNodeSchema = z.looseObject({
   name: z.string().min(1),
   type: RetellNodeTypeSchema,
   instruction: RetellInstructionSchema.optional(),
+  // Spricht der Knoten seinen Satz? Ein Ende ohne diese Einstellung legt sofort auf.
+  speak_during_execution: z.boolean().optional(),
   interruption_sensitivity: z.number().min(0).max(1).optional(),
   // Wartezeit vor der Antwort, nur solange der Knoten aktiv ist (`AgentOverrideConfig` in `create-conversation-flow`).
   responsiveness: z.number().min(0).max(1).optional(),
@@ -554,3 +556,21 @@ export const RetellSetupSchema = z
   .object({ flow: RetellFlowSchema, agent: RetellAgentSettingsSchema })
   .strict();
 export type RetellSetup = z.infer<typeof RetellSetupSchema>;
+
+// Was nur der Bestell-Agent füllt: Werkzeuge, globaler Prompt, Variablen und Hörhilfe. Der Notfall-Agent lässt es weg, und
+// die Gegenprobe verlangt, dass dort nichts steht.
+export const RETELL_ORDER_ONLY_FLOW_FIELDS = {
+  tools: true,
+  global_prompt: true,
+  default_dynamic_variables: true,
+} as const;
+export const RETELL_ORDER_ONLY_AGENT_FIELDS = { boosted_keywords: true } as const;
+
+// Was Bestell- und Notfall-Agent gemeinsam haben. Jede Einrichtung des Bestell-Agenten erfüllt auch diese Form.
+export const RetellSharedSetupSchema = z
+  .object({
+    flow: RetellFlowSchema.partial(RETELL_ORDER_ONLY_FLOW_FIELDS),
+    agent: RetellAgentSettingsSchema.partial(RETELL_ORDER_ONLY_AGENT_FIELDS),
+  })
+  .strict();
+export type RetellSharedSetup = z.infer<typeof RetellSharedSetupSchema>;

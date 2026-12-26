@@ -2173,6 +2173,8 @@ export {
   RETELL_QUOTE_PART_FIELDS,
   retellOrderPartText,
   RETELL_NO_NEW_ALLERGY_CONDITION,
+  RETELL_ORDER_ONLY_AGENT_FIELDS,
+  RETELL_ORDER_ONLY_FLOW_FIELDS,
   RETELL_ORDER_PART_YES_CONDITION,
   RETELL_NO_DESIRED_TIME_TEXT,
   RETELL_ORDER_RESPONSE_VARIABLES,
@@ -2219,6 +2221,8 @@ export {
   type RetellAgentSettings,
   RetellSetupSchema,
   type RetellSetup,
+  RetellSharedSetupSchema,
+  type RetellSharedSetup,
 } from './voice-retell-setup.js';
 export {
   VOICE_AGENT_SYNC_STATUSES,

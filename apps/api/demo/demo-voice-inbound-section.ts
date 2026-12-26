@@ -35,7 +35,7 @@ import {
   RETELL_FALLBACK_GREETING_PREFIX,
   RETELL_FALLBACK_GREETING_SUFFIX,
   type FallbackAgentSpec,
-  type RetellSetup,
+  type RetellSharedSetup,
 } from '@fluvo/schemas';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
@@ -355,12 +355,12 @@ function fallbackSpecOf(name: string): FallbackAgentSpec {
   });
 }
 
-function greetingTextOf(setup: RetellSetup): string {
+function greetingTextOf(setup: RetellSharedSetup): string {
   const start = setup.flow.nodes.find((node) => node.id === setup.flow.start_node_id);
   return start?.instruction?.type === 'static_text' ? start.instruction.text : '(fehlt)';
 }
 
-function transferNumberOf(setup: RetellSetup): string {
+function transferNumberOf(setup: RetellSharedSetup): string {
   const node = setup.flow.nodes.find((n) => n.type === 'transfer_call');
   return node?.transfer_destination?.type === 'predefined'
     ? node.transfer_destination.number
@@ -420,7 +420,7 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
     ) || '(keine Verletzung)',
   );
   // Kontaktgedächtnis einschalten: Die Prüfliste muss genau das bemängeln.
-  const withMemory: RetellSetup = {
+  const withMemory: RetellSharedSetup = {
     ...setup,
     agent: { ...setup.agent, contact_memory_config: { enable_read: true, enable_update: false } },
   };

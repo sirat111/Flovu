@@ -6,7 +6,7 @@ import {
   checkRetellSetup,
   RETELL_TEMPLATE_VERSION,
 } from '@fluvo/module-voice';
-import type { RetellSetup } from '@fluvo/schemas';
+import type { RetellSharedSetup } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 import {
   BASE_URL,
@@ -23,12 +23,12 @@ import { broken } from './helpers/retell-setup.js';
 
 const EXPECTED = { restaurantName: RESTAURANT_NAME, transferNumber: TRANSFER_NUMBER };
 
-type Mutation = (setup: RetellSetup) => void;
+type Mutation = (setup: RetellSharedSetup) => void;
 const bothFindings = (mutate: Mutation) => ({
   order: checkRetellSetup(broken(mutate)),
   fallback: checkFallbackSetup(brokenFallback(mutate), EXPECTED),
 });
-const startOf = (s: RetellSetup) => {
+const startOf = (s: RetellSharedSetup) => {
   const start = s.flow.nodes.find((node) => node.id === s.flow.start_node_id);
   if (start === undefined) throw new Error('Testaufbau: kein Startknoten');
   return start;
@@ -36,7 +36,7 @@ const startOf = (s: RetellSetup) => {
 const inGlobalPrompt =
   (text: string): Mutation =>
   (s) => {
-    s.flow.global_prompt = `${s.flow.global_prompt} ${text}`;
+    s.flow.global_prompt = `${s.flow.global_prompt ?? ''} ${text}`;
   };
 
 describe('the safety list both agents share', () => {

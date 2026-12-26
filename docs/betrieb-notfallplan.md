@@ -210,7 +210,9 @@ Noch nimmt die Telefon-KI keine Anrufe echter Gäste an; der Fall gilt ab dem er
 
    Nur **einmal** ausführen: Jeder weitere Aufruf geht noch eine Fassung zurück. Danach schaltet flovu nichts von selbst live, bis du mit `--replace-restored` wieder veröffentlichst; bis dahin kommt nach ein bis zwei Tagen und dann täglich `server.voice_config_drift` mit `restored_version_stale`. Das erinnert nur und schaltet nichts ab.
 
-   **Kam die falsche Fassung zusammen mit einem neuen Server** (so wie Vorlage 12): Die KI-Annahme bleibt aus, bis auch der Server zurückgestellt oder eine berichtigte Fassung veröffentlicht ist. Die ältere Vorlage bricht am neuen Server Lieferungen ohne Rufnummer ab und liest große Bestellungen nicht vor.
+   **Kam die falsche Fassung zusammen mit einem neuen Server** (so wie Vorlage 12): Die KI-Annahme bleibt aus, bis auch der Server zurückgestellt oder eine berichtigte Fassung veröffentlicht ist. Die ältere Vorlage bricht am neuen Server Lieferungen ohne Rufnummer ab und liest große Bestellungen nicht vor. Der Befehl warnt, wenn Vorlage und Server verschieden sind; er sperrt nicht.
+
+   **Bricht der Befehl mit „unklar, welche Fassung gilt“ ab:** KI-Annahme aus lassen und nicht gleich wiederholen. In einer ruhigen Zeit während der Öffnungszeit, mit angemeldetem Tablet, kurz einschalten, selbst anrufen, wieder ausschalten. Die Zeile `voice.call_inbound` im Protokoll nennt die Fassung (`agent_version`); es zählt nur eine mit `decision` `accept_order`.
 5. **Prüfen, in einer ruhigen Zeit:** KI-Annahme einschalten, selbst anrufen und eine Bestellung bis zur Zusammenfassung durchspielen, dann Nein sagen. Stimmt etwas nicht, sofort wieder ausschalten.
 
 **Was flovu nicht merkt:** Die Prüfung läuft nur, wenn auf dem Server `FLOVU_RETELL_ADMIN_API_KEY` gesetzt ist. Und geprüft wird nur, ob die Verwaltung des Anbieters antwortet, nicht ob das Telefon klingelt. Eine gestörte Leitung, eine falsche Umleitung oder ein gesperrtes Konto können still bleiben.

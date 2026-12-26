@@ -34,8 +34,10 @@ import {
 // Ziel je Funktionsaufruf; was laenger dauert, bekommt eine Logzeile.
 export const VOICE_SLOW_CHECK_MS = 150;
 
-// Was die Route dem Port eines Aufrufs mitgibt: bei `create_order` den Empfaenger der Testmarke.
-export type CheckPortHooks = Pick<TenantCheckPortOptions, 'onTestMark'>;
+// Was die Route dem Port eines Aufrufs mitgibt: die Restzeit ab Eingang, bei `create_order` dazu den Empfaenger der
+// Testmarke.
+export type CheckPortHooks = Pick<TenantCheckPortOptions, 'onTestMark'> &
+  Required<Pick<TenantCheckPortOptions, 'remainingMs'>>;
 
 export interface FunctionWork {
   readonly checkPortFor: (tenantId: string, hooks: CheckPortHooks) => OrderCheckPort;
@@ -396,14 +398,16 @@ export async function receiveFunctionCall(
     : runningDeadline(timing, timing.deadline, work.deadlineMs);
   const testMs = work.testCreateOrderDeadlineMs;
   // Die Marke liest das Anlegen in seiner eigenen Transaktion unter dem Tenant des Agenten, nie aus dem Anruf.
-  const hooks: CheckPortHooks =
-    ordering && testMs !== undefined
+  const hooks: CheckPortHooks = {
+    remainingMs: () => deadline.ms() - (work.elapsedMs() - timing.arrivedMs),
+    ...(ordering && testMs !== undefined
       ? {
           onTestMark: (isTest) => {
             if (isTest) deadline.replace(testMs);
           },
         }
-      : {};
+      : {}),
+  };
   const progress: CallProgress = { tenantId: undefined, expired: () => deadline.hasPassed() };
   const replyFailed = (reason: UnavailableReason): Promise<FastifyReply> | undefined =>
     retried === undefined

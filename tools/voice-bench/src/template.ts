@@ -9,7 +9,7 @@ import {
   RETELL_FALLBACK_TEMPLATE_VERSION,
   RETELL_TEMPLATE_VERSION,
 } from '@fluvo/module-voice';
-import type { AgentSpec, FallbackAgentSpec, RetellNode, RetellSetup } from '@fluvo/schemas';
+import type { AgentSpec, FallbackAgentSpec, RetellNode, RetellSharedSetup } from '@fluvo/schemas';
 import { BENCH_RESTAURANT_NAME, menuNames } from './menu.js';
 
 // Die Vorlage, die geprüft wird: dieselbe, die später veröffentlicht wird, gebaut vom selben Erzeuger. Hier steht nichts
@@ -24,7 +24,7 @@ const TRANSFER_NUMBER = '+493023125100';
 
 interface TemplateFacts {
   readonly version: number;
-  readonly setup: RetellSetup;
+  readonly setup: RetellSharedSetup;
   // Regeln der Prüfliste, gegen die die Einrichtung verstößt. Leer heißt, sie dürfte veröffentlicht werden.
   readonly violations: readonly string[];
   // Nennt Vorlage und Inhalt eindeutig, für das Protokoll eines Laufs.
@@ -53,7 +53,7 @@ export interface FallbackTemplate extends TemplateFacts {
 }
 export type BenchTemplate = OrderTemplate | FallbackTemplate;
 
-const fingerprintOf = (setup: RetellSetup): string =>
+const fingerprintOf = (setup: RetellSharedSetup): string =>
   createHash('sha256').update(JSON.stringify(setup)).digest('hex');
 
 const spokenText = (text: string, variables: Readonly<Record<string, string>>): string =>
@@ -64,20 +64,23 @@ function argumentNames(parameters: Readonly<Record<string, unknown>>): string[] 
   return typeof properties === 'object' && properties !== null ? Object.keys(properties) : [];
 }
 
-function promptCharsOf({ flow }: RetellSetup): number {
-  const tools = new Map(flow.tools.map((tool) => [tool.tool_id, JSON.stringify(tool).length]));
+function promptCharsOf({ flow }: RetellSharedSetup): number {
+  const tools = new Map(
+    (flow.tools ?? []).map((tool) => [tool.tool_id, JSON.stringify(tool).length]),
+  );
   const own = (node: RetellNode): number =>
     JSON.stringify([node.instruction, node.edges, node.else_edge]).length +
     (node.tool_ids ?? []).reduce((sum, id) => sum + (tools.get(id) ?? 0), 0);
-  return flow.global_prompt.length + Math.max(...flow.nodes.map(own));
+  return (flow.global_prompt ?? '').length + Math.max(...flow.nodes.map(own));
 }
 
 function factsOf(
-  setup: RetellSetup,
+  setup: RetellSharedSetup,
   version: number,
   violations: readonly string[],
 ): TemplateFacts {
   const { flow } = setup;
+  const variables = flow.default_dynamic_variables ?? {};
   const start = flow.nodes.find((node) => node.id === flow.start_node_id);
   const idsOfType = (type: RetellNode['type']): string[] =>
     flow.nodes.filter((node) => node.type === type).map((node) => node.id);
@@ -88,12 +91,14 @@ function factsOf(
     violations,
     fingerprint: fingerprintOf(setup),
     agentModel: flow.model_config.primary.model,
-    greeting: spokenText(start?.instruction?.text ?? '', flow.default_dynamic_variables),
-    privacyAnswer: flow.default_dynamic_variables['privacy_answer'] ?? '',
+    greeting: spokenText(start?.instruction?.text ?? '', variables),
+    privacyAnswer: variables['privacy_answer'] ?? '',
     startNodeId: flow.start_node_id,
     endNodeIds: new Set([...idsOfType('end'), ...transferNodeIds]),
     transferNodeIds,
-    tools: new Map(flow.tools.map((tool) => [tool.name, new Set(argumentNames(tool.parameters))])),
+    tools: new Map(
+      (flow.tools ?? []).map((tool) => [tool.name, new Set(argumentNames(tool.parameters))]),
+    ),
     promptChars: promptCharsOf(setup),
   };
 }

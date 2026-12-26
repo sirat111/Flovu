@@ -1,5 +1,5 @@
 import { buildFallbackSetup, RETELL_FALLBACK_TEMPLATE_VERSION } from '@fluvo/module-voice';
-import { RetellSetupSchema } from '@fluvo/schemas';
+import { RetellSharedSetupSchema } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 import {
   digitsOf,
@@ -34,8 +34,8 @@ const transferNode = () => {
 };
 
 describe('buildFallbackSetup', () => {
-  it('yields a setup in the shape of every Retell setup', () => {
-    expect(RetellSetupSchema.safeParse(setup()).success).toBe(true);
+  it('yields a setup in the shape both agents share', () => {
+    expect(RetellSharedSetupSchema.safeParse(setup()).success).toBe(true);
   });
 
   it('is pure: the same spec gives the same setup', () => {
@@ -87,7 +87,7 @@ describe('buildFallbackSetup', () => {
   // Fällt der Server aus, kommt keine Variable an; jede Variable bliebe als Klammer stehen oder würde leer gesprochen.
   it('uses no variable anywhere', () => {
     const s = setup();
-    expect(s.flow.default_dynamic_variables).toEqual({});
+    expect(s.flow).not.toHaveProperty('default_dynamic_variables');
     expect(stringsOf(s).filter((text) => text.includes('{{'))).toEqual([]);
   });
 
@@ -118,6 +118,12 @@ describe('buildFallbackSetup', () => {
       expect(end.type).toBe('end');
       expect(end.instruction).toEqual({ type: 'static_text', text: TRANSFER_FAILED });
     });
+
+    it('and speaks S15 before it hangs up', () => {
+      const ends = setup().flow.nodes.filter((node) => node.type === 'end');
+      expect(ends).toHaveLength(1);
+      expect(ends.map((node) => node['speak_during_execution'])).toEqual([true]);
+    });
   });
 
   it('carries the second number nowhere but in the transfer node', () => {
@@ -132,7 +138,7 @@ describe('buildFallbackSetup', () => {
 
   it('has no tools, no function node and no flex mode', () => {
     const s = setup();
-    expect(s.flow.tools).toEqual([]);
+    expect(s.flow).not.toHaveProperty('tools');
     expect(s.flow.flex_mode).not.toBe(true);
     for (const node of s.flow.nodes) {
       expect(node.type).not.toBe('function');
@@ -140,6 +146,20 @@ describe('buildFallbackSetup', () => {
       expect(node.tool_id).toBeUndefined();
       expect(node.tool_ids ?? []).toEqual([]);
     }
+  });
+
+  // Lässt Retell eine leere Angabe beim Zurücklesen weg, hielte die Gegenprobe das für eine Abweichung.
+  it('sends no empty list, text or object', () => {
+    const emptyValues = (value: unknown, path: string): string[] => {
+      if (value === '' || value === null) return [path];
+      if (typeof value !== 'object') return [];
+      const entries = Object.entries(value);
+      return entries.length === 0
+        ? [path]
+        : entries.flatMap(([key, entry]) => emptyValues(entry, `${path}.${key}`));
+    };
+    expect(emptyValues(setup(), 'setup')).toEqual([]);
+    expect(setup().agent).not.toHaveProperty('boosted_keywords');
   });
 
   it('keeps nothing longer than needed: strictest storage, shortest retention, no contact memory', () => {
