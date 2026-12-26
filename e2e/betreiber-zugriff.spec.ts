@@ -931,11 +931,13 @@ test.describe('Betreiber im Betrieb eines Restaurants', () => {
     await page.goto(`${origin}/heute`);
     const search = page.getByRole('searchbox');
     await search.focus();
-    await search.evaluate((field) => {
+    const fieldTop = await search.evaluate((field) => {
       const main = document.querySelector('main');
       if (main !== null) main.style.minHeight = '300vh';
       window.scrollBy({ top: field.getBoundingClientRect().top - 40, behavior: 'instant' });
+      return field.getBoundingClientRect().top;
     });
+    expect(Math.round(fieldTop), 'Vorbedingung: Das Feld steht, wo die Meldung erscheint').toBe(40);
     await expect(endNotice(page)).toHaveCount(0);
     await page.clock.fastForward(6 * 60_000);
     await expect(endNotice(page)).toBeVisible();

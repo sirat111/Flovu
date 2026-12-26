@@ -89,20 +89,22 @@ describe('Ansage kurz vor dem Ende des Betreiber-Zugriffs', () => {
 
 // jsdom rechnet keine Lagen, der Test stellt sie; wie es im Browser aussieht, prüft `e2e/betreiber-zugriff.spec.ts`.
 describe('Lage der Meldung kurz vor dem Ende', () => {
-  const NOTICE = { x: 100, y: 24, width: 400, height: 80 };
+  const NOTICE = { x: 100, y: 24, width: 400 };
+  let noticeHeight = 80;
   let barTop = 300;
   let fieldTop = 300;
   const revealed: Element[] = [];
 
   beforeEach(() => {
     vi.useFakeTimers();
+    noticeHeight = 80;
     barTop = 300;
     fieldTop = 300;
     revealed.length = 0;
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: Element,
     ) {
-      if (this.matches('.toast')) return DOMRect.fromRect(NOTICE);
+      if (this.matches('.toast')) return DOMRect.fromRect({ ...NOTICE, height: noticeHeight });
       if (this.matches('.now')) return DOMRect.fromRect({ y: barTop, width: 600, height: 120 });
       return DOMRect.fromRect({ y: fieldTop, width: 600, height: 52 });
     });
@@ -158,6 +160,15 @@ describe('Lage der Meldung kurz vor dem Ende', () => {
 
     expect(said()).toHaveLength(0);
     expect(reservedHeight()).toBe('');
+  });
+
+  it('misst neu, wenn sich das Fenster ändert, etwa beim Drehen des Tablets', () => {
+    render(show(true));
+
+    noticeHeight = 104;
+    fireEvent(window, new Event('resize'));
+
+    expect(reservedHeight()).toBe('104px');
   });
 
   it('rollt das Feld frei, in dem jemand tippt, wenn sie darüber erscheint', () => {
