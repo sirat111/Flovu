@@ -55,8 +55,8 @@ Was jede Sitzung vor dem ersten Schritt liest (`CLAUDE.md`, die Regeldateien, `j
 ## Braucht von Sirat
 
 1. **Merge.** Die Änderung berührt Regeln und Hooks, also Stufe „hoch“.
-2. **Hinweise ins Briefing übernehmen?** Der fertige Text steht unten. Empfehlung: ja, das Briefing nennt sonst Technik, die es nicht gibt.
-3. **Fragen, die aus Sicht des Baus erledigt sind, aber keine belegte Antwort haben:** Q55 (ruhende Agenten), Q64 (Gast-WLAN), Q65 (Umfang der Inhaber-Seite). Empfehlung: schließen.
+2. ~~Hinweise ins Briefing übernehmen?~~ Ja (Sirat, 2026-12-26).
+3. ~~Q55, Q64 und den Umfang der Inhaber-Seite in Q65 schließen?~~ Ja (Sirat, 2026-12-26). In Q65 bleibt der E-Mail-Versand offen.
 
 ## Ergebnis
 
@@ -116,7 +116,7 @@ Ein frischer Agent beantwortete 20 Lagen nur mit den alten Texten, ein zweiter n
 
 ### Hinweise „Gebauter Stand“ für das Briefing
 
-Fertiger Text, **nicht** übernommen. Ziel und Verbindlichkeit bleiben, der Hinweis sagt nur, was heute gebaut ist.
+Übernommen am 2026-12-26 (Sirat). Ziel und Verbindlichkeit bleiben, der Hinweis sagt nur, was heute gebaut ist.
 
 **Zu §2 Nr. 18 (Offline-First für Küche und Bon):**
 

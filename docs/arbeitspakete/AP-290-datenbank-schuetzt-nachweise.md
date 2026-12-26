@@ -20,7 +20,7 @@ Bisher war nur die App selbst ausgesperrt. Danach lehnt die Datenbank Ändern, L
 
 ## Einordnung
 
-- **Berührt:** [FEST] Event-Log unveränderlich (nur strenger abgesichert) · [STACK] ADR 0069, ADR 0066 (je ein Nachtrag, vorgeschlagen) · [OFFEN] Q10, Q112 (Löschfristen, bleiben offen)
+- **Berührt:** [FEST] Event-Log unveränderlich (nur strenger abgesichert) · [STACK] ADR 0069, ADR 0066 (je ein Nachtrag, angenommen am 2026-12-26) · [OFFEN] Q10, Q112 (Löschfristen, bleiben offen)
 - **Business Brain:** nichts
 - **Nicht Teil dieses Pakets:** `apps/web-staff`, `packages/modules/voice`, Kern-Befehle, Preise, Verträge
 

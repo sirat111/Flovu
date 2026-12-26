@@ -1,6 +1,6 @@
 # 0066 · Kundeneintrag, Löschweg, Betroffenenrechte und Löschregister (AP-080, AP-088)
 
-- **Status:** angenommen (2026-11-19); Nachtrag Indizes vom 2026-12-26 vorgeschlagen, wartet auf Sirat
+- **Status:** angenommen (2026-11-19); Nachtrag Indizes angenommen (Sirat, 2026-12-26)
 - **Datum:** 2026-11-19
 - **Stufe:** [STACK] — baut [ADR 0007](0007-storno-annahme-und-kundenstamm.md) (Kundenstamm, Weg B), [ADR 0016](0016-drei-datenklassen.md) (drei Datenklassen, harte a-Zeilen-Löschung), [ADR 0038](0038-suche-mit-personendaten-nur-post-body.md) (Suche mit Personendaten) und [ADR 0062](0062-sicherung-zugang-ort-zeitplan.md) (Sicherung, Löschregister) für den Bau aus. Berührt die [FEST]-Regeln 3 (ein Eingang), 6 (Mandantentrennung), 7 (Event-Log unveränderlich) und 8 (keine Personendaten in Logs) **in ihrem Sinn**, ändert keine. **Keine [FEST]-Entscheidung wird neu aufgemacht.** Die Entscheidung trifft Sirat.
 - **Entschieden von:** Sirat, 2026-11-19 — alle Empfehlungen F1–F8 angenommen; siehe „Entscheidung Sirat“
@@ -272,7 +272,7 @@ Kein neues Image, keine neue Abhängigkeit, kein neuer Dienst. Die Grenze gilt n
 
 ## Nachtrag 2026-12-26 · Zwei Indizes an der Bestellung (zu Abschnitt 2 und 3)
 
-**Status:** vorgeschlagen, wartet auf Sirat. Ersetzt „kein zusätzlicher Rufnummern-Index“ für `order_customer_details`. Migration 0076.
+**Status:** angenommen (Sirat, 2026-12-26). Ersetzt „kein zusätzlicher Rufnummern-Index“ für `order_customer_details`. Migration 0076.
 
 1. **Was dazukommt.** Je ein Index über Restaurant und Kundeneintrag und über Restaurant und Rufnummern-Schlüssel. Der Rufnummern-Index trägt Personenbezug (Klasse a); er enthält nichts, was nicht schon in der Zeile steht, und sein Eintrag geht mit ihr. Wer suchen darf (Abschnitt 3), ändert sich nicht.
 2. **Warum.** Beim Löschen eines Kundeneintrags sucht PostgreSQL jede Bestellung mit Verweis darauf; ohne Index liest es dafür alle Bestellungen des Restaurants oder die ganze Tabelle, je Eintrag einmal, während der Löschweg seine Sperren hält. Gemessen mit 200.000 erfundenen Bestellungen: Eintrag löschen 10 ms → 0,2 ms, Bestellungen eines Gastes finden 12 ms → 0,1 ms.

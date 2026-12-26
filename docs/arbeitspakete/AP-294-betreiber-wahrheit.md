@@ -20,7 +20,7 @@ Zweite Hälfte von „Vor dem Einschalten des Betreiber-Bereichs“. Der Bereich
 
 ## Einordnung
 
-- **Berührt:** [FEST] Verträge und Preislisten nur anfügen (unverändert) · [STACK] ADR 0069 und 0075 (Nachträge vorgeschlagen, warten auf Sirat) · [OFFEN] Q116 (Einschalten) bleibt offen
+- **Berührt:** [FEST] Verträge und Preislisten nur anfügen (unverändert) · [STACK] ADR 0069 und 0075 (Nachträge angenommen am 2026-12-26) · [OFFEN] Q116 (Einschalten) bleibt offen
 - **Business Brain:** nichts
 - **Nicht Teil dieses Pakets:** Abrechnungsregeln, Preise und Beträge, Anmeldung, Telefon-Modul, Löschregeln und Fristen, Drucken der Auskunft (ADR 0066)
 

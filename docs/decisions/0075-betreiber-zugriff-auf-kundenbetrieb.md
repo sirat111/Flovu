@@ -174,7 +174,7 @@ Entschieden von Sirat (2026-12-19; ganz gesperrte Seite 2026-12-22), umgesetzt i
 
 ## Nachtrag 2026-12-26 (Ende des Zugriffs ankündigen)
 
-**Status: vorgeschlagen, wartet auf Sirat.** Gebaut in [AP-294](../arbeitspakete/AP-294-betreiber-wahrheit.md). Stufe unverändert [STACK]; Dauer und Grenzen des Zugriffs ändern sich nicht. Der Schalter bleibt in Produktion aus, bis Q116 beantwortet ist.
+**Status:** angenommen (Sirat, 2026-12-26). Gebaut in [AP-294](../arbeitspakete/AP-294-betreiber-wahrheit.md). Stufe unverändert [STACK]; Dauer und Grenzen des Zugriffs ändern sich nicht. Der Schalter bleibt in Produktion aus, bis Q116 beantwortet ist.
 
 1. **Ansage fünf Minuten vorher.** Höchstens fünf Minuten vor dem spätesten Ende wird der Hinweisbalken zur Warnung, nennt die Uhrzeit und sagt, dass offene Eingaben danach weg sind; dazu kommt einmal je Zugriff eine Meldung, bei offenem Blatt im Blatt selbst. Die App misst das selbst und fragt dafür nicht den Server (Nachtrag 2026-12-17 Punkt 3).
 2. **Die Endseite nennt Verworfenes.** War beim Ende etwas eingetippt, sagt sie „Eine offene Eingabe wurde verworfen.“, ohne den Inhalt, und dass eine schon abgeschickte im Betrieb nachzusehen ist. Gesichert wird nichts, es bleibt nichts auf dem Rechner.

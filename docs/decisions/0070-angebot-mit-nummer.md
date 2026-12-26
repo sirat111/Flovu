@@ -114,7 +114,7 @@ Den unter „Abgrenzung“ ausgenommenen Zettel regelt [ADR 0074](0074-rueckruf-
 
 ## Nachtrag 2026-12-26 · Sperrfrist beim Festschreiben (AP-289)
 
-**Status: vorgeschlagen, wartet auf Sirat.** Berichtigt die Rechnung aus dem Nachtrag 2026-12-12.
+**Status:** angenommen (Sirat, 2026-12-26). Berichtigt die Rechnung aus dem Nachtrag 2026-12-12.
 
 - Das Festschreiben zählt als letzte Wartestelle. Es bekommt, was von der Frist des Aufrufs ab Eingang übrig ist (ohne 0,1 s für die Antwort), mindestens die Frist je Stelle. Das gilt auch für den Rückruf-Zettel (ADR 0074).
 - Die Fristen der übrigen Stellen bleiben. „Höchstens neun Stellen“ stimmt nicht: Es gibt mehr, die Liste steht in `check-port.ts`. Neun gleichzeitig belegte, das Festschreiben eingeschlossen, bleiben unter 6 s. Sind mehr belegt, bleibt es bei 503, und die Wiederholung findet die Bestellung oder legt sie an.

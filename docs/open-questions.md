@@ -86,6 +86,8 @@ Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an de
   - Namen im Tagesabschluss und Inhaber-Protokoll ([ADR 0052](decisions/0052-namen-im-tagesabschluss.md)): Der Inhaber sieht Storno/`ended_unpaid` je Beschäftigtem und wer welche Pflege-Änderung vornahm (Anzeigename live, nie gespeichert oder geloggt). Gehört das in die Datenschutzinformation fürs Personal?
   - Bestellungen im Inhaber-Protokoll (ADR 0052, Nachtrag 2026-11-10): (a) namentliche Zuordnung von Storno, Änderung, „ohne Übergabe beendet“ und Gesamtpreis von Hand ohne Zeitgrenze? (b) Darf der Inhaber dort ältere Bestellungen bis zum Ablauf der Löschfrist (vorerst 12 Monate, A2) samt Rufnummer, Name, Adresse, Notizen (evtl. Allergieangaben, Art. 9) und Gesamtpreis von Hand einsehen, während die Annahme praktisch nur Tagesbestellungen sieht? (c) Darf bei allen übrigen Schritten die Rolle stehen, wenn sie im kleinen Betrieb die Person erkennbar macht, oder nur die Art? (d) Wie lange darf der Name ausgeschiedener Beschäftigter erscheinen?
   - Darf die volle Mitarbeiter-ID in einem 10-Jahre-Protokoll stehen?
+- **Auskunft:** Sie zeigt zwei Zeitpunkte am Kundeneintrag nicht: Einwilligung (`consent_logged_at`) und letzte Übernahme (`last_taken_over_at`). Reicht das für Art. 15?
+- **Druckaufträge** (`print_jobs`, nur Kennungen): Frist?
 - Der Nachtrag einer Adresse schreibt nur ein Ereignis ohne Werte; die alte halbe Angabe ist danach weg. Reicht das als Nachweis?
 - Ist die unbegrenzte **Haltedauer gesperrter Entwürfe** mit Kundenangaben auf dem Tablet ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md)) mit der Speicherbegrenzung (Art. 5 Abs. 1 lit. e DSGVO) vereinbar, oder braucht es eine Höchstdauer?
 - **Lese-Stand für den Ausfall (ADR 0051):** Auf dem geteilten Tablet liegen Adresse ohne PLZ, Gerichte mit „ohne“ und Notizen als Freitext (ohne Name/Rufnummer) bis Geschäftstagsende bzw. 16 h. (1) Rechtsgrundlage, Art. 9 bei „ohne Nüsse“/Allergie-Notizen, Verarbeitungsverzeichnis, Hinweis an die Annahme? (2) Reicht Löschen erst bei Zugriff ohne Netz? (3) Verzicht auf App-Verschlüsselung, wenn Geräteverschlüsselung und Bildschirmsperre Pflicht fürs Restaurant sind? (4) Anzeige nach Neustart ohne Sitzungsprüfung? (5) Betroffenenlöschung per Rufnummer findet diese Notizen nicht, sie verfallen nur über die Fristen.
@@ -241,12 +243,6 @@ Das Design-System „Fokus“ (ADR 0032) ist auf Tablet quer **1280 × 800** aus
 In `packages/schemas` liegen 18 `*ResultSchema` ohne Nutzung im Produktionscode. Behalten als Vertragsdokumentation oder streichen? Hängt an Q49, gemeinsam entscheiden.
 **Wer:** Entwicklung / `type-design-analyzer`, mit Q49.
 
-### Q55 · Ruhende Agenten und Skills behalten, als ruhend kennzeichnen oder entfernen?
-Anlass: Vier Agenten/Skills (`react-reviewer`, `a11y-architect`, `fluvo-printing`, `fluvo-offline-pwa`) beschrieben Muster, die der Pilot nicht nutzte; ruhende Anweisungen können einen Agenten ohne Vorwissen fehlleiten.
-**Stand:** Alle vier beschreiben heute gebauten Code; die Offline-Warteschlange steht dort als „später“ ([ADR 0072](decisions/0072-offline-warteschlange-geplant-nicht-gebaut.md)).
-**Offen:** Behalten, als ruhend kennzeichnen oder entfernen? Entscheidung je Datei getrennt.
-**Wer:** Sirat, ohne Eile.
-
 ### Q56 · Impeccable-Detektor und Design-Hooks im ersten Oberflächen-Code-AP?
 Impeccable (Apache-2.0) bringt ~60 Regeln gegen typische KI-Gestaltungsmuster, als Kommandozeile (CI-fähig) und Claude-Hooks. [ADR 0032](decisions/0032-design-system-fokus.md) entscheidet die Frage **nicht**; die Regeln sind als Wissen übernommen, ein eigener Zaun-1-Hook gegen freie Werte (gegen `tokens.css`) ist geplant.
 **Bedenken:** lädt beim ersten Start ein Programm aus dem Netz (neue Abhängigkeit); ruft impeccable.style auf und sendet anonyme Telemetrie (abschaltbar: `DO_NOT_TRACK=1`, `"telemetry": false`); legt eine eigene `DESIGN.md` an (zweite Quelle).
@@ -277,15 +273,10 @@ Ein dauerhaft laufendes Tablet soll eine neue Fassung übernehmen, ohne eine lau
 **Offen (Einzelheiten in AP-093, „Braucht von Sirat“):** Strategie „automatisch, sobald nichts offen ist und 30 Sekunden niemand das Tablet berührt hat“; `/neu` hält immer; oder stattdessen ein sichtbarer Hinweis mit manuellem Neuladen? Dazu die Übernahme in der installierten App am Gerät. Der Asset-Hash im Serverlog belegt nur das Vorabladen, **nicht**, dass die App die neue Fassung zeigt.
 **Wer:** Sirat, am Pilot-Tablet (AP-159).
 
-### Q64 · HTTPS-Aufruf vom zweiten Gerät: Gast-WLAN-Abschottung oder WebKit-Fehler der Hülle?
-**Stand:** gelöst für das **normale** WLAN; im Gast-WLAN der FRITZ!Box sind Geräte voneinander abgeschottet. Anleitung: [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md).
-**Offen (nicht mehr relevant):** ob Safari/WebKit im Gast-WLAN-Fall etwas anderes zeigen würde.
-**Wer:** Sirat / Entwicklung.
-
-### Q65 · Inhaber-Oberfläche „Mitarbeiter und Geräte" + Mail-Versand der Einladung
-Es fehlt der **E-Mail-Versand des Einladungslinks** (heute von Hand, ADR 0026). Ein Mail-Provider wäre ein **neuer Unterauftragsverarbeiter** → Sirats Entscheidung.
-**Stand:** Personen, PINs und Geräte pflegt der Inhaber inzwischen in der App (`OwnerStaff.tsx`).
-**Offen:** Mail-Provider; Umfang der Inhaber-Seite bestätigen.
+### Q65 · E-Mail-Versand der Einladung (teilweise beantwortet)
+Der **Einladungslink** geht heute von Hand hinaus (ADR 0026). Ein Mail-Provider wäre ein **neuer Unterauftragsverarbeiter** → Sirats Entscheidung.
+**Entschieden (Sirat, 2026-12-26):** Der Umfang der Inhaber-Seite für Personen, PINs und Geräte (`OwnerStaff.tsx`) bleibt wie gebaut.
+**Offen:** Mail-Provider.
 **Beide Wege offen halten:** Mail-Versand als eigener, austauschbarer Adapter (Regel 10), erst nach der Provider-Entscheidung.
 **Wer:** Sirat, **vor der ersten echten Einrichtung beim Piloten**.
 
@@ -432,7 +423,7 @@ FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). 
 **Wer:** Sirat (Produktregel), mit `architect` für die Backend-Folgen.
 
 ### Q98 · Restaurant-Namen und Spur der Betreiber-Befehle (Anwalt)
-(a) Gilt der Name eines Restaurants (bei Einzelunternehmern oft der des Inhabers) als Personendatum? Der Code behandelt ihn vorsichtshalber so. (b) Was verlangt die Anlage „technische und organisatorische Maßnahmen“ zum AVV bei der Zugriffskontrolle: Reichen SSH-Anmeldung plus Ereignisse in der Datenbank, oder braucht es je Betreiber-Befehl eine Spur (wer, wann, welcher Befehl), auch für lesende Läufe über alle Restaurants, und wie lange? Der Betreiber-Container schreibt kein Protokoll mehr ([ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md) Nachtrag 2026-11-20). (c) Deckt der AVV, dass der Betreiber die Namen aller Restaurants liest: beim Import gegen Doppel ([ADR 0057](decisions/0057-speisekarte-import.md) Nachtrag 2026-11-20) und dauerhaft in `tenant_directory` ([ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md) Nachtrag 2026-12-10)? Die Zeile überlebt die Löschung des Restaurants: Braucht sie danach den Namen? Was gehört ins Verarbeitungsverzeichnis und in die Auskunft an den Wirt?
+(a) Gelten Name, Adresse und Telefon eines Restaurants in `tenants` (bei Einzelunternehmern oft die des Inhabers) als Personendaten? Den Namen behandelt der Code vorsichtshalber so. (b) Was verlangt die Anlage „technische und organisatorische Maßnahmen“ zum AVV bei der Zugriffskontrolle: Reichen SSH-Anmeldung plus Ereignisse in der Datenbank, oder braucht es je Betreiber-Befehl eine Spur (wer, wann, welcher Befehl), auch für lesende Läufe über alle Restaurants, und wie lange? Der Betreiber-Container schreibt kein Protokoll mehr ([ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md) Nachtrag 2026-11-20). (c) Deckt der AVV, dass der Betreiber die Namen aller Restaurants liest: beim Import gegen Doppel ([ADR 0057](decisions/0057-speisekarte-import.md) Nachtrag 2026-11-20) und dauerhaft in `tenant_directory` ([ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md) Nachtrag 2026-12-10)? Die Zeile überlebt die Löschung des Restaurants: Braucht sie danach den Namen? Was gehört ins Verarbeitungsverzeichnis und in die Auskunft an den Wirt?
 **Betrifft:** [AP-159](arbeitspakete/AP-159-produktions-start.md) (Produktions-Start).
 **Wer:** Anwalt.
 
@@ -465,7 +456,7 @@ AP-219, AP-226, AP-284.
 **Wer:** Sirat (Q9).
 
 ### Q112 · Aufbewahrung im Betreiber-Bereich
-Rechnungsdaten, Verträge, Betreiber-Protokoll (samt Endegrund): Frist, Löschung?
+Rechnungsdaten, Verträge, Preislisten, Betreiber-Protokoll (samt Endegrund) und Betreiber-Konten (`operator_accounts`, nur sperrbar): Frist, Löschung?
 **Wer:** Steuerberaterin, Anwalt (Q10).
 
 ### Q113 · Vertragstext zur Provision

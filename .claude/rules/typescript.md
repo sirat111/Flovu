@@ -2,7 +2,7 @@
 
 `strict` samt Zusatzschaltern, ESM, Importgrenzen und Format halten `tsc`, ESLint, dependency-cruiser und Prettier. Darüber hinaus:
 
-- Kein `any`. Kein `as`-Cast, kein `@ts-ignore`/`@ts-expect-error` ohne Kommentar mit Begründung. Unbekanntes ist `unknown` und wird mit Zod geprüft.
+- Kein `any`, kein `@ts-ignore`. Kein `as`-Cast, kein `@ts-expect-error` ohne Kommentar mit Begründung. Unbekanntes ist `unknown` und wird mit Zod geprüft.
 - **Eine Definition je Datenform:** Zod-Schema in `packages/schemas`, Typ per `z.infer`. Keine handgeschriebenen Doppel-Typen, sie laufen auseinander.
 - Zod prüft an jeder Systemgrenze: HTTP-Eingang, Webhook, Function-Call-Argumente der KI, Job-Payload, IndexedDB-Inhalt, Umgebungsvariablen (einmal beim Start).
 - Geld: Ganzzahl in Cent, Typname `Cents`. Zeit: `Date`/ISO-String in UTC, Anzeige in der Zeitzone des Tenants. Dauer: Sekunden.

@@ -20,7 +20,7 @@ Dazu bekommt der Rückweg auf eine ältere Fassung der Telefon-KI eine Warnung, 
 
 ## Einordnung
 
-- **Berührt:** [FEST] Regeln 2, 4, 5, 10 · [STACK] ADR 0068 und ADR 0070 (je ein Nachtrag, wartet auf Sirat), ADR 0074
+- **Berührt:** [FEST] Regeln 2, 4, 5, 10 · [STACK] ADR 0068 und ADR 0070 (je ein Nachtrag, angenommen am 2026-12-26), ADR 0074
 - **Business Brain:** —
 - **Nicht Teil dieses Pakets:** Gesprächssätze, neue Gesprächsschritte, Weiterleiten an einen Menschen (Q4), Prüfstand-Läufe, Migrationen, `apps/web-staff`
 
@@ -92,4 +92,3 @@ Sie gilt, wenn Vorlage 12 des Bestell-Agenten schon veröffentlicht ist. Sonst z
 **Reste:**
 
 - Die Fassung an der Rufnummer selbst festhalten: AP-203.
-- Der Entwurf zu AP-293 baut den Skill `fluvo-voice` um. Wer von beiden als Zweiter gemergt wird, zieht die Sätze zu Notfall-Agent, Rückweg und Sperrfristen an ihren neuen Ort.

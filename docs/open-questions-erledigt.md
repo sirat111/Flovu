@@ -188,3 +188,9 @@ Von einem fremden Schriften-Dienst geladen, überträgt der Browser die Nutzer-I
 
 ### Q86 · E2E-Tests in der GitHub-CI ✅ beantwortet (Sirat, 2026-12-02, AP-199)
 Ja: Sirat hat den Plan am 2026-12-02 freigegeben ([AP-199](arbeitspakete/AP-199-e2e-in-ci.md)): wöchentlich, von Hand und bei Pull Requests, die Oberfläche oder Tests berühren. Seit 2026-12-17 ist die Torprüfung `e2e-gate` Pflicht für den Merge ([AP-238](arbeitspakete/AP-238-main-schutz.md)).
+
+### Q55 · Ruhende Agenten und Skills behalten, als ruhend kennzeichnen oder entfernen? ✅ beantwortet (Sirat, 2026-12-26)
+Behalten: `react-reviewer`, `a11y-architect`, `fluvo-printing` und `fluvo-offline-pwa` beschreiben heute gebauten Code. Die Offline-Warteschlange steht dort als „später“ ([ADR 0072](decisions/0072-offline-warteschlange-geplant-nicht-gebaut.md)).
+
+### Q64 · HTTPS-Aufruf vom zweiten Gerät ✅ beantwortet (Sirat, 2026-12-26)
+Gelöst für das normale WLAN; im Gast-WLAN der FRITZ!Box sind Geräte voneinander abgeschottet. Ob Safari dort etwas anderes zeigte, wird nicht weiter verfolgt. Anleitung: [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md).

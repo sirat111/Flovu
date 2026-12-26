@@ -1,6 +1,6 @@
 # 0069 · Betreiber-Bereich: Abrechnung und Provision je Restaurant
 
-- **Status:** Angenommen (Sirat, 2026-12-08); Nachtrag Restaurant-Verzeichnis (Sirat, 2026-12-10); Nachtrag Schreibrecht je Kunde (Sirat, 2026-12-10 und 2026-12-16); Nachtrag Preisliste (Sirat, 2026-12-16); Nachtrag Vertrag je Kunde (Sirat, 2026-12-22); Nachtrag Nachweise vom 2026-12-26 vorgeschlagen, wartet auf Sirat; Q111–Q114 offen
+- **Status:** Angenommen (Sirat, 2026-12-08); Nachtrag Restaurant-Verzeichnis (Sirat, 2026-12-10); Nachtrag Schreibrecht je Kunde (Sirat, 2026-12-10 und 2026-12-16); Nachtrag Preisliste (Sirat, 2026-12-16); Nachtrag Vertrag je Kunde (Sirat, 2026-12-22); Nachträge Nachweise und Kündigung (Sirat, 2026-12-26); Q111–Q114 offen
 - **Datum:** 2026-12-01
 - **Stufe:** [STACK] für Bauform und Datenweg. **Berührt [FEST]:** Briefing §2 Nr. 21 (Preismodell), die Auslegung von Regel 6 (Mandantentrennung) und die Festlegung in FA-22 (Betreiber sieht keine Bestellnummern). Diese drei Punkte entscheidet nur Sirat, ausdrücklich (Abschnitt „Was Sirat entscheidet“).
 - **Entschieden von:** Sirat (2026-12-01 und 2026-12-08, siehe „Was Sirat entscheidet“)
@@ -252,7 +252,7 @@ Entschieden von Sirat (2026-12-22). Stufe [STACK]; berührt die Auslegung von Re
 
 ## Nachtrag 2026-12-26 (Nachweise auch gegen Versehen der Wartungsrolle)
 
-**Status:** vorgeschlagen, wartet auf Sirat. Ändert keine [FEST]-Entscheidung; sichert Regel 7 strenger ab. Migration 0076.
+**Status:** angenommen (Sirat, 2026-12-26). Ändert keine [FEST]-Entscheidung; sichert Regel 7 strenger ab. Migration 0076.
 
 **1 · Anlass.** Den Rollen des Betriebs fehlt das Recht, Nachweise zu ändern, zu löschen oder zu leeren. Der Eigentümerrolle, mit der Migrationen und Wartungsbefehle laufen, fehlte es nur bei einem Teil der Betreiber-Tabellen.
 
@@ -280,7 +280,7 @@ Ein Betreiber-Konto lässt sich weiter nur sperren, nicht löschen: Das Protokol
 
 ## Nachtrag 2026-12-26 (Kündigung bleibt Kündigung, Preisliste mit gesehenem Stand)
 
-**Status: vorgeschlagen, wartet auf Sirat.** Gebaut in [AP-294](../arbeitspakete/AP-294-betreiber-wahrheit.md). Stufe [STACK]; Tabellen, Rechte und die Regel „nur anfügen“ ändern sich nicht, keine Migration.
+**Status:** angenommen (Sirat, 2026-12-26). Gebaut in [AP-294](../arbeitspakete/AP-294-betreiber-wahrheit.md). Stufe [STACK]; Tabellen, Rechte und die Regel „nur anfügen“ ändern sich nicht, keine Migration.
 
 1. **Eine Kündigung nimmt spätere Fassungen mit.** Bisher wurde ein gekündigter Vertrag von selbst wieder aktiv, wenn für später noch eine Fassung geplant war. Der Server lehnt eine Kündigung jetzt ab (409 `later_versions`), solange nach ihrem Tag eine nicht gekündigte Fassung gilt. Mit der ausdrücklichen Angabe `cancel_later` legt er in derselben Transaktion zu jedem solchen Tag eine gekündigte Fassung an, jede mit eigenem Eintrag im Betreiber-Protokoll. Überschrieben oder gelöscht wird nichts; der alte Plan bleibt im Verlauf als „ersetzt“ stehen. Der Betreiber-Bereich fragt vor dem Absenden und nennt die betroffenen Tage.
 2. **Zurückkommen bleibt möglich.** Eine neue Fassung nach der Kündigung geht wie bisher. Verworfen: jede Fassung nach einer Kündigung sperren (ein Kunde darf zurückkommen), die spätere Fassung nur im Lesen übergehen (der Verlauf sagte dann etwas anderes, als gilt). **Restrisiko:** Wer eine alte Kündigung berichtigt, nach der der Kunde schon zurückkam, kündigt den heutigen Vertrag mit und legt ihn danach neu an; die Frage nennt den Tag.

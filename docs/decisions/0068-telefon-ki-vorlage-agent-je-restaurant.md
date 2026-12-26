@@ -282,7 +282,7 @@ Gilt ab `TEMPLATE_VERSION = 11` (AP-253); der Notfall-Agent ändert sich nicht. 
 
 ## Nachtrag 2026-12-26: Notfall-Agent, Fassung 2 (AP-289)
 
-**Status: vorgeschlagen, wartet auf Sirat.** Gebaut und an der Attrappe geprüft, nie am echten Retell. Gilt ab `FALLBACK_TEMPLATE_VERSION = 2`; der Bestell-Agent ändert sich nicht. Alle Sätze bleiben wörtlich.
+**Status:** angenommen (Sirat, 2026-12-26). Gebaut und an der Attrappe geprüft, nie am echten Retell. Gilt ab `FALLBACK_TEMPLATE_VERSION = 2`; der Bestell-Agent ändert sich nicht. Alle Sätze bleiben wörtlich.
 
 - **Letzter Satz.** Das Ende trägt `speak_during_execution: true` wie die Enden des Bestell-Agenten. Ohne die Einstellung legt Retell laut Doku sofort auf, und der Gast hört S15 nicht. Neue Regel `end_speaks`: Jedes Ende spricht S15 als festen Text.
 - **Keine leeren Angaben.** `tools`, `boosted_keywords`, `global_prompt` und `default_dynamic_variables` gehen nicht mehr leer mit. Die Felder sind laut Doku freiwillig; was Retell bei einem fehlenden zurückgibt, sagt sie nicht. Die Gegenprobe nimmt deshalb fehlend, `null` und leer an und meldet jeden Eintrag mit Inhalt, den flovu nicht gesendet hat.
