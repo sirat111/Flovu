@@ -79,11 +79,32 @@ export function createHaltableLoop(options: HaltableLoopOptions): HaltableLoop {
   };
 }
 
-// Anfang der Ereignisnamen einer Schleife im Protokoll: `<name>_log_failed` und `<name>_stop_timed_out` schreibt der
-// Baustein, alle uebrigen die Schleife selbst. Feste Liste, damit in keinen Text etwas aus den Daten geraet (Regel 8).
-export type PassLoopName = 'dispatch' | 'print_watch' | 'quote_cleanup' | 'retention' | 'timer';
+// Was der Baustein selbst ins Protokoll schreibt: `<name>_log_failed` und `<name>_stop_timed_out` mit festem Text, nie
+// etwas aus den Daten (Regel 8). Alle uebrigen Zeilen schreibt die Schleife.
+const LOG_TEXTS = {
+  dispatch: {
+    logFailed: 'dispatch log line could not be written',
+    stopTimedOut: 'dispatch loop stop timed out',
+  },
+  print_watch: {
+    logFailed: 'print watch log line could not be written',
+    stopTimedOut: 'print watch loop stop timed out',
+  },
+  quote_cleanup: {
+    logFailed: 'quote cleanup log line could not be written',
+    stopTimedOut: 'quote cleanup loop stop timed out',
+  },
+  retention: {
+    logFailed: 'retention log line could not be written',
+    stopTimedOut: 'retention loop stop timed out',
+  },
+  timer: {
+    logFailed: 'timer log line could not be written',
+    stopTimedOut: 'timer loop stop timed out',
+  },
+} as const;
 
-const titleOf = (name: PassLoopName): string => name.replaceAll('_', ' ');
+export type PassLoopName = keyof typeof LOG_TEXTS;
 
 export type SafeWrite = (log: FastifyBaseLogger, write: () => void) => void;
 
@@ -95,10 +116,7 @@ export function safelyFor(name: PassLoopName): SafeWrite {
       write();
     } catch {
       try {
-        log.error(
-          { event: `${name}_log_failed` },
-          `${titleOf(name)} log line could not be written`,
-        );
+        log.error({ event: `${name}_log_failed` }, LOG_TEXTS[name].logFailed);
       } catch {
         // Auch die Meldung ueber den Ausfall liess sich nicht schreiben. Ein anderes Ziel als das Log gibt es hier nicht;
         // der Takt muss trotzdem weiterlaufen.
@@ -161,7 +179,7 @@ export function createPassLoop(options: PassLoopOptions): PassLoop {
       safely(log, () =>
         log.warn(
           { event: `${name}_stop_timed_out`, close_timeout_ms: closeTimeoutMs },
-          `${titleOf(name)} loop stop timed out`,
+          LOG_TEXTS[name].stopTimedOut,
         ),
       );
     },

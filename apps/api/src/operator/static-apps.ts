@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AREA_CONSTRAINT, isApiPath, isOperatorHost, pathOf, type Area } from './host-split.js';
 
 // Ausliefern der beiden gebauten Apps, getrennt nach Rechnername. Hier und nicht neben der Restaurant-App, weil die
-// Trennung aus `host-split.ts` kommt und nur Dateien dieses Ordners sie importieren duerfen.
+// Trennung aus `host-split.ts` kommt; ausser diesem Ordner duerfen sie nur `app.ts` und `server.ts` importieren.
 
 export interface StaticAppsOptions {
   // Ordner der gebauten Staff-App; gesetzt liefert der Server sie same-origin aus (ADR 0035 Punkt 2).

@@ -176,6 +176,7 @@ const ALL: readonly Case[] = [...WITH_DEADLINE, STAFF_ACCESS, VOICE_PROVIDER];
 interface Line {
   readonly event: string;
   readonly closeTimeoutMs: unknown;
+  readonly text: unknown;
 }
 
 function capturedLog(): { readonly log: FastifyBaseLogger; readonly lines: () => Line[] } {
@@ -189,6 +190,7 @@ function capturedLog(): { readonly log: FastifyBaseLogger; readonly lines: () =>
     return {
       event: String(Reflect.get(fields, 'event')),
       closeTimeoutMs: Reflect.get(fields, 'close_timeout_ms'),
+      text: Reflect.get(fields, 'msg'),
     };
   };
   return { log: app.log, lines: () => written.map(lineOf) };
@@ -381,7 +383,13 @@ describe.each(WITH_DEADLINE)('the $name loop with a pass that hangs', (loopCase)
 
     await loop.stop();
 
-    expect(lines()).toEqual([{ event: `${loopCase.event}_stop_timed_out`, closeTimeoutMs: 1 }]);
+    expect(lines()).toEqual([
+      {
+        event: `${loopCase.event}_stop_timed_out`,
+        closeTimeoutMs: 1,
+        text: `${loopCase.event.replaceAll('_', ' ')} loop stop timed out`,
+      },
+    ]);
     release();
     await running;
     expect(ticks.scheduled()).toEqual([]);
