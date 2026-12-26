@@ -14,6 +14,7 @@ import {
 import { CallbackSheet } from './CallbackSheet';
 import { CallbackUndo } from './CallbackUndo';
 import type { CallbackTicketsView } from './use-callback-tickets';
+import { useTapPause } from './use-tap-pause';
 
 // Was die Übersicht mit den Rückruf-Zetteln tut: welches Blatt offen ist, wohin der Fokus danach geht, „Erledigt“ mit
 // „Rückgängig“. Liste und Befehl gehören der Hülle (`useCallbackTickets`), damit ein Wechsel der Ansicht nichts verliert.
@@ -131,19 +132,22 @@ function OutdatedSaid({
   );
 }
 
-// Jemand anders hat den Zettel erledigt, dessen Zeile den Fokus hatte: Er geht an das Nächste.
+// Jemand anders hat den Zettel erledigt, dessen Zeile den Fokus hatte: Er geht an das Nächste. Mit der Tastatur rollt es
+// ins Bild, sonst wäre der Fokus nicht zu sehen (WCAG 2.4.7); nach einem Tipp springt die Seite nicht weg.
 function useRowFocus(
   open: CallbackTicketsView['open'] | undefined,
   focusNext: (options?: FocusOptions) => void,
 ): (hadFocus: boolean) => void {
-  const lostRef = useRef(false);
+  const lostRef = useRef<FocusOptions | null>(null);
   useEffect(() => {
     const lost = lostRef.current;
-    lostRef.current = false;
-    if (lost) focusNext({ preventScroll: true });
+    lostRef.current = null;
+    if (lost !== null) focusNext(lost);
   }, [open, focusNext]);
   return useCallback((hadFocus: boolean) => {
-    if (hadFocus) lostRef.current = true;
+    // Die Zeile steht hier noch im Baum und hat den Fokus noch.
+    const byKeyboard = document.activeElement?.matches(':focus-visible') === true;
+    if (hadFocus) lostRef.current = { preventScroll: !byKeyboard };
   }, []);
 }
 
@@ -217,6 +221,7 @@ export function useOverviewCallbacks({
   }, [undoId, contentRef, focusNext]);
 
   const onRowGone = useRowFocus(view?.open, focusNext);
+  const pauseTaps = useTapPause();
 
   // Eine Meldung zur Zeit: Kommt eine zu einem Befehl der Übersicht, ist „Rückgängig“ vorbei.
   const commit = view?.commit;
@@ -244,6 +249,7 @@ export function useOverviewCallbacks({
               resolvedRef.current = true;
               view.resolve(live ?? sheet.ticket);
               closeSheet();
+              pauseTaps();
             }}
             onShowOrder={(order) => {
               // Erst ist dieses Blatt zu und der Fokus wieder in der Liste, dann öffnet das der Bestellung.

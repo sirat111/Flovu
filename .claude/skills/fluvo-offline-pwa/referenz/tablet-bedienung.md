@@ -9,6 +9,7 @@ Ein Blatt erscheint, während der Finger noch liegt; der zweite Tipp eines Doppe
 - **Modale Blätter nutzen `useSheetTapGuard`:** `onPointerDown` an Schleier **und** Blatt; jeder Klick-Handler (auch Schleier und kleine Knöpfe wie „× entfernen“) fragt zuerst `counts(event)`.
 - **Regel der Reihe nach:** (1) der zweite Klick einer Folge (`detail > 1`) zählt nie, vor allen Ausnahmen; (2) Tastatur (`detail 0`) zählt; (3) `pointerId < 0` zählt — Klick einer Bedienhilfe ohne Antippen; (4) `detail 1` zählt nur, wenn seit dem Einhängen ein `pointerdown` im Blatt kam. Keine Zeitsperre. Regeln 1–3 gibt es als `countsWithoutTap` — wiederverwenden, nicht nachbauen.
 - **Bewusst kein `isPrimary`-Filter und kein Abgleich der Zeiger-ID** zwischen `pointerdown` und `click`: liegt der Handballen zuerst auf oder liefert der Browser beim Klick eine andere ID, wären alle Knöpfe still tot. Dieses Aussperren wiegt schwerer als der Grenzfall „zweiter Finger berührt das Blatt“.
+- **Schließt ein Tipp ein Blatt und liegt darunter etwas zum Antippen** (Rückruf „Erledigt“): `callbacks/use-tap-pause.ts` verschluckt 500 ms lang den zweiten Tipp eines Doppeltipps. Nur fürs Schließen; ein Blatt, das aufgeht, schützt `useSheetTapGuard` ohne Zeitsperre (das Blatt des Rückrufs nutzt ihn noch nicht).
 
 ## Vorschlagslisten (`new-order/use-box-tap.ts`)
 
