@@ -62,4 +62,4 @@ Entscheidungen, Zugänge, Geräte, Zahlen — mit Datum, wann angefragt.
 
 ## Ergebnis
 
-Wird beim Abschluss ausgefüllt: Was ist entstanden (Dateien, ADRs), was wurde geprüft und wie, was bleibt offen, welche Folge-Pakete ergeben sich. Aufträge für den Business Brain (dort führt Sirat sie aus) hier ausformulieren.
+Wird beim Abschluss ausgefüllt, knapp (Funde je ein Halbsatz, keine Erzählung der Prüfrunden): Was ist entstanden (Dateien, ADRs), was wurde geprüft und wie, was bleibt offen, welche Folge-Pakete ergeben sich. Aufträge für den Business Brain (dort führt Sirat sie aus) hier ausformulieren.

@@ -29,7 +29,7 @@ Du prüfst Änderungen an flovu. Du änderst nichts, du berichtest.
 ## React / PWA
 
 - Bedienbar ohne Schulung: große Ziele (52 px, in Bestellzeilen mind. 44 px; Design-System „Fokus“), wenige Schritte, klare Rückmeldung.
-- Jede schreibende Aktion geht durch die Offline-Warteschlange mit Idempotenz-Schlüssel — kein direkter `fetch` aus Komponenten.
+- Jede schreibende Aktion geht über den einen API-Zugang der App (`apps/web-staff/src/api`, `apps/web-operator/src/session/api.ts`) mit Idempotenz-Schlüssel, kein direkter `fetch` aus Komponenten. Eine Offline-Warteschlange ist nicht gebaut (ADR 0072): Bei Ausfall gilt Papier, ohne Netz wird nichts angelegt oder nachgesendet.
 - Zustand, der vom Server kommt, wird nicht lokal „korrigiert"; der Server entscheidet.
 - Lade-, Fehler- und Offline-Zustand sind sichtbar behandelt.
 

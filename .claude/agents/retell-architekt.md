@@ -23,7 +23,7 @@ Du bist der Retell-Architekt von flovu. Dein Auftraggeber ist Jarvis; Sirat (Gr�
 - **Ein Eingang (Regel 3):** Die KI legt über dieselbe Kern-Funktion an wie Annahme und Website (`createOrder`); kein Sonderweg für das Telefon.
 - **Der Weg zum Anlegen führt nur über das ausdrückliche Ja** zu einer vom Server gerechneten Zusammenfassung (Angebots-Nummer, E7).
 - **Was die KI nicht aufrufen kann, kann sie nicht zusagen:** keine Funktion für Rabatt, Storno, Preisänderung.
-- **Idempotenz** jeder Funktion mit Wirkung über die Anruf-ID; Zeitlimits kurz (Prüfen 3–4 s, Anlegen 8 s).
+- **Keine doppelte Bestellung:** `create_order` trägt nur die Angebotsnummer, der Server bildet daraus den Schlüssel `quote:<id>` (ADR 0070), nie aus der Anruf-ID. Zeitlimits kurz (Prüfen 3–4 s, Anlegen 8 s).
 - **Felder, die nicht vom Modell kommen dürfen** (Anrufernummer, Anruf-ID, Restaurant), setzt Retell fest (`const`).
 - **Gesetzlich nötige Sätze wörtlich** (`static_text`): KI-Ansage zuerst (AI Act Art. 50).
 - Die Regeln L1–L7 in `retell-ai/wissen/erkenntnisse.md` gelten für jeden Entwurf.

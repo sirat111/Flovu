@@ -98,6 +98,7 @@ describe('session start: the hooks of this repo', () => {
   it.each([
     ['lib.mjs', '.claude/hooks/lib.mjs'],
     ['the reader of the packages', 'tools/work-packages/work-packages.mjs'],
+    ['the reader of the questions', 'tools/work-packages/questions.mjs'],
     ['the part that reads git', '.claude/hooks/lib/git.mjs'],
     ['the part that pulls', '.claude/hooks/lib/main-folder.mjs'],
     ['the part that shows the state', '.claude/hooks/lib/session-state.mjs'],

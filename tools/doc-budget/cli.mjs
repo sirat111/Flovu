@@ -1,6 +1,6 @@
 // Teil von `pnpm check`: bricht ab, sobald eine Datei über ihre Wortgrenze wächst, eine Nummer doppelt vergeben
 // ist oder die Übersicht der Arbeitspakete eine Datei nicht lesen kann. Nahe an einer Wortgrenze warnt es nur.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { duplicateNumbers } from '../numbers/numbers.mjs';
@@ -11,13 +11,13 @@ import {
   readWorkPackages,
   tableRows,
 } from '../work-packages/work-packages.mjs';
-import { checkBudgets, nearLimit } from './doc-budget.mjs';
+import { budgets, checkBudgets, nearLimit } from './doc-budget.mjs';
 
 const root = process.argv[2] ?? fileURLToPath(new URL('../..', import.meta.url));
 
 function readText(file) {
   const path = join(root, file);
-  return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
+  return statSync(path, { throwIfNoEntry: false })?.isFile() ? readFileSync(path, 'utf8') : undefined;
 }
 
 function filesBelow(dir) {
@@ -40,11 +40,12 @@ function fail(lines, advice) {
   failed = true;
 }
 
+const limits = budgets(['.claude/rules', '.claude/skills'].flatMap(filesBelow));
 fail(
-  checkBudgets(readText).map((v) =>
-    v.words === null ? `${v.file}: fehlt` : `${v.file}: ${v.words} Wörter, Grenze ${v.limit}`,
+  checkBudgets(limits, readText).map((v) =>
+    v.words === null ? `${v.name}: fehlt` : `${v.name}: ${v.words} Wörter, Grenze ${v.limit}`,
   ),
-  'Kürzen statt die Grenze anheben: Verlauf gehört in Git, hier steht nur der heutige Stand.',
+  'Kürzen statt die Grenze anheben: Verlauf gehört in Git, Einzelheiten in `referenz/` des Skills oder nach docs/entwicklung.md.',
 );
 fail(
   duplicateNumbers(NUMBERED_DIRS.flatMap(filesBelow)).map((d) => `${d.number} doppelt vergeben: ${d.files.join(' und ')}`),
@@ -67,8 +68,8 @@ fail(
     '`node tools/work-packages/convert-table.mjs` ausführen.',
 );
 
-for (const { file, words, limit } of nearLimit(readText)) {
-  console.warn(`Warnung: ${file} hat ${words} von ${limit} Wörtern (${Math.floor((words / limit) * 100)} %), bald kürzen.`);
+for (const { name, words, limit } of nearLimit(limits, readText)) {
+  console.warn(`Warnung: ${name} hat ${words} von ${limit} Wörtern (${Math.floor((words / limit) * 100)} %), bald kürzen.`);
 }
 if (failed) process.exitCode = 1;
 else process.stdout.write('Doku innerhalb der Wortgrenzen, Nummern eindeutig, Arbeitspakete lesbar.\n');

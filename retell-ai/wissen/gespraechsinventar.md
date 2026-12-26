@@ -55,7 +55,7 @@ Datensparsamkeit / liest der Server aus dem signierten `call`-Objekt (`flow/best
 | Wunschzeit | — | — | ✓ | KI erfragt; schließt die Dauer aus | Schema `requested_time` (+ `refineOneTime`) |
 | Zahlungsmöglichkeit angesagt | ✓ | ✓ | ✓ | KI liest aus Stammdatum vor (keine Zahlart je Bestellung) | FA-01 Schritt 10; ADR 0008 |
 | Notiz (freier Wunsch an Küche/Fahrer) | optional | optional | optional | KI nimmt auf, liest vor; **keine kostenpflichtigen Wünsche** | Schema `note`; FA-01 Schritt 5; L3 |
-| Idempotenz-Schlüssel | ✓ | ✓ | ✓ | Server/Retell aus der Anruf-ID | Schema `idempotency_key`; FA-01 13a; L7 |
+| Idempotenz-Schlüssel | ✓ | ✓ | ✓ | Server aus der Angebotsnummer (`quote:<id>`, ADR 0070), nie aus der Anruf-ID | FA-01 13a; L7 |
 | Summe, Liefergebühr, Mindestbestellwert | — | — | — | **nur Server**, KI liest vor, rechnet nie | Regel 5; FA-01 „Darf nicht"; Schema (`manual_total_cents` nur `staff`) |
 
 **Nie vom Modell / nie erfragen:** Anrufernummer, Anruf-ID und Restaurant (aus dem signierten `call`-Objekt),

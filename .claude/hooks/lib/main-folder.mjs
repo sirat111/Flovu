@@ -43,10 +43,10 @@ const BUSY = /Unable to create '[^']*\.lock'|cannot lock ref/;
 const OFFLINE = /unable to access|Could not (?:resolve host|read from remote)|Connection (?:refused|reset|timed out)/i;
 const IN_THE_WAY = /would (?:be overwritten by merge|lose untracked files)/;
 
-// Was die App aus dem Hauptordner lädt. Die Hooks lesen die Arbeitspakete über tools/work-packages.
+// Was die App aus dem Hauptordner lädt. Die Hooks lesen Arbeitspakete und offene Fragen über tools/work-packages.
 const LOADED = [
   ['Einstellungen', ['.claude/settings.json']],
-  ['Hooks', ['.claude/hooks/', 'tools/work-packages/work-packages.mjs']],
+  ['Hooks', ['.claude/hooks/', 'tools/work-packages/work-packages.mjs', 'tools/work-packages/questions.mjs']],
   ['Agenten', ['.claude/agents/']],
   ['Skills', ['.claude/skills/']],
   ['Befehle', ['.claude/commands/']],

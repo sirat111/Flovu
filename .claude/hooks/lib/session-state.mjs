@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGit } from './git.mjs';
+import { readQuestions } from '../../../tools/work-packages/questions.mjs';
 import { isOpen, readWorkPackages, tableRow } from '../../../tools/work-packages/work-packages.mjs';
 
 async function checkoutAt(dir) {
@@ -45,12 +46,12 @@ function conceptArtifacts(read) {
 }
 
 function openQuestions(read) {
-  const open = read('docs/open-questions.md').split(/\r?\n/).filter((l) => /^###\s/.test(l) && !/✅|erledigt|geschlossen/i.test(l));
+  const open = readQuestions(read('docs/open-questions.md')).filter((question) => question.open);
   if (!open.length) return [];
   return [
     '',
     `## Offene Fragen (${open.length}) — nicht raten, Sirat fragen`,
-    ...open.slice(0, 12).map((l) => '- ' + l.replace(/^###\s*/, '')),
+    ...open.slice(0, 12).map(({ title }) => `- ${title}`),
     ...(open.length > 12 ? [`- … und ${open.length - 12} weitere in docs/open-questions.md`] : []),
   ];
 }
