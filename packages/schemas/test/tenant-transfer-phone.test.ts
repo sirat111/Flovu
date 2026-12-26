@@ -5,7 +5,9 @@ import { checkTransferPhone, TransferPhoneSchema } from '@fluvo/schemas';
 // Annahme-Geraet nicht erreichbar ist. Sie kann ein privates Handy sein, also ein Personendatum: Eine Ablehnung nennt
 // nur einen Code, nie die Nummer. Dieselbe Nummer wie die Hauptnummer des Restaurants ist kein Ausweg und wird
 // abgelehnt — verglichen ueber den Suchschluessel, damit Leerzeichen oder die Inlandsform sie nicht verstecken.
-// Erfundene Rufnummern aus dem Bereich +49 30 23125 xxx, Mobilnummern nach dem Muster 0171 23125 20 aus phone-key.test.ts.
+// Rufnummern nur aus den Bereichen, die niemandem gehoeren (Bundesnetzagentur, Nummern fuer Medienproduktionen):
+// +49 30 23125 xxx, +49 89 99998 xxx und mobil +49 171 39200 xx. Fuer 0160, 0162 und 0163 gibt es keine; dort stehen
+// Nummern, die fuer einen Anschluss zu kurz sind.
 //
 // Durchgestellt wird auf Kosten des Restaurants: Erlaubt sind nur deutsche Mobil- (015x, 016x, 017x) und
 // Festnetznummern mit Ortsvorwahl. Sonder- und Dienstnummern und jede andere Laendervorwahl lehnt die Pruefung mit
@@ -15,7 +17,7 @@ const VALID = '+49 30 23125 301';
 const VALID_COMPACT = '+493023125302';
 
 describe('TransferPhoneSchema', () => {
-  it.each([VALID, VALID_COMPACT, '+49 171 23125 20'])('accepts %s', (phone) => {
+  it.each([VALID, VALID_COMPACT, '+49 171 39200 20'])('accepts %s', (phone) => {
     expect(TransferPhoneSchema.safeParse(phone).success).toBe(true);
   });
 
@@ -110,14 +112,14 @@ describe('checkTransferPhone', () => {
 
 describe('allowed destinations of the transfer phone', () => {
   it.each([
-    ['a mobile number 015x', '+49 151 23125 20'],
-    ['a mobile number 0160', '+49 160 23125 20'],
-    ['a mobile number 0162', '0162 23125 20'],
-    ['a mobile number 0163', '0163 23125 20'],
-    ['a mobile number 017x', '+49 171 23125 20'],
-    ['a mobile number in the national form', '0171 23125 20'],
+    ['a mobile number 015x', '+49 152 28817386'],
+    ['a mobile number 0160', '+49 160 23125'],
+    ['a mobile number 0162', '0162 23125'],
+    ['a mobile number 0163', '0163 23125'],
+    ['a mobile number 017x', '+49 171 39200 20'],
+    ['a mobile number in the national form', '0171 39200 20'],
     ['a landline number with area code', '+49 30 23125 330'],
-    ['a landline number in the national form', '089 23125 330'],
+    ['a landline number in the national form', '089 99998 330'],
     ['a landline number with the area code in brackets', '(030) 23125 330'],
   ])('accepts %s', (_label, phone) => {
     expect(TransferPhoneSchema.safeParse(phone).success).toBe(true);
@@ -132,9 +134,9 @@ describe('allowed destinations of the transfer phone', () => {
   });
 
   it('stores the accepted number as E.164', () => {
-    expect(checkTransferPhone('0171 23125 20', null)).toEqual({
+    expect(checkTransferPhone('0171 39200 20', null)).toEqual({
       ok: true,
-      transfer_phone: '+491712312520',
+      transfer_phone: '+491713920020',
     });
   });
 

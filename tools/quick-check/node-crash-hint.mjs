@@ -2,7 +2,10 @@
 // (Fehler in libuv 1.51, behoben mit nodejs/node#62561). Im Testlauf sieht das aus wie ein roter Test ohne Meldung.
 const FIXED_IN = { major: 24, minor: 16 };
 
-/** Hinweis für einen roten Lauf, wenn dieser Rechner den Fehler haben kann, sonst `undefined`. */
+/**
+ * Hinweis für einen roten Lauf, wenn dieser Rechner den Fehler haben kann, sonst `undefined`.
+ * @param {{ platform: string, version: string }} process
+ */
 export function nodeCrashHint({ platform, version }) {
   const [major, minor] = version.slice(1).split('.').map(Number);
   if (platform !== 'win32' || major !== FIXED_IN.major || minor >= FIXED_IN.minor) return undefined;

@@ -7,6 +7,7 @@
 const BEFORE_PRODUCTION =
   'Entstand vor dem Produktionsstart: Es gab keinen Server mit einer vorigen Fassung, auf die ein Rückroll hätte zurückgehen können.';
 
+/** @type {import('./migration-safety.mjs').LegacyException[]} */
 export const LEGACY_EXCEPTIONS = [
   { file: '0004_worried_the_call.sql', rule: 'new-constraint', target: 'menu_item_variants.menu_item_variants_tenant_item_id_uq', reason: BEFORE_PRODUCTION },
   { file: '0005_spotty_virginia_dare.sql', rule: 'new-constraint', target: 'order_events.order_events_tenant_id_order_id_orders_tenant_id_id_fk', reason: BEFORE_PRODUCTION },

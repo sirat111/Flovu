@@ -189,10 +189,15 @@ function safeFile(p) {
   return existsSync(abs) && statSync(abs).isFile() ? abs : null;
 }
 
+const LOCAL_NAMES = ['localhost', '127.0.0.1'];
+
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+  // Nimmt nur lokale Adressen an.
+  if (!LOCAL_NAMES.some((name) => req.headers.host === `${name}:${req.socket.localPort}`)) return void res.writeHead(403).end();
   const send = (code, type, body) => { res.writeHead(code, { 'content-type': type + '; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(body); };
   try {
+    if (!URL.canParse(req.url, 'http://localhost')) return send(400, 'text/plain', 'Adresse nicht lesbar');
+    const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/') return send(200, 'text/html', readFileSync(join(HERE, 'index.html'), 'utf8'));
     if (url.pathname === '/api/state') {
       return send(200, 'application/json', JSON.stringify({ generatedAt: new Date().toISOString(), root: ROOT, team: team(), packages: workPackages(), concept: concept(), docs: docs(), events: events(), ops: await operations() }));
@@ -207,4 +212,4 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => console.log(`flovu Cockpit läuft: http://localhost:${PORT}`));
+server.listen(PORT, '127.0.0.1', () => console.log(`flovu Cockpit läuft: http://localhost:${server.address().port}`));

@@ -134,8 +134,8 @@ describe('Fälle laden', () => {
   };
   it.each([
     [
-      'eine echte Rufnummer im Auftrag',
-      { caller: 'Du nennst deine Nummer 0171 2345678 und legst auf.' },
+      'eine Rufnummer außerhalb des erfundenen Bereichs im Auftrag',
+      { caller: 'Du nennst deine Nummer 0171 3920078 und legst auf.' },
     ],
     [
       'eine echte Postleitzahl',
@@ -196,7 +196,7 @@ describe('Fälle laden', () => {
     'Ruf an unter (030) 123 45 67.',
     'Ruf an unter 030-1234567.',
     'Ruf an unter 030–1234567.',
-    'Ruf an unter 0171\u00a02345678.',
+    'Ruf an unter 0171\u00a03920078.',
     'Ruf an unter +49 (0)30 1234567.',
     'Liefern Sie bitte nach 10115 Beispielstadt.',
   ])('nehmen keine echte Rufnummer oder Postleitzahl an (%s)', (caller) => {

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -190,6 +190,13 @@ describe('decideRuns', () => {
     it('runs for other files under docs/, tests depend on them', () => {
       expect(pr(['docs/x.csv']).check).toBe(true);
       expect(pr(['docs/konzept/oberflaechen/design-system/tokens.css']).check).toBe(true);
+    });
+
+    it('runs for the data dictionary, a test reads it', () => {
+      const dictionary = 'docs/konzept/vertraege/datenwoerterbuch.md';
+      expect(existsSync(fileURLToPath(new URL(`../../${dictionary}`, import.meta.url)))).toBe(true);
+      expect(pr([dictionary]).check).toBe(true);
+      expect(pr(['docs/roadmap.md', dictionary]).check).toBe(true);
     });
 
     it('runs for files that only contain .md in their name', () => {

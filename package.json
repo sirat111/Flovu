@@ -10,7 +10,7 @@
     "test": "vitest run --project unit --project web-staff --project web-operator",
     "test:coverage": "vitest run --coverage",
     "test:db": "vitest run --project db --project db-operator",
-    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit && tsc -p apps/web-staff/tsconfig.json --noEmit && tsc -p apps/web-operator/tsconfig.json --noEmit && tsc -p e2e/tsconfig.json --noEmit && tsc -p apps/backup/tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit && tsc -p apps/web-staff/tsconfig.json --noEmit && tsc -p apps/web-operator/tsconfig.json --noEmit && tsc -p e2e/tsconfig.json --noEmit && tsc -p apps/backup/tsconfig.json --noEmit && tsc -p tsconfig.tools.json --noEmit",
     "lint": "node --max-old-space-size=6144 ./node_modules/eslint/bin/eslint.js --concurrency=2 .",
     "depcruise": "depcruise apps packages tools/osm-streets tools/onboard-sheet tools/voice-bench --config .dependency-cruiser.cjs --exclude \"(__fixtures__|/dist/)\"",
     "format": "prettier --write .",

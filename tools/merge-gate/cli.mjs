@@ -12,7 +12,10 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { decideRuns, gateVerdict } from './merge-gate.mjs';
 
-/** Git mit festen Argumenten im Arbeitsverzeichnis; undefined, wenn der Aufruf scheitert. */
+/**
+ * Git mit festen Argumenten im Arbeitsverzeichnis; undefined, wenn der Aufruf scheitert.
+ * @param {string[]} args
+ */
 function git(args) {
   const result = spawnSync('git', args, { encoding: 'utf8' });
   return result.error === undefined && result.status === 0 ? result.stdout : undefined;

@@ -8,6 +8,8 @@ export const GIT_ENV = { LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE:
 /**
  * Ausgabe eines lesenden Git-Befehls oder null, wenn er scheitert. Nimmt keine Sperre: Unter Windows endet Git mit dem
  * Hook, und eine Sperrdatei bliebe dann im Ordner liegen.
+ * @param {string} folder
+ * @param {...string} args
  */
 export async function readGit(folder, ...args) {
   try {

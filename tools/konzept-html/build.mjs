@@ -16,6 +16,7 @@ const docs = [
   ["ADR 0014 · Vorgehen", "docs/decisions/0014-vorgehen-durchstich-spur.md"],
 ].filter(([, p]) => existsSync(resolve(root, p)));
 
+/** @param {string} s */
 const esc = (s) => s.replace(/<\/script/gi, "<\/script");
 const sections = docs
   .map(([title, p], i) => `<script type="text/markdown" id="md${i}" data-title="${title}" data-path="${p}">\n${esc(readFileSync(resolve(root, p), "utf8"))}\n</script>`)

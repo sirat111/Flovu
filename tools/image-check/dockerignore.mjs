@@ -5,6 +5,7 @@
 // Leerzeilen. Nicht abgedeckt: Maskieren mit `\`, führendes `/` oder `./`, `..`, Windows-Trenner und
 // `[!…]`-Negation — die .dockerignore von fluvo nutzt nichts davon.
 
+/** @param {string} glob */
 function globToRegExp(glob) {
   let source = '';
   for (let i = 0; i < glob.length; i += 1) {
@@ -28,7 +29,10 @@ function globToRegExp(glob) {
   return new RegExp(`^${source}$`);
 }
 
-/** Regeln in Reihenfolge: `{ free, pattern }`. */
+/**
+ * Regeln in Reihenfolge: `{ free, pattern }`.
+ * @param {string} text
+ */
 export function parseDockerignore(text) {
   return text
     .split(/\r?\n/)
@@ -40,7 +44,11 @@ export function parseDockerignore(text) {
     });
 }
 
-/** Gelangt die Datei (Pfad relativ zum Bau-Kontext, mit `/`) in den Bau? */
+/**
+ * Gelangt die Datei (Pfad relativ zum Bau-Kontext, mit `/`) in den Bau?
+ * @param {{ free: boolean, pattern: RegExp }[]} rules
+ * @param {string} path
+ */
 export function isSentToBuild(rules, path) {
   const segments = path.split('/');
   const candidates = segments.map((_, i) => segments.slice(0, i + 1).join('/'));

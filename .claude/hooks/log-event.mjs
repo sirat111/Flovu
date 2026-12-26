@@ -5,9 +5,14 @@ import { readInput, relPath, logEvent } from './lib.mjs';
 const input = readInput();
 const ev = input.hook_event_name;
 const t = input.tool_input || {};
+/**
+ * @param {string | undefined} s
+ * @param {number} n
+ */
 const short = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 // Geheimnisse und der Business Brain haben im Log nichts verloren.
+/** @param {string | undefined} cmd */
 const safeCmd = (cmd) =>
   short(cmd, 160)
     .replace(/((?:key|token|secret|password|passwd)\w*\s*[=:]\s*)\S+/gi, '$1***')
@@ -36,7 +41,7 @@ switch (ev) {
     logEvent(input, { event: 'tool_failed', tool: input.tool_name, file: t.file_path ? relPath(input, t.file_path) : undefined });
     break;
   case 'PostToolUse': {
-    const tool = input.tool_name;
+    const tool = /** @type {string} */ (input.tool_name);
     if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(tool)) {
       logEvent(input, { event: 'file_changed', tool, file: relPath(input, t.file_path) });
     } else if (/^(Bash|PowerShell)$/.test(tool)) {

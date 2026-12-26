@@ -2,6 +2,10 @@
 // neue Zeile behauptet seine Entscheidung. Ob das stimmt, weiß nur er; deshalb wird zitiert, nicht bewertet.
 // Freigaben („angesagt“, „Freigabe“, „Vorführung“) stehen in jedem Arbeitspaket und zählen dort nicht, in ADRs und Fragen schon.
 
+/**
+ * @import { Change, Question } from './branch.mjs'
+ * @typedef {{ line: string, heading: string, sentence: string }} Entry
+ */
 const QUESTIONS = /^docs\/open-questions[^/]*\.md$/;
 const ADRS = /^docs\/decisions\//;
 const PACKAGES = /^docs\/arbeitspakete\//;
@@ -45,7 +49,10 @@ const OPEN_ITEM = /^\s*[-*] \[ \]/;
 
 const MAX_QUOTE = 240;
 
-/** Nur der Text: ohne Fettung, Aufzählungszeichen und Linkziele, damit Umformatieren nicht als neu gilt. */
+/**
+ * Nur der Text: ohne Fettung, Aufzählungszeichen und Linkziele, damit Umformatieren nicht als neu gilt.
+ * @param {string} line
+ */
 const plain = (line) =>
   line
     .replace(/\]\([^)]*\)/g, ']')
@@ -55,25 +62,45 @@ const plain = (line) =>
     .trim();
 /** Eine Zeile ist in der Doku oft ein ganzer Absatz; gemeldet wird nur der Satz. Ein Datum beendet keinen. */
 const SENTENCE_END = new RegExp(String.raw`(?<=[.!])(?<!\d\.\d{1,2}\.)\s+(?!${MONTH})|\s\|\s`);
+/** @param {string} line */
 const sentences = (line) => plain(line).split(SENTENCE_END);
+/** @param {string} text */
 const quote = (text) => `„${text.length > MAX_QUOTE ? `${text.slice(0, MAX_QUOTE)}…` : text}“`;
 
 /** In ADRs steht sein Name oft ohne Datum hinter dem Satz. */
 const SIGNED = /\(Sirat(?:\)|: „)/;
-/** Sein Name mit Datum; in Arbeitspaketen nicht, wo er nur etwas freigibt. */
+/**
+ * Sein Name mit Datum; in Arbeitspaketen nicht, wo er nur etwas freigibt.
+ * @param {Entry} entry
+ * @param {string} path
+ */
 function isDated({ sentence }, path) {
   const mayApprove = PACKAGES.test(path) && !DECISION.test(sentence);
   return sentence.split('; ').some((part) => NAMED.test(mayApprove ? part.replace(APPROVAL_LINE, '').replace(APPROVAL, '') : part));
 }
+/**
+ * @param {string} sentence
+ * @param {string} path
+ */
 const isDone = (sentence, path) => ACCEPTED.test(sentence) || DECIDED.test(sentence) || (ADRS.test(path) && SIGNED.test(sentence)) || (QUESTIONS.test(path) && ANSWER.test(sentence));
-/** Ein offenes Kästchen ohne Name und Datum ist nur ein Vorhaben. */
+/**
+ * Ein offenes Kästchen ohne Name und Datum ist nur ein Vorhaben.
+ * @param {Entry} entry
+ * @param {string} path
+ */
 const isClaim = (entry, path) => isDated(entry, path) || (!OPEN_ITEM.test(entry.line) && isDone(entry.sentence, path));
 
 const FORMULA = new RegExp(String.raw`\([^)]*\)|${DATE}|\b(?:Status|Entscheidung|Antwort\w*|Entschieden|angenommen|beantwortet|Sirats?|hat|am|vom|von|durch|des|Nachtrags?)\b`, 'gi');
-/** „Status: angenommen (Sirat, …)“ steht in vielen ADRs; was entschieden ist, sagt nur die Überschrift darüber. */
+/**
+ * „Status: angenommen (Sirat, …)“ steht in vielen ADRs; was entschieden ist, sagt nur die Überschrift darüber.
+ * @param {string} sentence
+ */
 const isFormula = (sentence) => (sentence.replace(FORMULA, ' ').match(/\p{L}{2,}/gu) ?? []).length < 3;
 
-/** Jeder Satz mit der Überschrift, die in derselben Stelle über ihm steht. */
+/**
+ * Jeder Satz mit der Überschrift, die in derselben Stelle über ihm steht.
+ * @param {string[]} lines
+ */
 function* sentencesUnder(lines) {
   let heading = '';
   for (const line of lines) {
@@ -82,9 +109,17 @@ function* sentencesUnder(lines) {
   }
 }
 
+/**
+ * @param {Change[]} changes
+ * @param {Set<string>} reported
+ */
 function newDecisions(changes, reported) {
   // Was schon anderswo als Entscheidung dastand, ist verschoben, nicht neu. Eine Formel aber nur mit ihrer Überschrift oder
   // an Ort und Stelle: Sonst deckt der ADR, der abgelöst wird, den neuen.
+  /**
+   * @param {number} index
+   * @param {Entry} entry
+   */
   const key = (index, { heading, sentence }) => (isFormula(sentence) ? `${heading || index}\n${sentence}` : sentence);
   const known = new Set();
   for (const [index, { path, removed }] of changes.entries()) {
@@ -106,19 +141,31 @@ function newDecisions(changes, reported) {
   return found;
 }
 
-const numberOf = ({ text }) => /^Q\d+/.exec(text)[0];
+/** @param {Question} question */
+const numberOf = ({ text }) => /** @type {RegExpExecArray} */ (/^Q\d+/.exec(text))[0];
+/** @param {Question} question */
 const titleOf = ({ text }) =>
   text
     .replace(/^Q\d+\s*[·:–—-]?\s*/, '')
     .replace(/[\s(—-]*\**(?:✅|(?:teilweise )?beantwortet\b).*$/, '')
     .trim();
+/** @param {Question} question */
 const isOpen = ({ path, text }) => !ANSWERED_PLACE.test(path) && !ANSWERED_MARK.test(text);
 
+/** @param {string} title */
 const words = (title) => new Set(title.toLowerCase().match(/\p{L}{5,}/gu));
-/** Umformuliert ist eine Frage nur, wenn ein Wort bleibt; sonst steht unter ihrer Nummer eine andere. */
+/**
+ * Umformuliert ist eine Frage nur, wenn ein Wort bleibt; sonst steht unter ihrer Nummer eine andere.
+ * @param {Question} before
+ * @param {Question} after
+ */
 const isReworded = (before, after) => numberOf(before) === numberOf(after) && !words(titleOf(before)).isDisjointFrom(words(titleOf(after)));
 
-/** Fragen, die vorher offen waren und es nicht mehr sind. Neue Nummer, neue Überschrift oder neuer Ort zählen nicht. */
+/**
+ * Fragen, die vorher offen waren und es nicht mehr sind. Neue Nummer, neue Überschrift oder neuer Ort zählen nicht.
+ * @param {Question[]} before
+ * @param {Question[]} after
+ */
 function closedQuestions(before, after) {
   const openBefore = before.filter(isOpen);
   const known = new Set(openBefore.map(titleOf));
@@ -131,6 +178,7 @@ function closedQuestions(before, after) {
 /**
  * Alle Stellen als `{ path, text }`. `questionsBefore` und `questionsAfter` sind die Überschriften der Fragen auf `main`
  * und im Zweig, `changes` die geänderten Dateien (branch.mjs).
+ * @param {{ questionsBefore: Question[], questionsAfter: Question[], changes: Change[] }} input
  */
 export function decisionClaims({ questionsBefore, questionsAfter, changes }) {
   const reported = new Set();

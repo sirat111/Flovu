@@ -11,8 +11,24 @@ export const MIN_REASON_LENGTH = 20;
 // Migration selbst, direkt über der Anweisung: Dort fällt sie im Review auf.
 export const LAST_LEGACY_MIGRATION = 73;
 
+/**
+ * @typedef {{ t: 'comment' | 'string' | 'name' | 'dollar' | 'word' | 'num' | 'op', v: string, line: number }} Token
+ * @typedef {{ name: string, schema: string | null, key: string }} Ref
+ * @typedef {{ kind: string | undefined, expr: Token[], unique?: boolean }} Constraint
+ * @typedef {Map<string, Constraint>} Constraints
+ * @typedef {{ line: number, rule: string, reason: string }} Marker
+ * @typedef {{ line: number, rule: string, target: string, marker?: Marker, unused?: undefined }} Finding
+ * @typedef {{ file: string, rule: string, target: string, reason: string }} LegacyException
+ * @typedef {{
+ *   kind: 'unused-marker' | 'risk' | 'weak-reason' | 'late-exception' | 'stale-exception', file: string,
+ *   rule: string, line?: number, target?: string
+ * }} Violation
+ * @param {string} first
+ * @param {string} second
+ */
 const TWO_STEPS = (first, second) => `Erste Auslieferung: ${first} Zweite Auslieferung: ${second}`;
 
+/** @type {Record<string, { title: string, why: string, safe: string }>} */
 export const RULES = {
   'drop-object': {
     title: 'Objekt entfernt',
@@ -138,14 +154,28 @@ const WORD_START = /[A-Za-z_\u0080-\uffff]/;
 const WORD_PART = /[A-Za-z0-9_$\u0080-\uffff]/;
 const DOLLAR_OPEN = /\$(?:[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*)?\$/y;
 
+/**
+ * @param {string} text
+ * @param {number} [firstLine]
+ */
 export function tokenize(text, firstLine = 1) {
+  /** @type {Token[]} */
   const tokens = [];
   let line = firstLine;
   let i = 0;
+  /**
+   * @param {number} from
+   * @param {number} to
+   */
   const countLines = (from, to) => {
     for (let k = from; k < to; k += 1) if (text[k] === '\n') line += 1;
   };
   // Liest bis zum schließenden Zeichen; ein doppeltes steht für das Zeichen selbst.
+  /**
+   * @param {number} start
+   * @param {string} quote
+   * @param {boolean} backslash
+   */
   const readQuoted = (start, quote, backslash) => {
     let value = '';
     let k = start;
@@ -242,9 +272,13 @@ export function tokenize(text, firstLine = 1) {
 }
 
 // Anweisungen bis zum Semikolon; die Kommentare davor gehören zur folgenden Anweisung.
+/** @param {Token[]} tokens */
 function splitStatements(tokens) {
+  /** @type {{ lead: Token[], tokens: Token[] }[]} */
   const statements = [];
+  /** @type {Token[]} */
   let lead = [];
+  /** @type {Token[]} */
   let body = [];
   const flush = () => {
     if (body.length > 0 || lead.length > 0) statements.push({ lead, tokens: body });
@@ -266,6 +300,7 @@ function splitStatements(tokens) {
 // ---------------------------------------------------------------------------------------------------------
 
 class Cursor {
+  /** @param {Token[]} tokens */
   constructor(tokens) {
     this.tokens = tokens;
     this.i = 0;
@@ -273,23 +308,34 @@ class Cursor {
   get done() {
     return this.i >= this.tokens.length;
   }
+  /** @returns {Token | undefined} */
   peek(offset = 0) {
     return this.tokens[this.i + offset];
   }
+  /**
+   * @param {string} word
+   * @param {number} [offset]
+   */
   isWord(word, offset = 0) {
     const token = this.peek(offset);
     return token !== undefined && token.t === 'word' && token.v === word;
   }
+  /**
+   * @param {string} op
+   * @param {number} [offset]
+   */
   isOp(op, offset = 0) {
     const token = this.peek(offset);
     return token !== undefined && token.t === 'op' && token.v === op;
   }
   // Isst die Wortfolge ganz oder gar nicht.
+  /** @param {...string} words */
   eat(...words) {
     if (!words.every((word, k) => this.isWord(word, k))) return false;
     this.i += words.length;
     return true;
   }
+  /** @param {string} op */
   eatOp(op) {
     if (!this.isOp(op)) return false;
     this.i += 1;
@@ -302,6 +348,7 @@ class Cursor {
     return token.v;
   }
   // Ein Name, auch mit Schema davor. `public` ist das Standard-Schema und fällt aus dem Schlüssel.
+  /** @returns {Ref | undefined} */
   name() {
     const parts = [];
     for (;;) {
@@ -340,7 +387,12 @@ class Cursor {
   }
 }
 
+/**
+ * @param {Token[]} tokens
+ * @param {string} [separator]
+ */
 function splitTopLevel(tokens, separator = ',') {
+  /** @type {Token[][]} */
   const parts = [[]];
   let depth = 0;
   for (const token of tokens) {
@@ -353,7 +405,12 @@ function splitTopLevel(tokens, separator = ',') {
 }
 
 // Teilt an einem Wort außerhalb jeder Klammer, etwa an „or“.
+/**
+ * @param {Token[]} tokens
+ * @param {string} word
+ */
 function splitTopLevelAt(tokens, word) {
+  /** @type {Token[][]} */
   const parts = [[]];
   let depth = 0;
   for (const token of tokens) {
@@ -366,6 +423,7 @@ function splitTopLevelAt(tokens, word) {
 }
 
 // Nimmt Klammern ab, die den ganzen Ausdruck umschließen.
+/** @param {Token[]} tokens */
 function unwrap(tokens) {
   let current = tokens;
   for (;;) {
@@ -377,6 +435,7 @@ function unwrap(tokens) {
 }
 
 // Die Wörter außerhalb jeder Klammer, als ein Text: für Wortfolgen wie „not null“.
+/** @param {Token[]} tokens */
 function topLevelWords(tokens) {
   const words = [];
   let depth = 0;
@@ -416,6 +475,7 @@ const HARMLESS_STATEMENTS = new Set([
 ]);
 const SERIAL_TYPES = new Set(['serial', 'serial4', 'bigserial', 'serial8', 'smallserial', 'serial2']);
 // Arten, deren Namen sich in PostgreSQL einen Namensraum teilen.
+/** @type {Record<string, string>} */
 const NAMESPACE = {
   table: 'relation',
   view: 'relation',
@@ -449,22 +509,35 @@ const NULL_KEEPING_FUNCTIONS = new Set([
 
 class Scan {
   // `constraints`: benannte Regeln aus früheren Migrationen, `tabelle.name` → `{ kind, expr }`.
+  /** @param {Constraints} [constraints] */
   constructor(constraints = new Map()) {
     this.constraints = constraints;
+    /** @type {Constraints} */
     this.dropped = new Map();
+    /** @type {Finding[]} */
     this.findings = [];
+    /** @type {Map<string, { temp: boolean }>} */
     this.newTables = new Map();
+    /** @type {Map<string, string>} */
     this.newObjects = new Map();
+    /** @type {Map<string, boolean>} */
     this.newColumns = new Map();
+    /** @type {Map<string, string>} */
     this.newDefaults = new Map();
+    /** @type {Set<string>} */
     this.liftedRls = new Set();
     this.line = 1;
   }
 
+  /**
+   * @param {string} rule
+   * @param {string} target
+   */
   report(rule, target) {
     this.findings.push({ line: this.line, rule, target });
   }
 
+  /** @param {Ref} ref */
   isNewTable(ref) {
     const entry = this.newTables.get(ref.key);
     if (entry === undefined) return false;
@@ -472,6 +545,11 @@ class Scan {
     return !(entry.temp && ref.schema !== null && ref.schema !== 'pg_temp');
   }
 
+  /**
+   * @param {Token[]} tokens
+   * @param {boolean} embedded
+   * @returns {void}
+   */
   statement(tokens, embedded) {
     if (tokens.length === 0) return;
     const c = new Cursor(tokens);
@@ -500,6 +578,7 @@ class Scan {
     }
   }
 
+  /** @param {Cursor} c */
   create(c) {
     const replace = c.eat('or', 'replace');
     let unique = false;
@@ -564,6 +643,10 @@ class Scan {
     this.report('unknown', `create ${kind ?? '?'}`);
   }
 
+  /**
+   * @param {Cursor} c
+   * @param {boolean} unique
+   */
   createIndex(c, unique) {
     c.eat('concurrently');
     const guarded = c.eat('if', 'not', 'exists');
@@ -584,11 +667,20 @@ class Scan {
 
   // Eine UNIQUE- oder Fremdschlüssel-Regel greift nicht, solange eine ihrer Spalten leer ist. Ist eine davon
   // in dieser Migration neu, ohne Vorgabewert und nicht Pflicht, lässt die vorige Fassung sie leer.
+  /**
+   * @param {Ref} table
+   * @param {string[]} columns
+   */
   hasOptionalNewColumn(table, columns) {
     return columns.some((column) => this.newColumns.get(`${table.key}.${column}`) === true);
   }
 
   // Merkt sich eine benannte Regel für spätere Migrationen und liefert sie.
+  /**
+   * @param {Ref} table
+   * @param {string | undefined} label
+   * @param {Cursor} a
+   */
   remember(table, label, a) {
     const kind = a.word();
     const definition = { kind, expr: kind === 'check' ? (a.group() ?? []) : [] };
@@ -598,6 +690,10 @@ class Scan {
 
   // Wahr, wenn der CHECK eine Spalte dieser Migration auf eine Liste festlegt, die ihren festen Vorgabewert
   // enthält: Die vorige Fassung schreibt die Spalte nicht und bekommt genau diesen Wert.
+  /**
+   * @param {Ref} table
+   * @param {Token[]} expr
+   */
   allowsNewDefault(table, expr) {
     const list = valueList(expr);
     if (list === undefined) return false;
@@ -608,6 +704,10 @@ class Scan {
   // Wahr, wenn der CHECK nur Spalten liest, die diese Migration neu, ohne Vorgabewert und nicht als Pflicht
   // anlegt, und nichts enthält, das aus einem leeren Wert ein „falsch“ machen kann. Die vorige Fassung lässt
   // diese Spalten leer; das Ergebnis ist dann unbestimmt, und ein CHECK weist nur „falsch“ ab.
+  /**
+   * @param {Ref} table
+   * @param {Token[]} expr
+   */
   readsOnlyOptionalNewColumns(table, expr) {
     // `neue_spalte is null or …`: Ist die Spalte leer, ist das Ganze wahr, gleich was danach steht.
     const guarded = splitTopLevelAt(unwrap(expr), 'or').some((part) => {
@@ -640,6 +740,7 @@ class Scan {
     return columns > 0;
   }
 
+  /** @param {Cursor} c */
   alter(c) {
     const kind = c.word();
     if (kind === 'table') return this.alterTable(c);
@@ -665,6 +766,7 @@ class Scan {
     this.report('unknown', `alter ${kind ?? '?'}`);
   }
 
+  /** @param {Cursor} c */
   alterTable(c) {
     c.eat('if', 'exists');
     c.eat('only');
@@ -696,8 +798,15 @@ class Scan {
     for (const action of splitTopLevel(c.rest())) this.tableAction(table, isNew, new Cursor(action));
   }
 
+  /**
+   * @param {Ref} table
+   * @param {boolean} isNew
+   * @param {Cursor} a
+   * @returns {void}
+   */
   tableAction(table, isNew, a) {
     const t = table.key;
+    /** @param {string} what */
     const unknown = (what) => {
       if (!isNew) this.report('unknown', `alter table ${t} ${what}`);
     };
@@ -748,6 +857,7 @@ class Scan {
       if (a.eat('type') || a.eat('set', 'data', 'type')) return this.report('column-type', id);
       return unknown('alter column');
     }
+    /** @param {string[]} verb */
     const rls = (verb) => a.eat(...verb, 'row', 'level', 'security');
     if (rls(['disable'])) return void this.liftedRls.add(`enable:${t}`);
     if (rls(['no', 'force'])) return void this.liftedRls.add(`force:${t}`);
@@ -761,6 +871,11 @@ class Scan {
     unknown(a.word() ?? '?');
   }
 
+  /**
+   * @param {Ref} table
+   * @param {boolean} isNew
+   * @param {Cursor} a
+   */
   addColumn(table, isNew, a) {
     a.eat('column');
     // Mit „IF NOT EXISTS“ kann es die Spalte schon geben; sie gilt dann nicht als neu.
@@ -797,6 +912,11 @@ class Scan {
     else if (ownChecks.some((expr) => !this.readsOnlyOptionalNewColumns(table, expr))) this.report('new-constraint', id);
   }
 
+  /**
+   * @param {Ref} table
+   * @param {boolean} isNew
+   * @param {Cursor} a
+   */
   addConstraint(table, isNew, a) {
     let label;
     if (a.eat('constraint')) label = a.name()?.name;
@@ -820,6 +940,7 @@ class Scan {
     if (!harmless) this.report('new-constraint', target);
   }
 
+  /** @param {Cursor} c */
   drop(c) {
     let kind = c.word();
     if (kind === 'materialized' || kind === 'foreign') kind = c.word();
@@ -852,6 +973,12 @@ class Scan {
   }
 
   // Wahr, wenn diese Migration das Objekt selbst angelegt hat; es gilt danach nicht mehr als neu.
+  /**
+   * @param {string} kind
+   * @param {string | undefined} namespace
+   * @param {Ref} ref
+   * @param {string | undefined} args
+   */
   dropsOwn(kind, namespace, ref, args) {
     if (kind === 'table') {
       if (!this.isNewTable(ref)) return false;
@@ -868,6 +995,7 @@ class Scan {
     return true;
   }
 
+  /** @param {Cursor} c */
   revoke(c) {
     while (!c.done && !c.isWord('on') && !c.isWord('from')) {
       if (c.isOp('(')) c.group();
@@ -892,7 +1020,7 @@ class Scan {
       const args = c.isOp('(') ? signature(c.group()) : undefined;
       if (kind === 'table') {
         if (!this.isNewTable(ref)) this.report('revoke', ref.key);
-      } else if (NAMESPACE[kind] === 'routine') {
+      } else if (NAMESPACE[/** @type {string} */ (kind)] === 'routine') {
         const created = this.newObjects.get(`routine:${ref.key}`);
         if (created === undefined || (args !== undefined && args !== created)) this.report('revoke', ref.key);
       } else this.report('revoke', `(${kind} ${ref.key})`);
@@ -900,6 +1028,7 @@ class Scan {
     }
   }
 
+  /** @param {Cursor} c */
   doBlock(c) {
     const body = c.tokens.find((token) => token.t === 'dollar' || token.t === 'string');
     if (body === undefined) return this.report('unknown', 'do');
@@ -907,6 +1036,7 @@ class Scan {
   }
 
   // PL/pgSQL: Eine Anweisung beginnt nach einem Semikolon oder nach THEN, ELSE, LOOP und BEGIN.
+  /** @param {Token[]} tokens */
   embedded(tokens) {
     for (const { tokens: fragment } of splitStatements(tokens)) {
       fragment.forEach((token, index) => {
@@ -923,6 +1053,7 @@ class Scan {
     }
   }
 
+  /** @param {Cursor} c */
   execute(c) {
     const sql = c.peek();
     const after = c.peek(1);
@@ -939,6 +1070,7 @@ class Scan {
 
 // Liest einen CHECK, der genau eine Spalte auf eine feste Liste von Werten festlegt: `spalte in ('a', 'b')`
 // oder `spalte = 'a'`. Alles andere, auch dieselbe Liste mit einem Zusatz, ist keine solche Liste.
+/** @param {Token[]} expr */
 function valueList(expr) {
   const c = new Cursor(unwrap(expr));
   const column = c.name();
@@ -959,6 +1091,10 @@ function valueList(expr) {
 }
 
 // Wahr, wenn die neue Regel dieselbe Spalte auf eine Liste festlegt, die alle bisherigen Werte enthält.
+/**
+ * @param {Constraint | undefined} old
+ * @param {Token[]} expr
+ */
 function widensValueList(old, expr) {
   if (old === undefined || old.kind !== 'check') return false;
   const before = valueList(old.expr);
@@ -973,6 +1109,7 @@ const NEVER_EMPTY_WORDS = new Set(['true', 'false', 'current_timestamp', 'curren
 // Der Vorgabewert einer neuen Spalte, wenn er sicher nie leer ist: eine Zeichenkette (ihr Text), sonst `true` für
 // Zahl, Wahrheitswert oder eine der Zeit- und Zufallsfunktionen. `undefined` bei jedem anderen Ausdruck: Der könnte
 // leer ausfallen, und dann scheitert die vorige Fassung an NOT NULL.
+/** @param {Token[]} tokens */
 function fixedDefault(tokens) {
   let depth = 0;
   let at = -1;
@@ -993,11 +1130,13 @@ function fixedDefault(tokens) {
   return value.t === 'num' || (value.t === 'word' && NEVER_EMPTY_WORDS.has(value.v)) ? true : undefined;
 }
 
+/** @param {Token[] | undefined} group */
 function signature(group) {
   return (group ?? []).map((token) => token.v).join(' ');
 }
 
 // Spalten einer Liste, die nur aus einem Namen bestehen (kein Ausdruck).
+/** @param {Token[]} group */
 function simpleColumns(group) {
   return splitTopLevel(group)
     .filter(
@@ -1013,7 +1152,9 @@ function simpleColumns(group) {
 
 const MARKER_LINE = new RegExp(`^[\\s*]*${MARKER}\\b[ \\t]*([a-z-]*)[ \\t]*:?(.*)$`, 'i');
 
+/** @param {Token[]} lead */
 function markersOf(lead) {
+  /** @type {Marker[]} */
   const markers = [];
   for (const comment of lead) {
     comment.v.split('\n').forEach((text, offset) => {
@@ -1024,15 +1165,23 @@ function markersOf(lead) {
   return markers;
 }
 
+/** @param {unknown} reason */
 export function isReason(reason) {
   if (typeof reason !== 'string') return false;
   const trimmed = reason.trim();
   return trimmed.length >= MIN_REASON_LENGTH && (trimmed.match(/\p{L}{2,}/gu) ?? []).length >= 3;
 }
 
+/**
+ * @param {string} text
+ * @param {Constraints} constraints
+ * @returns {(Finding | Marker & { unused: true })[]}
+ */
 function scan(text, constraints) {
   const run = new Scan(constraints);
+  /** @type {(Finding | Marker & { unused: true })[]} */
   const findings = [];
+  /** @type {Marker[]} */
   const unusedMarkers = [];
   for (const { lead, tokens } of splitStatements(tokenize(text))) {
     const from = run.findings.length;
@@ -1046,7 +1195,7 @@ function scan(text, constraints) {
     for (const marker of markers) {
       if (!own.some((finding) => finding.rule === marker.rule)) unusedMarkers.push(marker);
     }
-    findings.push(...unusedMarkers.splice(0).map((marker) => ({ unused: true, ...marker })));
+    findings.push(...unusedMarkers.splice(0).map((marker) => ({ unused: /** @type {const} */ (true), ...marker })));
   }
   return findings;
 }
@@ -1054,6 +1203,8 @@ function scan(text, constraints) {
 /**
  * Jede Stelle einer Migration, die die vorige Fassung brechen kann: `{ line, rule, target }`. `constraints`
  * trägt die benannten Regeln von einer Migration zur nächsten und wird dabei fortgeschrieben.
+ * @param {string} text
+ * @param {Constraints} [constraints]
  */
 export function scanMigration(text, constraints = new Map()) {
   return scan(text, constraints)
@@ -1061,13 +1212,17 @@ export function scanMigration(text, constraints = new Map()) {
     .map(({ line, rule, target }) => ({ line, rule, target }));
 }
 
+/** @param {string} file */
 const numberOf = (file) => Number.parseInt(file.slice(0, 4), 10);
 
 /**
  * Prüft alle Migrationen. `files`: `{ file, text }`; `legacy`: `{ file, rule, target, reason }` für Migrationen
  * bis `LAST_LEGACY_MIGRATION`. Liefert die Verstöße; leer heißt: alles nur hinzufügend oder begründet.
+ * @param {{ file: string, text: string }[]} files
+ * @param {LegacyException[]} legacy
  */
 export function checkMigrations(files, legacy) {
+  /** @type {Violation[]} */
   const violations = [];
   const used = new Set();
   const constraints = new Map();
@@ -1096,6 +1251,7 @@ export function checkMigrations(files, legacy) {
   return violations;
 }
 
+/** @param {Violation} violation */
 export function describeViolation(violation) {
   const { kind, file, line, rule, target } = violation;
   const where = `${MIGRATIONS_DIR}/${file}${line === undefined ? '' : `:${line}`}`;

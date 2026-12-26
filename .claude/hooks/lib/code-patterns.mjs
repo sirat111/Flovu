@@ -19,6 +19,7 @@ const MAX_CALL_LINES = 8;
 // ruhig bleiben.
 const pii = new Set(PII_NAMES.map((name) => name.replace(/[_-]/g, '')));
 
+/** @param {string} name */
 function isPiiName(name) {
   return (
     pii.has(name) ||
@@ -27,6 +28,7 @@ function isPiiName(name) {
   );
 }
 
+/** @param {string} text */
 function hasPiiName(text) {
   // `Math.floor(…)` rundet Dauern und ist kein Stockwerk.
   const words = text.replace(/\bMath\.floor\b/g, '').match(/[A-Za-z0-9_$]+/g) ?? [];
@@ -43,6 +45,11 @@ function hasPiiName(text) {
 
 // Sucht ab der öffnenden Klammer die passende schließende, höchstens MAX_CALL_LINES Zeilen weiter. Klammern in
 // Strings und Kommentaren zählen nicht.
+/**
+ * @param {string[]} lines
+ * @param {number} lineIndex
+ * @param {number} openIndex
+ */
 function callEnd(lines, lineIndex, openIndex) {
   let depth = 0;
   let quote = null;
@@ -83,7 +90,9 @@ function callEnd(lines, lineIndex, openIndex) {
 // `code` heraus, weil konstanter Text keine Personendaten zur Laufzeit trägt (`'change_order_note_failed'`);
 // erhalten bleiben Ausdrücke in `${…}` und Strings als Objektschlüssel. Platzhalter zählen nur in den direkten
 // Argumenten, also im Meldungstext, nicht in Feldwerten wie `event: \`voice.${kind}\``.
+/** @param {string} text */
 function analyzeArgs(text) {
+  /** @type {string[]} */
   const stack = [];
   let code = '';
   let templateValue = false;
@@ -129,6 +138,10 @@ const PII_HINT =
   'Nur IDs loggen (rules/security.md). Falls unbedenklich: Kommentar "fluvo-pii-ok: <Grund>" in den Aufruf.';
 const ERROR_MESSAGE = /\b(e|err|error|\w+(Err|Error))\.message\b/;
 
+/**
+ * @param {string} args
+ * @param {boolean} isLog
+ */
 function piiReason(args, isLog) {
   const { code, templateValue, formatValue } = analyzeArgs(args);
   if (hasPiiName(code)) {
@@ -145,7 +158,13 @@ function piiReason(args, isLog) {
   return null;
 }
 
+/**
+ * @typedef {{ line: number, endLine: number, reason: string }} CodeFinding
+ * @param {string[]} lines
+ * @returns {CodeFinding[]}
+ */
 function piiFindings(lines) {
+  /** @type {Map<number, { endLine: number, reason: string }>} */
   const found = new Map();
   lines.forEach((line, i) => {
     for (const match of line.matchAll(LOG_CALL)) {
@@ -168,6 +187,10 @@ function piiFindings(lines) {
   return [...found].map(([line, finding]) => ({ line, ...finding }));
 }
 
+/**
+ * @param {string[]} lines
+ * @returns {CodeFinding[]}
+ */
 function consoleFindings(lines) {
   return lines.flatMap((text, i) => {
     const method = /^\s*console\.(log|debug|info)\s*\(/.exec(text)?.[1];
@@ -178,6 +201,10 @@ function consoleFindings(lines) {
 
 const FLOAT_MONEY = /\b(price|total|amount|subtotal|tax|sum)\w*\s*[:=][^=].*(\.toFixed\(|parseFloat\(|\*\s*0?\.\d+|\/\s*100\b)/i;
 
+/**
+ * @param {string[]} lines
+ * @returns {CodeFinding[]}
+ */
 function moneyFindings(lines) {
   return lines.flatMap((text, i) =>
     FLOAT_MONEY.test(text) && !text.includes('fluvo-money-ok')
@@ -186,10 +213,17 @@ function moneyFindings(lines) {
   );
 }
 
+/** @param {string} file */
 export const isCodeFile = (file) => /\.(ts|tsx|mts|cts|js|jsx|mjs)$/.test(file);
+/** @param {string} file */
 const isTestFile = (file) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(file) || file.includes('/e2e/');
 
-/** Auffällige Stellen in den Zeilen einer Code-Datei; `line` bis `endLine` (ab 1) umfasst den ganzen Aufruf. */
+/**
+ * Auffällige Stellen in den Zeilen einer Code-Datei; `line` bis `endLine` (ab 1) umfasst den ganzen Aufruf.
+ * @param {string} file
+ * @param {string[]} lines
+ * @returns {CodeFinding[]}
+ */
 export function codeFindings(file, lines) {
   const productive = !isTestFile(file) && !file.startsWith('scripts/');
   return [...piiFindings(lines), ...(productive ? consoleFindings(lines) : []), ...moneyFindings(lines)];

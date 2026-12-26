@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { renameEnvFile } from './env-rename.mjs';
 
 const [file] = process.argv.slice(2);
+/** @param {string} line */
 const out = (line) => process.stdout.write(`${line}\n`);
 if (file === undefined) {
   out('Aufruf: pnpm env:rename <datei>   (z. B. pnpm env:rename .env)');

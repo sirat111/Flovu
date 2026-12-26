@@ -5,11 +5,17 @@ import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isOpen, readWorkPackages } from '../../tools/work-packages/work-packages.mjs';
 
+/** @type {{ workspace?: { project_dir?: string }, cwd?: string, agent?: { name?: string }, model?: { display_name?: string }, context_window?: { used_percentage?: number } }} */
 let input = {};
 try { input = JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { /* leere Eingabe */ }
 
 const root = resolve(process.env.CLAUDE_PROJECT_DIR || input.workspace?.project_dir || input.cwd || process.cwd());
+/** @param {string} p */
 const read = (p) => (existsSync(join(root, p)) ? readFileSync(join(root, p), 'utf8') : '');
+/**
+ * @param {string} code
+ * @param {string} s
+ */
 const c = (code, s) => `\x1b[${code}m${s}\x1b[0m`;
 const parts = [];
 

@@ -1,6 +1,8 @@
 /**
  * Wie dieses Werkzeug pnpm wieder aufruft: pnpm nennt sich selbst in `npm_execpath`, als Skript für Node oder als
  * eigenständiges Programm. Ohne Shell, denn unter Windows wäre `pnpm.cmd` nur über eine aufrufbar.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string[]} args
  */
 export function pnpmCommand(env, args) {
   const execPath = env.npm_execpath;

@@ -64,7 +64,7 @@ describe('phoneKeyOf', () => {
   it('leaves numbers with a prefix alone, whatever the area code', () => {
     const rule = { areaCode: '40' };
     expect(phoneKeyOf('030 23125 201', rule)).toBe('493023125201');
-    expect(phoneKeyOf('0171 23125 20', rule)).toBe('491712312520');
+    expect(phoneKeyOf('0171 39200 20', rule)).toBe('491713920020');
     expect(phoneKeyOf('+43 1 23125 201', rule)).toBe('43123125201');
   });
 

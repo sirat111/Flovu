@@ -12,6 +12,7 @@ const dir = join(root, '.claude', 'state');
 const handoffs = join(root, 'docs', 'handoffs');
 mkdirSync(dir, { recursive: true });
 
+/** @param {string[]} args */
 const git = (args) => (spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout || '').trim();
 const changed = git(['status', '--short']).split(/\r?\n/).filter(Boolean);
 if (!changed.length) process.exit(0);

@@ -30,8 +30,12 @@ const DOCKER_CLIENT = new Set(
 export const PASSED_THROUGH = ['PGDATABASE', 'FLOVU_APP_USER', 'FLOVU_APP_PASSWORD'];
 export const OPTIONAL_PASSED_THROUGH = ['FLOVU_LOG_LEVEL'];
 
-/** Die kleine Umgebung, mit der Docker aufgerufen wird. */
+/**
+ * Die kleine Umgebung, mit der Docker aufgerufen wird.
+ * @param {NodeJS.ProcessEnv} env
+ */
 export function dockerEnvironment(env) {
+  /** @type {NodeJS.ProcessEnv} */
   const result = {};
   for (const [name, value] of Object.entries(env)) {
     if (value === undefined) continue;
@@ -45,7 +49,12 @@ export function dockerEnvironment(env) {
 // Komma trennt die Felder von `--mount`, ein Anführungszeichen ändert ihre Lesart.
 const MOUNT_UNSAFE = /[,"]/;
 
-/** Absoluter Quellpfad für `--mount type=bind,source=…`; Pfade, die die Felder verschieben könnten, nie. */
+/**
+ * Absoluter Quellpfad für `--mount type=bind,source=…`; Pfade, die die Felder verschieben könnten, nie.
+ * @param {string} value
+ * @param {string} cwd
+ * @returns {{ ok: true, path: string } | { ok: false }}
+ */
 export function tlsMountSource(value, cwd) {
   if (MOUNT_UNSAFE.test(value)) return { ok: false };
   return { ok: true, path: resolve(cwd, value) };
@@ -54,6 +63,8 @@ export function tlsMountSource(value, cwd) {
 /**
  * Eigene Zeile, wenn der Container mit einem Fehler endet — nicht nach Strg+C. Nennt nur Exit-Code und
  * Namen, nie Werte; die Ursache steht in den Zeilen von Docker und Server davor.
+ * @param {number | null} code
+ * @param {{ interrupted: boolean }} options
  */
 export function exitNotice(code, { interrupted }) {
   if (interrupted || code === 0 || code === null) return null;
@@ -64,7 +75,10 @@ export function exitNotice(code, { interrupted }) {
   );
 }
 
-/** Hinweis vor dem Start, wenn der Server wegen der Protokollstufe stumm bliebe. */
+/**
+ * Hinweis vor dem Start, wenn der Server wegen der Protokollstufe stumm bliebe.
+ * @param {NodeJS.ProcessEnv} env
+ */
 export function silentLogNotice(env) {
   if ((env.FLOVU_LOG_LEVEL ?? '').toLowerCase() !== 'silent') return null;
   return 'Hinweis: FLOVU_LOG_LEVEL steht auf silent — Fehler des Servers bleiben dann unsichtbar.';

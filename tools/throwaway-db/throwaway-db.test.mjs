@@ -20,6 +20,7 @@ import {
   parseOwnedContainers,
   pinnedPostgisImage,
   selectOrphans,
+  servePortFrom,
 } from './throwaway-db.mjs';
 
 // Reine Bausteine der Wegwerf-Datenbank: Zugangsdaten, Docker-Aufruf, Umgebung der Prüfkette,
@@ -345,10 +346,53 @@ describe('checkChainEnv', () => {
     expect(withPort.PGHOST).toBe('127.0.0.1');
   });
 
+  it('hands on the port of the app only when one is given', () => {
+    const options = { port: 55001, credentials: CREDENTIALS, database: THROWAWAY_DATABASE };
+    expect(checkChainEnv(parent, { ...options, servePort: '3100' }).FLOVU_PORT).toBe('3100');
+    expect(checkChainEnv(parent, options)).not.toHaveProperty('FLOVU_PORT');
+  });
+
   it('passes the reset guard of the database tests', () => {
     expect(checkResetTarget(env)).toEqual({ ok: true });
     expect(() => assertLocalTestDatabase(env)).not.toThrow();
   });
+});
+
+describe('servePortFrom', () => {
+  const SERVING = [
+    'serve:e2e:env',
+    'serve:printer:env',
+    'serve:callbacks:env',
+    'serve:betreiber:env',
+  ];
+
+  it.each(SERVING)('takes the port of the caller for %s', (script) => {
+    expect(servePortFrom({ FLOVU_PORT: '3100' }, script)).toEqual({ ok: true, port: '3100' });
+  });
+
+  it.each([{}, { FLOVU_PORT: '' }])('leaves the port to the server without a value: %j', (env) => {
+    expect(servePortFrom(env, 'serve:e2e:env')).toEqual({ ok: true, port: undefined });
+  });
+
+  it.each(['check', 'test:e2e', 'test:db', 'demo:voice'])(
+    'ignores the port for %s, which serves no app',
+    (script) => {
+      expect(servePortFrom({ FLOVU_PORT: 'erfunden' }, script)).toEqual({ ok: true, port: undefined });
+    },
+  );
+
+  it.each(['1', '65535'])('accepts the edge %s', (value) => {
+    expect(servePortFrom({ FLOVU_PORT: value }, 'serve:e2e:env')).toMatchObject({ ok: true });
+  });
+
+  it.each(['0', '65536', '-1', '3e3', '0x1052', ' 3100', '3100;erfunden', 'erfunden'])(
+    'refuses %j and names the setting, never the value',
+    (value) => {
+      const result = servePortFrom({ FLOVU_PORT: value }, 'serve:e2e:env');
+      expect(result.ok).toBe(false);
+      expect(result.reason).toBe('FLOVU_PORT muss eine Portnummer von 1 bis 65535 sein.');
+    },
+  );
 });
 
 describe('parseDockerPort', () => {
