@@ -61,6 +61,7 @@ describe('session start: main folder older than main', () => {
     ['Einstellungen', SETTINGS],
     ['Hooks', '.claude/hooks/lib/new-guard.mjs'],
     ['Hooks', 'tools/work-packages/work-packages.mjs'],
+    ['Hooks', 'tools/work-packages/questions.mjs'],
     ['Agenten', '.claude/agents/planner.md'],
     ['Skills', '.claude/skills/fluvo-voice/SKILL.md'],
     ['Befehle', '.claude/commands/plan.md'],
@@ -127,6 +128,22 @@ describe('session start: the state comes from the folder of the session', () => 
     write(worktree, 'unsaved.md', 'x');
     return { base, main, worktree };
   }
+
+  it('counts a question as open when only its own words sound finished', () => {
+    const { main, worktree } = mainAndWorktree();
+    write(
+      worktree,
+      'docs/open-questions.md',
+      '### Q1 · Kein Leseweg zu erledigten Bestellungen\n### Q2 · Hinweis „Geschlossen“ platzieren\n### Q3 · Frage ✅ beantwortet\n',
+    );
+
+    const output = sessionStart(main, { cwd: worktree });
+
+    expect(output).toContain('## Offene Fragen (2)');
+    expect(output).toContain('- Q1 · Kein Leseweg');
+    expect(output).toContain('- Q2 · Hinweis');
+    expect(output).not.toContain('- Q3');
+  });
 
   it('shows roadmap, packages, questions, handoff and git state of the worktree', () => {
     const { main, worktree } = mainAndWorktree();

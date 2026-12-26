@@ -103,7 +103,7 @@ Was sich nicht aus dem Namen ergibt:
 - Werkzeuge und Hooks (`tools/`, `.claude/`, JavaScript) haben keine Typ- und keine Formatprüfung; ESLint fängt dort nur grobe Fehler wie unbekannte Namen.
 - **`pnpm check:traces`** verbietet in Code und Tests Spuren der Arbeitsweise (AP-Nummern, Fragenummern wie `F12`, Prüfrunden, Phasen, Namen). Erlaubt bleiben ADR, Qn, FA-/TU-Nummern und Migrationen. Umfang: `tools/process-traces/process-traces.mjs`.
 - **`pnpm check:migrations`** hält Umbauten der Datenbank hinzufügend (siehe „Migrationen“).
-- **`pnpm check:docs`** schlägt an, wenn eine Datei aus `tools/doc-budget/doc-budget.mjs` über ihre Wortgrenze wächst (dann kürzen, nicht die Grenze anheben), eine Nummer doppelt vergeben ist, eine AP-Datei falsch heißt oder ihr Kopf unvollständig ist oder wieder eine Paket-Tabelle in `docs/arbeitspakete/README.md` steht. Ab 90 % einer Wortgrenze warnt es nur.
+- **`pnpm check:docs`** schlägt an, wenn eine Datei aus `tools/doc-budget/doc-budget.mjs` über ihre Wortgrenze wächst (dann kürzen, nicht die Grenze anheben), eine Nummer doppelt vergeben ist, eine AP-Datei falsch heißt oder ihr Kopf unvollständig ist oder wieder eine Paket-Tabelle in `docs/arbeitspakete/README.md` steht. Eine eigene Grenze haben auch die Texte, die jede Sitzung vor dem ersten Schritt liest (`CLAUDE.md`, `jarvis.md` und alles unter `.claude/rules/`, zusammen höchstens 3.000 Wörter), und jede `SKILL.md` (2.000 Wörter, Ausnahmen in derselben Datei). Was nur manchmal zählt, gehört in den Ordner `referenz/` des Skills, der hat keine Grenze. Ab 90 % einer Wortgrenze warnt es nur.
 - **`pnpm check:architektur`** schlägt an, wenn `docs/architektur/ist.md` nicht mehr zum Repo passt (neuer Baustein, neue Paket-Abhängigkeit, verschobene Datei, umbenannte Funktion). `pnpm gen:architektur` schreibt den erzeugten Abschnitt neu, auch nach einem Merge-Konflikt darin; den Rest zieht der Agent `architektur-chronist` nach.
 - **`pnpm depcruise`** prüft Regel 2 aus `CLAUDE.md` (Modulgrenze).
 
@@ -131,6 +131,16 @@ Was sich nicht aus dem Namen ergibt:
 - Migrationen müssen lückenlos sein. Hält ein anderer Zweig eine kleinere Nummer, nennt der Befehl ihn: erst dessen Stand einmischen, dann `pnpm db:generate`.
 - **`pnpm backlog`** baut die Übersicht aus den Köpfen der AP-Dateien. Sie liegt nicht im Repo; Start-Text, Statuszeile und Cockpit lesen dieselben Dateien (`tools/work-packages/`).
 - Ältere Zweige ändern noch die Tabelle in `docs/arbeitspakete/README.md`. Beim Konflikt mit `main` gilt die Fassung von `main`: `git checkout origin/main -- docs/arbeitspakete/README.md`. Was in der eigenen Zeile stand, gehört in den Kopf der AP-Datei.
+
+### Der Merge-Wächter
+
+Regeln: `.claude/rules/git.md`. Nach `gh pr create` und `gh pr ready` startet der Hook `.claude/hooks/pr-merge-guard.mjs` im Hintergrund, wartet auf die CI und mergt (Sirat, 2026-12-23). Er lebt nur, solange die Sitzung offen ist.
+
+- **Neu starten** nach Rot, Konflikt, fehlendem Nachweis oder geschlossener Sitzung: `node .claude/hooks/pr-merge-guard.mjs <Nummer>` im Hintergrund. Er mergt nur, wenn er selbst in der Fassung von `main` läuft.
+- Pull Requests, die niemand in einer Sitzung geöffnet hat (Dependabot), mergt er nicht von selbst.
+- **Hauptordner:** Die Desktop-App lädt Einstellungen, Hooks, Agenten, Skills und Befehle auch für Sitzungen in Arbeitsordnern aus dem Hauptordner (erste Zeile von `git worktree list`), in der Fassung des dort ausgecheckten Zweigs. Nur `CLAUDE.md` und die Regeln kommen aus dem Arbeitsordner. Der Start-Hook zieht den Hauptordner bei jedem Sitzungsstart nach (nicht beim Verdichten einer laufenden Sitzung), nur vorwärts und nie über ungesicherte Dateien.
+- Fehlt `.claude/hooks/pr-merge-guard.mjs` im Hauptordner, springt der Wächter nicht an und meldet nichts: nach `gh pr create` und `gh pr ready` nachsehen und ihn dann von Hand aus dem Arbeitsordner starten.
+- **Regeldateien immer ganz laden:** Ein `paths`-Kopf in `.claude/rules/` lädt eine Regel nur, wenn das Lese-Werkzeug eine passende Datei öffnet. Beim Lesen per Befehlszeile bleibt sie weg (Probe im Arbeitsordner, 2026-12-26, Claude Code 2.1.328). Deshalb nicht benutzen.
 
 ### Prüf-Nachweis und offene Fragen vor dem Merge
 
@@ -177,6 +187,15 @@ Umwege über Variablen und Hüllen (`promisify(execFile)`) sieht die Regel nicht
 **`pnpm flaky`** nennt Tests, die in den GitHub-Läufen erst rot und auf demselben Commit dann grün waren, mit Tag und Lauf. Fehlt ein Protokoll, sagt die Liste, dass sie unvollständig ist, und der Befehl endet rot. Ein Eintrag ist ein Fehler im Test oder in der App: Ursache suchen, nicht wiederholen lassen.
 
 **Absturz unter Windows.** „Worker exited unexpectedly“ mit Code 3221226505 und ohne weitere Meldung heißt: Die genannte Testdatei ist abgestürzt und nicht geprüft. Neu laufen lassen; andere rote Tests im selben Lauf bleiben rot. Node 24.0 bis 24.15 stürzt unter Windows selten ab, wenn ein Programm eine Verbindung zum eigenen Rechner öffnet, zum Beispiel zur Testdatenbank; behoben ab 24.16 ([nodejs/node#62561](https://github.com/nodejs/node/pull/62561)). Abhilfe ist eine neuere Fassung derselben Linie: `winget show --id OpenJS.NodeJS.LTS --versions` nennt sie, `winget install --id OpenJS.NodeJS.LTS --version <24.x>` holt sie. CI und Server laufen unter Linux und sind nicht betroffen.
+
+### Wissensgraph (graphify)
+
+Unter `graphify-out/` liegt ein lokaler Wissensgraph über Code und Doku (Skill `graphify`; der Ordner ist nie im Repo). Er zeigt, welche ADRs, Arbeitspakete, Anwendungsfälle oder offenen Fragen ein Thema berühren.
+
+- Fragen: `graphify query "<Begriffe>"`, `graphify path "<A>" "<B>"`, `graphify explain "<Knoten>"`. Begriffe so wählen, wie sie in den Beschriftungen vorkommen; Deutsch und Code-Namen mischen.
+- Er ist Wegweiser, nicht Quelle: Bei [FEST]-Fragen Briefing und ADR selbst lesen. Konzepte und Code-Symbole sind nur schwach verknüpft.
+- Er veraltet still: nach Code-Änderungen `graphify update .` (ohne LLM), nach Doku-Änderungen `/graphify . --update` (Unter-Agenten, kostet Token).
+- Nicht einrichten: Git-Hooks, einen Wächter vor dem Lesen oder einen Abschnitt in `CLAUDE.md`; das Repo hat eigene Hooks. Nie über den Business-Brain-Ordner laufen lassen.
 
 ---
 

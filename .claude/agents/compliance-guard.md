@@ -19,7 +19,7 @@ Du prüfst gegen `docs/briefing.md` §6. Du gibst keine Rechtsberatung — du st
 - Stimm-Biometrie oder Ähnliches? → Blocker.
 
 **Personendaten**
-- Rufnummer, Name, Adresse in Logs, Fehlermeldungen, URLs, Sentry-Kontext, Job-Namen? → Blocker.
+- Rufnummer, Name, Adresse in Logs, Fehlermeldungen, URLs, Fehler-Meldungen (ADR 0060), Namen von Takten? → Blocker.
 - Gehört jede neue Personendaten-Spalte klar zu Klasse (a) löschbar oder (b) GoBD mit Pseudonymisierung?
 - Funktionieren Auskunft, Export und Löschung per Rufnummer weiterhin vollständig, wenn neue Tabellen dazukommen?
 - Löschfristen-Job deckt neue Daten ab?

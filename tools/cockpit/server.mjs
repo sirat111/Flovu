@@ -8,6 +8,7 @@ import { join, resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { connect } from 'node:net';
+import { readQuestions } from '../work-packages/questions.mjs';
 import { baseStatus, byRank, parseWorkPackage } from '../work-packages/work-packages.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -93,7 +94,7 @@ function workPackages() {
 
 function docs() {
   const roadmap = tableRows(read('docs/roadmap.md')).filter((r) => r.length >= 3 && !/^#$|^Test$|^Schritt$/.test(r[1]) && r[0] !== '#').map((r) => ({ id: r[0], title: r[1], status: r[2], note: r[3] || '' }));
-  const questions = [...read('docs/open-questions.md').matchAll(/^###\s+(.*)$/gm)].map(([, t]) => ({ title: t, open: !/✅|erledigt|geschlossen/i.test(t) }));
+  const questions = readQuestions(read('docs/open-questions.md'));
   const decisions = list('docs/decisions', /^\d{4}-.*\.md$/).filter((f) => !f.startsWith('0000')).map((f) => {
     const text = read(`docs/decisions/${f}`);
     return { file: `docs/decisions/${f}`, title: (text.match(/^#\s+(.*)$/m) || [])[1] || f, status: (text.match(/\*\*Status:\*\*\s*(.*)$/m) || [])[1] || '', date: (text.match(/\*\*Datum:\*\*\s*(.*)$/m) || [])[1] || '' };

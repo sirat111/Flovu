@@ -1,43 +1,42 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-12-10 · Gepflegt von `doc-updater`.
+Stand: 2026-12-26 · Gepflegt von `doc-updater`.
 
 Regel: **Nicht raten.** Nur was von der Antwort abhängt (im Zweifel hängt es ab), wird nicht gebaut: Sirat fragen.
 
-Beantwortetes: [open-questions-erledigt.md](open-questions-erledigt.md). Nummern Qn bleiben; neue Fragen bekommen die nächste freie.
+Beantwortet ist eine Frage nur mit ✅ in der Überschrift; sie steht dann in [open-questions-erledigt.md](open-questions-erledigt.md). Nummern Qn bleiben; neue Fragen bekommen die nächste freie.
 
 ---
 
 ### Q1 · Rufumleitung: Kommt die Nummer des Anrufers an? (teilweise beantwortet)
-Der Overflow-Modus nutzt „Rufumleitung bei Nichtmelden"; je nach Netzbetreiber kommt die Nummer des Restaurants statt des Anrufers an (Stammkunden-Erkennung scheitert), und der Kunde hört erst 15–20 s Klingeln.
-**Stand:** Am Pilot-Anschluss **kommt die Anrufernummer an**. Pilot-Test 2026-09-25 mit **Plan B** (Umleitung auf ein eigenes Handy): Nummer kam vollständig an, Umleitung nach ca. 5 s — **nur mit Handy geprüft**.
+Der Overflow-Modus nutzt „Rufumleitung bei Nichtmelden“; je nach Netzbetreiber kommt die Nummer des Restaurants statt des Anrufers an (Stammkunden-Erkennung scheitert), und der Kunde hört erst 15–20 s Klingeln.
+**Stand:** Am Pilot-Anschluss **kommt die Anrufernummer an** (Test 2026-09-25, Umleitung auf ein eigenes Handy nach ca. 5 s): **nur mit Handy geprüft**.
 **Offen (→ AP-001 Stufe 2, ohne erneuten Pilot-Termin):** ob die Voice-Plattform selbst `from_number` genauso anzeigt; kürzeste einstellbare Klingeldauer; Besetzt-Umleitung; gleichzeitige Anrufe; Alltag des Umschaltens (D5); Telefonanbieter/Anschlussart (Einstellbarkeit in FA-13, Anbieter in FA-20).
-**Beide Wege offen halten:** `get_customer_by_phone` muss mit „keine Nummer" umgehen; Alternative Portierung bzw. SIP.
+**Beide Wege offen halten:** `get_customer_by_phone` muss mit „keine Nummer“ umgehen; Alternative Portierung bzw. SIP.
 **Wer:** Sirat + Netzbetreiber des Piloten; Rest über AP-001 Stufe 2.
 
 ### Q2 · TSE bei Internetausfall und Signaturzeitpunkt
-Offen sind Ausfallregeln und der Signaturzeitpunkt (bei Bestellung oder Zahlung — bei Barzahlung an der Tür liegen beide auseinander), dazu Online-Zahlungen und Trinkgeld.
-**Stand:** fluvo **kassiert im Piloten nicht** ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)) — keine Zahlung, kein Gutschein-Fakt; bezahlt wird an der Kasse des Restaurants. Kassier-/Schicht-/Abschluss-Code bleibt stillgelegt (AP-040), Kassendaten liegen als append-only Fakten vor (ADR 0023). Der Tagesabschluss ist geldfrei (`closeBusinessDay` prüft nur „keine fällige Bestellung mehr offen"); `business_day.closed` steht weiter im GoBD-Trail (`order_events`), ohne Kassen-/TSE-Bezug. Der Pilot hat **keine eigene Steuerberatung** — fluvo braucht eine **eigene** Steuerberaterin.
-**Fragen an die eigene Steuerberaterin, vor Pilotstart (Wortlaut in `docs/konzept/vertraege/datenwoerterbuch.md`):**
-1. Ist fluvo **ohne Kassierfunktion** (nur Bestellaufnahme + Bon + Übergabe-Status) ein elektronisches Aufzeichnungssystem nach **§ 146a AO** mit **TSE-Pflicht**, und welche **GoBD-Pflichten** bleiben für Bons und Bestellsummen?
-2. Darf der **geldfreie Tagesabschluss** (`business_day.closed`, ohne Kassenbezug) so bleiben, oder muss er anders benannt/modelliert werden, damit er nicht als Kassenabschluss gilt? (DSFinV-K-Export hätte im Piloten keine Zahlart-/TSE-Daten — gewollt.) Übersicht und Tagesabschluss zeigen eine „Summe laut Bons, geliefert oder abgeholt“ — nur gelesen, nicht gespeichert, nicht im Ereignis, je Bestellung an ihrem Geschäftstag (bei Vorbestellung der Tag der Wunschzeit). Ändert das die Einordnung? Eine Reklamation an einem späteren Kalendertag senkt die Summe des Geschäftstags der Bestellung, solange dieser nicht abgeschlossen ist; danach lehnt fluvo die Reklamation ab (`day_closed`) — ist das so zulässig?
+Offen sind Ausfallregeln und der Signaturzeitpunkt (bei Bestellung oder Zahlung; bei Barzahlung an der Tür liegen beide auseinander), dazu Online-Zahlungen und Trinkgeld.
+**Stand:** fluvo **kassiert im Piloten nicht** ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)): keine Zahlung, kein Gutschein-Fakt; bezahlt wird an der Kasse des Restaurants. Kassier-, Schicht- und Abschluss-Code ist stillgelegt (AP-040), Kassendaten liegen als append-only Fakten vor (ADR 0023). Der Tagesabschluss ist geldfrei (`closeBusinessDay` prüft nur „keine fällige Bestellung mehr offen“); `business_day.closed` steht im GoBD-Trail, ohne Kassen- oder TSE-Bezug. Der Pilot hat **keine eigene Steuerberatung**, fluvo braucht eine **eigene** Steuerberaterin.
+**Fragen an sie, vor Pilotstart (Wortlaut in `docs/konzept/vertraege/datenwoerterbuch.md`):**
+1. Ist fluvo **ohne Kassierfunktion** (nur Bestellaufnahme, Bon, Übergabe-Status) ein elektronisches Aufzeichnungssystem nach **§ 146a AO** mit **TSE-Pflicht**, und welche **GoBD-Pflichten** bleiben für Bons und Bestellsummen?
+2. Darf der **geldfreie Tagesabschluss** so bleiben, oder muss er anders benannt/modelliert werden, damit er nicht als Kassenabschluss gilt? Ein DSFinV-K-Export hätte im Piloten keine Zahlart-/TSE-Daten (gewollt). Übersicht und Tagesabschluss zeigen eine „Summe laut Bons, geliefert oder abgeholt“: nur gelesen, nicht gespeichert, nicht im Ereignis, je Bestellung an ihrem Geschäftstag (bei Vorbestellung der Tag der Wunschzeit). Ändert das die Einordnung? Eine Reklamation an einem späteren Tag senkt die Summe des Geschäftstags der Bestellung, solange er nicht abgeschlossen ist; danach lehnt fluvo sie ab (`day_closed`). Zulässig?
 3. **S1:** Brutto-Führung des eingefrorenen Positionspreises + `tax_cents` je Position; DSFinV-K-Pflichtangaben nach Löschung der Personendaten.
 4. **S2:** Darf eine als Test markierte Bestellung (`orders.is_test`) an die TSE?
 5. **S3:** Sind die Freitextfelder des Tresen-Abschlusses (`comment`/`discrepancy_reason`) aufbewahrungspflichtig und personenbezugsfrei zu halten?
-6. Muss die `order_number` in DSFinV-K **lückenlos** sein, oder genügt die Lückenlosigkeit von `order_events.seq`? (Bauannahme: Je-Tenant-Zähler `order_counters`, Lücken bei Rollback hinnehmbar, Reihenfolge trägt `order_events.seq`.)
-7. Welcher **Steuersatz gilt für die Liefergebühr** — Nebenleistung der Hauptleistung (bei gemischten Sätzen anteilig)? Muss die enthaltene USt je Beleg gespeichert werden? (Bauannahme: Gebühr als reiner Betrag ohne Steueraufteilung, Steuerspalten später additiv.)
-8. Welcher **Steuersatz gilt für den Aufpreis eines Extras**? (Bauannahme: Aufpreis erbt den Satz der Position — Sirat 2026-10-07, Bauentscheidung, keine steuerliche.)
-9. Der **geänderte Bon** (Aufdruck „GEÄNDERT“, neue Summe, „vorher X €“) geht bei Lieferung als Exemplar Fahrer/Kunde an den Kunden. Ist er ein Korrektur- oder Ausgabebeleg mit eigenen Pflichtangaben oder Aufbewahrung? (Bauannahme: nein, solange fluvo nicht kassiert.)
-**Gegenstandslos, solange nicht kassiert wird (ADR 0033), lebt wieder auf bei Rückkehr des Kassierens:** Barzahlung neben bestehender TSE-Kasse aufzeichnen (oder nur „bezahlt: ja") und ab wann eigene TSE? Zulässig, dass Türbarzahlung einer Lieferung nicht im System steht (nur Papier)? Behandlung der Bar-Aufzeichnungen auf Papier an Ausfalltagen und Dokumentation des Ausfallzeitraums (Variante B, FA-14). Braucht das Kassenbuch einen Wechselgeld-Anfangsbestand (ADR 0012)?
-**Weiter offen (kassier-unabhängig):** TSE-Signaturzeitpunkt (Bestellung vs. Zahlung), `payments`/`fiscal_transactions`, Karte, fiskalischer Storno (Q3).
+6. Muss die `order_number` in DSFinV-K **lückenlos** sein, oder genügt die Lückenlosigkeit von `order_events.seq`? (Bauannahme: Zähler `order_counters` je Tenant, Lücken bei Rollback hinnehmbar.)
+7. Welcher **Steuersatz gilt für die Liefergebühr** (Nebenleistung der Hauptleistung, bei gemischten Sätzen anteilig)? Muss die enthaltene USt je Beleg gespeichert werden? (Bauannahme: reiner Betrag ohne Steueraufteilung, Steuerspalten später additiv.)
+8. Welcher **Steuersatz gilt für den Aufpreis eines Extras**? (Bauannahme: erbt den Satz der Position — Sirat 2026-10-07, Bauentscheidung, keine steuerliche.)
+9. Der **geänderte Bon** (Aufdruck „GEÄNDERT“, neue Summe, „vorher X €“) geht bei Lieferung an den Kunden. Ist er ein Korrektur- oder Ausgabebeleg mit eigenen Pflichtangaben oder Aufbewahrung? (Bauannahme: nein, solange fluvo nicht kassiert.)
+**Gegenstandslos, solange nicht kassiert wird, lebt mit dem Kassieren wieder auf:** Barzahlung neben bestehender TSE-Kasse aufzeichnen (oder nur „bezahlt: ja“), ab wann eigene TSE? Darf die Türbarzahlung einer Lieferung nur auf Papier stehen? Bar-Aufzeichnungen auf Papier an Ausfalltagen und Dokumentation des Ausfallzeitraums (Variante B, FA-14). Braucht das Kassenbuch einen Wechselgeld-Anfangsbestand (ADR 0012)?
+**Weiter offen (kassier-unabhängig):** Signaturzeitpunkt, `payments`/`fiscal_transactions`, Karte, fiskalischer Storno (Q3).
 **Beide Wege offen halten:** `fiscal_transactions` mit Status `pending/signed/failed_outage`, an ein Event statt an einen festen Status gebunden; Fahrer-Zuordnung und Teilzahlungen je Zahlart im Datenmodell vorsehen.
-**Wer:** **eigene** Steuerberaterin von fluvo, **vor Pilotstart**. Sirat beauftragt/leitet weiter.
+**Wer:** **eigene** Steuerberaterin von fluvo, **vor Pilotstart**. Sirat beauftragt und leitet weiter.
 
 ### Q3 · Storno und Teilstorno nach Signatur bzw. nach Lieferung
 Unklar bleibt die **fiskalische** Seite des Storno.
-**Stand (Rechte-/Zustandsseite entschieden, ADR 0007/0009, gebaut AP-022):** Vor erfasster Zahlung storniert die Annahme frei (abgesichert durch Log/Tagesübersicht); nach erfasster Zahlung nur der Inhaber. Storno-Grund bei jedem Storno Pflicht (Kategorie). **Kein** Storno-Bon — Hinweis an der Annahme, Küche per Zuruf. Fahrer dürfen nicht stornieren. Zahlungsunabhängige Grenze: Storno aus einem Endzustand (`delivered`/`handed_over`) nur durch den Inhaber, nur bis zum Tagesabschluss des Fälligkeitstags (FA-11/K3). `amendOrder` lehnt jede Änderung nach erfasster Zahlung ab (nur `received` + unbezahlt); Korrektur dann nur über Storno + Neuanlage.
-**Durch ADR 0033 im Piloten gegenstandslos:** `payment_recorded` ist dauerhaft `false`, der Inhaber-Zweig nach erfasster Zahlung greift nie. Lebt wieder auf bei Rückkehr des Kassierens.
-**Offen (fiskalisch):** bis zu welchem Zustand zulässig, TSE/Signatur, Erstattung bezahlter Online-Bestellungen, Teilstorno, `ended_unpaid`, DSFinV-K. „Zahlung erfasst" ist nur ein Funktionsparameter, nichts persistiert — beide Antworten bleiben möglich.
+**Stand (Rechte und Zustände entschieden, ADR 0007/0009, gebaut):** Vor erfasster Zahlung storniert die Annahme frei, danach nur der Inhaber; Grund aus fester Liste immer Pflicht. Kein Storno-Bon, Küche per Zuruf; Fahrer dürfen nicht stornieren. Aus einem Endzustand (`delivered`/`handed_over`) nur der Inhaber und nur bis zum Tagesabschluss des Fälligkeitstags (FA-11/K3). `amendOrder` ändert nur `received` + unbezahlt, sonst Storno + Neuanlage. Der Zahlungs-Zweig greift im Piloten nie (ADR 0033, `payment_recorded` ist dauerhaft `false`) und lebt mit dem Kassieren wieder auf.
+**Offen (fiskalisch):** bis zu welchem Zustand zulässig, TSE/Signatur, Erstattung bezahlter Online-Bestellungen, Teilstorno, `ended_unpaid`, DSFinV-K. „Zahlung erfasst“ ist nur ein Funktionsparameter, nichts persistiert: beide Antworten bleiben möglich.
 **Wer:** Sirat (Rechte — erledigt) + **eigene** Steuerberaterin (fiskalisch; siehe Q2).
 
 ### Q4 · Eskalation, wenn niemand abnimmt
@@ -50,10 +49,10 @@ Unklar bleibt die **fiskalische** Seite des Storno.
 **Offen:** Verständnis und Kosten mit und ohne Liste vergleichen.
 
 ### Q6 · Geocoder für `validate_address`
-Verarbeitet Adressen im latenzkritischen Pfad (Unterauftragsverarbeiter, EU-Standort, Kosten).
-**Stand:** Die **Zonen-Zuordnung** macht deterministischer Code über die PLZ-/Ortsteil-Liste (`delivery_zone_areas`, `resolveDeliveryZone`), **nicht** der Geocoder. **Straßenvorschläge** laufen über die gemeinsame OSM-Straßentabelle `streets` ([ADR 0029](decisions/0029-strassenliste-ohne-tenant-id.md), Ausnahme von Regel 6, `findStreetSuggestions`, nur PLZ der eigenen Zonen, Zwei-Tenant-Test). Keine/mehrere Zonen → KI übergibt (FA-03), Annahme wählt (FA-05).
-**Offen (unkritisch):** Geocoder **nur noch** für die Existenzprüfung der Adresse und die Ergänzung eines fehlenden Ortsteils (die Straßentabelle belegt Existenz nicht amtlich). Kandidaten: EU-OSM-Dienste, Nominatim/Photon, kommerziell — Zeitlimit und Cache nötig. ODbL → Q57.
-**Wer:** Sirat nach Vorschlag des `architect` (nur Existenzprüfung/Ortsteil-Ergänzung).
+Der Dienst läge im latenzkritischen Pfad (Unterauftragsverarbeiter, EU-Standort, Kosten).
+**Stand:** Zone und Straßenvorschläge kommen ohne Geocoder aus: Jede Zone hat Namen und Postleitzahl (`delivery_zones`, `resolveDeliveryZone`, [ADR 0053](decisions/0053-lieferzone-benannter-ortsteil.md)), Straßen kommen aus der OSM-Straßentabelle `streets` ([ADR 0029](decisions/0029-strassenliste-ohne-tenant-id.md)). Keine/mehrere Zonen → KI übergibt (FA-03), Annahme wählt (FA-05).
+**Offen (unkritisch):** Geocoder **nur noch** für die Existenzprüfung der Adresse und einen fehlenden Ortsteil (die Straßentabelle belegt Existenz nicht amtlich). Kandidaten: EU-OSM-Dienste, Nominatim/Photon, kommerziell; Zeitlimit und Cache nötig. ODbL → Q57.
+**Wer:** Sirat nach Vorschlag des `architect`.
 
 ### Q7 · Online-Zahlung: Mollie oder Stripe
 Stripe ist für die SaaS-Abrechnung gesetzt (Connect auch für Kundenzahlungen = ein Anbieter weniger); Mollie hat EU-Sitz und ist im DACH-Raum verbreitet. Auszahlung direkt ans Restaurant in beiden Fällen zu klären.
@@ -62,8 +61,7 @@ Stripe ist für die SaaS-Abrechnung gesetzt (Connect auch für Kundenzahlungen =
 
 ### Q8 · Lokaler Bon-Druck ohne Internet
 Eine per HTTPS geladene PWA darf einen Drucker unter lokaler HTTP-Adresse nicht ohne Weiteres ansprechen (Mixed Content / PNA).
-**Stand:** Druckweg entschieden — **Star TSP143IV über CloudPRNT** ([ADR 0039](decisions/0039-druckweg-star-tsp143iv-cloudprnt.md)); Der Bon einer KI-Bestellung druckt erst nach Quittierung (nach 2 Min Notdruck; Handbestellungen sofort — ADR 0010). **Ende B geklärt (FA-14):** druckt der Bon offline nicht, bleibt die Bestellung sichtbar, Nachdruck nach Netz-Rückkehr, Küche bekommt solange einen Zettel.
-**Befund 2026-11-05:** Laut Star-Tabelle kann das gelieferte Modell (TSP143IV-UE) **kein WebPRNT über LAN**, nur über USB mit Android; am Gerät noch nicht ausprobiert.
+**Stand:** Druckweg **Star TSP143IV über CloudPRNT** ([ADR 0039](decisions/0039-druckweg-star-tsp143iv-cloudprnt.md)). **Ende B geklärt (FA-14):** Druckt der Bon offline nicht, bleibt die Bestellung sichtbar, Nachdruck nach Netz-Rückkehr, Küche bekommt solange einen Zettel. Laut Star-Tabelle kann das Modell (TSP143IV-UE) **kein WebPRNT über LAN**, nur über USB mit Android; am Gerät nicht ausprobiert.
 **Offen:** ob **Ende A** mit USB am Android-Gerät oder nur mit einem anderen Modell (z. B. mC-Print3) geht; bis dahin Ende B. Zu entscheiden vor weiteren Restaurants, der Pilot hängt nicht daran.
 **Wer:** AP-002 (Gerätetest) / Sirat.
 
@@ -73,29 +71,30 @@ Test vom 2026-09-18 ergab 0,13 €/Min bei einer Grenze von 0,15 €. Unklar, ob
 
 ### Q10 · Löschfristen
 Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an der Bestellung und `voice_calls`.
-**Stand (Datenklassen entschieden, [ADR 0016](decisions/0016-drei-datenklassen.md)):** Drei Klassen — (a) DSGVO-löschbar, (b) GoBD 10 Jahre, (c) betrieblich ohne Personenbezug/Buchungscharakter. Beschäftigtendaten sind nicht (c) und nicht der Kundenlöschung unterworfen (eigene Frist → A5); Löschjobs tabellen-scharf. Je Restaurant wird ein Kundeneintrag (Rufnummer, Name, Adresse) gespeichert, vorbehaltlich Anwalt.
+**Stand (Datenklassen entschieden, [ADR 0016](decisions/0016-drei-datenklassen.md)):** (a) DSGVO-löschbar, (b) GoBD 10 Jahre, (c) betrieblich ohne Personenbezug. Beschäftigtendaten sind nicht (c) und nicht der Kundenlöschung unterworfen (eigene Frist, A5); Löschjobs tabellen-scharf. Je Restaurant wird ein Kundeneintrag (Rufnummer, Name, Adresse) gespeichert, vorbehaltlich Anwalt.
 **Vorläufig (Anwalt, 2026-11-19):** Kundeneinträge **24 Monate**; als Einstellung gebaut (AP-080/088). Sirat (F5): ab letzter Bestellung; Bestelldaten 24 Monate ab Bestelldatum; Rückruf-Zettel: ADR 0074 B1, Anwaltsfragen im Nachtrag dort.
 **Fragen an den Anwalt (Wortlaut A1–A6 in `docs/konzept/vertraege/datenwoerterbuch.md`):**
-- **A1–A6:** Rechtsgrundlage und Wortlaut der Einwilligungsfrage („Soll ich mir Ihre Adresse merken?", auch bei Handannahme, Nachweis als Protokolleintrag ohne Audio); Löschfrist (vorläufig 24 Monate, s. o.); Zulässigkeit, bei Wiedererkennung die **volle Adresse** vorzulesen (Hausjurist empfiehlt Namensabgleich + Straße ohne Hausnummer); AVV-Formulierung (fluvo bleibt Auftragsverarbeiter); DSFA-/DSB-Pflicht des Restaurants; Identifizierung bei Auskunft/Löschung per Rufnummer.
-- Text „Telefonische Bestellung“ für die Restaurant-Website (KI, „Adresse merken?“, Rückruf, USA). Genügen er und der AVV vor der ersten Bestellung (FA-20)? Restaurant ohne Website? Drei Sätze auf dem [Tresen-Blatt](vorlagen/tresen/tresen-blatt.html)?
-- Löschfrist für `auth_sessions` (Sitzungen, kurze Frist) und `auth_attempts` (Fehlversuch-/Sperrzähler), mit A5, § 26 BDSG.
-- Ist der **Beschäftigtenbezug** in den unveränderlichen Auth-Ereignissen (`staff.signed_in`/`auth.failed`/`auth.locked`, nur IDs) im 10-Jahre-Trail über 10 Jahre zulässig? Die Anmeldung wird seit [ADR 0036](decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md) allein über diese Ereignisse nachvollzogen.
-- Frist für **Positionsnotizen** (`order_item_notes`, Klasse a, ≤ 140 Zeichen, können freiwillig Personendaten enthalten): Eine Bestellung mit Notiz, aber ohne Name/Telefon ist über den Rufnummern-Weg nicht auffindbar — reicht eine fristbasierte Löschung aller Notizen, welche Frist? (Löschung über alle Fassungen, `WHERE order_id = …`.)
-- Zulässigkeit der **Anzeige aktiver Beschäftigter** (Anzeigename + Rolle, `POST /api/auth/people`) gegenüber Geräte-Token-Inhabern vor der Anmeldung (mit A5).
-- Ist die **Verlaufsanzeige** einer Bestellung (`GET /api/orders/:id/history`: „Mitarbeiter/Gerät hat um HH:MM quittiert/geändert/storniert", nur als Art, nie ID/Name) für alle Rollen zulässig oder als Verhaltens-/Leistungskontrolle zu werten und auf den Inhaber zu begrenzen (A5, § 26 BDSG, ggf. § 87 Abs. 1 Nr. 6 BetrVG)? Gilt auch für das Merkmal „Gesamtpreis von Hand gesetzt/zurückgenommen" (ohne Beträge). Gebaut; Rollenbindung additiv möglich.
-- Ist der **Akteur** von Ausnahmen (Mindestwert-Ausnahme `minimum_order_waived`, Gesamtpreis von Hand) im GoBD-Trail zulässig, und darf der Inhaber daraus eine Auswertung „Ausnahmen je Person" bekommen (A5, § 26 BDSG, ggf. § 87 Abs. 1 Nr. 6 BetrVG)?
-- **Namentliche Zählung im Tagesabschluss und Inhaber-Protokoll ([ADR 0052](decisions/0052-namen-im-tagesabschluss.md)):** Der Inhaber sieht Storno/`ended_unpaid` je Beschäftigtem und im Protokoll, wer welche Pflege-Änderung vorgenommen hat, jeweils mit **Anzeigenamen** (live aus `users.display_name`, nur für `owner`, nie gespeichert/geloggt) — ist diese Auswertung der Arbeit einzelner Beschäftigter zulässig, und gehört sie in die Datenschutzinformation fürs Personal (A5, § 26 BDSG, ggf. § 87 Abs. 1 Nr. 6 BetrVG)?
-- **Bestellungen im Inhaber-Protokoll (ADR 0052, Nachtrag 2026-11-10):** (a) Ist die namentliche Zuordnung von Storno, Änderung, „ohne Übergabe beendet“ und Gesamtpreis von Hand zu Beschäftigten für den Inhaber ohne Zeitgrenze zulässig (§ 26 BDSG, § 87 Abs. 1 Nr. 6 BetrVG, Datenschutzinformation fürs Personal)? (b) Darf der Inhaber über das Protokoll ältere Bestellungen bis zum Ablauf der Löschfrist (vorerst 12 Monate, A2) samt Kundendaten einsehen — Rufnummer, Name, Adresse, Bestell- und Positionsnotizen (evtl. Allergieangaben, Art. 9), Gesamtpreis von Hand —, während die Annahme praktisch nur Tagesbestellungen sieht? (c) Ist die Rolle („Annahme“/„Inhaber“) bei allen übrigen Schritten zulässig, wenn sie im kleinen Betrieb die Person erkennbar macht, oder nur die Art? (d) Wie lange darf der Name ausgeschiedener (deaktivierter) Beschäftigter angezeigt werden (A5)?
+- **A1–A6:** Rechtsgrundlage und Wortlaut der Einwilligungsfrage („Soll ich mir Ihre Adresse merken?“, auch bei Handannahme, Nachweis als Protokolleintrag ohne Audio); Löschfrist; darf bei Wiedererkennung die **volle Adresse** vorgelesen werden (Hausjurist empfiehlt Namensabgleich + Straße ohne Hausnummer); AVV-Formulierung (fluvo bleibt Auftragsverarbeiter); DSFA-/DSB-Pflicht des Restaurants; Identifizierung bei Auskunft/Löschung per Rufnummer.
+- Text „Telefonische Bestellung“ für die Restaurant-Website (KI, „Adresse merken?“, Rückruf, USA): Genügen er und der AVV vor der ersten Bestellung (FA-20)? Restaurant ohne Website? Drei Sätze auf dem [Tresen-Blatt](vorlagen/tresen/tresen-blatt.html)?
+- **Positionsnotizen** (`order_item_notes`, Klasse a, ≤ 140 Zeichen, evtl. Personendaten): Ohne Name/Telefon an der Bestellung sind sie über den Rufnummern-Weg nicht auffindbar. Reicht eine fristbasierte Löschung aller Notizen (alle Fassungen), welche Frist?
+- **Beschäftigte (A5, § 26 BDSG, ggf. § 87 Abs. 1 Nr. 6 BetrVG).** Zulässig?
+  - Löschfrist für `auth_sessions` und `auth_attempts` (Fehlversuche, Sperren).
+  - Beschäftigtenbezug in den unveränderlichen Auth-Ereignissen (`staff.signed_in`/`auth.failed`/`auth.locked`, nur IDs) über 10 Jahre; die Anmeldung wird allein darüber nachvollzogen ([ADR 0036](decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md)).
+  - Anzeige aktiver Beschäftigter (Anzeigename + Rolle, `POST /api/auth/people`) für Inhaber eines Geräte-Tokens vor der Anmeldung.
+  - Verlaufsanzeige einer Bestellung (`GET /api/orders/:id/history`: „Mitarbeiter/Gerät hat um HH:MM quittiert/geändert/storniert“, nur die Art, auch „Gesamtpreis von Hand gesetzt/zurückgenommen“ ohne Beträge) für alle Rollen, oder ist sie Verhaltens-/Leistungskontrolle und auf den Inhaber zu begrenzen? Gebaut; Rollenbindung additiv möglich.
+  - Akteur von Ausnahmen (`minimum_order_waived`, Gesamtpreis von Hand) im GoBD-Trail, und eine Auswertung „Ausnahmen je Person“ für den Inhaber?
+  - Namen im Tagesabschluss und Inhaber-Protokoll ([ADR 0052](decisions/0052-namen-im-tagesabschluss.md)): Der Inhaber sieht Storno/`ended_unpaid` je Beschäftigtem und wer welche Pflege-Änderung vornahm (Anzeigename live, nie gespeichert oder geloggt). Gehört das in die Datenschutzinformation fürs Personal?
+  - Bestellungen im Inhaber-Protokoll (ADR 0052, Nachtrag 2026-11-10): (a) namentliche Zuordnung von Storno, Änderung, „ohne Übergabe beendet“ und Gesamtpreis von Hand ohne Zeitgrenze? (b) Darf der Inhaber dort ältere Bestellungen bis zum Ablauf der Löschfrist (vorerst 12 Monate, A2) samt Rufnummer, Name, Adresse, Notizen (evtl. Allergieangaben, Art. 9) und Gesamtpreis von Hand einsehen, während die Annahme praktisch nur Tagesbestellungen sieht? (c) Darf bei allen übrigen Schritten die Rolle stehen, wenn sie im kleinen Betrieb die Person erkennbar macht, oder nur die Art? (d) Wie lange darf der Name ausgeschiedener Beschäftigter erscheinen?
+  - Darf die volle Mitarbeiter-ID in einem 10-Jahre-Protokoll stehen?
+- Der Nachtrag einer Adresse schreibt nur ein Ereignis ohne Werte; die alte halbe Angabe ist danach weg. Reicht das als Nachweis?
 - Ist die unbegrenzte **Haltedauer gesperrter Entwürfe** mit Kundenangaben auf dem Tablet ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md)) mit der Speicherbegrenzung (Art. 5 Abs. 1 lit. e DSGVO) vereinbar, oder braucht es eine Höchstdauer?
-- Der Nachtrag einer Adresse schreibt nur ein Ereignis ohne Werte; die alte halbe Angabe ist danach weg — reicht das als Nachweis? Darf die volle Mitarbeiter-ID in einem 10-Jahre-Protokoll stehen?
-- **Lese-Stand für den Ausfall (ADR 0051):** Er legt auf dem geteilten Tablet Adresse ohne PLZ, Gerichte mit „ohne" und Bestell-/Positionsnotizen als Freitext (ohne Name/Rufnummer) bis Geschäftstagsende bzw. 16 h ab. (1) Rechtsgrundlage, Art. 9 bei „ohne Nüsse"/Allergie-Notizen, Verarbeitungsverzeichnis, Hinweis an die Annahme für Notizen? (2) Reicht Löschen erst bei Zugriff ohne Netz? (3) Verzicht auf App-Verschlüsselung, wenn Geräteverschlüsselung und Bildschirmsperre Pflicht fürs Restaurant sind? (4) Anzeige nach Neustart ohne Sitzungsprüfung zulässig? (5) Betroffenenlöschung per Rufnummer findet diese Notizen auf dem Gerät nicht — sie verfallen nur über die Fristen.
-- **Sicherungen der Pilot-Datenbank (Q87):** Höchstdauer (Art. 5 Abs. 1 lit. e)? Darf Gelöschtes bis zum Ablauf in Sicherungen bleiben, wenn es nach einem Rückspielen erneut gelöscht wird (Art. 17), und wie lange ein personenfreies Löschregister? Gilt Art. 15 auch für Sicherungen? Frist für eine defekte Datenbank? Reicht es nach einem Einbruch, Löschungen von Hand zu wiederholen ([ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md))? **Startwert (ADR 0062):** 30 Tage; Sperre < Aufbewahrung ≤ Höchstdauer.
-**Beide Wege offen halten:** Umfang der vorgelesenen Adresse, Modus (Frage/Hinweis) und Löschfrist als Einstellung je Restaurant. Der Löschweg (Q45) darf nicht nur an der Rufnummer ansetzen (AP-023 schreibt eine Lieferadresse ohne Rufnummer).
+- **Lese-Stand für den Ausfall (ADR 0051):** Auf dem geteilten Tablet liegen Adresse ohne PLZ, Gerichte mit „ohne“ und Notizen als Freitext (ohne Name/Rufnummer) bis Geschäftstagsende bzw. 16 h. (1) Rechtsgrundlage, Art. 9 bei „ohne Nüsse“/Allergie-Notizen, Verarbeitungsverzeichnis, Hinweis an die Annahme? (2) Reicht Löschen erst bei Zugriff ohne Netz? (3) Verzicht auf App-Verschlüsselung, wenn Geräteverschlüsselung und Bildschirmsperre Pflicht fürs Restaurant sind? (4) Anzeige nach Neustart ohne Sitzungsprüfung? (5) Betroffenenlöschung per Rufnummer findet diese Notizen nicht, sie verfallen nur über die Fristen.
+- **Sicherungen (Q87):** Höchstdauer (Art. 5 Abs. 1 lit. e)? Darf Gelöschtes bis zum Ablauf in Sicherungen bleiben, wenn es nach einem Rückspielen erneut gelöscht wird (Art. 17), und wie lange ein personenfreies Löschregister? Gilt Art. 15 auch für Sicherungen? Frist für eine defekte Datenbank? Reicht es nach einem Einbruch, Löschungen von Hand zu wiederholen ([ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md))? **Startwert (ADR 0062):** 30 Tage; Sperre < Aufbewahrung ≤ Höchstdauer.
+**Beide Wege offen halten:** Umfang der vorgelesenen Adresse, Modus (Frage/Hinweis) und Löschfrist als Einstellung je Restaurant. Der Löschweg (Q45) darf nicht nur an der Rufnummer ansetzen (Lieferadresse ohne Rufnummer ist möglich).
 **Wer:** Anwalt.
 
 ### Q11 · Login-Details für Küche und Fahrer (teilweise beantwortet)
-PIN bzw. QR-Token sind gesetzt; offen waren Gerätebindung, Sperre nach Fehlversuchen, Gültigkeit des QR-Tokens.
-**Stand (Annahme-/Inhaber-Teil, ADR 0025/0026):** **Gerätebindung** per Geräte-Token (256-Bit-Zufall, nur SHA-256-Hash, `revoked_at`); **Anmeldung** = Person antippen + PIN (scrypt); **Sperre** nach **5** Fehlversuchen für **5 Minuten**, gezählt je (Tenant, Gerät) **und** je (Tenant, Person); **Sitzung** bis Personenwechsel/Abmeldung, absoluter Deckel **24 h**, eine aktive Sitzung je Gerät. **Inhaber-E-Mail-Link-Login** gebaut (AP-027, einmaliger tenant-/zweckgebundener Link, nur als Hash). Kern-Befehle ohne Rollenbindung — die HTTP-/Geräte-Grenze erzwingt „wer darf was"; Inhaber-Gates für `confirmSettlement`/`closeBusinessDay` im Kern vorhanden.
+**Stand (Annahme und Inhaber entschieden und gebaut, ADR 0025/0026):** Gerätebindung per Geräte-Token, Person antippen + PIN, Sperre nach 5 Fehlversuchen für 5 Minuten, Sitzung höchstens 24 h; Inhaber per einmaligem E-Mail-Link. „Wer darf was“ erzwingt die HTTP-/Geräte-Grenze, die Inhaber-Gates für `confirmSettlement`/`closeBusinessDay` der Kern.
 **Offen:** **Fahrer-QR-Token** (ADR 0008, nach dem Piloten) und **Offline-Anmeldung** (FA-14/ADR 0013).
 **Wer:** Sirat nach Vorschlag.
 
@@ -111,10 +110,10 @@ Der Papier-Gutschein fehlt im Briefing (nur Bar/Karte/Storno). In K1 bestätigt:
 
 ### Q15 · KI außerhalb der Öffnungszeit vs. Rufumleitung
 Sirat will, dass das Telefon außerhalb der Öffnungszeit **durchklingelt wie heute** (KI geht nicht ran). Die Umleitung bei Nichtmelden greift aber unabhängig von der Uhrzeit. Ergänzt Q1.
-**Stand:** Die KI ist nur aktiv, wenn (a) eingeschaltet **und** (b) innerhalb der Öffnungszeit — Prüfung im deterministischen Code. Öffnungszeiten (inkl. **Mittagspause** → mehrere Zeitfenster je Tag, FA-18) beim Pilot-Termin bestätigt. In der Mittagspause gilt „außerhalb der Öffnungszeit"; beim **Annahmestopp** (FA-23) ist geöffnet, die KI geht ran und sagt ab (ggf. Vorbestellung) — beides deterministisch getrennt. **Kein eigener Bestellschluss** (ADR 0009). Klingeldauer/KI-Modus einstellbar; im Piloten setzt der **Telefonanbieter per Tastencode** (**Variante X**), die App zeigt nur den Code (FA-13). **Variante Y** (fluvo steuert per Regler) bleibt für die spätere SIP-Anbindung.
-**Technische Grenze (ungeprüft bis AP-001):** Die Umleitung liegt beim Netzbetreiber; ist sie aktiv und die KI „aus", kann fluvo nicht so zurückgeben, dass es „klingelt wie heute" (dieselbe Nummer → Schleife). Wege: (A) Inhaber schaltet die Umleitung selbst ab (`#61#`/`#21#`); (B) zweite Nummer ohne Umleitung (kostet abgehende Minuten); (C) KI nimmt außerhalb der Öffnungszeit ab und sagt nur die Öffnungszeiten an (**weicht von Sirats Entscheidung ab, braucht sein Ja**); (D) Portierung. Überlegung Sirat: ein Regler „KI übernimmt nach X Sekunden" und die KI evtl. **nie ganz abschalten** — würde ADR 0006 ändern, nur auf ausdrückliche Ansage.
-**Offen:** ob die KI **außerhalb der Öffnungszeit** doch rangeht und **Vorbestellungen** annimmt (ergänzt Q83); Alltag des Umschaltens (D5) und kürzeste einstellbare Zeit (→ AP-001; Minimum ca. 8–10 s). Dauer-Umleitung über den Anbieter (grob 40–75 $/Restaurant/Monat beim Piloten-Volumen) gehört ins Preismodell; `TelephonyProvider`-Adapter (Regel 10), neuer Unterauftragsverarbeiter.
-**Beide Wege offen halten:** KI aktiv nur bei eingeschaltet **und** innerhalb der Öffnungszeit; Notausschalter in jeder Variante.
+**Stand:** Die KI ist nur aktiv, wenn sie eingeschaltet **und** geöffnet ist (Mittagspause zählt als geschlossen, FA-18); das prüft deterministischer Code. Beim **Annahmestopp** (FA-23) ist geöffnet, die KI geht ran und sagt ab (ggf. Vorbestellung). Kein eigener Bestellschluss (ADR 0009). Im Piloten setzt der **Telefonanbieter die Umleitung per Tastencode** (Variante X), die App zeigt nur den Code (FA-13); Variante Y (fluvo steuert per Regler) bleibt für die spätere SIP-Anbindung.
+**Technische Grenze (ungeprüft bis AP-001):** Die Umleitung liegt beim Netzbetreiber; ist sie aktiv und die KI „aus“, kann fluvo nicht so zurückgeben, dass es „klingelt wie heute“ (dieselbe Nummer → Schleife). Wege: (A) Inhaber schaltet die Umleitung selbst ab (`#61#`/`#21#`); (B) zweite Nummer ohne Umleitung (kostet abgehende Minuten); (C) KI nimmt ab und sagt nur die Öffnungszeiten an (**weicht von Sirats Entscheidung ab, braucht sein Ja**); (D) Portierung. Überlegung Sirat: ein Regler „KI übernimmt nach X Sekunden“ und die KI evtl. **nie ganz abschalten**; das würde ADR 0006 ändern, nur auf ausdrückliche Ansage.
+**Offen:** Geht die KI **außerhalb der Öffnungszeit** doch ran und nimmt **Vorbestellungen** an (ergänzt Q83)? Alltag des Umschaltens (D5) und kürzeste einstellbare Zeit (AP-001; Minimum ca. 8–10 s). Kosten einer Dauer-Umleitung ([Recherche](archiv/handoffs/2026-09-21-rufumleitung-recherche-testprotokolle.md)) gehören ins Preismodell; `TelephonyProvider`-Adapter (Regel 10), neuer Unterauftragsverarbeiter.
+**Beide Wege offen halten:** Notausschalter in jeder Variante.
 **Wer:** mit AP-001 und K4; Sirat + Netzbetreiber des Piloten.
 
 ### Q16 · Betreiber-Zentrale und Mandantentrennung
@@ -139,10 +138,10 @@ Abschluss **je Mitarbeiter** mit eigener Börse und eigenem Wechselgeld; abends 
 **Wer:** `architect` bereitet die Folgen vor, Sirat entscheidet ausdrücklich (dann Briefing + eigener ADR). Fällig, **wenn die Arbeit an der Fahrer-App beginnt**.
 
 ### Q20 · Stations-Exemplar des Liefer-Bons (Papier mit Name, Adresse, Rufnummer)
-Im ersten Piloten druckt fluvo bei Lieferung zwei Bons (ADR 0008); ein Exemplar bleibt an der Station mit **Name, Adresse, Rufnummer** — **außerhalb der Löschfunktion**. Sirat: die Zettel werden abends gesammelt, nicht weggeworfen → wachsender Papierstapel mit Personendaten. Eine **Aufbewahrungs- und Vernichtungsregel** (Frist, Wegschließen, Vernichtungsweg) wird zwingend.
-**Frage an die Steuerberaterin:** Wird die Lieferadresse Teil eines aufbewahrungspflichtigen Belegs, wenn ein Bon mit halber Adresse gedruckt und später ersetzt wird?
-**Frage an den Anwalt (geänderter Bon):** Mit „Geänderten Bon drucken“ entstehen bei Lieferung zwei weitere Zettel mit Personendaten; der ersetzte Bon trägt eventuell eine überholte Adresse. Gilt die Vernichtungsregel auch für ersetzte Bons? Soll das Stations-Exemplar eines geänderten Bons weniger Personendaten tragen (etwa ohne Rufnummer)?
-**Beide Wege offen halten:** Aufbewahrungsfrist und Vernichtungsweg als Vorgabe an das Restaurant, nicht in fluvo verdrahtet.
+Bei Lieferung druckt fluvo zwei Bons (ADR 0008); ein Exemplar bleibt an der Station mit **Name, Adresse, Rufnummer**, **außerhalb der Löschfunktion**. Sirat: Die Zettel werden abends gesammelt, nicht weggeworfen. Eine **Aufbewahrungs- und Vernichtungsregel** (Frist, Wegschließen, Vernichtungsweg) ist zwingend.
+**Steuerberaterin:** Wird die Lieferadresse Teil eines aufbewahrungspflichtigen Belegs, wenn ein Bon mit halber Adresse gedruckt und später ersetzt wird?
+**Anwalt (geänderter Bon):** „Geänderten Bon drucken“ erzeugt bei Lieferung zwei weitere Zettel; der ersetzte trägt eventuell eine überholte Adresse. Gilt die Vernichtungsregel auch für ersetzte Bons? Soll das Stations-Exemplar weniger Personendaten tragen (etwa ohne Rufnummer)?
+**Beide Wege offen halten:** Frist und Vernichtungsweg als Vorgabe an das Restaurant, nicht in fluvo verdrahtet.
 **Wer:** Anwalt (mit Q10), Umsetzung in der Einweisung (FA-20).
 
 ### Q21 · Offene Punkte aus dem Gegenlesen K1, die Sirat noch nicht beantwortet hat
@@ -167,29 +166,27 @@ Der Lösch-Schutz der DB-Tests (`assertLocalTestDatabase`) erlaubt destruktive O
 **Wer:** Sirat (lokale `.env`).
 
 ### Q37 · Kategorie-Gruppierung und Varianten im Karten-Leseweg
-`listMenuForOrdering` liefert bewusst nur eine flache Liste aktiver Artikel. Für KI-Prompt, Website und Annahme werden später **Gruppierung nach Kategorie** und **Varianten/Preise je Artikel** gebraucht — mit der jeweiligen Oberfläche, nicht vorab.
-**Beide Wege offen halten:** Leseweg erweitern, wenn die erste konsumierende Oberfläche entsteht; die eine Karten-Wahrheit bleibt die API (Regel 9).
+`listMenuForOrdering` liefert bewusst nur eine flache Liste aktiver Artikel. **Gruppierung nach Kategorie** und **Varianten/Preise je Artikel** kommen mit der Oberfläche, die sie braucht (KI, Website, Annahme), nicht vorab. Die eine Karten-Wahrheit bleibt die API (Regel 9).
 **Wer:** Entwicklung, mit der ersten konsumierenden Oberfläche.
 
 ### Q38 · Gebrandetes `Cents` statt roher `number`
-`Cents` ist heute ein Alias auf `number`. Ein gebrandeter Typ (`number & { readonly __brand: 'Cents' }`) würde verhindern, dass ein roher Euro-`number` oder eine Menge dort landet, wo Cent erwartet werden (`type-design-analyzer`-Anmerkung, kein Blocker).
-**Beide Wege offen halten:** Entscheidung zentral in `packages/schemas`; bei Einführung alle Stellen gleichzeitig umstellen.
+`Cents` ist ein Alias auf `number`. Ein gebrandeter Typ (`number & { readonly __brand: 'Cents' }`) verhinderte, dass ein roher Euro-Wert oder eine Menge dort landet, wo Cent erwartet werden. Bei Einführung alle Stellen gleichzeitig umstellen, zentral in `packages/schemas`.
 **Wer:** `architect`.
 
 ### Q39 · Payload je Ereignistyp als diskriminierte Union
-`order_events.payload` ist heute generisch (Form je Typ wird im Event-Writer nicht geprüft). Mit mehr Ereignistypen wächst der Nutzen einer **diskriminierten Union** `type → payload` (eine Definition je Datenform), geprüft am Eingang. Gehört zu K6.
-**Beide Wege offen halten:** Payload-Schema je Typ zentral in `packages/schemas`.
-**Wer:** Entwicklung / `architect`, mit AP-019 / K6.
+Die Form von `order_events.payload` wird im Event-Writer nicht je Typ geprüft. Mit mehr Ereignistypen wächst der Nutzen einer **diskriminierten Union** `type → payload`, zentral in `packages/schemas`, geprüft am Eingang. Gehört zu K6.
+**Wer:** Entwicklung / `architect`.
 
 ### Q41 · `OrderEventType` → `EventType` umbenennen?
-Das Event-Log trägt seit AP-018 auch Ereignisse **ohne Bestellbezug** (`menu_item.*`, ohne `order_id`/`seq`). `OrderEventType` ist zu eng; `EventType` träfe es besser. Reine Benennung — erwägen, wenn der Ereignis-Katalog in K6 ohnehin angefasst wird.
-**Beide Wege offen halten:** Umbenennung an einer Stelle (`packages/schemas`).
-**Wer:** Entwicklung / `architect`, bei der nächsten Arbeit am Ereignis-Katalog (K6).
+Das Event-Log trägt auch Ereignisse **ohne Bestellbezug** (`menu_item.*`, ohne `order_id`/`seq`); `EventType` träfe es besser. Reine Benennung an einer Stelle (`packages/schemas`), bei der nächsten Arbeit am Ereignis-Katalog (K6).
+**Wer:** Entwicklung / `architect`.
 
 ### Q43 · Validierung `tenants.timezone`/`business_day_cutoff` an der Schreibgrenze
-`createOrder` liest `tenants.timezone`/`business_day_cutoff` für die Geschäftstag-Berechnung; beide werden heute **nicht** an einer Schreibgrenze auf Gültigkeit geprüft (IANA-Zone, `HH:MM`), weil es noch keinen Tenant-Schreibbefehl gibt. Zusätzlich (AP-072): Liegt `business_day_cutoff` in der **Umstellungsstunde** (02:00–02:59 Europe/Berlin), passen `businessDateFor` und `businessDayBoundsUtc` an Umstellungstagen nicht zusammen (Cutoff 02:30 → 2.910 falsche Minuten/Jahr; 02:00 → 1.500) — die Validierung soll eine Tagesgrenze in dieser Stunde ablehnen, dazu ein Test mit Cutoff 02:30. `session-reads.ts` prüft die Zeitzone nur als String (keine IANA-Prüfung wie `tenant.ts`).
-**Beide Wege offen halten:** Validierung als Schema-Regel am künftigen Tenant-Schreibbefehl, nicht verstreut.
-**Wer:** Entwicklung / `architect`, sobald ein **Tenant-Schreibbefehl** entsteht (K9/FA-20).
+`createOrder` rechnet den Geschäftstag aus `tenants.timezone` und `business_day_cutoff`. Fällt die Tagesgrenze in die **Umstellungsstunde** (02:00–02:59 Europe/Berlin), passen `businessDateFor` und `businessDayBoundsUtc` an Umstellungstagen nicht zusammen.
+**Stand:** Das Schema des Restaurants (`packages/schemas/src/tenant.ts`) prüft die Zeitzone als IANA-Zone und lehnt eine Tagesgrenze in dieser Stunde ab.
+**Offen:** Gilt das an jeder Schreibgrenze, und genügt die Prüfung der Zeitzone nur als String in `session-reads.ts`?
+**Beide Wege offen halten:** Validierung als Schema-Regel, nicht verstreut.
+**Wer:** Entwicklung / `architect`.
 
 ### Q44 · Testbestellung in einem echten Restaurant
 Die Testmarke liegt am Restaurant (`tenants.is_test`); `createOrder` übernimmt sie in `orders.is_test`, ohne Eingabefeld (AP-210, E1). Offen bleibt die Testbestellung in einem echten Restaurant beim Onboarding (FA-20, B20: Bon, Zählung, später Kasse/TSE; S2/Q2).
@@ -201,118 +198,110 @@ Eine Lieferbestellung trägt `orders.delivery_zone_id` (Klasse b, 10 Jahre). Nac
 **Wer:** Anwalt (mit Q10/A1–A6).
 
 ### Q47 · Pflegebefehl für Zonen und Öffnungszeiten (Fehlpflege beim Einrichten abfangen)
-Die Stammdaten-Tabellen (`delivery_zones`, `delivery_zone_areas`, `opening_hours`, `closures`) sind **nur SELECT** angelegt — es gibt **keinen** Pflegebefehl, Fehlpflege zeigt sich erst als Ablehnung beim Kunden. Der künftige Befehl braucht: INSERT/UPDATE-Grants; Validierung „keine Öffnungszeiten", „Zone ohne Gebühr/Mindestbestellwert" (→ sonst `delivery_unavailable`), `business_day_cutoff` fällt in **kein** Öffnungsfenster (FA-18-T12); `closures.note`; gültige Zeitzone (Q43).
-**Stand (AP-069):** Die Orte des Liefergebiets (`GET /api/delivery-places`) leiten ihren Namen aus `delivery_zone_areas` ab (keine neue Spalte, keine Migration). Fehlpflege wird beim Lesen sichtbar: mehrdeutige/kaputte Gebiete und Zonen **ohne Gebühr/Mindestwert** (`zone_incomplete`) fallen als **Pflege-Hinweis** unter `incomplete` heraus, entprellt je Tenant im Log (Entwurf [ADR 0041](decisions/0041-lesewege-fehlpflege-einzeln-aussortieren.md)). Ersetzt den Pflegebefehl nicht; die Anzeige in der Inhaber-Ansicht fehlt. DB-Prüfregeln → Q74.
-**Beide Wege offen halten:** Validierung als Schema-/Domänenregel am künftigen Befehl; Grants mit dem Befehl, nichts auf Vorrat.
-**Wer:** Entwicklung / `architect`, eigene Scheibe (mit Oberfläche FA-17/FA-18/FA-20).
+**Stand:** Zonen und Öffnungszeiten pflegt der Inhaber inzwischen selbst (AP-103, AP-104, AP-109); Fehlpflege sortieren die Lesewege einzeln aus und melden sie als Pflege-Hinweis (`zone_incomplete`, Entwurf [ADR 0041](decisions/0041-lesewege-fehlpflege-einzeln-aussortieren.md)).
+**Offen:** Was sonst erst der Kunde merkt: gar keine Öffnungszeiten; gültige Zeitzone (Q43). Beim Pflegen schon geprüft: Gebühr und Mindestwert einer Zone, kein Öffnungsfenster über die Tagesgrenze (FA-18-T12). DB-Prüfregeln → Q74.
+**Beide Wege offen halten:** Validierung als Schema-/Domänenregel am Befehl; Grants mit dem Befehl, nichts auf Vorrat.
+**Wer:** Entwicklung / `architect` (FA-17/FA-18/FA-20).
 
 ### Q48 · Q22-Ausnahmepfad (Handannahme außerhalb aller Zonen) als eigene FA-05-Scheibe
-Q22 (beantwortet 2026-09-22) sieht vor, dass die Annahme per Ausnahme eine Lieferung **außerhalb aller Zonen** anlegt — mit manueller Gebühr und Lieferzeit aus dem 15-Minuten-Raster. AP-020 baut den Pfad nicht, hält ihn aber offen (`delivery_zone_id`/`delivery_fee_cents` nullable, ohne Migration möglich).
-**Stand (AP-070 D1/D1b):** Die Bestellung von Hand kann jetzt **unter dem Mindestbestellwert** per Ausnahme anlegen (FA-05 4b, nur Person als Akteur, nur im Ereignisprotokoll). **Außerhalb aller Zonen bleibt das Anlegen gesperrt** — die Oberfläche zeigt unter „Ort" den Ausweg „Nicht im Liefergebiet? Als Abholung aufnehmen" (Sirat 2026-10-28). Frage bleibt offen.
-**Beide Wege offen halten:** Zone-Bezug und Gebühr nullable (umgesetzt); der Kern lehnt außerhalb aller Zonen mit `outside_delivery_area` ab — der Ausnahmepfad käme als eigener Eingang (Handannahme).
+Q22 (beantwortet 2026-09-22) sieht vor, dass die Annahme per Ausnahme eine Lieferung **außerhalb aller Zonen** anlegt, mit manueller Gebühr und Lieferzeit aus dem 15-Minuten-Raster. Gebaut ist das nicht.
+**Stand:** Von Hand geht nur die Ausnahme **unter dem Mindestbestellwert** (FA-05 4b, nur Person als Akteur, nur im Protokoll). Außerhalb aller Zonen lehnt der Kern mit `outside_delivery_area` ab; die Oberfläche bietet „Nicht im Liefergebiet? Als Abholung aufnehmen“ (Sirat 2026-10-28).
+**Beide Wege offen halten:** `delivery_zone_id`/`delivery_fee_cents` sind nullable, keine Migration nötig; der Ausnahmepfad käme als eigener Eingang der Handannahme.
 **Wer:** Entwicklung / `architect` / Sirat, eigene FA-05-Scheibe.
 
 ### Q49 · Konvention der Ergebnis-Typen vereinheitlichen (TS-Typ vs. Zod-Schema)
-Die Kern-Befehle liefern typisierte Ergebnis-Unionen, aber **uneinheitlich**: `createOrder` als reiner TS-Typ, `advanceOrder`/`cancelOrder` als Zod-Schema. Ergebnisse werden an der Grenze nicht erneut geparst (keine Eingabe) — ein Zod-Schema ist dafür nicht nötig; umgekehrt gibt ein Schema eine zentrale Fassung. Eine Konvention wählen und die Abweichler bei nächster Berührung angleichen.
-**Beide Wege offen halten:** Entscheidung zentral; nicht einzeln umbauen, bevor die Konvention feststeht.
-**Wer:** Entwicklung / `architect` / `type-design-analyzer`, bei der nächsten Arbeit an den Kern-Befehlen.
+Die Kern-Befehle liefern typisierte Ergebnis-Unionen **uneinheitlich**: `createOrder` als TS-Typ, `advanceOrder`/`cancelOrder` als Zod-Schema. Nötig ist ein Schema dafür nicht (Ergebnisse sind keine Eingabe), es gibt aber eine zentrale Fassung. Eine Konvention wählen, Abweichler bei nächster Berührung angleichen, nicht vorher einzeln umbauen.
+**Wer:** Entwicklung / `architect` / `type-design-analyzer`.
 
 ### Q51 · Kontoinhaberschaft Meta/Twilio und Auftreten als Dienstleister vor Gründung
-WhatsApp (Meta) und Telefonie (Twilio) brauchen Konten mit rechtlichem Inhaber. Sirat meldet ein **eigenes Gewerbe (Einzelunternehmen)** an; die Konten laufen auf **fluvo**, nicht auf den Piloten. fluvo tritt dem Piloten schon vor einer Kapitalgesellschaft als Dienstleister gegenüber. **Nummern-Hinweis:** ADR 0024 §6 schlägt Q51–Q67 als WhatsApp-Kandidaten vor (nicht eingetragen); da Q51–Q55 hier vergeben sind, müssen diese Kandidaten bei Eintragung **ab Q56** umnummeriert werden.
-**Offen (Anwalt):** AVV-Vorlage für den Piloten (fluvo als Auftragsverarbeiter) — Wortlaut und Zulässigkeit für das Einzelunternehmen; ob ein **späterer Wechsel zur UG** eine **neue Meta-Verifizierung** erzwingt (Rechtsform auf dem kritischen Pfad, Vault Q18).
-**Bauvorgabe (kein Rechtsvorbehalt):** Für Tests **nie** die bestehende WhatsApp-Nummer des Piloten nutzen — immer eine **neue** Nummer.
+WhatsApp (Meta) und Telefonie (Twilio) brauchen Konten mit rechtlichem Inhaber. Sirat meldet ein **eigenes Gewerbe (Einzelunternehmen)** an; die Konten laufen auf **fluvo**, nicht auf den Piloten. fluvo tritt dem Piloten schon vor einer Kapitalgesellschaft als Dienstleister gegenüber. (Die Nummern Q51–Q67 in ADR 0024 §6 sind Kandidaten für WhatsApp und hier anders vergeben: bei Eintragung neu nummerieren.)
+**Offen (Anwalt):** AVV-Vorlage für den Piloten (fluvo als Auftragsverarbeiter): Wortlaut und Zulässigkeit für das Einzelunternehmen; ob ein **späterer Wechsel zur UG** eine **neue Meta-Verifizierung** erzwingt (Vault Q18).
+**Bauvorgabe (kein Rechtsvorbehalt):** Für Tests **nie** die bestehende WhatsApp-Nummer des Piloten nutzen, immer eine **neue** Nummer.
 **Wer:** Anwalt (AVV, Verifizierung); Sirat (Gewerbeanmeldung, Nummernwahl für Tests).
 
 ### Q52 · Fehler-Sichtbarkeit und Härtung der HTTP-Grenze vor Internet-Deployment (teilweise beantwortet — ADR 0060, ADR 0061)
-Fehler-Sichtbarkeit: kein Sentry im Piloten, eigener Meldeweg nach [ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md), gebaut in AP-089. Härtung nach [ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md), gebaut in AP-154: Betriebsart `proxy` hinter Traefik, `trustProxy` nur für die eine Türsteher-Adresse, alle Bremsen je Quelle auf den echten Absender (IPv6 je /64), grobe Bremse am Netzrand. Prozesslokal gedrosselt ([ADR 0036](decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md) D2 und Nachträge; je Gerät/Mandant/global, 429 mit `Retry-After`) sind jetzt auch die Lesewege `GET /api/orders?view=…`, `/api/orders/:id`, `/api/orders/:id/history` (Startwerte 120/1.200/12.000 je Min) und `GET /api/menu`, `GET /api/delivery-places` (60/600/6.000).
+**Stand:** Kein Sentry im Piloten, eigener Meldeweg ([ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)); Härtung hinter dem Türsteher ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)); Anmeldung und Lesewege prozesslokal gedrosselt ([ADR 0036](decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md) D2 und Nachträge).
 **Offen:**
-- Prüfung von außen mit echter Domain (Absender bei IPv4/IPv6, Zertifikat, Port 80, Protokolle des Türstehers) — Abnahmekriterium von AP-156.
+- Prüfung von außen mit echter Domain (Absender bei IPv4/IPv6, Zertifikat, Port 80, Protokolle des Türstehers): Abnahmekriterium von AP-156.
 - **Frage an Sirat:** Restaurants hinter einer gemeinsamen öffentlichen Adresse teilen sich die Bremsen je Quelle (Netzrand, Anmeldung, `/health`, Drucker). Hinnehmen oder Töpfe neu bemessen?
-- Die Drossel ist nur prozesslokal; eine geteilte erst bei einer zweiten Programm-Instanz.
+- Eine geteilte Drossel erst bei einer zweiten Programm-Instanz.
 - Auffällige Idempotenz-Wiederholungen (gegen stornierte/beendete Bestellung) später als tägliche Summe auf den Meldeweg (ADR 0060 Abschnitt 2); vor dem Anschluss der Telefon-KI festlegen, dass ein Idempotenz-Schlüssel nie für eine inhaltlich andere Bestellung wiederverwendet wird.
 - Sobald Rollen **ohne** Rufnummern-Recht entstehen (Küche, Fahrer), muss die Suche rollengebunden werden.
 **Beide Wege offen halten:** geteilte Drossel und weitere Melde-Umsetzungen additiv einhängbar; kein externer Dienst ohne Sirats Ja.
 **Wer:** Sirat (gemeinsame Adresse) / Entwicklung (AP-156), **vor dem ersten nicht-lokalen Betrieb**.
 
 ### Q53 · Pilot-Handgerät: Modell, Bildschirmdiagonale, Auflösung
-Das Design-System „Fokus" (ADR 0032) ist auf Tablet quer **1280 × 800** ausgelegt (weitere Breiten 800/360 px, Tippziele 52 px, in Bestellzeilen 44 px). Ein abweichendes Display verschiebt Lesbarkeit und Zeilenhöhe; auch die **safe-area** des unten fixierten Fußes hängt vom Gerät ab.
-**Stand (Teilantworten Sirat):** Annahme-Gerät ist ein **Android-Tablet** (Klasse 11 Zoll, 1920 × 1200 px; Beispiel Samsung Galaxy Tab A9+), **Chrome und TalkBack**, als **installierte App** (ohne Browserleiste). Am Tablet gemessen (→ Q79): **1280 × 800 CSS-Pixel**, `devicePixelRatio` **1,5**. iPad/Safari nicht Ziel (iPad-/Safari-Kommentare in `apps/web-staff/src/new-order/use-box-tap.ts`/`NewOrderPage.tsx` bei nächster Berührung bereinigen). Druckweg CloudPRNT (ADR 0039; das Tablet hat keinen Drucker).
+Das Design-System „Fokus“ (ADR 0032) ist auf Tablet quer **1280 × 800** ausgelegt; ein abweichendes Display verschiebt Lesbarkeit, Zeilenhöhe und die **safe-area** des fixierten Fußes.
+**Stand (Teilantworten Sirat):** **Android-Tablet** (Klasse 11 Zoll, 1920 × 1200 px; Beispiel Samsung Galaxy Tab A9+), **Chrome und TalkBack**, **installierte App**; gemessen **1280 × 800 CSS-Pixel** bei `devicePixelRatio` **1,5** (Q79). iPad/Safari ist nicht Ziel (Kommentar in `apps/web-staff/src/new-order/use-box-tap.ts` bei Gelegenheit bereinigen).
 **Offen:** das **genaue Modell** beim Piloten.
 **Beide Wege offen halten:** Maße nur über die Tokens in `docs/konzept/oberflaechen/design-system/tokens.css`, am Gerät nachjustieren.
-**Wer:** Sirat — genaues Modell; mit AP-002 (Gerät/Druck).
+**Wer:** Sirat; mit AP-002 (Gerät/Druck).
 
 ### Q54 · 18 ungeparste `*ResultSchema` behalten oder streichen?
-In `packages/schemas` liegen 18 `*ResultSchema` ohne Produktionscode-Nutzung (9 nur Tests, 9 niemand). Ergebnis-Typen entstehen im Kern und werden an der Grenze nicht geparst — ein Schema ist nicht nötig (vgl. Q49). Behalten als Vertragsdokumentation oder streichen, weil ungenutzter Code belastet. Hängt an Q49.
-**Beide Wege offen halten:** Entscheidung zentral mit Q49; nicht einzeln umbauen.
+In `packages/schemas` liegen 18 `*ResultSchema` ohne Nutzung im Produktionscode. Behalten als Vertragsdokumentation oder streichen? Hängt an Q49, gemeinsam entscheiden.
 **Wer:** Entwicklung / `type-design-analyzer`, mit Q49.
 
 ### Q55 · Ruhende Agenten und Skills behalten, als ruhend kennzeichnen oder entfernen?
-Vier Agenten/Skills beschreiben Muster, die der Pilot **nicht** nutzt: `react-reviewer` und `a11y-architect` (noch keine Oberflächen-Scheibe), `fluvo-printing` (setzt Star CloudPRNT voraus) und `fluvo-offline-pwa` (Offline-Warteschlange — ADR 0013 sieht Papier vor). Ruhende, überholte Anweisungen können einen Agenten ohne Vorwissen fehlleiten. Behalten, als ruhend kennzeichnen oder entfernen.
-**Beide Wege offen halten:** Entscheidung je Datei getrennt.
+Anlass: Vier Agenten/Skills (`react-reviewer`, `a11y-architect`, `fluvo-printing`, `fluvo-offline-pwa`) beschrieben Muster, die der Pilot nicht nutzte; ruhende Anweisungen können einen Agenten ohne Vorwissen fehlleiten.
+**Stand:** Alle vier beschreiben heute gebauten Code; die Offline-Warteschlange steht dort als „später“ ([ADR 0072](decisions/0072-offline-warteschlange-geplant-nicht-gebaut.md)).
+**Offen:** Behalten, als ruhend kennzeichnen oder entfernen? Entscheidung je Datei getrennt.
 **Wer:** Sirat, ohne Eile.
 
 ### Q56 · Impeccable-Detektor und Design-Hooks im ersten Oberflächen-Code-AP?
-Impeccable (Apache-2.0) bringt ~60 Regeln gegen typische KI-Gestaltungsmuster, als Kommandozeile (CI-fähig) und Claude-Hooks — deckt sich mit Zaun 1 des Design-Systems „Fokus". Sinnvoll erst mit Oberflächen-Code.
-**Stand ([ADR 0032](decisions/0032-design-system-fokus.md)):** Es gibt wieder ein verbindliches Design-System (Werte-Quelle `tokens.css`). ADR 0032 entscheidet die Impeccable-/Hook-Frage **nicht** — bleibt für den ersten Oberflächen-Code-AP offen; der eigene Zaun-1-Hook gegen freie Werte ist geplant (gegen `tokens.css`); die Regeln sind als Wissen übernommen.
-**Bedenken:** lädt beim ersten Start ein Programm aus dem Netz (neue Abhängigkeit); ruft impeccable.style auf und sendet anonyme Telemetrie (abschaltbar `DO_NOT_TRACK=1`, `"telemetry": false`); legt eine eigene `DESIGN.md` an (zweite Quelle).
-**Beide Wege offen halten:** Zaun-1-Hook bleibt geplant; ob zusätzlich der Detektor läuft (nur CI oder auch Hooks, Telemetrie aus, ohne eigenen Skill) — entscheidet Sirat.
-**Wer:** Sirat (neue Abhängigkeit) / `security-reviewer`, **im ersten Oberflächen-Code-AP**.
+Impeccable (Apache-2.0) bringt ~60 Regeln gegen typische KI-Gestaltungsmuster, als Kommandozeile (CI-fähig) und Claude-Hooks. [ADR 0032](decisions/0032-design-system-fokus.md) entscheidet die Frage **nicht**; die Regeln sind als Wissen übernommen, ein eigener Zaun-1-Hook gegen freie Werte (gegen `tokens.css`) ist geplant.
+**Bedenken:** lädt beim ersten Start ein Programm aus dem Netz (neue Abhängigkeit); ruft impeccable.style auf und sendet anonyme Telemetrie (abschaltbar: `DO_NOT_TRACK=1`, `"telemetry": false`); legt eine eigene `DESIGN.md` an (zweite Quelle).
+**Offen:** Läuft zusätzlich der Detektor (nur CI oder auch Hooks, Telemetrie aus, ohne eigenen Skill)?
+**Wer:** Sirat (neue Abhängigkeit) / `security-reviewer`.
 
 ### Q57 · ODbL und die OSM-Straßentabelle: greift Share-Alike, und welcher Hinweis ist Pflicht?
-**Nicht juristisch geprüft** (Einschätzung aus den Lizenztexten, keine Rechtsberatung). fluvo hält eine aus OpenStreetMap abgeleitete Straßentabelle (Straße, Ort, Ortsteil, PLZ; ADR 0029) in der eigenen DB und zeigt daraus Straßenvorschläge. Muss fluvo sie unter der ODbL 1.0 weitergeben (Share-Alike)? Welcher Quellenhinweis wo? Was ändert sich mit einer späteren Website?
-**Einschätzung:** Die Tabelle ist sehr wahrscheinlich eine „Derivative Database" (systematischer Komplettauszug → „Substantial"). Share-Alike (§4.4) greift nur bei „Publicly Use"; rein interne Nutzung nicht. Kritisch: die **Restaurant-Mitarbeiter** sehen die Vorschläge — ob sie „unter fluvos Kontrolle" stehen, ist zweifelhaft, „nur intern" ist **nicht belastbar**. Ein einzelner Vorschlag ist eher „Produced Work", aber §4.6 verlangt bei öffentlicher Nutzung eines Produced Work *aus einer Derivative Database* ein Angebot der abgeleiteten Datenbank — **§4.6 ist das eigentliche Risiko, nicht §4.4**. Reichweite klein (nur die Straßentabelle; der Laufzeit-Join ist ein Abfrageergebnis). Der **Quellenhinweis** ist Pflicht, sobald Vorschläge Dritten angezeigt werden (§4.3): „© OpenStreetMap-Mitwirkende" + Lizenz-Link, sichtbar nahe am Inhalt, plus ein erreichbarer Ort mit Herkunft/Lizenz. Website (später): Endkunden sind eindeutig „Publicly" → Hinweis + Impressum/Datenschutz; Share-Alike/§4.6 nicht mehr ausweichbar; **Abruf-Schnittstelle drosseln**.
+**Nicht juristisch geprüft** (Einschätzung aus den Lizenztexten, keine Rechtsberatung). fluvo hält eine aus OpenStreetMap abgeleitete Straßentabelle (Straße, Ort, Ortsteil, PLZ; ADR 0029) und zeigt daraus Straßenvorschläge. Muss fluvo sie unter der ODbL 1.0 weitergeben (Share-Alike)? Welcher Quellenhinweis wo? Was ändert eine spätere Website?
+**Einschätzung:** Die Tabelle ist sehr wahrscheinlich eine „Derivative Database“. Share-Alike (§4.4) greift nur bei „Publicly Use“; ob Restaurant-Mitarbeiter „unter fluvos Kontrolle“ stehen, ist zweifelhaft, „nur intern“ also **nicht belastbar**. Ein einzelner Vorschlag ist eher „Produced Work“, aber §4.6 verlangt dann ein Angebot der abgeleiteten Datenbank: **§4.6 ist das eigentliche Risiko**. Reichweite klein (nur die Straßentabelle). Der **Quellenhinweis** ist Pflicht, sobald Dritte Vorschläge sehen (§4.3): „© OpenStreetMap-Mitwirkende“ + Lizenz-Link nahe am Inhalt, plus ein erreichbarer Ort mit Herkunft/Lizenz. Endkunden einer Website sind eindeutig „Publicly“ → Hinweis + Impressum/Datenschutz, Abruf-Schnittstelle drosseln.
 **Was ein Anwalt bestätigen müsste:**
-- Sind Restaurant-Mitarbeiter gegenüber fluvo „Publicly" (§1.0, „under Your control")?
-- Ist die Anzeige einzelner Vorschläge ein „Produced Work", obwohl die vollständige Tabelle dahintersteht — und löst das §4.6 aus?
-- Reicht es, den Import-CSV (Straße, Ort, Ortsteil, PLZ, Quelle, Stand) plus Importskript zum Download anzubieten, um §4.4/§4.6 zu erfüllen? Genügt „Quelle/Stand" je Zeile als Herkunftsnachweis?
-- Bleibt die übrige fluvo-DB unberührt, wenn Vorschläge per Join mit eigenen Tabellen verknüpft werden (Collective Database)?
-- Wirkt sich die PLZ-Zuordnung aus, falls sie aus einer anderen Quelle als OSM stammt (andere Lizenz)?
-**Empfehlung:** bauen wie geplant (AP-034), nicht blockieren, aber behandeln, *als ob* Dritte die Vorschläge sehen; Quellenhinweis von Anfang an unter dem Adressfeld + Lizenzseite; Tabelle sauber trennen (nur OSM-Spalten + `quelle`/`stand`, ADR 0029); vorsorglich §4.6 erfüllen (Import-CSV + Skript + Stand als ODbL-Datei, vorher mit Anwalt); vor der Website-Scheibe Anwaltsfragen klären und Schnittstelle drosseln; Rückfall: Quelle hinter dem neutralen CSV-Format austauschbar (Regel 10), notfalls amtliche Liste.
-**Stand (AP-070 D2, PR #39):** Der Quellenhinweis ist **sichtbar** — feste Fußzeile im Vorschlagsfeld, Text aus `OPENSTREETMAP_ATTRIBUTION` (`packages/schemas/src/street.ts`), Link in neuem Tab. Der Link ist im Combobox-Muster nicht per Tab-Taste erreichbar (`tabIndex=-1`, benannte Abweichung WCAG 2.1.1; Sirats Ja steht aus); eine Seite „Lizenzen / Datenquellen" ist vorgeschlagen. Rechtsfragen weiter beim Anwalt.
-**Fundstellen (zuletzt 2026-10-15 gelesen, vor der Anwaltsrunde im Original gegenlesen):** ODbL 1.0 (opendatacommons.org/licenses/odbl/1-0/, §1.0/§4.3–§4.6); OSMF Community Guidelines („Produced Work", „Substantial", „Geocoding", „Collective Database", „Horizontal Map Layers"); Attribution Guidelines (Auslegungshilfen, keine Gerichtsentscheidungen).
-**Beide Wege offen halten:** Tabelle und Import austauschbar (ADR 0029); Hinweis und Bereitstellung nachträglich ergänzbar.
+- Sind Restaurant-Mitarbeiter gegenüber fluvo „Publicly“ (§1.0, „under Your control“)?
+- Ist die Anzeige einzelner Vorschläge ein „Produced Work“, obwohl die vollständige Tabelle dahintersteht, und löst das §4.6 aus?
+- Reichen Import-CSV plus Importskript zum Download für §4.4/§4.6? Genügt „Quelle/Stand“ je Zeile als Herkunftsnachweis?
+- Bleibt die übrige fluvo-DB unberührt, wenn Vorschläge per Join verknüpft werden (Collective Database)?
+- Wirkt sich die PLZ-Zuordnung aus, falls sie aus einer anderen Quelle als OSM stammt?
+**Empfehlung:** nicht blockieren, aber handeln, *als ob* Dritte die Vorschläge sehen: Hinweis von Anfang an, Tabelle sauber getrennt (nur OSM-Spalten + `quelle`/`stand`), §4.6 vorsorglich erfüllen (ODbL-Datei, vorher mit Anwalt), vor der Website-Scheibe klären und drosseln; Rückfall: Quelle hinter dem neutralen CSV-Format austauschen (Regel 10), notfalls amtliche Liste.
+**Stand:** Der Quellenhinweis steht als feste Fußzeile im Vorschlagsfeld (`OPENSTREETMAP_ATTRIBUTION`). Sein Link ist nicht per Tab-Taste erreichbar (Abweichung WCAG 2.1.1; Sirats Ja steht aus); eine Seite „Lizenzen / Datenquellen“ ist vorgeschlagen.
+**Fundstellen (zuletzt 2026-10-15 gelesen, vor der Anwaltsrunde im Original gegenlesen):** ODbL 1.0 (opendatacommons.org/licenses/odbl/1-0/, §1.0/§4.3–§4.6); OSMF Community Guidelines („Produced Work“, „Substantial“, „Geocoding“, „Collective Database“, „Horizontal Map Layers“); Attribution Guidelines.
 **Wer:** Sirat → Anwalt (mit den übrigen Rechtsfragen); `compliance-guard` vor der Website-Scheibe.
 
-### Q59 · Schrift Nunito im Produkt selbst hosten (DSGVO)
-Von einem externen CDN (z. B. Google Fonts) geladen, überträgt der Browser die Nutzer-IP an Dritte — DSGVO-kritisch. ADR 0032 hält fest: Nunito **selbst hosten** (Font-Dateien im Repo/Build, kein externer Abruf; Lizenz SIL OFL).
-**Beide Wege offen halten:** Font-Einbindung von Anfang an self-hosted.
-**Wer:** Entwicklung, im ersten Oberflächen-Code-AP.
-
 ### Q61 · Test des Annahme-Screens mit einer echten Aushilfe beim Piloten
-Referenz-Screen und Design-System „Fokus" sind gegen Prüfwerkzeuge und WCAG AA abgenommen, aber noch **nicht mit einer echten Aushilfe** unter Stoßzeit getestet (Lesbarkeit, Klickwege, Jetzt-Leiste, Tippziele 52/44/64 px). Erst am realen Gerät (Q53) und mit einer Aushilfe belastbar; Ergebnisse fließen in Tippziele, Zeilenhöhen, Spalten zurück.
-**Beide Wege offen halten:** Maße und Farben über die Tokens justierbar.
+Referenz-Screen und Design-System „Fokus“ sind gegen Prüfwerkzeuge und WCAG AA abgenommen, aber **nicht mit einer echten Aushilfe** unter Stoßzeit getestet (Lesbarkeit, Klickwege, Jetzt-Leiste, Tippziele). Belastbar erst am realen Gerät (Q53); Ergebnisse fließen über die Tokens zurück.
 **Wer:** Sirat, beim Piloten (mit Q53).
 
 ### Q63 · Aktualisierung der Annahme-App auf dauerhaft laufenden Tablets — **dringend vor dem Piloten**
-Die Annahme-App (`apps/web-staff`) ist eine PWA mit Service Worker (AP-061, [ADR 0034](decisions/0034-werkzeugkette-web-staff-importregel-oberflaechen.md)), der eine neue Fassung erst übernimmt, wenn alle Fenster geschlossen wurden. Auf einem dauerhaft laufenden Tablet (Q53) bliebe die alte Fassung beliebig lange aktiv. Mehrfach eingetreten (AP-064/066/072/070): nach einem Neubau lieferte Chrome weiter die alte Fassung, bis hart neu geladen bzw. alle Tabs geschlossen; zusätzlich merkt sich der Server die ausgelieferten Dateinamen beim Start. Workaround in `docs/entwicklung.md` (Abschnitt 5).
-**Technische Ursache:** `sw.js` ruft `skipWaiting` nur auf eine `SKIP_WAITING`-Nachricht, die `register.ts` nie sendet; die neue Fassung bleibt „wartend", bis **alle** Fenster geschlossen sind — bei der **installierten App** (Q78): aus der Übersicht der letzten Apps wegwischen, nicht Zurück/Home. Der Asset-Hash im Serverlog belegt nur das Vorabladen, **nicht**, dass die App die neue Fassung zeigt — **kein** Nachweis; nötig ist eine sichtbare Fassungskennung oder die Update-Strategie selbst.
-**Zu klären:** zuverlässige Übernahme (z. B. `skipWaiting` mit Hinweis und Neuladen, Prüfintervall) ohne eine laufende Annahme zu stören — und für die installierte PWA ohne Tabs. Die Übernahme darf keine laufende/gesperrte Eingabe im Arbeitsspeicher überfahren ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md), Q75).
-**Beide Wege offen halten:** Update-Weg (automatisch vs. sichtbarer Hinweis mit manuellem Neuladen) als bewusste Entscheidung; der Service Worker bedient vorerst nur die App-Hülle.
+Ein dauerhaft laufendes Tablet soll eine neue Fassung übernehmen, ohne eine laufende oder gesperrte Eingabe zu überfahren ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md), Q75).
 **Stand 2026-11-05:** Automatische Übernahme gebaut ([AP-093](arbeitspakete/AP-093-app-update-tablet.md)), Test am Pilot-Tablet und Sirats Bestätigung der Strategie stehen aus.
+**Offen (Einzelheiten in AP-093, „Braucht von Sirat“):** Strategie „automatisch, sobald nichts offen ist und 30 Sekunden niemand das Tablet berührt hat“; `/neu` hält immer; oder stattdessen ein sichtbarer Hinweis mit manuellem Neuladen? Dazu die Übernahme in der installierten App am Gerät. Der Asset-Hash im Serverlog belegt nur das Vorabladen, **nicht**, dass die App die neue Fassung zeigt.
+**Wer:** Sirat, am Pilot-Tablet (AP-159).
 
 ### Q64 · HTTPS-Aufruf vom zweiten Gerät: Gast-WLAN-Abschottung oder WebKit-Fehler der Hülle?
-**Stand (gelöst für „normales WLAN"):** Rechner und Tablet/Handy im **normalen** WLAN der FRITZ!Box (nicht Gast), Zertifikat für die neue Adresse erzeugt — App lädt, Anmeldung und alle Abläufe laufen am Gerät (Sirat). Ursache bestätigt: Gast-WLAN schottet Geräte ab.
+**Stand:** gelöst für das **normale** WLAN; im Gast-WLAN der FRITZ!Box sind Geräte voneinander abgeschottet. Anleitung: [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md).
 **Offen (nicht mehr relevant):** ob Safari/WebKit im Gast-WLAN-Fall etwas anderes zeigen würde.
-**Wer:** Sirat / Entwicklung; Anleitung [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md).
+**Wer:** Sirat / Entwicklung.
 
 ### Q65 · Inhaber-Oberfläche „Mitarbeiter und Geräte" + Mail-Versand der Einladung
-Serverseitig ist alles vorhanden (Personen `POST /api/users`, PIN `POST /api/users/:id/pin`, Tablet `POST /api/devices`, Inhaber per Einladung `POST /api/invitations`, ADR 0026). Es fehlt die **Inhaber-Oberfläche** (Verwaltung nur über die Schnittstelle) und der **E-Mail-Versand des Einladungslinks** (heute von Hand). Ein Mail-Provider wäre ein **neuer Unterauftragsverarbeiter** → Sirats Entscheidung. Ohne beides keine erste echte Einrichtung ohne Entwicklerhand.
-**Beide Wege offen halten:** Verwaltung baut auf den bestehenden Routen; Mail-Versand als eigener, austauschbarer Adapter (Regel 10), erst nach Provider-Entscheidung.
-**Wer:** Sirat (Mail-Provider; Umfang der Inhaber-Seite), **vor der ersten echten Einrichtung beim Piloten**.
+Es fehlt der **E-Mail-Versand des Einladungslinks** (heute von Hand, ADR 0026). Ein Mail-Provider wäre ein **neuer Unterauftragsverarbeiter** → Sirats Entscheidung.
+**Stand:** Personen, PINs und Geräte pflegt der Inhaber inzwischen in der App (`OwnerStaff.tsx`).
+**Offen:** Mail-Provider; Umfang der Inhaber-Seite bestätigen.
+**Beide Wege offen halten:** Mail-Versand als eigener, austauschbarer Adapter (Regel 10), erst nach der Provider-Entscheidung.
+**Wer:** Sirat, **vor der ersten echten Einrichtung beim Piloten**.
 
 ### Q67 · Kein Weg in der App, einen neuen Geräte-Code einzugeben
-Ein Tablet mit gesperrtem/unbekanntem Geräte-Code zeigt nur die Hinweisfläche „nicht als Annahme-Gerät eingerichtet" (L25) — es gibt **keinen Weg, einen neuen Code einzugeben**. Ein neuer Code kommt heute nur über den `#token`-Link oder durch Löschen des App-Speichers; für eine Aushilfe nicht bedienbar. **Zu klären:** Knopf „Neuen Code eingeben" auf der Hinweisfläche, oder bleibt die Geräte-Einrichtung beim Inhaber über den Link?
-**Beide Wege offen halten:** Hinweisfläche so bauen, dass ein „Neuen Code eingeben"-Weg additiv ergänzbar ist; Registrierung serverseitig unverändert.
-**Wer:** Sirat (Produkt), bei der Inhaber-Scheibe „Mitarbeiter und Geräte" (Q65).
+Ein Tablet mit gesperrtem/unbekanntem Geräte-Code zeigt nur „nicht als Annahme-Gerät eingerichtet“ (L25). Ein neuer Code kommt heute nur über den `#token`-Link oder durch Löschen des App-Speichers; für eine Aushilfe nicht bedienbar. **Zu klären:** Knopf „Neuen Code eingeben“ auf der Hinweisfläche, oder bleibt die Einrichtung beim Inhaber über den Link?
+**Beide Wege offen halten:** Der Knopf ist additiv ergänzbar; Registrierung serverseitig unverändert.
+**Wer:** Sirat (Produkt), mit Q65.
 
 ### Q68 · Datenbankseitiger Schutz der Projektionsspalten (`acknowledged`, `status`) gegen Rückwärts-Änderungen
-`fluvo_app` darf `orders.acknowledged` (Migration 0016) und `orders.status` (Migration 0005) per Spalten-Grant ändern. Dass das Merkmal nur `false`→`true` und der Status nur vorwärts wandert, erzwingt heute **allein der Kern-Befehl** — die DB würde ein Zurücksetzen ohne Ereignis zulassen; Kopf und `order_events` (GoBD) könnten auseinanderlaufen. **Zu klären:** DB zusätzlich absichern (Trigger `BEFORE UPDATE`, der Rückwärts-Übergänge ablehnt und/oder ein passendes Ereignis in derselben Transaktion verlangt), und gilt das **bereichsweit** für alle Projektionsspalten?
-**Beide Wege offen halten:** Projektionsspalten nur über Kern-Befehle schreiben (Ereignis + Kopf in einer Transaktion); Trigger später per neuer Migration additiv.
+`fluvo_app` darf `orders.acknowledged` und `orders.status` per Spalten-Grant ändern (Migrationen 0016, 0005). Dass das Merkmal nur `false`→`true` und der Status nur vorwärts wandert, erzwingt **allein der Kern-Befehl**; Kopf und `order_events` (GoBD) könnten auseinanderlaufen. **Zu klären:** DB zusätzlich absichern (Trigger `BEFORE UPDATE`, der Rückwärts-Übergänge ablehnt und/oder ein passendes Ereignis in derselben Transaktion verlangt), und gilt das **bereichsweit** für alle Projektionsspalten?
+**Beide Wege offen halten:** Projektionsspalten nur über Kern-Befehle schreiben (Ereignis + Kopf in einer Transaktion); Trigger später per neuer Migration.
 **Wer:** Sirat / `architect` + `database-reviewer`, vor dem Produktivbetrieb; einfachste Form: ADR-Nachtrag zu 0021.
 
 ### Q69 · Bestellnummern: fortlaufend je Restaurant oder täglich ab 1?
-`order_counters` vergibt je Restaurant **eine** fortlaufende, nie zurückgesetzte Nummer; nach einem Jahr vier- bis fünfstellig. Restaurants kennen eher „die 12 von heute". Gleichzeitige Bestellungen bekommen sicher verschiedene Nummern (Zeilensperre, Unique `(tenant_id, order_number)`). Das Konzept legt nur „je Restaurant eindeutig" fest (K5, DB 1.2). **Zu klären:** täglich (je `business_date`) ab 1? Dann: Zähler je (Restaurant, Geschäftstag), Eindeutigkeit auf (Restaurant, Geschäftstag, Nummer), Datum bei Rückfragen zu gestern anzeigen; Vorbestellungen zählen zum Geschäftstag der Fälligkeit. Nachvollziehbarkeit bleibt über UUID und Ereignis-Protokoll.
-**Beide Wege offen halten:** Die angezeigte Nummer nirgends als technischen Schlüssel (heute `orders.id`, `?order=<uuid>`); keine Abhängigkeit auf global fortlaufende Nummern.
+`order_counters` vergibt je Restaurant **eine** fortlaufende, nie zurückgesetzte Nummer; nach einem Jahr vier- bis fünfstellig. Restaurants kennen eher „die 12 von heute“. Das Konzept legt nur „je Restaurant eindeutig“ fest (K5, DB 1.2). **Zu klären:** täglich (je `business_date`) ab 1? Dann: Zähler und Eindeutigkeit je (Restaurant, Geschäftstag), Datum bei Rückfragen zu gestern anzeigen; Vorbestellungen zählen zum Geschäftstag der Fälligkeit. Nachvollziehbarkeit bleibt über UUID und Protokoll.
+**Beide Wege offen halten:** Die angezeigte Nummer nirgends als technischen Schlüssel (heute `orders.id`, `?order=<uuid>`); keine Abhängigkeit von global fortlaufenden Nummern.
 **Wer:** Sirat (Produkt), gern nach Rücksprache mit dem Piloten; kleine Scheibe vor der Pilot-Vorführung.
 
 ### Q71 · AI Act Art. 50: Reicht die Kurzform des KI-Hinweises, und brauchen Personal und Bons eine Kennzeichnung?
@@ -321,85 +310,78 @@ Dem **Anrufer** sagt es der feste erste Satz (Skill `fluvo-voice`), ab Vorlage 6
 **Wer:** Anwalt, Sirat entscheidet; vor echten Anrufen Testanruf über echte Leitung (AP-230).
 
 ### Q72 · Keine Obergrenze für Geräte und Sitzungen je Restaurant
-`POST /api/devices` erlaubt beliebig viele Geräte; je Gerät eine aktive Sitzung. Ein Restaurant mit ~200 Geräten könnte den globalen Deckel (ADR 0036 D2: 6.000/min) füllen und anderen eine Minute lang Suche/Anmeldung sperren — Dienstverweigerung zwischen Mandanten, kein Datenleck. AP-072 D1 zieht einen **Deckel je Mandant** (300/min) vor dem globalen ein und bindet den Such-Schlüssel ans Gerät. **Präzisierung:** Anmelde- und Such-Drossel haben **je einen eigenen** globalen Deckel (6.000/min); die Such-Drossel hat die Mandanten-Stufe, die **Anmelde-Drossel** (`/auth/login`, `/auth/people`) **keine** — dort besteht das Risiko unverändert. **Zu klären:** Obergrenze für Geräte je Restaurant (z. B. 10, Entitlement), für aktive Sitzungen, und ob der globale Deckel je Mandant proportional verteilt wird.
-**Beide Wege offen halten:** Deckel je Mandant als eigene Drossel-Stufe (da); Geräte-Obergrenze später als Entitlement-Prüfung additiv.
+`POST /api/devices` erlaubt beliebig viele Geräte, je Gerät eine aktive Sitzung. Ein Restaurant mit sehr vielen Geräten könnte den globalen Deckel der **Anmelde-Drossel** (`/auth/login`, `/auth/people`; ADR 0036 D2) füllen und andere eine Minute lang aussperren: Dienstverweigerung zwischen Mandanten, kein Datenleck. Die Such-Drossel hat dafür schon einen Deckel je Mandant, die Anmelde-Drossel nicht.
+**Zu klären:** Obergrenze für Geräte je Restaurant (z. B. 10, Entitlement) und für aktive Sitzungen; globaler Deckel je Mandant proportional verteilt?
+**Beide Wege offen halten:** beides additiv möglich.
 **Wer:** Sirat (wie viele Tablets je Restaurant?), `architect`, vor dem zweiten Mandanten im Betrieb.
 
 ### Q73 · Idempotenz-Schlüssel und abgelaufene Sitzung in den Befehlen der Übersicht uneinheitlich
-Zwei Ungereimtheiten in `apps/web-staff/src/orders/use-order-commands.ts`, aus der Zeit vor AP-074 unverändert übernommen:
-1. **Schlüssel nach `bad_request`:** Scheitert ein Befehl der Rückfrage-Ebene (Statuswechsel, Storno, „Nie abgeholt") sicher, sendet „Erneut versuchen" **denselben** Idempotenz-Schlüssel; beim **Quittieren** wird er nach sicherer Ablehnung **erneuert**. Heute folgenlos (ein abgelehnter Befehl schreibt nichts), aber uneinheitlich — merkte sich der Server Ablehnungen, würde ein neuer Versuch (anderer Grund) als Wiederholung behandelt.
-2. **`session_expired` nach Abbau:** Läuft die Sitzung ab, während ein Befehl unterwegs ist, und die Übersicht wird vor der Antwort abgebaut, meldet der Hook das nicht mehr nach oben (`onExpired` fällt weg). Die nächste Anfrage bemerkt es auch, aber der Weg ist nicht einheitlich.
-**Beide Wege offen halten:** Schlüssel-Regel an **einer** Stelle (Empfehlung: nach sicherer Ablehnung neuer Schlüssel, nach unklarem Ausgang gleicher — so im Skill `fluvo-offline-pwa`) für Ebene und Quittieren gleich; `session_expired` auch nach Abbau melden oder bewusst der nächsten Anfrage überlassen. Kleiner Verhaltenswechsel mit Test zuerst.
-**Wer:** Entwicklung (kleine Scheibe), am besten mit AP-073 oder AP-067; Sirat entscheidet den Zeitpunkt.
+Zwei Ungereimtheiten in `apps/web-staff/src/orders/use-order-commands.ts`:
+1. **Schlüssel nach `bad_request`:** Scheitert ein Befehl der Rückfrage-Ebene (Statuswechsel, Storno, „Nie abgeholt“) sicher, sendet „Erneut versuchen“ **denselben** Schlüssel; beim **Quittieren** wird er **erneuert**. Heute folgenlos (ein abgelehnter Befehl schreibt nichts).
+2. **`session_expired` nach Abbau:** Läuft die Sitzung ab, während ein Befehl unterwegs ist, und die Übersicht ist vor der Antwort abgebaut, meldet der Hook das nicht nach oben; erst die nächste Anfrage bemerkt es.
+**Beide Wege offen halten:** Schlüssel-Regel an **einer** Stelle (Empfehlung: nach sicherer Ablehnung neuer Schlüssel, nach unklarem Ausgang gleicher; so im Skill `fluvo-offline-pwa`); `session_expired` auch nach Abbau melden oder bewusst der nächsten Anfrage überlassen. Test zuerst.
+**Wer:** Entwicklung (kleine Scheibe); Sirat entscheidet den Zeitpunkt.
 
 ### Q74 · Sollen `createOrder` und die Datenbank dieselben Prüfregeln haben wie die Karte?
-Die Lesewege (AP-069) prüfen jeden Eintrag einzeln gegen ein Schema und lassen Fehlpflege als Pflege-Hinweis aus (Entwurf [ADR 0041](decisions/0041-lesewege-fehlpflege-einzeln-aussortieren.md)). Beim **Anlegen** und in der **DB** gelten diese Regeln nicht:
-- **Leere Namen** (Kategorie, Artikel, Größe, Extra, Zone) und **negative Variantenpreise:** die Karte lässt sie aus, `createOrder` (`resolveOrderLines`) nimmt einen negativen Preis heute an.
-- **Leerer Zonenname:** HTTP 500 in der Vorschau, die Anlage gelingt. **Leere PLZ** in `delivery_zone_areas` ist in der DB nicht verboten.
-- **Nicht-RFC-IDs:** Lese-Schemas prüfen nur das Format (`z.guid()`), Eingabe-Schemas streng (`z.uuid()`). Ein Artikel mit Nicht-RFC-UUID steht auf der Karte, ist aber nicht bestellbar.
-**Zu klären:** Sollen DB (CHECK per neuer Migration) und `createOrder`/`amendOrder` dieselben Regeln durchsetzen? Umgang mit bereits gespeicherten Zeilen, die eine neue Regel verletzen? Nicht-RFC-IDs annehmen oder in der DB ausschließen?
-**Beide Wege offen halten:** Lesewege sortieren weiter einzeln aus (ADR 0041); neue Regeln als **neue** Migration (git.md); Zod-Schemas mit den DB-Regeln angleichen.
-**Wer:** `architect` + `database-reviewer` als Vorlage, Sirat entscheidet; eigene kleine Scheibe vor dem Pflegebefehl (Q47) oder mit ihm.
+Die Lesewege prüfen jeden Eintrag einzeln und lassen Fehlpflege als Hinweis aus (Entwurf [ADR 0041](decisions/0041-lesewege-fehlpflege-einzeln-aussortieren.md)). Beim **Anlegen** und in der **DB** gelten diese Regeln nicht:
+- **Leere Namen** (Kategorie, Artikel, Größe, Extra, Zone) und **negative Variantenpreise:** die Karte lässt sie aus, `createOrder` (`resolveOrderLines`) nimmt einen negativen Preis an.
+- **Leerer Zonenname:** HTTP 500 in der Vorschau, die Anlage gelingt. Eine leere PLZ verbietet die DB inzwischen.
+- **Nicht-RFC-IDs:** Lese-Schemas prüfen nur das Format (`z.guid()`), Eingabe-Schemas streng (`z.uuid()`): Ein solcher Artikel steht auf der Karte, ist aber nicht bestellbar.
+**Zu klären:** Sollen DB (CHECK) und `createOrder`/`amendOrder` dieselben Regeln durchsetzen? Umgang mit gespeicherten Zeilen, die eine neue Regel verletzen? Nicht-RFC-IDs annehmen oder in der DB ausschließen?
+**Beide Wege offen halten:** Lesewege sortieren weiter einzeln aus; neue Regeln als **neue** Migration, Zod-Schemas angeglichen.
+**Wer:** `architect` + `database-reviewer` als Vorlage, Sirat entscheidet; mit Q47.
 
 ### Q75 · Sollen offene Bestellungen ein Neuladen oder eine neue App-Fassung überstehen? (teilweise beantwortet — ADR 0042)
-Die offenen Eingaben („Entwürfe") der Seite „Neue Bestellung" liegen **nur im Arbeitsspeicher** (`apps/web-staff/src/new-order/use-drafts-store.ts`). Ab Teil B stehen darin **Name, Rufnummer, Adresse** — eine dauerhafte Ablage (IndexedDB o. Ä.) legte Personendaten dauerhaft auf ein geteiltes Tablet.
-**Teilweise beantwortet ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md)):** Für den **Arbeitsspeicher** entschieden: Entwürfe überstehen Seitenwechsel, „Person wechseln" und neue Anmeldung, werden beim Neu-Einrichten geleert und am Ende des Geschäftstags verworfen; gesperrte nur durch bewusstes „Eingabe verwerfen". Höchstens 3 parallele Eingaben; nach dem Anlegen bleiben nur die letzten 3 Ziffern der Rufnummer. Nichts davon in `localStorage`/IndexedDB/`history.state`.
-**Offen (nur noch die Ablage auf dem Gerät):** ja/nein; falls ja: welche Felder, Ablauf, Löschen bei Personenwechsel/Abmelden/Neu-Einrichten, Verschlüsselung, Verarbeitungsverzeichnis. Haltedauer **gesperrter** Entwürfe als Anwaltsfrage bei Q10.
-**Gebaut daneben (ADR 0051):** Ein **getrennter Nur-Lese**-Stand für den Ausfall liegt als **ein** Datensatz in IndexedDB (reduzierte offene Liste ohne Name/Rufnummer; Löschung über Geräte-Code, Alter 16 h, Geschäftstag-Ende, Sitzung 24 h). Die **Entwürfe** bleiben davon unberührt und liegen weiter nur im Arbeitsspeicher; Rechtsfragen dazu bei Q10.
-**Beide Wege offen halten:** Der Entwurfs-Speicher hat einen Besitzer (die App) und eine schmale Schnittstelle; eine dauerhafte Ablage additiv einhängbar.
-**Wer:** Sirat, mit `compliance-guard` — spätestens vor der Pilot-Vorführung der Bestellung von Hand (nur noch die Ablage).
+**Stand ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md)):** Offene Eingaben der Seite „Neue Bestellung“ liegen **nur im Arbeitsspeicher**, weil Name, Rufnummer und Adresse darin stehen; sie überstehen Seitenwechsel und Personenwechsel, nicht aber ein Neuladen. Nichts davon in `localStorage`/IndexedDB/`history.state`. Der getrennte Nur-Lese-Stand für den Ausfall (ADR 0051) enthält keine Entwürfe.
+**Offen (nur noch die Ablage auf dem Gerät):** ja/nein; falls ja: welche Felder, Ablauf, Löschen bei Personenwechsel/Abmelden/Neu-Einrichten, Verschlüsselung, Verarbeitungsverzeichnis. Haltedauer **gesperrter** Entwürfe und Lese-Stand: Q10.
+**Beide Wege offen halten:** Der Entwurfs-Speicher hat einen Besitzer und eine schmale Schnittstelle (`use-drafts-store.ts`); eine Ablage wäre additiv.
+**Wer:** Sirat, mit `compliance-guard`, spätestens vor der Pilot-Vorführung der Bestellung von Hand.
 
 ### Q76 · Die Tablet-App meldet Fehler an keine Fehlerüberwachung
-**Entschieden (ADR 0060):** die App meldet personenfrei an einen eigenen fluvo-Endpunkt; gebaut in AP-089.
-`apps/web-staff` schickt Fehler an keine Fehlerüberwachung. Passt eine mit Zod geprüfte Server-Antwort nicht (Schema-Bruch nach einseitigem Update — vgl. Q63), sieht das Personal einen allgemeinen Fehler, **niemand bei fluvo erfährt davon**. Q52 behandelt Sentry bisher nur für den **Server**. **Sentry (EU-Region)** wäre auch hier ein **neuer Unterauftragsverarbeiter** → Rückfrage. Mit darf: nur Fehlerart, Route, App-Fassung, IDs — nie Payloads, Namen, Rufnummern, Adressen, Suchbegriffe, Geräte-Token (Regel 8, [ADR 0037](decisions/0037-anmelde-oberflaeche-geraetetoken-cookie-dauer-csrf.md)).
-**Weitere lokal-sichtbare Fehler für den Melde-Adapter:** ein werfender Zuhörer des Transport-Signals (`connectivity/transport-signal.ts`, heute nur `transport-listener-error` in der Konsole — kann die Verbindungserkennung lahmlegen); Fehler ruhender DB-Verbindungen auf stderr statt im API-Log (AP-076); der Tipp-Schutz verwirft Klicks still (`use-sheet-tap-guard.ts`/`use-box-tap.ts`) — verworfene Tipps je Grund (`second_click`, `untouched`, `foreign_row`) personenfrei mitzählen, sonst fällt ein Aussperren niemandem auf.
-**Beide Wege offen halten:** Schema-Brüche weiter als typisiertes Ergebnis (`timedRequest`/`readParsed` in `apps/web-staff/src/api/http.ts`), Melde-Adapter an **einer** Stelle einhängbar; kein externer Dienst ohne Sirats Ja.
-**Wer:** offen nur noch die Zustellung an einen echten Wächter (AP-158) — vor dem ersten nicht-lokalen Betrieb.
+**Entschieden (ADR 0060):** Die App meldet personenfrei an einen eigenen fluvo-Endpunkt; gebaut in AP-089.
+**Offen:** die Zustellung an einen echten Wächter (AP-158), vor dem ersten nicht-lokalen Betrieb. Dazu Fehler, die nur am Gerät sichtbar waren und auf den Meldeweg gehören: Fehler ruhender DB-Verbindungen (stderr statt API-Log); verworfene Tipps des Tipp-Schutzes je Grund mitzählen, sonst fällt ein Aussperren niemandem auf.
+**Beide Wege offen halten:** Schema-Brüche als typisiertes Ergebnis (`apps/web-staff/src/api/http.ts`); kein externer Dienst ohne Sirats Ja.
+**Wer:** Entwicklung (AP-158).
 
 ### Q77 · Kein Leseweg zu erledigten Bestellungen vom Vortag
-Bleibt eine Eingabe nach unklarem Ausgang gesperrt ([ADR 0043](decisions/0043-genau-einmal-anlegen-tablet-app.md)), soll die Annahme vor „Eingabe verwerfen" erst in der Übersicht prüfen, ob die Bestellung doch angelegt wurde. Gesperrte Eingaben überstehen das Ende des Geschäftstags (ADR 0042). Die Lesewege zeigen aber nur offene Bestellungen und „erledigt heute" — eine erledigte Bestellung **vom Vortag** findet die Annahme nirgends. **Zu klären:** Blick auf den Vortag (z. B. Heute-Seite „gestern"), oder ein gezielter Weg nur für gesperrte Eingaben (Abfrage über den Idempotenz-Schlüssel, ohne Personendaten)? Wie weit zurück, für welche Rollen?
-**Beide Wege offen halten:** Keine Suche über alle Zeiträume (ADR 0038); ein Vortags-Weg bleibt auf einen Geschäftstag begrenzt. Der Hinweis „erst in der Übersicht prüfen" bleibt bis dahin der einzige Schutz.
-**Wer:** Sirat (Produkt), `architect` als Vorlage — vor der Pilot-Vorführung der Bestellung von Hand.
+Bleibt eine Eingabe nach unklarem Ausgang gesperrt ([ADR 0043](decisions/0043-genau-einmal-anlegen-tablet-app.md)), soll die Annahme vor „Eingabe verwerfen“ erst in der Übersicht prüfen, ob die Bestellung doch angelegt wurde; gesperrte Eingaben überstehen das Ende des Geschäftstags (ADR 0042). Die Lesewege zeigen aber nur offene Bestellungen und „erledigt heute“; eine erledigte **vom Vortag** findet die Annahme nirgends. **Zu klären:** Blick auf den Vortag (z. B. Heute-Seite „gestern“), oder ein Weg nur für gesperrte Eingaben (Abfrage über den Idempotenz-Schlüssel, ohne Personendaten)? Wie weit zurück, für welche Rollen?
+**Beide Wege offen halten:** Keine Suche über alle Zeiträume (ADR 0038); ein Vortags-Weg bleibt auf einen Geschäftstag begrenzt. Bis dahin schützt nur der Hinweis „erst in der Übersicht prüfen“.
+**Wer:** Sirat (Produkt), `architect` als Vorlage, vor der Pilot-Vorführung der Bestellung von Hand.
 
 ### Q78 · Bedienung am Annahme-Tablet: echte Tastatur, installierte App, Großschreibung im Straßenfeld (teilweise beantwortet)
-Teil E von AP-070 baut die Tablet-Bedienung (Tipp-Schutz, Fokus ins Suchfeld, feste Höhe, Modus „Tastatur offen"). Drei unbestätigte Annahmen: (1) echte Tastatur neben der Bildschirmtastatur? (davon hängen Kürzel, Tab-Folge, Verhalten des Vorschlagsfelds ab); (2) installierte App oder im Browser?; (3) soll das Straßenfeld automatisch großschreiben?
-**Teilantwort (Sirat 2026-11-02, F16):** (2) beantwortet — **der Pilot nutzt die installierte App** (ohne Browserleiste). Abnahmen und Höhenmessung (Q79) dort; die Fassungsübernahme (Q63) muss für die installierte App gelöst werden.
-**Offen:** (1) echte Tastatur und (3) Großschreibung; der Safari-Teil ist durch Q53 (Android/Chrome) nachrangig.
-**Beide Wege offen halten:** Bedienung zuerst für die Bildschirmtastatur, ohne Tastatur-Wege zu verbauen; Höhen über Tokens und Modus `kb-open`, nicht an eine Browserleiste koppeln.
-**Wer:** Sirat (am Gerät, mit dem Piloten) — vor E-d1 bzw. dem Gerätedurchgang E-e.
+**Teilantwort (Sirat 2026-11-02, F16):** Der Pilot nutzt die **installierte App** (ohne Browserleiste); Abnahmen und Höhenmessung (Q79) dort.
+**Offen:** (1) Gibt es eine echte Tastatur neben der Bildschirmtastatur? Davon hängen Kürzel, Tab-Folge und das Verhalten des Vorschlagsfelds ab. (3) Soll das Straßenfeld automatisch großschreiben?
+**Beide Wege offen halten:** Bedienung zuerst für die Bildschirmtastatur, ohne Tastatur-Wege zu verbauen; Höhen über Tokens und Modus `kb-open`.
+**Wer:** Sirat (am Gerät, mit dem Piloten).
 
 ### Q80 · Tastatur-Erkennung bei Zoom, vergrößerter Anzeige und kleinem Fenster
-Der Modus „Tastatur offen" (`apps/web-staff/src/new-order/keyboard-open.ts`) schaltet ein, wenn ein Feld fokussiert ist und die sichtbare Höhe (`visualViewport.height × scale`, Rückfall `innerHeight`) unter 600 CSS-Pixel liegt. Eine offene Tastatur ist davon nicht unterscheidbar von **Seitenzoom ab ~126 %**, **vergrößerter Android-Anzeige** oder **niedrigem Fenster** (Laptop, DeX, geteilter Bildschirm) — dann sind Kopf, Bestellart, Schritte, Kategorien und Leiste ausgeblendet, obwohl keine Tastatur Platz braucht; Shift+Tab aus dem Suchfeld verlässt das Dokument. Beide a11y-Prüfer werten das als Muss. Für den Piloten (Tablet, normale Anzeige, Bildschirmtastatur) vermutlich nicht relevant; alles kommt zurück, sobald das Feld den Fokus verliert.
+Der Modus „Tastatur offen“ (`apps/web-staff/src/new-order/keyboard-open.ts`) schaltet ein, wenn ein Feld fokussiert ist und die sichtbare Höhe unter 600 CSS-Pixel liegt. **Seitenzoom ab ~126 %**, **vergrößerte Android-Anzeige** oder ein **niedriges Fenster** sehen genauso aus: Dann fehlen Kopf, Bestellart, Schritte, Kategorien und Leiste ohne Not, und Shift+Tab aus dem Suchfeld verlässt das Dokument.
 **Stand:** **Für den Piloten hingenommen (Sirat, 2026-11-03)** — benannte Abweichung von WCAG 1.4.10 und 2.4.3.
-**Beide Wege offen halten:** Erkennung in einer reinen Funktion (`isKeyboardOpen`) und einem Hook (`useKeyboardOpen`); eine robustere Regel („Höhe seit dem Fokus deutlich geschrumpft", ggf. `navigator.virtualKeyboard`) dort einsetzbar, ohne `kb-open` umzubauen. Keine weiteren Regeln an die feste Schwelle 600 koppeln.
-**Wer:** Entwicklung — robuste Erkennung als eigene Scheibe vor einem zweiten Gerätetyp oder sobald es am Gerät stört.
+**Beide Wege offen halten:** Erkennung nur in `isKeyboardOpen` und `useKeyboardOpen`; dort passt eine robustere Regel hinein („Höhe seit dem Fokus deutlich geschrumpft“, ggf. `navigator.virtualKeyboard`). Keine weiteren Regeln an die Schwelle 600 koppeln.
+**Wer:** Entwicklung, vor einem zweiten Gerätetyp oder sobald es am Gerät stört.
 
 ### Q81 · Token für den Fokus-Umriss im Design-System „Fokus“
-Der Fokus-Umriss ist im Design-System „Fokus" ([ADR 0032](decisions/0032-design-system-fokus.md)) als **3 px Linie mit 3 px Abstand** fest in `bausteine.css` geschrieben, ohne Token in `tokens.css`. Seit E-d1 PR 2 braucht `apps/web-staff/src/styles.css` dieselben Maße (`scroll-padding-bottom` an `html:has(.has-nav)` um 3 px + 3 px erhöht, WCAG 2.4.11) — als nackter Wert an zweiter Stelle. Ändert sich der Umriss, läuft der Zuschlag unbemerkt auseinander; „Werte nur aus Tokens" ist nicht einhaltbar.
-**Beide Wege offen halten:** Zuschlag in `styles.css` an einer Stelle mit Kommentar auf `bausteine.css`; sobald ein Token existiert, beide Stellen darauf umstellen. Keine lokale CSS-Variable im App-CSS (von `pnpm check` geprüft).
-**Wer:** Sirat (Ergänzung im Claude-Design-System „flovu Fokus") und Jarvis (Nachzug in `tokens.css`, `bausteine.css`, `styles.css`); nicht blockierend für den Piloten.
+Der Fokus-Umriss (**3 px Linie, 3 px Abstand**, [ADR 0032](decisions/0032-design-system-fokus.md)) steht fest in `bausteine.css`, ohne Token in `tokens.css`. `apps/web-staff/src/styles.css` braucht dieselben Maße (`scroll-padding-bottom`, WCAG 2.4.11) als nackten Wert an zweiter Stelle: Ändert sich der Umriss, läuft der Zuschlag unbemerkt auseinander.
+**Beide Wege offen halten:** Zuschlag an einer Stelle mit Kommentar auf `bausteine.css`; sobald ein Token existiert, beide umstellen. Keine lokale CSS-Variable im App-CSS (von `pnpm check` geprüft).
+**Wer:** Sirat (Ergänzung im Claude-Design-System „flovu Fokus“) und Jarvis (Nachzug in `tokens.css`, `bausteine.css`, `styles.css`); nicht blockierend für den Piloten.
 
 ### Q82 · Steuerliche Behandlung eines von Hand gesetzten Gesamtpreises (Steuerberaterin, zu Q2/Q3/S1)
-Seit AP-077 (ADR 0046/0048) kann die Annahme den Gesamtbetrag ohne Begründung niedriger/höher setzen, auch auf 0 €; die Liefergebühr ist im gesetzten Betrag enthalten. fluvo speichert je Position Bruttopreis, Steuersatz (7 %/19 %) und berechnete Steuer, je Bestellfassung Warenwert, Liefergebühr, berechnete Summe, zahlbaren Betrag, Person (ID) und Zeit. Die Positionssteuer bezieht sich auf die berechneten Preise, nicht auf den gezahlten Betrag — sie darf bei gesetztem Preis **nie unkorrigiert** auf Bon/Beleg ausgewiesen werden (Merkpunkt AP-002, Fiskal-Modul).
+Die Annahme kann den Gesamtbetrag ohne Begründung niedriger/höher setzen, auch auf 0 € (ADR 0046/0048); die Liefergebühr ist darin enthalten. Gespeichert sind je Position Bruttopreis, Satz (7 %/19 %) und berechnete Steuer, je Bestellfassung Warenwert, Liefergebühr, berechnete und zahlbare Summe, Person (ID) und Zeit. Die Positionssteuer gehört zu den berechneten Preisen: Bei gesetztem Preis darf sie **nie unkorrigiert** auf Bon oder Beleg stehen.
 **Bon (Sirat 2026-11-11, AP-087):** Die Differenz steht als eigene Zeile „Aufpreis/Nachlass (von Hand)“ über dem Gesamtbetrag, ohne Steuerzeilen ([Bon-Muster](konzept/oberflaechen/bon/bon-muster.md)); passt die Antwort der Steuerberaterin nicht dazu, wird das Muster angepasst.
-**Fragen an die Steuerberaterin:** (1) Wie wird die Differenz zwischen berechneter und gezahlter Summe auf 7 % und 19 % (und die Liefergebühr) aufgeteilt — etwa anteilig nach Bruttoumsatz je Satz — und muss diese Aufteilung je Beleg gespeichert werden? (2) Muss die Differenz im Beleg/Bon und in der DSFinV-K als eigene Rabatt-/Aufschlagzeile erscheinen (welcher Geschäftsvorfall-/Buchungstyp?), oder genügt der geänderte Endbetrag mit Hinweis „statt X"? (3) Ist ein Gesamtbetrag von 0 € („aufs Haus") ein normaler Umsatz mit 0 € Entgelt, eine unentgeltliche Wertabgabe oder ein eigener Vorgang, und braucht er eine TSE-Transaktion? (4) Ist ein **höherer** gesetzter Betrag steuerlich ein Aufschlag auf die Positionen oder etwas anderes (z. B. Trinkgeld)? (5) Reicht der Beleg mit geänderter Summe ohne Grundangabe für die Nachvollziehbarkeit nach GoBD, oder ist ein Grund aus einer festen Liste nötig?
-**Beide Wege offen halten:** Alles für eine spätere Aufteilung Nötige ist gespeichert (Positionen mit Brutto und Satz, beide Summen, Gebühr, Akteur, Zeit); keine Steuer wird heute angezeigt. Bis zur Antwort wird so gebaut; vor dem ersten echten Einsatz mit Beleg muss die Antwort vorliegen. Nebenlücke: der Steuersatz der Liefergebühr ist nicht gespeichert (siehe Q2) — bei gesetztem Preis wichtiger, weil die Gebühr im Betrag steckt.
-**Wer:** Sirat → Steuerberaterin (fluvo hat noch keine; siehe Q2) — vor Pilotstart mit Beleg.
+**Fragen an die Steuerberaterin:** (1) Wie wird die Differenz auf 7 %, 19 % und die Liefergebühr aufgeteilt (etwa anteilig nach Bruttoumsatz je Satz), und muss die Aufteilung je Beleg gespeichert werden? (2) Muss die Differenz in Beleg und DSFinV-K als eigene Rabatt-/Aufschlagzeile erscheinen (welcher Geschäftsvorfall?), oder genügt der geänderte Endbetrag mit Hinweis „statt X“? (3) Ist 0 € („aufs Haus“) ein normaler Umsatz mit 0 € Entgelt, eine unentgeltliche Wertabgabe oder ein eigener Vorgang, und braucht er eine TSE-Transaktion? (4) Ist ein **höherer** Betrag ein Aufschlag auf die Positionen oder etwas anderes (z. B. Trinkgeld)? (5) Reicht der Beleg ohne Grundangabe nach GoBD, oder ist ein Grund aus einer festen Liste nötig?
+**Beide Wege offen halten:** Alles für eine spätere Aufteilung ist gespeichert, keine Steuer wird angezeigt. Nur der Steuersatz der Liefergebühr fehlt (Q2).
+**Wer:** Sirat → Steuerberaterin (siehe Q2), vor Pilotstart mit Beleg.
 
 ### Q83 · Außerhalb der Öffnungszeit: Hinweis „Geschlossen“ platzieren, Ausnahme „trotzdem anlegen“, und die Telefon-KI
-Seit AP-084 ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md), Nachtrag 2026-11-03) prüft die Rechnung die Öffnungszeit für **alle** Bestellarten; `createOrder` lehnt außerhalb der Öffnungszeit mit `closed` ab (vorher nur Lieferung), die Vorschau nennt über `reopens_at` die nächste Öffnung. Drei offene Punkte:
-- **Platzierung des Hinweises „Geschlossen, öffnet … um …":** oben über der Seite „Neue Bestellung" oder unter/neben der Eingabespalte? Die Summe bleibt sichtbar (AP-081), das Anlegen ist gesperrt.
-- **Ausnahme „trotzdem anlegen":** Darf die Annahme außerhalb der Öffnungszeit wie beim Annahmestopp (FA-05 1d) mit Protokolleintrag übersteuern, oder bleibt „geschlossen" eine harte Sperre? AP-084 baut bewusst **keine** Ausnahme (frühestens mit Vorbestellungen und eigener Regel).
-- **Telefon-KI außerhalb der Öffnungszeit:** Soll die KI eine **Abholung** (und Mitnehmen) ablehnen — jetzt, da `createOrder` sie mit `closed` abweist — oder eine Vorbestellung anbieten? Ergänzt Q15.
-**Beide Wege offen halten:** „Geschlossen" sperrt heute hart; so bauen, dass eine protokollierte Ausnahme additiv ergänzbar bleibt. Die KI-Regel bleibt beim deterministischen Code (nicht beim LLM).
-**Wer:** Sirat (Produktregel/Platzierung); KI-Teil mit der Voice-Scheibe und AP-001 (Q15).
-
-### Q86 · E2E-Tests in der GitHub-CI
-Die Oberflächen-Tests (Playwright) laufen nur lokal, Fehler fallen erst vor der Vorführung auf. In der CI würden sie jeden Lauf verlängern; die Laufzeit ist nicht gemessen.
-**Wer:** Sirat, ja oder nein.
+`createOrder` lehnt außerhalb der Öffnungszeit für **alle** Bestellarten mit `closed` ab, die Vorschau nennt über `reopens_at` die nächste Öffnung ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md), Nachtrag 2026-11-03). Offen:
+- **Platzierung des Hinweises „Geschlossen, öffnet … um …“:** oben über der Seite „Neue Bestellung“ oder unter/neben der Eingabespalte?
+- **Ausnahme „trotzdem anlegen“:** Darf die Annahme wie beim Annahmestopp (FA-05 1d) mit Protokolleintrag übersteuern, oder bleibt „geschlossen“ eine harte Sperre (heute so gebaut; Ausnahme frühestens mit Vorbestellungen und eigener Regel)?
+- **Telefon-KI:** Soll sie außerhalb der Öffnungszeit eine **Abholung** (und Mitnehmen) ablehnen oder eine Vorbestellung anbieten? Ergänzt Q15.
+**Beide Wege offen halten:** Eine protokollierte Ausnahme bleibt additiv ergänzbar; die KI-Regel bleibt beim deterministischen Code.
+**Wer:** Sirat (Produktregel/Platzierung); KI-Teil mit AP-001 (Q15).
 
 ### Q87 · Datensicherung der Pilot-Datenbank: Rhythmus, Ernstfall und GoBD
-**Stand (Testserver, AP-157):** Die Sicherung läuft ohne Zutun — täglich und vor jedem Deploy, verschlüsselt (`age`), an einen zweiten Ort (OVHcloud Object Storage Deutschland, Speicher `flovu-backup-test`: nur Anlegen, Sperre COMPLIANCE 14 Tage, Aufbewahrung 30 Tage — alles Einstellungen), mit Lebenszeichen und Fehlschlag-Alarm an Healthchecks.io. Der Rückspiel-Weg ist gebaut und auf dem Testserver geübt: Zurückspielen in eine leere Datenbank mit Inhalts-/Rechte-Prüfung (`pnpm check:restore`), Holen vom zweiten Ort (`fetch`) und Öffnen mit dem echten Schlüssel (`decrypt`). Die Ernstfall-Übung auf einem eigenen frischen Server ist zurückgestellt und **keine Voraussetzung für den Pilot** ([ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md) Nachtrag 2026-11-19); die Dauer bis zum Wiederanlauf bleibt ungemessen. Schritte danach (Lücke festhalten, Nummernsprung Q69): AP-165, verworfen.
+**Stand:** Sicherung (täglich und vor jedem Deploy, Löschsperre 14 Tage, Aufbewahrung 30 Tage), Rückspiel-Weg und Alarm sind gebaut ([ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), [ADR 0062](decisions/0062-sicherung-zugang-ort-zeitplan.md)). Die Ernstfall-Übung auf einem eigenen frischen Server ist zurückgestellt und **keine Voraussetzung für den Pilot** (ADR 0059 Nachtrag 2026-11-19); die Dauer bis zum Wiederanlauf ist ungemessen.
 **Fragen an die Steuerberaterin:** Welcher Rhythmus, sobald Bestellungen erfasst werden? Was gilt für nach einem Rückspielen fehlende Bestellungen (Nacherfassung aus der Lücke) und eine defekte Datenbank mit Belegen? Reicht für zehn Jahre die laufende Datenbank plus kurzlebige Sicherungen, oder braucht es eine Langzeitablage? Später: TSE-Signaturen ohne Bestellung, doppelte Bestellnummern (Q69).
 **Offen bleiben:** Rhythmus laut Steuerberaterin; Umgang mit Belegen aus der Rückspiel-Lücke; AVV mit OVHcloud bestätigen (Q90).
 **Beide Wege offen halten:** Ort und Rhythmus als Einstellung; Löschregister personenfrei.
@@ -415,9 +397,12 @@ Soll „Bestellung anlegen“ am Tablet gesperrt sein, solange die Preisvorschau
 **Wer:** Sirat.
 
 ### Q90 · Dienstleister für den Internet-Betrieb (Unterauftragsverarbeiter)
-[ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md) bringt neue Dienste: **Hoster** für Produktion und Test (netcup, AVV abgeschlossen 2026-11-14, Unterauftragnehmer Anexia; alle Personendaten), **Wächter von außen** (Sirat 2026-11-17: **Healthchecks.io**, Sitz Lettland, Server in Deutschland, für Lebenszeichen der Sicherung, Plattenfüllstand und Fehlernachrichten nach ADR 0060; **updown.io**, Sitz Frankreich, DPA vorhanden, für `/api/health` und Zertifikatsablauf — beide neue Unterauftragsverarbeiter, eingerichtet und produktiv auf dem Testserver (AP-158); Healthchecks.io hat keinen DPA veröffentlicht — Testserver vorerst ohne AVV (Sirat 2026-11-17: nur Testdaten, Nachrichten ohne Personendaten), vor AP-159 zwingend AVV oder Bestätigung des Anwalts, dass keiner nötig ist; Handy-Push über Apple bzw. Google erlaubt, Sirat 2026-11-17, weil die Nachrichten nach ADR 0060 keine Personendaten tragen), **GitHub Container Registry** (Images ohne Personendaten — kein Auftragsverarbeiter, solange das so bleibt). **Zweiter Sicherungsort** (Sirat 2026-11-17): OVHcloud Object Storage in Deutschland — neuer Unterauftragsverarbeiter (verschlüsselte Sicherungen, kann sie nicht öffnen); AVV abschließen, auf die Liste für Anwalt und Verarbeitungsverzeichnis. Fehlermeldungen → Q52/Q76.
-GitHub und die Zertifikatsstelle sitzen in den USA und sehen keine Kundendaten. **An den Anwalt:** AVV für einen Wächter, der nur Status und Zeit erhält, und für einen Speicher, der die Daten nicht öffnen kann? Was gilt als „EU-Anbieter“? Ist ein Passwort-Manager mit Produktionsschlüsseln Unterauftragsverarbeiter? Aufbewahrung von IP-Adressen in Server-Protokollen (zu Q10)?
-**ADR 0060 (Sirat 2026-11-15):** Der Wächter erhält zusätzlich Fehlernachrichten mit technischen Kennungen ohne Restaurant- oder Personenbezug; der Zustellweg zu Sirat (Mail, Push) trägt dieselben Inhalte. Weitere Fragen an den Anwalt zu den Server-Protokollen mit IDs stehen in ADR 0060.
+[ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md) bringt neue Dienste:
+- **Hoster:** netcup, AVV abgeschlossen 2026-11-14, Unterauftragnehmer Anexia; alle Personendaten.
+- **Wächter von außen** (Sirat 2026-11-17): **Healthchecks.io** (Sitz Lettland, Server in Deutschland; Lebenszeichen, Plattenfüllstand, Fehlernachrichten nach ADR 0060) und **updown.io** (Frankreich, DPA vorhanden; `/api/health`, Zertifikatsablauf). Healthchecks.io hat keinen DPA veröffentlicht: Testserver vorerst ohne AVV (Sirat 2026-11-17, nur Testdaten), vor AP-159 zwingend AVV oder Bestätigung des Anwalts, dass keiner nötig ist. Handy-Push über Apple bzw. Google erlaubt (Sirat 2026-11-17), weil die Nachrichten keine Personendaten tragen.
+- **Zweiter Sicherungsort** (Sirat 2026-11-17): OVHcloud Object Storage in Deutschland (verschlüsselte Sicherungen, kann sie nicht öffnen); AVV abschließen, auf die Liste für Anwalt und Verarbeitungsverzeichnis.
+- **GitHub Container Registry** (Images ohne Personendaten): kein Auftragsverarbeiter, solange das so bleibt. GitHub und die Zertifikatsstelle sitzen in den USA und sehen keine Kundendaten.
+**An den Anwalt:** AVV für einen Wächter, der nur Status, Zeit und technische Kennungen ohne Restaurant- oder Personenbezug erhält, und für einen Speicher, der die Daten nicht öffnen kann? Was gilt als „EU-Anbieter“? Ist ein Passwort-Manager mit Produktionsschlüsseln Unterauftragsverarbeiter? Aufbewahrung von IP-Adressen in Server-Protokollen (zu Q10)? Weitere Fragen zu Protokollen mit IDs: ADR 0060; der Zustellweg zu Sirat (Mail, Push) trägt dieselben Inhalte.
 **Wer:** Sirat (Wahl, AVV), Anwalt (Liste der Unterauftragsverarbeiter), `compliance-guard`.
 
 ### Q91 · Angebote auf dem Beleg: Einzelpreis oder Nachlass, Aufteilung des Kombi-Preises (Steuerberaterin, zu Q82/Q2)
@@ -447,7 +432,7 @@ FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). 
 **Wer:** Sirat (Produktregel), mit `architect` für die Backend-Folgen.
 
 ### Q98 · Restaurant-Namen und Spur der Betreiber-Befehle (Anwalt)
-(a) Gilt der Name eines Restaurants (bei Einzelunternehmern oft der Name des Inhabers) als Personendatum? Der Code behandelt ihn vorsichtshalber so. (b) Was verlangt die Anlage „technische und organisatorische Maßnahmen“ zum AVV bei der Zugriffskontrolle: Reichen SSH-Anmeldung plus Ereignisse in der Datenbank, oder braucht es je Betreiber-Befehl eine Spur (wer, wann, welcher Befehl), auch für lesende Läufe über alle Restaurants, und wie lange? Der Betreiber-Container schreibt kein Protokoll mehr ([ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md) Nachtrag 2026-11-20). (c) Deckt der AVV, dass der Betreiber die Namen aller Restaurants liest: beim Import gegen Doppel ([ADR 0057](decisions/0057-speisekarte-import.md) Nachtrag 2026-11-20) und dauerhaft im Verzeichnis `tenant_directory` ([ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md) Nachtrag 2026-12-10)? Die Zeile überlebt die Löschung des Restaurants: Braucht sie danach den Namen? Was gehört ins Verarbeitungsverzeichnis und in die Auskunft an den Wirt?
+(a) Gilt der Name eines Restaurants (bei Einzelunternehmern oft der des Inhabers) als Personendatum? Der Code behandelt ihn vorsichtshalber so. (b) Was verlangt die Anlage „technische und organisatorische Maßnahmen“ zum AVV bei der Zugriffskontrolle: Reichen SSH-Anmeldung plus Ereignisse in der Datenbank, oder braucht es je Betreiber-Befehl eine Spur (wer, wann, welcher Befehl), auch für lesende Läufe über alle Restaurants, und wie lange? Der Betreiber-Container schreibt kein Protokoll mehr ([ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md) Nachtrag 2026-11-20). (c) Deckt der AVV, dass der Betreiber die Namen aller Restaurants liest: beim Import gegen Doppel ([ADR 0057](decisions/0057-speisekarte-import.md) Nachtrag 2026-11-20) und dauerhaft in `tenant_directory` ([ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md) Nachtrag 2026-12-10)? Die Zeile überlebt die Löschung des Restaurants: Braucht sie danach den Namen? Was gehört ins Verarbeitungsverzeichnis und in die Auskunft an den Wirt?
 **Betrifft:** [AP-159](arbeitspakete/AP-159-produktions-start.md) (Produktions-Start).
 **Wer:** Anwalt.
 
@@ -497,8 +482,8 @@ Wortlaut Q111–Q114: [Konzept](konzept/betreiber-bereich.md) §7.
 **Fragen an den Anwalt** (Bezug Q10, Q45): (1) Trägt Art. 6 Abs. 1 b DSGVO das Speichern für einige Minuten, auch wenn keine Bestellung zustande kommt? (2) Reicht es für Art. 15 und 17, dass ein noch gültiges Angebot nicht erfasst wird, wenn Verarbeitungsverzeichnis und Datenschutzerklärung es nennen? (3) Gilt die Antwort A4 (Gesundheitsdaten im Notizfeld) auch für diese Kopie und die Sicherungen, die sie enthalten?
 **Wer:** Anwalt.
 
-### Q119 · Anruf-ID von Retell (`provider_call_id`) im Serverprotokoll?
-Der Code loggt sie heute; das [Datenwörterbuch](konzept/vertraege/datenwoerterbuch.md) (`voice_calls`) sagt „nie in Logs“. Personenangabe (Klasse b) oder technische ID wie `order_id`?
+### Q124 · Anruf-ID von Retell (`provider_call_id`) im Serverprotokoll?
+Der Code loggt sie heute; das [Datenwörterbuch](konzept/vertraege/datenwoerterbuch.md) (`voice_calls`) sagt „nie in URLs“ und führt dieselbe Frage. Personenangabe (Klasse b) oder technische ID wie `order_id`?
 **Wer:** Sirat, ggf. Anwalt.
 
 ### Q100 · Speisekarten-Erfassung über den KI-Anbieter
