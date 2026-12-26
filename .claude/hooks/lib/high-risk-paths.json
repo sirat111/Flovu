@@ -53,7 +53,7 @@
     "apps/api/src/routes/session.ts",
     "apps/api/src/routes/staff-admin.ts",
     "apps/api/src/staff-access/**",
-    "apps/api/src/throttle.ts",
+    "apps/api/src/throttle*.ts",
     "packages/core/src/*-device.ts",
     "packages/core/src/*-invitation.ts",
     "packages/core/src/*-right.ts",
