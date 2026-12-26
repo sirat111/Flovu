@@ -101,7 +101,7 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 
 ### Ereignis bis Bon
 
-1. `apps/api/src/dispatch-loop.ts:createDispatchLoop` ruft jede Sekunde `packages/core/src/dispatch-pass.ts:runDispatchPass`.
+1. `apps/api/src/dispatch-loop.ts:createDispatchLoop` (Takt: `apps/api/src/pass-loop.ts`) ruft jede Sekunde `packages/core/src/dispatch-pass.ts:runDispatchPass`.
 2. Der Durchlauf liest Tenants mit offenen Zeilen (`packages/db/src/dispatch-scan.ts:listTenantsWithPendingDispatch`) und ruft je Tenant in `withTenant` die Handler aus `apps/api/src/modules.ts:createModuleRegistry`, die `packages/core/src/entitlement.ts:hasEntitlement` freigibt (heute immer).
 3. Bei `order.created` legt `packages/modules/printing/src/handlers.ts:queueInitialPrintJobs` je Exemplar eine Zeile in `print_jobs` an. Quittiert niemand, schreibt der Takt `packages/modules/printing/src/unacknowledged-print-timer.ts:unacknowledgedPrintTimer` über `packages/core/src/record-unacknowledged-print.ts:recordUnacknowledgedPrint` ein eigenes Ereignis; derselbe Weg druckt.
 4. `POST /api/cloudprnt` → `apps/api/src/routes/cloudprnt.ts:poll` erkennt den Drucker (`packages/db/src/auth-resolvers.ts:resolvePrinterByCredentials`) und meldet `jobReady` samt Auftragskennung.
@@ -170,7 +170,7 @@ Daneben: Abgleich-Takte (`packages/modules/voice/src/register-voice-module.ts:re
 | Z9 | offen | `packages/core/src` hat keine Unterordner |
 | Z10 | offen | keine Datei endet auf `.rule.ts`; keine passende Regel in `.dependency-cruiser.cjs` |
 | Z11 | teilweise | `packages/modules/printing/src/print-queue.ts` und `packages/modules/printing/src/handlers.ts` lesen `orders`, `order_revisions`, `order_events` per SQL |
-| Z12 | offen | keine Dateigrößen-Regel in `tools/lint-limits/lint-limits.mjs`; `apps/api/src/app.ts` enthält die Drossel-Konfiguration; größte Datei `apps/web-staff/src/new-order/order-draft.ts` |
+| Z12 | teilweise | Dateigrenze 1.000 Zeilen; ältere Ausreißer in `tools/lint-limits/frozen-limits.mjs`, größter `packages/schemas/src/index.ts` |
 | Z13 | offen | `apps/web-staff/src/owner` hat keine Unterordner |
 | Z14 | offen | Zeilentypen an `tx.execute<…>` sind von Hand geschrieben, etwa in `packages/core/src/create-order.ts` |
 | Z15 | teilweise | kein Baustein hat eine `CLAUDE.md`; mehrere Skills über 8 KB, größter `.claude/skills/fluvo-multi-tenant/SKILL.md`; Routentabelle und Befehlsverzeichnis fehlen |
