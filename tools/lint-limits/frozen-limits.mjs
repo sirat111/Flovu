@@ -42,7 +42,7 @@ export const FROZEN_LIMITS = {
   'apps/web-staff/src/owner/CategoriesSheet.tsx': {
     complexity: 30,
     maxLines: 605,
-    maxFileLines: 1061,
+    maxFileLines: 1059,
   },
   'apps/web-staff/src/owner/ChoicesSection.tsx': {
     complexity: 21,

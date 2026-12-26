@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { LOCAL_REVIEWERS } from '../../.claude/hooks/lib/reviews.mjs';
 import {
   DOCS_ONLY_PATHS,
   E2E_PATHS,
@@ -200,6 +201,13 @@ describe('decideRuns', () => {
       expect(existsSync(fileURLToPath(new URL(`../../${guide}`, import.meta.url)))).toBe(true);
       expect(pr([guide]).check).toBe(true);
       expect(pr(['docs/roadmap.md', guide]).check).toBe(true);
+    });
+
+    it('runs for the description of a reviewer, a test requires each of them', () => {
+      for (const reviewer of Object.keys(LOCAL_REVIEWERS)) {
+        expect(pr([`.claude/agents/${reviewer}.md`]).check, reviewer).toBe(true);
+      }
+      expect(pr(['.claude/agents/planner.md']).check).toBe(false);
     });
 
     it('runs for files that only contain .md in their name', () => {

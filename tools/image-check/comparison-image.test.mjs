@@ -67,11 +67,20 @@ describe('a container Docker does not start', () => {
     });
     expect(code).toBe(1);
     expect(text).toContain(
-      'Docker hat den Container nicht gestartet: docker: Error response from daemon: erfunden.',
+      'Docker hat den Container nicht gestartet: docker: Error response from daemon: no space left on device',
     );
     expect(text).toContain('kein Befund am geprüften Image');
     expect(text).toContain('wiederholen');
     expect(text).not.toContain('Umbau-Läufer endet mit Exit-Code');
+  });
+
+  it('never shows a database password in the reason', async ({ signal }) => {
+    const { text } = await checkImage(signal, {
+      FAKE_NOT_STARTED: 'apps/api/ops/migrate.ts',
+      FAKE_NOT_STARTED_REASON: 'invalid value FLOVU_MIGRATOR_PASSWORD=erfunden-passwort',
+    });
+    expect(text).toContain('invalid value FLOVU_MIGRATOR_PASSWORD=***');
+    expect(text).not.toContain('erfunden-passwort');
   });
 });
 

@@ -2,7 +2,7 @@
 // Pausen durch keine, damit der echte Ablauf ohne Docker, Netz und Wartezeit läuft. Jeder Aufruf steht als Zeile
 // `CALL <json>` in der Ausgabe. FAKE_PULLS: je Ladeversuch der Fehlertext, leer heißt geladen. FAKE_NO_IMAGE=1: Das
 // geprüfte oder gezeigte Image liegt nicht auf dem Rechner. FAKE_NOT_STARTED: Container, deren Aufruf diesen Text enthält,
-// startet Docker nicht.
+// startet Docker nicht; FAKE_NOT_STARTED_REASON ist der Grund dafür.
 import { EventEmitter } from 'node:events';
 import { syncBuiltinESMExports } from 'node:module';
 import childProcess from 'node:child_process';
@@ -33,7 +33,8 @@ function listing(args) {
   const all = args.join(' ');
   const refused = process.env.FAKE_NOT_STARTED;
   if (refused !== undefined && all.includes(refused)) {
-    return failed(125, 'docker: Error response from daemon: erfunden.\n');
+    const reason = process.env.FAKE_NOT_STARTED_REASON ?? 'no space left on device';
+    return failed(125, `docker: Error response from daemon: ${reason}\n`);
   }
   const ofBase = args.includes(BASE);
   if (ofBase && !present) {

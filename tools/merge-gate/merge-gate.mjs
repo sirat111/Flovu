@@ -2,6 +2,7 @@
 // Pflicht machen, wenn sie an jedem Pull Request ein Ergebnis liefert. Deshalb starten beide Abläufe immer;
 // was früher ihr Pfadfilter entschied, entscheidet jetzt `decideRuns`, und `gateVerdict` fasst das Ergebnis
 // zu der einen Prüfung zusammen, die GitHub verlangt. Im Zweifel läuft die Prüfung.
+import { readFileSync } from 'node:fs';
 
 // Wann der Browser-Lauf an einem Pull Request läuft, Muster wie in Pfadfiltern von GitHub. Er dauert rund eine
 // halbe Stunde und läuft sonst wöchentlich; an Pull Requests nur bei dem, was er unmittelbar prüft. So kommt
@@ -69,12 +70,20 @@ export function patternToRegExp(pattern) {
 const E2E_MATCHERS = E2E_PATHS.map(patternToRegExp);
 const DOCS_ONLY_MATCHERS = DOCS_ONLY_PATHS.map(patternToRegExp);
 
+const REVIEWERS = Object.keys(
+  JSON.parse(
+    readFileSync(new URL('../../.claude/hooks/lib/reviewers.json', import.meta.url), 'utf8'),
+  ),
+);
+
 // Doku, die ein Test der Kette liest: Eine Änderung daran kann ihn rot machen.
 const READ_BY_TESTS = new Set([
   'docs/konzept/vertraege/datenwoerterbuch.md',
   // Befehle darin müssen zum Entschlüsseln und zum Wegwerf-Zertifikat der Auslieferung passen.
   'docs/betrieb-ernstfall.md',
   'docs/entwicklung.md',
+  // Zu jedem Prüfer aus reviewers.json verlangt ein Test die Beschreibung.
+  ...REVIEWERS.map((reviewer) => `.claude/agents/${reviewer}.md`),
 ]);
 
 /** @param {string} file */

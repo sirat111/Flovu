@@ -66,7 +66,6 @@ assertNoLegacyEnv(process.env);
  * @import { DockerResult } from './docker.mjs'
  * @import { FileEntries, ImageConfig, Target } from './image-check.mjs'
  * @typedef {{ pass: (text: string) => void, fail: (text: string) => void }} Report
- * @typedef {(text: string) => string} Redact
  */
 const DB_BASE = ['PGHOST', 'PGPORT', 'PGDATABASE'];
 const RUNTIME_ENV = [...DB_BASE, 'FLOVU_APP_USER', 'FLOVU_APP_PASSWORD'];
@@ -114,6 +113,8 @@ const REMOVED_IN_APP = [
 ];
 
 class Abort extends Error {}
+
+const redact = makeRedactor([...RUNTIME_ENV, ...MIGRATOR_ENV].map((name) => process.env[name]));
 
 const registry = createContainerRegistry(async (name) => {
   const result = await docker(['rm', '-f', name]);
@@ -243,7 +244,7 @@ async function runOnce(options, image, command, { timeoutMs = 120_000 } = {}) {
     );
     if (result.code === CONTAINER_NOT_STARTED) {
       throw new Abort(
-        `Docker hat den Container nicht gestartet: ${failureReason(result)}\n${NOT_STARTED_NEXT}`,
+        `Docker hat den Container nicht gestartet: ${redact(failureReason(result))}\n${NOT_STARTED_NEXT}`,
       );
     }
     return result;
@@ -772,9 +773,8 @@ async function isRunning(name) {
  * @param {Report} report
  * @param {string} image
  * @param {string | undefined} network
- * @param {Redact} redact
  */
-async function checkHealthAndStop(report, image, network, redact) {
+async function checkHealthAndStop(report, image, network) {
   const name = registry.newName();
   track(name);
   const startedAt = Date.now();
@@ -847,9 +847,8 @@ async function checkHealthAndStop(report, image, network, redact) {
  * @param {Report} report
  * @param {string} image
  * @param {string | undefined} network
- * @param {Redact} redact
  */
-async function checkOps(report, image, network, redact) {
+async function checkOps(report, image, network) {
   const who = await runOnce(['--network', 'none', '--entrypoint', 'id'], image, ['-u']);
   if (who.code === 0 && /^[0-9]+$/.test(who.stdout.trim()) && who.stdout.trim() !== '0')
     report.pass(`Nutzer ohne Root (uid ${who.stdout.trim()})`);
@@ -904,7 +903,6 @@ async function main(image, target, network) {
   // Vor dem ersten Container: Diese Prüfung migriert und schreibt.
   const guard = checkThrowawayDatabase(process.env);
   if (!guard.ok) throw new Abort(guard.reason);
-  const redact = makeRedactor([...RUNTIME_ENV, ...MIGRATOR_ENV].map((name) => process.env[name]));
 
   const config = await preflight(image);
   await checkConfigAndHistory(report, image, config, target);
@@ -917,10 +915,10 @@ async function main(image, target, network) {
     await checkNoPackageManager(report, image);
     await checkFailedStart(report, image, target);
     await checkVoiceAgentCommands(report, image);
-    await checkHealthAndStop(report, image, network, redact);
+    await checkHealthAndStop(report, image, network);
   } else {
     await checkJournal(report, image, paths);
-    await checkOps(report, image, network, redact);
+    await checkOps(report, image, network);
   }
 }
 
