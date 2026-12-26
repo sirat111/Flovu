@@ -485,6 +485,11 @@ Skill `karte-erfassen`: Öffentliche Karten künftiger Kunden gehen an den KI-An
 Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`, Sicherungen und fest im Notfall-Agenten bei Retell (USA). Offen: Rolle von flovu, Frist nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-230, AP-239.
 **Wer:** Anwalt.
 
+### Q125 · Dienstleister der Telefon-KI und kurze Rohaufnahme bei Retell
+**Vor dem ersten echten Anruf.** Twilio (Telefonweg) und Retell (USA, keine EU-Region; dahinter Sprachmodell, Stimme, Spracherkennung Q122) sind Unterauftragsverarbeiter ([ADR 0067](decisions/0067-telefonweg-twilio-retell.md)). Retell nimmt auch in der strengsten Einstellung kurz auf und löscht nach etwa zehn Minuten.
+**Offen:** Vereinbar mit § 201 StGB und „kein Audio“? AVV und Drittland-Grundlage je Anbieter? Lässt sich die Aufnahme ganz abschalten?
+**Wer:** Anwalt; Retell (Abschalten); Sirat (Verträge).
+
 ### Q122 · Spracherkennung hinter Retell
 Fest: Deepgram, bei Ausfall ein anderer (ADR 0068, Version 11). Deckt der AVV alle? Verarbeitungsort?
 **Wer:** Anwalt.
