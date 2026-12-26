@@ -140,8 +140,8 @@ export function ComboSheetHost(props: ComboSheetHostProps) {
       title={title}
       describedBy={sheet.ask ? consequencesId : null}
       said={props.said}
-      // Solange gesendet wird, bleibt das Blatt offen und sagt warum.
-      changed={busyWhy === null && editing.isChanged()}
+      changed={editing.isChanged()}
+      saving={busyWhy !== null}
       asks={sheet.ask}
       onBack={editing.back}
     >

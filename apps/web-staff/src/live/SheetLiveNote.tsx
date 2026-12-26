@@ -1,6 +1,5 @@
 import {
   createContext,
-  useCallback,
   useContext,
   useId,
   useLayoutEffect,
@@ -11,6 +10,7 @@ import {
   type RefObject,
 } from 'react';
 import { SaidRegion, type Said } from '../SaidRegion';
+import { useLayers, type Layers } from '../use-layers';
 import { Note, QUIET_TEXT, QuietButton } from './LiveNotes';
 import { waitingText } from './live-signals';
 import type { ShellLive } from './use-shell-live';
@@ -19,16 +19,10 @@ import type { ShellLive } from './use-shell-live';
 // der Hülle dahinter und sind inert. Der Ton muss sich trotzdem anhalten lassen (WCAG 1.4.2): Jede Ebene trägt deshalb
 // `SheetLiveNote`. Gezeigt und angesagt wird nur in der obersten; was sie sagt, holt die Hülle danach nicht nach.
 
-interface LiveSheetChannel extends Pick<
-  ShellLive,
-  'ringingCount' | 'sound' | 'quiet' | 'setQuiet'
-> {
-  // Die oberste Ebene: die zuletzt geöffnete.
-  readonly top: string | null;
+interface LiveSheetChannel
+  extends Layers, Pick<ShellLive, 'ringingCount' | 'sound' | 'quiet' | 'setQuiet'> {
   readonly ordersSaid: HeardSaid;
   readonly quietSaid: HeardSaid;
-  // Eine Ebene ist offen; der Rückgabewert meldet sie wieder ab.
-  readonly claim: (layer: string) => () => void;
 }
 
 export const LiveSheetContext = createContext<LiveSheetChannel | null>(null);
@@ -64,12 +58,7 @@ export function useSheetLive(
   live: ShellLive,
   covered: boolean,
 ): { readonly channel: LiveSheetChannel; readonly shellLive: ShellLive } {
-  const [layers, setLayers] = useState<readonly string[]>([]);
-  const claim = useCallback((layer: string) => {
-    setLayers((open) => [...open, layer]);
-    return () => setLayers((open) => open.filter((other) => other !== layer));
-  }, []);
-  const top = layers[layers.length - 1] ?? null;
+  const { top, claim } = useLayers();
   const speaker = top ?? (covered ? null : SHELL);
   const ordersSaid = useHeardBy(live.ordersSaid, speaker);
   const quietSaid = useHeardBy(live.quietSaid, speaker);
@@ -122,7 +111,7 @@ export function SheetLiveNote({
 // Schwebt neben dem Blatt (.sheet-live). Nur wo daneben kein Platz ist, klebt der Hinweis oben im Blatt und nähme Höhe:
 // Dort rollt der Inhalt um sie weiter, damit unter dem Finger alles stehen bleibt. Ist schon gerollt, macht das der
 // Browser.
-function SheetNote({ children }: { readonly children: ReactNode }) {
+export function SheetNote({ children }: { readonly children: ReactNode }) {
   const noteRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const note = noteRef.current;

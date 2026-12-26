@@ -34,6 +34,7 @@ const APPEND_BODY_LIMIT_BYTES = 16 * 1024;
 const BAD_REQUEST: OperatorContractError = { error: 'bad_request' };
 const CUSTOMER_MISMATCH: OperatorContractError = { error: 'customer_mismatch' };
 const VERSION_CONFLICT: OperatorContractError = { error: 'version_conflict' };
+const LATER_VERSIONS: OperatorContractError = { error: 'later_versions' };
 
 export const contractArea: OperatorAreaPlugin = async (area, { contract, now }) => {
   if (!contract) return;
@@ -76,11 +77,12 @@ export const contractArea: OperatorAreaPlugin = async (area, { contract, now }) 
         tenantId,
         expectedVersionNo: body.data.expected_version_no,
         terms: body.data.terms,
+        ...(body.data.cancel_later === true ? { cancelLater: true } : {}),
       });
       if (!result.ok) {
-        return result.error === 'unknown_customer'
-          ? sendNotFound(reply)
-          : reply.code(409).send(VERSION_CONFLICT);
+        if (result.error === 'unknown_customer') return sendNotFound(reply);
+        if (result.error === 'later_versions') return reply.code(409).send(LATER_VERSIONS);
+        return reply.code(409).send(VERSION_CONFLICT);
       }
       const appended: OperatorContractAppendedResponse = {
         tenant_id: tenantId,

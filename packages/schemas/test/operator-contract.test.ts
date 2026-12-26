@@ -359,6 +359,20 @@ describe('answers and the body of a new version', () => {
     expect(OperatorAppendContractBodySchema.parse(first)).toEqual(first);
   });
 
+  // Nur eine Kündigung nimmt spätere Fassungen mit; `false` gäbe es sonst neben dem Weglassen als zweites Nein.
+  it('the body may ask to cancel later versions as well, only when it cancels', () => {
+    const cancelling = { ...BODY, terms: { ...TERMS, status: 'cancelled' }, cancel_later: true };
+    expect(OperatorAppendContractBodySchema.parse(cancelling)).toEqual(cancelling);
+    for (const refused of [
+      { ...cancelling, terms: { ...TERMS, status: 'active' } },
+      { ...cancelling, terms: { ...TERMS, status: 'paused' } },
+      { ...cancelling, cancel_later: false },
+      { ...cancelling, cancel_later: null },
+    ]) {
+      expect(OperatorAppendContractBodySchema.safeParse(refused).success).toBe(false);
+    }
+  });
+
   it.each([
     ['no expected number', without(BODY, 'expected_version_no')],
     ['an expected number as text', { ...BODY, expected_version_no: '1' }],
@@ -387,11 +401,12 @@ describe('answers and the body of a new version', () => {
 // Ablehnungsgründe des Anfügens: eine Liste für Server, App und Tests. Ein unbekannter Kunde ist 404 wie jeder unbekannte
 // Weg und steht deshalb nicht darin; kein Grund nennt ein Feld oder einen Betrag.
 describe('reasons for refusing a new version', () => {
-  it('are exactly a bad request, another customer and a stale number', () => {
+  it('are exactly a bad request, another customer, a stale number and versions after a cancellation', () => {
     expect(OPERATOR_CONTRACT_ERRORS).toEqual([
       'bad_request',
       'customer_mismatch',
       'version_conflict',
+      'later_versions',
     ]);
     for (const error of OPERATOR_CONTRACT_ERRORS) {
       expect(OperatorContractErrorSchema.parse({ error })).toEqual({ error });

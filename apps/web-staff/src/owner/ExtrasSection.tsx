@@ -198,9 +198,8 @@ function newForm(): Form {
   };
 }
 
-// Solange etwas gesendet wird, zählt nichts als geändert.
-function isChanged(form: Form | null, anyBusy: boolean): boolean {
-  if (form?.kind !== 'new' || anyBusy) return false;
+function isChanged(form: Form | null): boolean {
+  if (form?.kind !== 'new') return false;
   return [form.name, ...Object.values(form.prices)].some((text) => text !== '');
 }
 
@@ -256,7 +255,8 @@ export function ExtrasSection({
 
   const cancel = useInnerForm({
     open: formOpen,
-    dirty: isChanged(form, anyBusy),
+    dirty: isChanged(form),
+    saving: anyBusy,
     cancel: () => {
       setForm(null);
       focusSoon(form?.kind === 'ask' ? REMOVE_KEY(form.optionId) : ADD_KEY);

@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import type { State } from '../app-state';
-import { hasPendingSubmission, type DraftsStore } from '../new-order/use-drafts-store';
-import type { OperatorAccessPorts } from './use-operator-access';
+import {
+  hasOpenInput as hasOpenDraft,
+  hasPendingSubmission,
+  type DraftsStore,
+} from '../new-order/use-drafts-store';
+import { useWorkHolds } from '../pwa/work-holds';
+import type { OperatorAccessPorts, OuterAccessPorts } from './use-operator-access';
 
 // Offene Eingaben und die Sitzung, zu der sie gehören. Eingaben mit Kundenangaben bleiben höchstens bis zum Ende des
 // Geschäftstags; den Tag meldet der Server mit jeder Sitzung (Start, Anmeldung, Rückkehr ans Tablet), eine eigene Uhr
@@ -20,7 +25,7 @@ export function useAccessDrafts(
     observeBusinessDay,
     clear,
   }: Pick<DraftsStore, 'state' | 'observeBusinessDay' | 'clear'>,
-  ports: OperatorAccessPorts,
+  ports: OuterAccessPorts,
 ): OperatorAccessPorts {
   const day =
     state.screen === 'shell' || state.screen === 'operator' ? state.session.business_day : null;
@@ -57,5 +62,15 @@ export function useAccessDrafts(
     },
     [clear, leaveTo],
   );
-  return { ...ports, leaveTo: leave };
+  const holds = useWorkHolds();
+  const draftsRef = useRef(drafts);
+  useLayoutEffect(() => {
+    draftsRef.current = drafts;
+  });
+  // Eine abgeschickte Bestellung zählt hier nicht: Ohne Bestätigung nennt sie die Seite eigens (`clearedWhilePending`).
+  const hasOpenInput = useCallback(
+    () => hasOpenDraft(draftsRef.current) || holds.hasInput(),
+    [holds],
+  );
+  return { ...ports, leaveTo: leave, hasOpenInput };
 }

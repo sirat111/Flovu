@@ -50,6 +50,25 @@ describe('createWorkHolds', () => {
   });
 });
 
+describe('createWorkHolds: Getipptes', () => {
+  it('kennt offene Eingaben, bis alle losgelassen haben, und hält damit nichts auf', () => {
+    const holds = createWorkHolds();
+    const changed = vi.fn();
+    holds.subscribe(changed);
+    const first = holds.holdInput();
+    const second = holds.holdInput();
+
+    first();
+    first();
+    expect(holds.hasInput()).toBe(true);
+    expect(holds.isHeld()).toBe(false);
+    expect(changed).not.toHaveBeenCalled();
+
+    second();
+    expect(holds.hasInput()).toBe(false);
+  });
+});
+
 function Holder({ active }: { readonly active: boolean }) {
   useWorkHold(active);
   return null;

@@ -35,6 +35,7 @@ const refusal = (error: OperatorContractError['error']): OperatorContractError =
 const BAD_REQUEST = refusal('bad_request');
 const CONFLICT = refusal('version_conflict');
 const MISMATCH = refusal('customer_mismatch');
+const LATER_VERSIONS = refusal('later_versions');
 // Die Uhr der Wege steht am 2026-12-16 um 11 Uhr deutscher Zeit.
 const TODAY = '2026-12-16';
 
@@ -238,6 +239,37 @@ describe('operator contract ways', () => {
       expect(res.statusCode).toBe(201);
     });
 
+    // Preisänderung ab März geplant, Kündigung zum Januar: Im März wäre der Kunde sonst wieder aktiv.
+    it('cancels a planned later version together with the contract when asked to', async () => {
+      const customer = await customerWith(
+        terms(),
+        terms({ valid_from: '2027-03-01', setup_fee_cents: 0 }),
+      );
+      const other = await customerWith(terms({ valid_from: '2027-03-01' }));
+      const before = {
+        rows: await storedVersions(customer),
+        other: await storedVersions(other),
+        lines: await auditCount(),
+      };
+      const cancelled = terms({ valid_from: '2027-01-01', status: 'cancelled' });
+      const res = await appendContract(h, customer, 2, cancelled, {
+        payload: JSON.stringify({ ...appendBody(customer, 2, cancelled), cancel_later: true }),
+      });
+      expect(res.statusCode).toBe(201);
+      expect(res.json()).toEqual({ tenant_id: customer, version_no: 4 });
+      const { versions } = reading(await readContract(h, customer));
+      expect(versions.map((v) => [v.version_no, v.terms['status'], v.state])).toEqual([
+        [4, 'cancelled', 'upcoming'],
+        [2, 'active', 'superseded'],
+        [3, 'cancelled', 'upcoming'],
+        [1, 'active', 'current'],
+      ]);
+      expect((await storedVersions(customer)).slice(0, 2)).toEqual(before.rows);
+      expect(await storedVersions(other)).toEqual(before.other);
+      const lines = await auditAfter(before.lines);
+      expect(lines.map((line) => line.customer_tenant_id)).toEqual([customer, customer]);
+    });
+
     it('can be repeated after a reload', async () => {
       const customer = await customerWith(terms());
       for (const status of ['paused', 'active']) {
@@ -282,6 +314,20 @@ describe('operator contract ways', () => {
       });
     });
 
+    it('answers 409 to a cancellation while a later version would bring the contract back', async () => {
+      const customer = await customerWith(terms(), terms({ valid_from: '2027-03-01' }));
+      await expectNothingWritten([customer], async () => {
+        const res = await appendContract(
+          h,
+          customer,
+          2,
+          terms({ valid_from: '2027-01-01', status: 'cancelled' }),
+        );
+        expect(res.statusCode).toBe(409);
+        expect(res.json()).toEqual(LATER_VERSIONS);
+      });
+    });
+
     it('answers 409 when a number is expected but there is no version yet', async () => {
       const customer = await newCustomer(migrator);
       await expectNothingWritten([customer], async () => {
@@ -309,11 +355,15 @@ describe('operator contract ways', () => {
       const a = await customerWith(terms());
       const b = await customerWith(terms());
       await expectNothingWritten([a, b], async () => {
-        const res = await appendContract(h, a, 1, terms(), {
-          payload: JSON.stringify(appendBody(b, 1, terms())),
-        });
-        expect(res.statusCode).toBe(409);
-        expect(res.json()).toEqual(MISMATCH);
+        const cancelled = terms({ status: 'cancelled' });
+        for (const body of [
+          appendBody(b, 1, terms()),
+          { ...appendBody(b, 1, cancelled), cancel_later: true },
+        ]) {
+          const res = await appendContract(h, a, 1, terms(), { payload: JSON.stringify(body) });
+          expect(res.statusCode).toBe(409);
+          expect(res.json()).toEqual(MISMATCH);
+        }
       });
     });
 
@@ -386,6 +436,10 @@ describe('operator contract ways', () => {
       [
         'an extra entry',
         (customer) => ({ ...appendBody(customer, null, terms()), account_id: randomUUID() }),
+      ],
+      [
+        'cancelling later versions without cancelling',
+        (customer) => ({ ...appendBody(customer, null, terms()), cancel_later: true }),
       ],
       ['no base', (customer) => withModule(customer, 'base', null)],
       [

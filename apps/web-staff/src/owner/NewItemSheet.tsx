@@ -70,9 +70,9 @@ export function NewItemSheet(props: ComponentProps<typeof NewItemSheetBody>) {
   );
 }
 
-// Etwas ist getippt oder anders gewählt als im leeren Blatt und wird nicht gerade gespeichert.
-function isUnsaved(saving: boolean, typed: readonly string[], chosen: readonly boolean[]): boolean {
-  return !saving && (typed.some((text) => text !== '') || chosen.includes(true));
+// Etwas ist getippt oder anders gewählt als im leeren Blatt.
+function isUnsaved(typed: readonly string[], chosen: readonly boolean[]): boolean {
+  return typed.some((text) => text !== '') || chosen.includes(true);
 }
 
 function NewItemSheetBody({
@@ -129,7 +129,8 @@ function NewItemSheetBody({
 
   const chosen = [categoryId !== firstCategory, tax !== DEFAULT_TAX, allergens.length > 0];
   const unsaved = useUnsavedGuard({
-    dirty: isUnsaved(saving, [name, number, ...Object.values(prices)], chosen),
+    dirty: isUnsaved([name, number, ...Object.values(prices)], chosen),
+    saving,
     onClose,
   });
 

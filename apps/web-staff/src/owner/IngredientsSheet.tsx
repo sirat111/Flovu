@@ -128,6 +128,15 @@ function isDraftChanged(draft: Draft | null): boolean {
   return draft.name !== draft.was || draft.credit !== euroInputText(draft.wasCreditCents);
 }
 
+// Eine offene Zutat gehört nicht zu dem, was gerade gespeichert wird.
+function unsavedOf(
+  dirty: boolean,
+  saving: boolean,
+  draftDirty: boolean,
+): { readonly dirty: boolean; readonly saving: boolean } {
+  return { dirty: dirty || draftDirty, saving: saving && !draftDirty };
+}
+
 export interface IngredientsSheetProps {
   readonly item: OrderingMenuItem;
   readonly categoryName: string | null;
@@ -152,6 +161,8 @@ export interface IngredientsSheetProps {
   // Etwas aus `before` oder `after` ist geändert und noch nicht gespeichert. Formulare darin melden sich selbst
   // (`useInnerForm`).
   readonly dirty: boolean;
+  // Diese Änderung wird gerade gespeichert.
+  readonly saving: boolean;
   // Grund, warum gerade keine Zutat geöffnet werden kann, weil ein anderes Formular des Blatts offen ist.
   readonly otherFormWhy?: string | null;
 }
@@ -201,6 +212,7 @@ function IngredientsSheetBody({
   initialFocusKey = 'sheet-close',
   guard: sharedGuard,
   dirty,
+  saving,
   otherFormWhy = null,
 }: IngredientsSheetProps) {
   const titleId = useId();
@@ -249,7 +261,7 @@ function IngredientsSheetBody({
   // Aus „… entfernen?“ geht es zurück ins Formular; dabei geht nichts verloren.
   const cancelLoses = draft?.ask !== true && draftDirty;
   const unsaved = useUnsavedGuard({
-    dirty: [dirty, draftDirty].includes(true),
+    ...unsavedOf(dirty, saving, draftDirty),
     onClose,
     step: { open: draftIsOpen, dirty: cancelLoses, cancel: cancelDraft },
   });

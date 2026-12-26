@@ -251,6 +251,22 @@ describe('the contract block', () => {
     expect(within(region).getByRole('table', { name: 'Verlauf' })).toBeTruthy();
   });
 
+  it('names no new version when what comes next is cancelled as well', async () => {
+    serverWith({
+      [customerPath(ALPHA)]: customerReply(ALPHA, NAME_ALPHA),
+      [contractPath(ALPHA)]: contractReply(ALPHA, [
+        version(4, 'upcoming', { valid_from: '2027-03-01', status: 'cancelled' }),
+        version(3, 'current', { valid_from: '2026-12-10', status: 'cancelled' }),
+        version(2, 'superseded', { valid_from: '2027-03-01', status: 'active' }),
+        version(1, 'past', { valid_from: '2026-11-03', status: 'active' }),
+      ]),
+    });
+    showCustomers(`/kunden/${ALPHA}`);
+    const region = await block();
+    await within(region).findByText('Gekündigt: Seit 10.12.2026 besteht kein Vertrag mehr.');
+    expect(within(region).queryByText(/gilt eine neue Fassung/)).toBeNull();
+  });
+
   it.each([
     ['a server failure', 500],
     ['a missing way', 404],

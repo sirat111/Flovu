@@ -59,6 +59,7 @@ function newer(reply: RawReply): RawReply {
 
 const json = (status: number, body: unknown): RawReply => rawReply(status, JSON.stringify(body));
 const signal = (): AbortSignal => new AbortController().signal;
+const listBody = { expected_version_id: null, terms: LIST };
 const appendBody = { tenant_id: ALPHA, expected_version_no: null, terms: TERMS };
 
 interface ReadSite {
@@ -149,7 +150,7 @@ const SITES: readonly ReadSite[] = [
     method: 'POST',
     path: LIST_PATH,
     reply: json(201, { version: CURRENT }),
-    read: () => createVersion(LIST),
+    read: () => createVersion(listBody),
     unreadable: { kind: 'unclear' },
   },
   {
@@ -157,8 +158,16 @@ const SITES: readonly ReadSite[] = [
     method: 'POST',
     path: LIST_PATH,
     reply: json(400, { error: 'valid_from_in_past' }),
-    read: () => createVersion(LIST),
+    read: () => createVersion(listBody),
     unreadable: { kind: 'rejected' },
+  },
+  {
+    name: 'price list version on an outdated state',
+    method: 'POST',
+    path: LIST_PATH,
+    reply: json(409, { error: 'version_conflict' }),
+    read: () => createVersion(listBody),
+    unreadable: { kind: 'unclear' },
   },
 ];
 
@@ -202,7 +211,7 @@ describe('what a reply means stays decided by its known fields', () => {
     server.posts.set(contractPath(ALPHA), json(409, { error: 'something_new', added_later: 1 }));
     server.posts.set(LIST_PATH, json(400, { error: 'something_new', added_later: 1 }));
     expect(await appendContract(appendBody)).toEqual({ kind: 'unclear' });
-    expect(await createVersion(LIST)).toEqual({ kind: 'rejected' });
+    expect(await createVersion(listBody)).toEqual({ kind: 'rejected' });
   });
 
   it('a session that is not confirmed stays unknown', async () => {

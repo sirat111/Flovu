@@ -105,7 +105,7 @@ export function EndChoiceSheet({
 // Grund-Blatt der Annahme; hier fragt es nach, bevor ein gewählter Grund verloren geht.
 export function EndReasonSheet(props: Omit<CancelSheetProps, 'asking' | 'onChosen'>) {
   const [chosen, setChosen] = useState(false);
-  const unsaved = useUnsavedGuard({ dirty: chosen && !props.busy, onClose: props.onBack });
+  const unsaved = useUnsavedGuard({ dirty: chosen, saving: props.busy, onClose: props.onBack });
   return (
     <>
       <CancelSheet

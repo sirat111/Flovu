@@ -290,6 +290,130 @@ describe('contract versions through the operator access', () => {
     });
   });
 
+  // Eine Kündigung soll gelten: Eine Fassung, die später beginnt, machte den Vertrag von selbst wieder lebendig.
+  describe('a cancellation before a later version', () => {
+    const CANCELLED = contractTerms({ valid_from: '2027-01-01', status: 'cancelled' });
+    const PRICE_CHANGE = contractTerms({
+      valid_from: '2027-03-01',
+      modules: { ...contractTerms().modules, base: { price_cents: 4321 } },
+    });
+
+    async function cancel(tenantId: string, expectedVersionNo: number, cancelLater?: true) {
+      const accountId = await newAccount();
+      const result = await appendContractVersion({
+        accountId,
+        tenantId,
+        expectedVersionNo,
+        terms: CANCELLED,
+        ...(cancelLater === undefined ? {} : { cancelLater }),
+      });
+      return { accountId, result };
+    }
+    const daysOf = async (tenantId: string) =>
+      (await storedContractRows(operator, [tenantId])).map((row) => [
+        row.version_no,
+        row['status'],
+      ]);
+
+    it('is refused and writes nothing', async () => {
+      const customer = await newCustomer(migrator);
+      await append(customer, null);
+      await append(customer, 1, PRICE_CHANGE);
+      const before = await storedContractRows(operator, [customer]);
+      const { accountId, result } = await cancel(customer, 2);
+      expect(result).toEqual({ ok: false, error: 'later_versions' });
+      expect(await storedContractRows(operator, [customer])).toEqual(before);
+      expect(await auditOf(accountId)).toEqual([]);
+    });
+
+    it('cancels every later version as well when asked to, one audit line each', async () => {
+      const other = await newCustomer(migrator);
+      await append(other, null, PRICE_CHANGE);
+      const customer = await newCustomer(migrator);
+      await append(customer, null);
+      await append(customer, 1, PRICE_CHANGE);
+      await append(customer, 2, contractTerms({ valid_from: '2027-06-01', status: 'paused' }));
+      const before = await storedContractRows(operator, [customer]);
+      const otherBefore = await storedContractRows(operator, [other]);
+
+      const { accountId, result } = await cancel(customer, 3, true);
+
+      expect(result).toEqual({ ok: true, version_no: 6 });
+      // Nichts überschrieben: Die geplanten Fassungen stehen unverändert da, die neuen gelten an denselben Tagen.
+      expect((await storedContractRows(operator, [customer])).slice(0, 3)).toEqual(before);
+      const reading = await read(customer);
+      if (reading.state !== 'known') throw new Error('customer missing');
+      const added = reading.versions.filter((version) => version.version_no > 3);
+      expect(added.map(({ version_no, terms }) => [version_no, terms])).toEqual([
+        [6, contractTerms({ valid_from: '2027-06-01', status: 'cancelled' })],
+        [5, { ...PRICE_CHANGE, status: 'cancelled' }],
+        [4, CANCELLED],
+      ]);
+      expect(await auditOf(accountId)).toEqual([
+        versionLine(customer),
+        versionLine(customer),
+        versionLine(customer),
+      ]);
+      expect(await storedContractRows(operator, [other])).toEqual(otherBefore);
+    });
+
+    it('counts only what applies later: neither a replaced nor an already cancelled version', async () => {
+      const customer = await newCustomer(migrator);
+      await append(customer, null);
+      await append(customer, 1, PRICE_CHANGE);
+      await append(customer, 2, contractTerms({ valid_from: '2027-03-01', status: 'cancelled' }));
+      const { result } = await cancel(customer, 3);
+      expect(result).toEqual({ ok: true, version_no: 4 });
+    });
+
+    it('replaces a version of the same day without asking', async () => {
+      const customer = await newCustomer(migrator);
+      await append(customer, null, contractTerms({ valid_from: '2027-01-01' }));
+      const { result } = await cancel(customer, 1);
+      expect(result).toEqual({ ok: true, version_no: 2 });
+    });
+
+    it('adds nothing more when asked to cancel later versions and there are none', async () => {
+      const customer = await newCustomer(migrator);
+      await append(customer, null);
+      const { result } = await cancel(customer, 1, true);
+      expect(result).toEqual({ ok: true, version_no: 2 });
+      expect(await daysOf(customer)).toEqual([
+        [1, 'active'],
+        [2, 'cancelled'],
+      ]);
+    });
+
+    it('is a conflict first when the number is stale', async () => {
+      const customer = await newCustomer(migrator);
+      await append(customer, null);
+      await append(customer, 1, PRICE_CHANGE);
+      expect((await cancel(customer, 1, true)).result).toEqual({ ok: false, error: 'conflict' });
+      expect(await daysOf(customer)).toHaveLength(2);
+    });
+
+    it('throws when anything but a cancellation asks to cancel later versions', async () => {
+      const customer = await newCustomer(migrator);
+      await expect(
+        appendContractVersion({
+          accountId: await newAccount(),
+          tenantId: customer,
+          expectedVersionNo: null,
+          terms: contractTerms(),
+          cancelLater: true,
+        }),
+      ).rejects.toThrow();
+      expect(await storedContractRows(operator, [customer])).toEqual([]);
+    });
+
+    it('leaves a version alone that is planned after the cancellation', async () => {
+      const customer = await newCustomer(migrator);
+      await append(customer, null);
+      await cancel(customer, 1);
+      expect(await append(customer, 2, PRICE_CHANGE)).toEqual({ ok: true, version_no: 3 });
+    });
+  });
+
   describe('two appends at the same time', () => {
     it('create one version and one audit line, the other is a conflict', async () => {
       const customer = await newCustomer(migrator);
@@ -388,6 +512,31 @@ describe('contract versions through the operator access', () => {
       const accountId = await failingAppend(customer, null);
       expect(await auditOf(accountId)).toEqual([]);
       expect(await storedContractRows(operator, [customer])).toEqual([]);
+    });
+
+    it('stores no cancellation at all when a later version cannot be cancelled with it', async () => {
+      const customer = await newCustomer(migrator);
+      await append(customer, null);
+      await append(customer, 1, contractTerms({ valid_from: '2027-03-01' }));
+      const before = await storedContractRows(operator, [customer]);
+      await migrator.query(
+        `alter table ${CONTRACT_TABLE} add constraint ${PROBE_RULE}
+           check (status <> 'cancelled' or valid_from <> '2027-03-01') not valid`,
+      );
+      const accountId = await newAccount();
+      const failure: unknown = await appendContractVersion({
+        accountId,
+        tenantId: customer,
+        expectedVersionNo: 2,
+        terms: contractTerms({ valid_from: '2027-01-15', status: 'cancelled' }),
+        cancelLater: true,
+      }).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      expect(pgError(failure)).toEqual({ code: '23514', constraint: PROBE_RULE });
+      expect(await storedContractRows(operator, [customer])).toEqual(before);
+      expect(await auditOf(accountId)).toEqual([]);
     });
   });
 });

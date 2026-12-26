@@ -15,6 +15,8 @@
     ['weitere', 'Formular: weitere'],
     ['geplant', 'Formular: nach der Pause'],
     ['davor', 'Formular: vor der ersten'],
+    ['kuendigung', 'Formular: Kündigung vor Geplantem'],
+    ['kuendigungsfrage', 'Frage: Geplantes mit kündigen'],
     ['eingabe', 'Eingabefehler'],
     ['konflikt', 'Zweites Fenster'],
   ];
@@ -144,6 +146,9 @@
   const LIST = 'Vorausgefüllt mit der Preisliste, gültig ab 16.12.2026.';
   const VALID = 'Vorausgefüllt mit der am 16.12.2026 geltenden Fassung, gültig ab 16.12.2026.';
   const NEXT = 'Gilt nur, bis die Fassung ab 01.02.2027 beginnt. Diese bleibt unverändert.';
+  const CANCEL_LATER = 'Danach gilt noch die Fassung ab 01.02.2027 (pausiert). Sie muss mit gekündigt werden; das wird vor dem Anlegen gefragt.';
+  // Im Produkt als Blatt über dem Formular.
+  const cancelQuestion = `<section class="block" aria-labelledby="q"><h2 id="q">Auch die spätere Fassung kündigen?</h2><p>Nach der Kündigung gilt noch die Fassung ab 01.02.2027 (pausiert). Bliebe sie, gälte der Vertrag ab dann wieder.</p><button class="btn btn--primary start">Mit kündigen</button><button class="btn start">Zurück zum Formular</button></section>`;
   const PAST = 'Liegt in der Vergangenheit: Die Fassung gilt rückwirkend.';
   const pages = {
     ohne: () => customer(`<p class="calm">Noch kein Vertrag. Die erste Fassung wird aus der Preisliste vorausgefüllt.</p>${newButton('Vertrag anlegen', 'neu')}`),
@@ -160,6 +165,8 @@
     weitere: () => form({ source: VALID, from: '2026-12-16', later: true, fromHints: ['Ab 16.12.2026 gibt es schon eine Fassung. Die neue ersetzt sie.', NEXT] }),
     geplant: () => form({ source: 'Vorausgefüllt mit der am 01.03.2027 geltenden Fassung, gültig ab 01.02.2027.', from: '2027-03-01', later: true, status: 'pausiert' }),
     davor: () => form({ source: 'Am 01.11.2026 gilt noch keine Fassung. Vorausgefüllt mit der ersten, gültig ab 03.11.2026.', from: '2026-11-01', later: true, status: 'in Einrichtung', fromHints: [PAST, 'Gilt nur, bis die Fassung ab 03.11.2026 beginnt. Diese bleibt unverändert.'] }),
+    kuendigung: () => form({ source: VALID, from: '2026-12-16', later: true, status: 'gekündigt', fromHints: ['Ab 16.12.2026 gibt es schon eine Fassung. Die neue ersetzt sie.', CANCEL_LATER] }),
+    kuendigungsfrage: () => pages.kuendigung() + cancelQuestion,
     eingabe: () => form({ source: VALID, from: '', later: true, bad: true }),
     konflikt: () => form({ source: VALID, from: '2026-12-16', later: true, conflict: true, fromHints: ['Ab 16.12.2026 gibt es schon eine Fassung. Die neue ersetzt sie.', NEXT] }),
   };

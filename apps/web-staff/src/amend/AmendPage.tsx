@@ -86,11 +86,13 @@ import { previewRejectionOf } from '../new-order/use-order-preview';
 import { usePositionSheet } from '../new-order/use-position-sheet';
 import { signalHeldBack, useSheetHistory } from '../new-order/use-sheet-history';
 import { SheetLiveNote } from '../live/SheetLiveNote';
+import { useInputHold } from '../pwa/work-holds';
 import { firstSumSaid, nextAmendSumSaid } from './amend-sum-said';
 import {
   REVISION_CHANGED_TEXT,
   createAmendTicket,
   hasAddressStep,
+  hasUnsavedChange,
   isTicketLocked,
   linesToCheckOf,
   needsNewAddress,
@@ -495,6 +497,7 @@ function AmendEditor({
   const [openedAtMs] = useState(() => Date.now());
   const [latest, setLatest] = useState<LatestRead | null>(null);
   const [ticket, setTicketState] = useState(initial);
+  useInputHold(hasUnsavedChange(ticket));
   // Die Handler lesen hier: Ein zweiter Tipp im selben Bild sieht schon den Sendestand.
   const ticketRef = useRef(ticket);
   const setTicket = (next: AmendTicket) => {

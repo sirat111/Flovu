@@ -3,7 +3,7 @@ import {
   type OperatorPriceListResponse,
 } from '@fluvo/schemas/operator-price-list';
 import { useId } from 'react';
-import { ErrorIcon } from '../../icons';
+import { ErrorIcon, WarningIcon } from '../../icons';
 import { InputForm } from '../../InputForm';
 import { Link } from '../../router';
 import { Failure, RETRY_HINT } from '../customers/Failure';
@@ -24,18 +24,18 @@ function CreateFailure({ kind }: { readonly kind: FailureKind }) {
   const { title, text } = FAILURES[kind];
   return (
     <div className="notes op-failure">
-      <div className={`note ${kind === 'unclear' ? 'note--warning' : 'note--error'}`}>
-        <ErrorIcon />
+      <div className={`note ${kind === 'rejected' ? 'note--error' : 'note--warning'}`}>
+        {kind === 'rejected' ? <ErrorIcon /> : <WarningIcon />}
         <div>
           <b>{title}</b>
           <span>{text}</span>
         </div>
       </div>
-      {kind === 'unclear' ? (
+      {kind === 'rejected' ? null : (
         <Link className="btn" to={PRICE_LIST_PATH}>
           {ALL_VERSIONS}
         </Link>
-      ) : null}
+      )}
     </div>
   );
 }
@@ -44,7 +44,7 @@ function NewVersionForm({ list }: { readonly list: OperatorPriceListResponse }) 
   const id = useId();
   const { values, changed, errors, failure, attempts, busy, domId, change, submit } =
     useNewVersion(list);
-  const template = latestCreated(list.versions);
+  const template = latestCreated(list);
   const replaces = list.versions.some((version) => version.valid_from === values.valid_from);
 
   const fieldProps = (field: FieldId) => ({

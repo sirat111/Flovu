@@ -3,6 +3,7 @@ import { withTenant } from '@fluvo/db';
 import {
   appendPriceListVersion,
   findPriceListVersionOn,
+  latestPriceListVersionId,
   listPriceListVersions,
   type OperatorTx,
   sql,
@@ -60,7 +61,11 @@ async function showVersions(tx: OperatorTx, ui: DemoUi, accountId: string): Prom
   const nameOf = (version: StoredPriceListVersion | null): string =>
     (version === null ? undefined : names.get(version.id)) ?? 'keine der beiden';
   const append = async (name: string, terms: PriceListTerms): Promise<StoredPriceListVersion> => {
-    const version = await appendPriceListVersion(tx, { terms, accountId });
+    const expectedVersionId = await latestPriceListVersionId(tx);
+    const result = await appendPriceListVersion(tx, { terms, accountId, expectedVersionId });
+    if (!result.ok)
+      throw new Error('Demo: Die Preisliste hat sich während der Vorführung geändert.');
+    const { version } = result;
     names.set(version.id, name);
     return version;
   };
@@ -103,6 +108,17 @@ async function showVersions(tx: OperatorTx, ui: DemoUi, accountId: string): Prom
     'Protokolleinträge für drei Fassungen',
     '3',
     String(await auditCount(tx, accountId)),
+  );
+  const outdated = await appendPriceListVersion(tx, {
+    terms: invented(FIRST_DAY, 1111),
+    accountId,
+    expectedVersionId: first.id,
+  });
+  expectValue(
+    ui,
+    'Zweites Fenster auf altem Stand',
+    'abgelehnt',
+    outdated.ok ? 'angelegt' : 'abgelehnt',
   );
 }
 

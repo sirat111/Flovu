@@ -3,6 +3,7 @@ import type { OrderTimeOptions, RescheduleOrderBody } from '@fluvo/schemas';
 import type { OrderAmendApi } from '../api/orders';
 import { keepFocusInside } from '../focus-trap';
 import { minutesLabel } from '../new-order/delivery-format';
+import { useInputHold } from '../pwa/work-holds';
 import { SheetHead } from '../SheetHead';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
@@ -68,6 +69,7 @@ export function TimeSheet({
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [clock, setClock] = useState<string | null>(null);
+  useInputHold(clock !== null);
   const [rejected, setRejected] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const keyRef = useRef<{ readonly input: string; readonly key: string } | null>(null);

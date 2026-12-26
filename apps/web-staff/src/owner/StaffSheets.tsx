@@ -233,7 +233,11 @@ export function NewPersonSheet({
   const [key, setKey] = useState(newKey);
   const [nameError, setNameError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const unsaved = useUnsavedGuard({ dirty: !common.busy && name !== '', onClose: common.onClose });
+  const unsaved = useUnsavedGuard({
+    dirty: name !== '',
+    saving: common.busy,
+    onClose: common.onClose,
+  });
 
   const save = async () => {
     if (common.why !== null) {
@@ -615,7 +619,8 @@ export function NewDeviceSheet({
   const [copyResult, setCopyResult] = useState<'yes' | 'no' | null>(null);
   const codeRef = useRef<HTMLParagraphElement>(null);
   const unsaved = useUnsavedGuard({
-    dirty: !common.busy && code === null && (kind !== DEFAULT_KIND || label !== ''),
+    dirty: code === null && (kind !== DEFAULT_KIND || label !== ''),
+    saving: common.busy,
     onClose: common.onClose,
   });
 

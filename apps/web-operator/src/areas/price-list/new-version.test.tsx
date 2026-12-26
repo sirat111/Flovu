@@ -41,6 +41,11 @@ const RATE_ERROR = 'Satz wie 1,23 eingeben, höchstens 100,00 %.';
 const PAST_DAY_ERROR = 'Nur heute oder später.';
 const UNCLEAR = 'Unklar, ob die Fassung angelegt wurde.';
 
+const CONFLICT = 'Inzwischen gibt es eine neuere Fassung.';
+const CONFLICT_TEXT =
+  'Diese hier wurde nicht angelegt. Erst alle Fassungen ansehen, dann neu ausfüllen.';
+const CONFLICT_REPLY = rawReply(409, JSON.stringify({ error: 'version_conflict' }));
+
 const CREATED = { ...CURRENT, id: NEW_ID, created_at: '2026-12-16T10:00:00.000Z' };
 const CREATED_REPLY = rawReply(201, JSON.stringify({ version: CREATED }));
 
@@ -189,17 +194,20 @@ describe('creating a version', () => {
     await screen.findByRole('region', { name: 'Gültig' });
     expect(sentBodies(server)).toEqual([
       {
-        valid_from: '2027-01-01',
-        commission_rate_bp: 110,
-        setup_fee_cents: 1100,
-        module_prices_cents: {
-          base: 123_456,
-          kitchen: 2220,
-          kitchen_station: 0,
-          driver: 115,
-          website: 10_000_000,
-          phone_ai: 0,
-          whatsapp: 5,
+        expected_version_id: UPCOMING.id,
+        terms: {
+          valid_from: '2027-01-01',
+          commission_rate_bp: 110,
+          setup_fee_cents: 1100,
+          module_prices_cents: {
+            base: 123_456,
+            kitchen: 2220,
+            kitchen_station: 0,
+            driver: 115,
+            website: 10_000_000,
+            phone_ai: 0,
+            whatsapp: 5,
+          },
         },
       },
     ]);
@@ -399,15 +407,73 @@ describe('when the answer is no confirmation', () => {
   });
 
   it('drops the old message with the next attempt', async () => {
-    const server = await openForm({ post: 500 });
+    const server = await openForm({ post: 400 });
+    submit();
+    await screen.findByText('Fassung nicht angelegt.');
+
+    server.posts.set(LIST_PATH, 500);
+    submit();
+
+    expect(await screen.findByText(UNCLEAR)).toBeTruthy();
+    expect(screen.queryByText('Fassung nicht angelegt.')).toBeNull();
+  });
+
+  // Zwei offene Fenster: Das andere hat inzwischen eine Fassung angelegt.
+  it('says that there is a newer version, keeps the input and shows the way there', async () => {
+    const server = await openForm({ post: CONFLICT_REPLY });
+    const live = recordLiveEntries();
+    type('Basis', '11,11');
+
+    submit();
+
+    expect(await screen.findByText(CONFLICT)).toBeTruthy();
+    expect(screen.getByText(CONFLICT_TEXT)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Alle Fassungen ansehen' }).getAttribute('href')).toBe(
+      '/preisliste',
+    );
+    expect(field('Basis').value).toBe('11,11');
+    expect(window.location.pathname).toBe(NEW_PATH);
+    expect(live()).toContainEqual({ text: `${CONFLICT} ${CONFLICT_TEXT}`, alert: true });
+    // Kein stilles Neuladen, kein zweiter Versuch.
+    expect(server.to('GET', LIST_PATH)).toHaveLength(1);
+    expect(server.to('POST', LIST_PATH)).toHaveLength(1);
+  });
+
+  it('says that the version was probably created when the conflict follows an unclear outcome', async () => {
+    const server = await openForm({ post: 'network-error' });
     submit();
     await screen.findByText(UNCLEAR);
 
-    server.posts.set(LIST_PATH, 400);
+    server.posts.set(LIST_PATH, CONFLICT_REPLY);
     submit();
 
-    expect(await screen.findByText('Fassung nicht angelegt.')).toBeTruthy();
-    expect(screen.queryByText(UNCLEAR)).toBeNull();
+    expect(await screen.findByText('Vermutlich schon angelegt.')).toBeTruthy();
+    expect(screen.queryByText(CONFLICT)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Alle Fassungen ansehen' })).toBeTruthy();
+  });
+
+  it.each<[string, Reply]>([
+    ['refused input', 400],
+    ['a day in the past', rawReply(400, JSON.stringify({ error: 'valid_from_in_past' }))],
+  ])('stays unclear when the next attempt is answered with %s', async (_label, reply) => {
+    const server = await openForm({ post: 'network-error' });
+    submit();
+    await screen.findByText(UNCLEAR);
+
+    server.posts.set(LIST_PATH, reply);
+    const live = recordLiveEntries();
+    submit();
+
+    await waitFor(() => expect(server.to('POST', LIST_PATH)).toHaveLength(2));
+    await waitFor(() => expect(submitButton().getAttribute('aria-disabled')).toBeNull());
+    expect(screen.getByText(UNCLEAR)).toBeTruthy();
+    // Auch zu hören, nicht nur zu sehen.
+    expect(
+      live()
+        .map((entry) => entry.text)
+        .join(' '),
+    ).toContain(UNCLEAR);
+    expect(screen.queryByText('Fassung nicht angelegt.')).toBeNull();
   });
 });
 
