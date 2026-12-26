@@ -2,7 +2,7 @@ import { NO_ROUTE } from '@fluvo/schemas';
 import type { FastifyInstance } from 'fastify';
 import { API_PREFIX } from '../api-prefix.js';
 import type { ApiDeps } from '../deps.js';
-import type { Ticker } from '../dispatch-loop.js';
+import type { Ticker } from '../pass-loop.js';
 import type { ErrorReportPoint } from '../error-report/point.js';
 import { reportUnexpected } from '../error-report/register.js';
 import type { AuthPluginOptions } from '../plugins/auth.js';
@@ -79,7 +79,7 @@ const DEFAULT_STAFF_ACCESS_SWEEP_INTERVAL_MS = 30_000;
 
 // Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 5): Ein Speicher fuer
 // Einloese-Weg, Sitzungs-Hook, Aufraeum-Takt und das Ende der Betreiber-Sitzung. Kontopruefung und Schreiben ins
-// Betreiber-Protokoll stammen aus dem Betreiber-Ordner und gehen von hier als Funktionen weiter; Hook, Speicher und
+// Betreiber-Protokoll stammen aus dem Betreiber-Ordner; `app.ts` reicht sie als Funktionen herein. Hook, Speicher und
 // Takt importieren keinen Betreiber-Code. Wer eine Sitzung aus dem Speicher nimmt, reicht sie an `ending`; weil der
 // Speicher jede nur einmal herausgibt, steht jedes Ende genau einmal im Protokoll.
 export interface StaffAccessWiring {
@@ -137,11 +137,12 @@ export function wireStaffAccess(
   };
 }
 
-// Vor jeder Pruefung eines Zugriffs (Einloesen, Anfrage im Zugriff, Beenden) raeumt die App die abgelaufenen Betreiber-Sitzungen
-// weg; deren Ende nimmt Zugriff und offenes Ticket des Kontos aus dem Speicher (`operatorSessionsFor`). So ueberlebt
-// kein Zugriff eine still abgelaufene Betreiber-Sitzung bis zum naechsten Takt, und kein Ticket wird danach noch
-// eingeloest. Die Kopplung je Konto steht allein hier und im Rueckruf des Sitzungsspeichers; die Aufrufstellen kennen
-// nur den Schritt. Das Aufraeumen beruehrt keine lebende Sitzung: Der Zugriff haelt die Betreiber-Sitzung nicht wach.
+// Vor jeder Pruefung eines Zugriffs (Einloesen, Anfrage im Zugriff, Beenden) raeumt die App die abgelaufenen
+// Betreiber-Sitzungen weg; deren Ende nimmt Zugriff und offenes Ticket des Kontos aus dem Speicher
+// (`operatorSessionsFor`). So ueberlebt kein Zugriff eine still abgelaufene Betreiber-Sitzung bis zum naechsten Takt,
+// und kein Ticket wird danach noch eingeloest. Die Kopplung je Konto steht allein hier und im Rueckruf des
+// Sitzungsspeichers in `app.ts`; die Aufrufstellen kennen nur den Schritt. Das Aufraeumen beruehrt keine lebende
+// Sitzung: Der Zugriff haelt die Betreiber-Sitzung nicht wach.
 export function beforeAccessCheckFor(
   app: FastifyInstance,
   staffAccess: StaffAccessWiring | undefined,

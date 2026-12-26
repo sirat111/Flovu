@@ -1,4 +1,4 @@
-import type { Ticker } from '../../src/dispatch-loop.js';
+import type { Ticker } from '../../src/pass-loop.js';
 
 // Takt, den der Test von Hand weiterschaltet: kein echter Zeitgeber, keine Wartezeit. Der Verteiler-Takt
 // plant ueber `schedule` jeweils den naechsten Durchlauf; der Test loest ihn mit `fire` aus und wartet,

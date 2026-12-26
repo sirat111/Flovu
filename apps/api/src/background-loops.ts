@@ -8,9 +8,10 @@ import {
 import { NO_ROUTE, type ServerErrorKind } from '@fluvo/schemas';
 import type { FastifyInstance } from 'fastify';
 import type { ApiDeps } from './deps.js';
-import { createDispatchLoop, type Ticker } from './dispatch-loop.js';
+import { createDispatchLoop } from './dispatch-loop.js';
 import type { ErrorReportPoint, ServerErrorContext } from './error-report/point.js';
 import { createModuleRegistry } from './modules.js';
+import type { Ticker } from './pass-loop.js';
 import { createPrintWatchLoop } from './print-watch-loop.js';
 import { runPrintWatchPass } from './print-watch-pass.js';
 import { createQuoteCleanupLoop } from './quote-cleanup-loop.js';

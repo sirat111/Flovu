@@ -104,6 +104,7 @@
     "apps/api/src/error-report/**",
     "apps/api/src/log-sanitize.ts",
     "apps/api/src/retention-loop.ts",
+    "apps/api/src/pass-loop.ts",
     "apps/api/src/retry-erasure.ts",
     "packages/core/src/erase-customer-data.ts",
     "packages/core/src/retention-*.ts"

@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { buildApp, type BuildAppOptions } from '../src/app.js';
-import type { Ticker } from '../src/dispatch-loop.js';
+import type { Ticker } from '../src/pass-loop.js';
 import { createStaffAccessStore } from '../src/staff-access/session-store.js';
 
 // Was am Zusammenbau der App von der Reihenfolge abhaengt: welcher Schutz eine Anfrage zuerst sieht, dass jede Antwort
@@ -34,6 +34,7 @@ vi.mock('fastify', async (importOriginal) => {
         'setErrorHandler',
         'setNotFoundHandler',
       ] as const) {
+        // Fuenf Methoden mit verschiedenen Signaturen; hier zaehlt nur, dass jeder Aufruf unveraendert durchgeht.
         const own = app[step] as (...args: unknown[]) => unknown;
         Reflect.set(app, step, function (this: FastifyInstance, ...args: unknown[]) {
           const label = step.startsWith('set') ? step : `${step} ${nameOf(args[0])}`;
