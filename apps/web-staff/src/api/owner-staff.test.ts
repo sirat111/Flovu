@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createOwnerStaffApi } from './owner-staff';
 
 // Mitarbeiter und Geräte des Inhabers an der Grenze: nie ein Wurf, jede Antwort gegen das Schema geprüft, Ausgang
-// typisiert. Ein PIN steht nur im Body, nie in der Adresse. Erfundene Testdaten.
+// typisiert. Eine PIN steht nur im Body, nie in der Adresse. Erfundene Testdaten.
 
 const USER = '0a0a0a0a-0a0a-4a0a-8a0a-000000000001';
 const DEVICE = '0b0b0b0b-0b0b-4b0b-8b0b-000000000001';

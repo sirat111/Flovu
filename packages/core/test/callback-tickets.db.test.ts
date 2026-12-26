@@ -112,7 +112,7 @@ describe('callback tickets', () => {
     ['with a time behind the number', '030 23125711 18.30', true],
     ['with a span of hours behind the number', '030 23125711 18-20', true],
     ['with half a number', '0176 3', true],
-    ['with more digits than a number has', '0176 1234 5678 9012 3456', true],
+    ['with more digits than a number has', '0171 39200 20 9012 345', true],
   ])('%s the ticket has none and says so', async (_label, phone, incomplete) => {
     const opened = await openTicket(a.tenantId, {
       conversation_ref: randomUUID(),

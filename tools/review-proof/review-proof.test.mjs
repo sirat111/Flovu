@@ -1,7 +1,15 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { clonedRepo, commit, git, newFolder, removeFolders, removeTemplate, write } from '../../.claude/hooks/test/throwaway-repo.mjs';
+import {
+  clonedRepo,
+  commit,
+  git,
+  newFolder,
+  removeFolders,
+  removeTemplate,
+  write,
+} from '../../.claude/hooks/test/throwaway-repo.mjs';
 import { formatProof, readProofs } from '../../.claude/hooks/lib/reviews.mjs';
 import { reviewProof } from './review-proof.mjs';
 import { readRuns } from './runs.mjs';
@@ -28,15 +36,32 @@ function project() {
     comment: async (number, body) => void comments[number].push(body),
   };
   /** Ein Prüfer-Lauf, wie ihn der Protokoll-Hook festhält. */
-  const reviewed = (reviewer, { start = 1, end = 2, session = SESSION } = {}) => log.push({ reviewer, start: later(start), end: end === null ? null : later(end), session });
+  const reviewed = (reviewer, { start = 1, end = 2, session = SESSION } = {}) =>
+    log.push({ reviewer, start: later(start), end: end === null ? null : later(end), session });
   const run = (...args) => runIn(SESSION, ...args);
   const runIn = async (session, ...args) => {
     const lines = [];
-    const code = await reviewProof(args, { folder: root, session, github, runs: () => log, say: (text) => (lines.push(text), said.push(text)) });
+    const code = await reviewProof(args, {
+      folder: root,
+      session,
+      github,
+      runs: () => log,
+      say: (text) => (lines.push(text), said.push(text)),
+    });
     return { code, text: lines.join('\n') };
   };
   const plan = async () => /^Stand: ([0-9a-f]{40})/m.exec((await run('plan')).text)[1];
-  return { root, github, said, comments, reviewed, run, runIn, plan, head: () => git(root, 'rev-parse', 'HEAD') };
+  return {
+    root,
+    github,
+    said,
+    comments,
+    reviewed,
+    run,
+    runIn,
+    plan,
+    head: () => git(root, 'rev-parse', 'HEAD'),
+  };
 }
 
 describe('plan', () => {
@@ -46,7 +71,8 @@ describe('plan', () => {
     const { code, text } = await run('plan');
     expect(code).toBe(0);
     expect(text).toContain(`Stand: ${head()}`);
-    for (const name of ['code-reviewer', 'security-reviewer', 'tenant-isolation-guard']) expect(text).toContain(`${name} (${ROUTE})`);
+    for (const name of ['code-reviewer', 'security-reviewer', 'tenant-isolation-guard'])
+      expect(text).toContain(`${name} (${ROUTE})`);
     // Der Befehl darf unverändert nichts eintragen: Das Ergebnis steht noch nicht fest.
     const [, ...args] = /cli\.mjs (post <PR> .*)$/m.exec(text)[1].replace('<PR>', '12').split(' ');
     expect((await run('post', ...args)).code).toBe(2);
@@ -73,7 +99,9 @@ describe('plan', () => {
 
   it('fragt nach dem Ordner, wenn es gar nichts zu prüfen gibt', async () => {
     const { run } = project();
-    expect((await run('plan')).text).toContain('Keine Änderung gegenüber main. Ist das der richtige Ordner?');
+    expect((await run('plan')).text).toContain(
+      'Keine Änderung gegenüber main. Ist das der richtige Ordner?',
+    );
   });
 
   it('nennt Dateien, die Git nicht kennt, damit nichts Liegengebliebenes mitgeprüft wird', async () => {
@@ -93,10 +121,18 @@ describe('post', () => {
     reviewed('code-reviewer');
     const { code, text } = await run('post', '12', state, 'code-reviewer=ok');
     expect(code).toBe(0);
-    expect(readProofs(comments[12])).toEqual([{ reviewer: 'code-reviewer', ok: true, commit: head() }]);
+    expect(readProofs(comments[12])).toEqual([
+      { reviewer: 'code-reviewer', ok: true, commit: head() },
+    ]);
     expect(text).toContain('security-reviewer: kein Ergebnis');
     for (const name of ['security-reviewer', 'tenant-isolation-guard']) reviewed(name);
-    const { text: last } = await run('post', '12', state, 'security-reviewer=ok', 'tenant-isolation-guard=ok');
+    const { text: last } = await run(
+      'post',
+      '12',
+      state,
+      'security-reviewer=ok',
+      'tenant-isolation-guard=ok',
+    );
     expect(last).toContain('vollständig');
     // Der Wächter ist nach seiner Meldung „Nachweis unvollständig“ beendet.
     expect(last).toContain('node .claude/hooks/pr-merge-guard.mjs 12');
@@ -129,7 +165,10 @@ describe('post', () => {
   it.each([
     ['gar nicht lief', () => {}],
     ['vor dem Stand lief', (reviewed) => reviewed('code-reviewer', { start: -60, end: 5 })],
-    ['in einer anderen Sitzung lief', (reviewed) => reviewed('code-reviewer', { session: 'ffffffff' })],
+    [
+      'in einer anderen Sitzung lief',
+      (reviewed) => reviewed('code-reviewer', { session: 'ffffffff' }),
+    ],
     ['noch nicht fertig ist', (reviewed) => reviewed('code-reviewer', { end: null })],
   ])('lehnt ein Ergebnis ab, wenn der Prüfer laut Protokoll %s', async (_case, prepare) => {
     const { root, comments, reviewed, run, plan } = project();
@@ -164,9 +203,13 @@ describe('post', () => {
     const second = await plan();
     reviewed('code-reviewer');
     commit(root, CODE, 'code', 'good\n');
-    expect((await run('post', '12', first, 'code-reviewer=blocker')).text).toContain('Nichts eingetragen');
+    expect((await run('post', '12', first, 'code-reviewer=blocker')).text).toContain(
+      'Nichts eingetragen',
+    );
     // Auch, wenn die Zuordnung ihm die Behebung nicht zeigt: Sonst stünde der alte Blocker am fertigen Stand.
-    expect((await run('post', '12', first, 'database-reviewer=blocker')).text).toContain('Nichts eingetragen');
+    expect((await run('post', '12', first, 'database-reviewer=blocker')).text).toContain(
+      'Nichts eingetragen',
+    );
     expect(comments[12]).toEqual([]);
     expect((await run('post', '12', second, 'code-reviewer=ok')).text).toContain('vollständig');
   });
@@ -174,7 +217,13 @@ describe('post', () => {
   it('sagt bei einer Ablehnung, dass auch der Rest nicht eingetragen ist', async () => {
     const { root, comments, run, plan } = project();
     commit(root, CODE, 'code');
-    const { text } = await run('post', '12', await plan(), 'code-reviewer=ok', 'security-reviewer=blocker');
+    const { text } = await run(
+      'post',
+      '12',
+      await plan(),
+      'code-reviewer=ok',
+      'security-reviewer=blocker',
+    );
     expect(text).toMatch(/^Nichts eingetragen/);
     expect(comments[12]).toEqual([]);
   });
@@ -224,17 +273,26 @@ describe('adopt', () => {
     const { root, comments, run } = project();
     commit(root, CODE, 'code');
     const own = git(root, 'rev-parse', 'HEAD');
-    comments[13].push(formatProof([{ reviewer: 'code-reviewer', ok: true, commit: own }, { reviewer: 'react-reviewer', ok: true, commit: 'f'.repeat(40) }]));
+    comments[13].push(
+      formatProof([
+        { reviewer: 'code-reviewer', ok: true, commit: own },
+        { reviewer: 'react-reviewer', ok: true, commit: 'f'.repeat(40) },
+      ]),
+    );
     const { code, text } = await run('adopt', '12', '13');
     expect(code).toBe(0);
-    expect(readProofs(comments[12])).toEqual([{ reviewer: 'code-reviewer', ok: true, commit: own }]);
+    expect(readProofs(comments[12])).toEqual([
+      { reviewer: 'code-reviewer', ok: true, commit: own },
+    ]);
     expect(text).toContain('vollständig');
   });
 
   it('übernimmt auch einen Blocker, dessen Commit umgeschrieben wurde', async () => {
     const { root, comments, run } = project();
     commit(root, CODE, 'code');
-    comments[13].push(formatProof([{ reviewer: 'react-reviewer', ok: false, commit: 'f'.repeat(40) }]));
+    comments[13].push(
+      formatProof([{ reviewer: 'react-reviewer', ok: false, commit: 'f'.repeat(40) }]),
+    );
     expect((await run('adopt', '12', '13')).text).toContain('react-reviewer: Blocker offen');
   });
 
@@ -247,12 +305,23 @@ describe('adopt', () => {
 });
 
 describe('Protokoll der Läufe', () => {
-  const event = (kind, agentId, ts, extra = {}) => JSON.stringify({ ts, agent: 'code-reviewer', agentId, event: kind, session: 'aaaaaaaa', ...extra });
+  const event = (kind, agentId, ts, extra = {}) =>
+    JSON.stringify({
+      ts,
+      agent: 'code-reviewer',
+      agentId,
+      event: kind,
+      session: 'aaaaaaaa',
+      ...extra,
+    });
 
   it('ordnet Anfang und Ende einander zu, auch bei fortgesetzten Prüfern und über beide Dateien', () => {
     const folder = newFolder('flovu-runs-');
     mkdirSync(join(folder, '.claude/state'), { recursive: true });
-    writeFileSync(join(folder, '.claude/state/events.1.jsonl'), `${event('agent_start', 'a1', '2026-01-01T10:00:00Z')}\n`);
+    writeFileSync(
+      join(folder, '.claude/state/events.1.jsonl'),
+      `${event('agent_start', 'a1', '2026-01-01T10:00:00Z')}\n`,
+    );
     writeFileSync(
       join(folder, '.claude/state/events.jsonl'),
       [
@@ -263,7 +332,14 @@ describe('Protokoll der Läufe', () => {
         event('agent_start', 'b2', '2026-01-01T12:00:00Z', { agent: 'react-reviewer' }),
       ].join('\n'),
     );
-    expect(readRuns(folder).map(({ reviewer, session, start, end }) => [reviewer, session, start.slice(11, 16), end?.slice(11, 16) ?? null])).toEqual([
+    expect(
+      readRuns(folder).map(({ reviewer, session, start, end }) => [
+        reviewer,
+        session,
+        start.slice(11, 16),
+        end?.slice(11, 16) ?? null,
+      ]),
+    ).toEqual([
       ['code-reviewer', 'aaaaaaaa', '10:00', '10:05'],
       ['code-reviewer', 'aaaaaaaa', '11:00', '11:05'],
       ['react-reviewer', 'aaaaaaaa', '12:00', null],

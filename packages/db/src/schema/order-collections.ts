@@ -16,7 +16,7 @@ import { tenants } from './tenants.js';
 
 // Kassierung am Tresen (ADR 0023): append-only Kassendaten, Laufzeitrolle nur SELECT/INSERT.
 // `collected_at` = erfasste Zeit, `occurred_at` = tatsaechliche Zeit; beide weichen nur beim Nachtrag
-// nach einem Ausfall ab (`collected_late`).
+// nach einem Ausfall ab (`collected_late`). Auch die Eigentuemerin aendert oder loescht nichts (Migration 0076).
 export const orderCollections = pgTable(
   'order_collections',
   {

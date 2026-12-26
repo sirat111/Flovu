@@ -4,6 +4,7 @@ import type { AccessArea } from '../app-state';
 import { OwnerArea, type OwnerAreaProps } from '../owner/OwnerArea';
 import { Shell, type ShellProps } from '../Shell';
 import { AccessBanner, type AccessEnding } from './AccessBanner';
+import { AccessEndScope } from './access-end';
 import { WriteLockProvider } from './write-lock';
 
 // Betreiber im Betrieb (ADR 0075): dieselbe Annahme und derselbe Inhaber-Bereich wie beim Restaurant, darüber der
@@ -34,6 +35,8 @@ export interface OperatorAccessProps {
   readonly session: OperatorSessionInfo;
   readonly area: AccessArea;
   readonly ending: AccessEnding;
+  // Höchstens fünf Minuten bis zum spätesten Ende.
+  readonly endsSoon: boolean;
   // Nach „Zugriff beenden“ geht es zur Seite des Restaurants im Betreiber-Bereich zurück (geprüfte Adresse liegt vor).
   readonly returnsAfterEnd: boolean;
   readonly onEnd: () => void;
@@ -50,6 +53,7 @@ export function OperatorAccess({
   session,
   area,
   ending,
+  endsSoon,
   returnsAfterEnd,
   onEnd,
   onToOwner,
@@ -66,31 +70,34 @@ export function OperatorAccess({
     <AccessBanner
       session={session}
       ending={ending}
+      endsSoon={endsSoon}
       returnsAfterEnd={returnsAfterEnd}
       onEnd={onEnd}
     />
   );
   return (
     <WriteLockProvider locked permissions={session.permissions} reasonOnPage={area === 'owner'}>
-      {area === 'owner' ? (
-        <OwnerArea
-          {...owner}
-          session={session}
-          leave="idle"
-          onLeave={onToAnnahme}
-          onSessionExpired={onExpired}
-          banner={banner}
-        />
-      ) : (
-        <Shell
-          {...shell}
-          session={session}
-          banner={banner}
-          onSwitchPerson={NO_PERSON_SWITCH}
-          onSessionExpired={onExpired}
-          onShowAreaChoice={onToOwner}
-        />
-      )}
+      <AccessEndScope session={session} endsSoon={endsSoon}>
+        {area === 'owner' ? (
+          <OwnerArea
+            {...owner}
+            session={session}
+            leave="idle"
+            onLeave={onToAnnahme}
+            onSessionExpired={onExpired}
+            banner={banner}
+          />
+        ) : (
+          <Shell
+            {...shell}
+            session={session}
+            banner={banner}
+            onSwitchPerson={NO_PERSON_SWITCH}
+            onSessionExpired={onExpired}
+            onShowAreaChoice={onToOwner}
+          />
+        )}
+      </AccessEndScope>
     </WriteLockProvider>
   );
 }

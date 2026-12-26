@@ -2,7 +2,15 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { EXIT, LIMIT_MS } from '../../.claude/hooks/lib/quick-check.mjs';
-import { REPO, clonedRepo, commit, git, removeFolders, removeTemplate, write } from '../../.claude/hooks/test/throwaway-repo.mjs';
+import {
+  REPO,
+  clonedRepo,
+  commit,
+  git,
+  removeFolders,
+  removeTemplate,
+  write,
+} from '../../.claude/hooks/test/throwaway-repo.mjs';
 
 // Der echte Befehl in einem Wegwerf-Repo. Die Werkzeuge dort sind Ersatz: Sie schreiben ihren Aufruf und enden mit
 // dem Code aus `<werkzeug>.exit`.
@@ -21,7 +29,8 @@ const TOOLS = {
   eslint: 'node_modules/eslint/bin/eslint.js',
 };
 const SCRIPTS = {
-  typecheck: 'tsc -p tsconfig.typecheck.json --noEmit && tsc -p apps/web-staff/tsconfig.json --noEmit',
+  typecheck:
+    'tsc -p tsconfig.typecheck.json --noEmit && tsc -p apps/web-staff/tsconfig.json --noEmit',
   lint: 'node --max-old-space-size=512 ./node_modules/eslint/bin/eslint.js --concurrency=2 .',
   depcruise: 'depcruise apps --exclude "(a|b)"',
   'format:check': 'prettier --check .',
@@ -35,13 +44,20 @@ function project() {
   const { main: root } = clonedRepo('flovu-quick-check-');
   write(root, 'package.json', JSON.stringify({ name: 'x', scripts: SCRIPTS }));
   write(root, '.gitignore', 'node_modules/\n*.exit\n');
-  for (const name of ['docs', 'migrations', 'architecture', 'traces']) write(root, `tools/${name}.cjs`, STUB(name));
+  for (const name of ['docs', 'migrations', 'architecture', 'traces'])
+    write(root, `tools/${name}.cjs`, STUB(name));
   git(root, 'add', '.');
   git(root, 'commit', '-q', '-m', 'project');
   git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
   git(root, 'switch', '-q', '-c', 'feat/x');
   for (const [name, path] of Object.entries(TOOLS)) {
-    write(root, path, name === 'depcruise' ? STUB(name).replace("const fs = require('node:fs');", "import fs from 'node:fs';") : STUB(name));
+    write(
+      root,
+      path,
+      name === 'depcruise'
+        ? STUB(name).replace("const fs = require('node:fs');", "import fs from 'node:fs';")
+        : STUB(name),
+    );
   }
   return root;
 }
@@ -55,7 +71,16 @@ const MODULE_FILE = 'packages/modules/voice/src/x.ts';
 /** Schreibt an den Schreib-Sperren vorbei, wie `echo … >> datei`. */
 function appendByShell(root, file, line) {
   write(root, file, '');
-  const result = spawnSync(process.execPath, ['-e', `require('node:fs').appendFileSync(process.argv[1], process.argv[2] + '\\n')`, file, line], { cwd: root });
+  const result = spawnSync(
+    process.execPath,
+    [
+      '-e',
+      `require('node:fs').appendFileSync(process.argv[1], process.argv[2] + '\\n')`,
+      file,
+      line,
+    ],
+    { cwd: root },
+  );
   if (result.status !== 0) throw new Error(String(result.stderr));
 }
 
@@ -79,10 +104,19 @@ describe('pnpm check:quick', () => {
   it('meldet alle Funde auf einmal, mit Weg zur Reparatur', () => {
     const root = project();
     appendByShell(root, MODULE_FILE, FOREIGN_IMPORT);
-    for (const name of ['tsc', 'eslint', 'depcruise', 'prettier', 'docs', 'traces']) write(root, `${name}.exit`, '1');
+    for (const name of ['tsc', 'eslint', 'depcruise', 'prettier', 'docs', 'traces'])
+      write(root, `${name}.exit`, '1');
     const { status, text } = quickCheck(root);
     expect(status).toBe(EXIT.findings);
-    for (const name of ['Verbotene Inhalte', 'Typen (tsconfig.typecheck.json)', 'Lint', 'Modulgrenzen', 'Format', 'Doku-Grenzen', 'Prozess-Spuren']) {
+    for (const name of [
+      'Verbotene Inhalte',
+      'Typen (tsconfig.typecheck.json)',
+      'Lint',
+      'Modulgrenzen',
+      'Format',
+      'Doku-Grenzen',
+      'Prozess-Spuren',
+    ]) {
       expect(text).toContain(`ROT · ${name}`);
     }
     expect(text).toContain('Reparieren:');
@@ -124,7 +158,11 @@ describe('pnpm check:quick', () => {
   it('kürzt lange Ausgaben und nennt den Befehl für den Rest', () => {
     const root = project();
     write(root, MODULE_FILE, 'export const a = 1;\n');
-    write(root, 'tools/traces.cjs', "for (let i = 0; i < 500; i += 1) console.log('line ' + i); process.exitCode = 1;\n");
+    write(
+      root,
+      'tools/traces.cjs',
+      "for (let i = 0; i < 500; i += 1) console.log('line ' + i); process.exitCode = 1;\n",
+    );
     const { text } = quickCheck(root);
     expect(text).toContain('line 5');
     expect(text).not.toContain('line 499');

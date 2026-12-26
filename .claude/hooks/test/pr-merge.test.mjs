@@ -29,7 +29,10 @@ const check = (name, conclusion, extra = {}) => ({
   startedAt: '2026-01-01T10:00:00Z',
   ...extra,
 });
-const GATES = [check('merge-gate', 'SUCCESS'), check('e2e-gate', 'SUCCESS', { workflowName: 'E2E' })];
+const GATES = [
+  check('merge-gate', 'SUCCESS'),
+  check('e2e-gate', 'SUCCESS', { workflowName: 'E2E' }),
+];
 const pull = (extra = {}) => ({
   number: 12,
   state: 'OPEN',
@@ -83,7 +86,11 @@ describe('decide', () => {
 
   it('zählt bei wiederholten Läufen nur den neuesten', () => {
     const later = { startedAt: '2026-01-01T11:00:00Z' };
-    const greenAgain = [check('merge-gate', 'FAILURE'), check('merge-gate', 'SUCCESS', later), GATES[1]];
+    const greenAgain = [
+      check('merge-gate', 'FAILURE'),
+      check('merge-gate', 'SUCCESS', later),
+      GATES[1],
+    ];
     expect(decide(pull({ statusCheckRollup: greenAgain })).action).toBe('merge');
     const redAgain = [check('merge-gate', 'FAILURE', later), ...GATES];
     expect(decide(pull({ statusCheckRollup: redAgain })).outcome).toBe('red');
@@ -91,7 +98,8 @@ describe('decide', () => {
 
   it('versteht auch einfache Statusmeldungen', () => {
     const status = (state) => ({ __typename: 'StatusContext', context: 'extern', state });
-    const withStatus = (state) => decide(pull({ statusCheckRollup: [...GATES, status(state)] })).action;
+    const withStatus = (state) =>
+      decide(pull({ statusCheckRollup: [...GATES, status(state)] })).action;
     expect(withStatus('SUCCESS')).toBe('merge');
     expect(withStatus('PENDING')).toBe('wait');
     expect(withStatus('ERROR')).toBe('stop');
@@ -111,12 +119,20 @@ describe('decide', () => {
   it('holt main herein, wenn der Zweig zurückliegt, aber nicht bei roter Prüfung', () => {
     expect(decide(pull({ mergeStateStatus: 'BEHIND' })).action).toBe('update');
     const red = [check('merge-gate', 'FAILURE')];
-    expect(decide(pull({ mergeStateStatus: 'BEHIND', statusCheckRollup: red })).outcome).toBe('red');
+    expect(decide(pull({ mergeStateStatus: 'BEHIND', statusCheckRollup: red })).outcome).toBe(
+      'red',
+    );
   });
 
-  it.each(['BLOCKED', 'UNKNOWN', 'UNSTABLE'])('mergt nicht bei %s trotz grüner Prüfungen', (status) => {
-    expect(decide(pull({ mergeStateStatus: status }))).toMatchObject({ action: 'wait', green: true });
-  });
+  it.each(['BLOCKED', 'UNKNOWN', 'UNSTABLE'])(
+    'mergt nicht bei %s trotz grüner Prüfungen',
+    (status) => {
+      expect(decide(pull({ mergeStateStatus: status }))).toMatchObject({
+        action: 'wait',
+        green: true,
+      });
+    },
+  );
 });
 
 describe('pullRequestFromHook', () => {
@@ -133,12 +149,18 @@ describe('pullRequestFromHook', () => {
     '$url = gh pr create --fill; $url',
     'url=$(gh pr create --fill); echo $url',
   ])('erkennt %s', (command) => {
-    expect(pullRequestFromHook(hook(command, `${URL_12}\n`))).toEqual({ number: 12, created: true });
+    expect(pullRequestFromHook(hook(command, `${URL_12}\n`))).toEqual({
+      number: 12,
+      created: true,
+    });
   });
 
   it('erkennt das Freigeben eines Entwurfs', () => {
     const out = '✓ Pull request sirat111/Flovu#12 is marked as "ready for review"';
-    expect(pullRequestFromHook(hook('gh pr ready 12', '', out))).toEqual({ number: 12, created: false });
+    expect(pullRequestFromHook(hook('gh pr ready 12', '', out))).toEqual({
+      number: 12,
+      created: false,
+    });
   });
 
   it.each([
@@ -157,7 +179,9 @@ describe('pullRequestFromHook', () => {
   it('rät nicht, wenn keine oder mehrere Nummern in der Ausgabe stehen', () => {
     expect(pullRequestFromHook(hook('gh pr create --fill', ''))).toEqual({ unclear: true });
     const two = `${URL_12}\nhttps://github.com/sirat111/Flovu/pull/13`;
-    expect(pullRequestFromHook(hook('gh pr create --fill; gh pr list', two))).toEqual({ unclear: true });
+    expect(pullRequestFromHook(hook('gh pr create --fill; gh pr list', two))).toEqual({
+      unclear: true,
+    });
   });
 });
 
@@ -165,7 +189,16 @@ describe('pullRequestFromHook', () => {
 const changed = (path) => ({ path, previous: null, status: 'modified', changes: 1, patch: null });
 function fakeGitHub(
   views,
-  { files = ['apps/api/src/server.ts'], mergeErrors = [], mainRules = {}, mainReviewers = {}, comments = [], dependabotCommits = [], manifests = {}, outdated = [] } = {},
+  {
+    files = ['apps/api/src/server.ts'],
+    mergeErrors = [],
+    mainRules = {},
+    mainReviewers = {},
+    comments = [],
+    dependabotCommits = [],
+    manifests = {},
+    outdated = [],
+  } = {},
 ) {
   const calls = [];
   let index = 0;
@@ -212,7 +245,13 @@ function fakeGitHub(
 }
 // Der Zweig am Ersatz: `changes` ist, was er gegenüber main ändert, `since`, was nach dem geprüften Commit dazukam.
 const line = (path, added = ['x'], removed = []) => ({ path, added, removed });
-function fakeBranch({ changes = [], since = changes, before = [], after = before, error = null } = {}) {
+function fakeBranch({
+  changes = [],
+  since = changes,
+  before = [],
+  after = before,
+  error = null,
+} = {}) {
   return {
     async fetchBase() {
       if (error) throw error;
@@ -264,7 +303,10 @@ describe('watchPullRequest', () => {
     ['packages/db/migrations/0099_new.sql', 'Datenbank und Mandantentrennung'],
   ])('überlässt den Merge Sirat, wenn %s geändert ist', async (path, reason) => {
     const github = fakeGitHub([pull()], { files: ['docs/a.md', path] });
-    expect(await watch(github)).toMatchObject({ outcome: 'protected', reasons: [{ path, reason }] });
+    expect(await watch(github)).toMatchObject({
+      outcome: 'protected',
+      reasons: [{ path, reason }],
+    });
     expect(github.calls).toEqual(['files']);
   });
 
@@ -274,8 +316,14 @@ describe('watchPullRequest', () => {
   });
 
   it('beachtet auch die Liste auf main, damit ein Zweig sie nicht für sich selbst lockert', async () => {
-    const github = fakeGitHub([pull()], { files: ['apps/x.ts'], mainRules: { Geld: ['apps/x.ts'] } });
-    expect(await watch(github)).toMatchObject({ outcome: 'protected', reasons: [{ reason: 'Geld' }] });
+    const github = fakeGitHub([pull()], {
+      files: ['apps/x.ts'],
+      mainRules: { Geld: ['apps/x.ts'] },
+    });
+    expect(await watch(github)).toMatchObject({
+      outcome: 'protected',
+      reasons: [{ reason: 'Geld' }],
+    });
   });
 
   it('mergt nicht, solange die Liste auf main nicht lesbar ist', async () => {
@@ -313,7 +361,9 @@ describe('watchPullRequest', () => {
   });
 
   it('gibt nach fünf Aktualisierungen auf, statt endlos Läufe zu starten', async () => {
-    const behind = [...'abcdef'].map((c) => pull({ mergeStateStatus: 'BEHIND', headRefOid: c.repeat(40) }));
+    const behind = [...'abcdef'].map((c) =>
+      pull({ mergeStateStatus: 'BEHIND', headRefOid: c.repeat(40) }),
+    );
     const github = fakeGitHub(behind);
     expect((await watch(github)).outcome).toBe('always-behind');
     expect(github.calls).toHaveLength(5);
@@ -321,7 +371,13 @@ describe('watchPullRequest', () => {
 
   it('aktualisiert denselben Stand nur einmal, während GitHub noch den alten zeigt', async () => {
     const behind = pull({ mergeStateStatus: 'BEHIND' });
-    const github = fakeGitHub([behind, behind, behind, pull({ headRefOid: 'b'.repeat(40) }), MERGED]);
+    const github = fakeGitHub([
+      behind,
+      behind,
+      behind,
+      pull({ headRefOid: 'b'.repeat(40) }),
+      MERGED,
+    ]);
     expect(await watch(github)).toMatchObject({ outcome: 'merged', updates: 1 });
   });
 
@@ -350,7 +406,9 @@ describe('watchPullRequest', () => {
   });
 
   it('meldet, wenn GitHub trotz Grün dauerhaft sperrt', async () => {
-    expect((await watch(fakeGitHub([pull({ mergeStateStatus: 'BLOCKED' })]))).outcome).toBe('stuck');
+    expect((await watch(fakeGitHub([pull({ mergeStateStatus: 'BLOCKED' })]))).outcome).toBe(
+      'stuck',
+    );
   });
 
   it('endet mit einer Meldung, wenn die Prüfung nie fertig wird', async () => {
@@ -358,7 +416,10 @@ describe('watchPullRequest', () => {
     // Wird es erst kurz vor Schluss grün und klappt dann etwas nicht, liegt es nicht an der CI.
     const late = fakeGitHub([...Array(LIMITS.totalMs / LIMITS.pollMs - 5).fill(PENDING), pull()]);
     const failing = fakeBranch({ error: new Error('git fetch: Netz weg') });
-    expect(await watch(late, { branch: failing })).toMatchObject({ outcome: 'github-error', detail: 'git fetch: Netz weg' });
+    expect(await watch(late, { branch: failing })).toMatchObject({
+      outcome: 'github-error',
+      detail: 'git fetch: Netz weg',
+    });
   });
 
   it('fasst nach dem Erstellen nur einen frischen Pull Request an', async () => {
@@ -370,11 +431,23 @@ describe('watchPullRequest', () => {
 
 describe('watchPullRequest vor dem Merge', () => {
   const SOURCE = line('tools/numbers/numbers.mjs');
-  const proof = (ok = true) => formatProof([{ reviewer: 'code-reviewer', ok, commit: 'c'.repeat(40) }]);
-  const attempt = async ({ comments = [], dependabotCommits = [], mainReviewers = {}, ...state }) => {
-    const github = fakeGitHub(state.error ? [pull()] : [pull(), MERGED], { files: [], comments, dependabotCommits, mainReviewers });
+  const proof = (ok = true) =>
+    formatProof([{ reviewer: 'code-reviewer', ok, commit: 'c'.repeat(40) }]);
+  const attempt = async ({
+    comments = [],
+    dependabotCommits = [],
+    mainReviewers = {},
+    ...state
+  }) => {
+    const github = fakeGitHub(state.error ? [pull()] : [pull(), MERGED], {
+      files: [],
+      comments,
+      dependabotCommits,
+      mainReviewers,
+    });
     const result = await watch(github, { branch: fakeBranch(state) });
-    if (result.outcome !== 'merged') expect(github.calls.filter((call) => call.startsWith('merge'))).toEqual([]);
+    if (result.outcome !== 'merged')
+      expect(github.calls.filter((call) => call.startsWith('merge'))).toEqual([]);
     return result;
   };
 
@@ -386,37 +459,54 @@ describe('watchPullRequest vor dem Merge', () => {
   });
 
   it('mergt mit frischem Nachweis', async () => {
-    expect(await attempt({ changes: [SOURCE], since: [], comments: ['Hallo', proof()] })).toMatchObject({ outcome: 'merged' });
-    expect(await attempt({ changes: [SOURCE], since: [line('docs/x.md')], comments: [proof()] })).toMatchObject({ outcome: 'merged' });
+    expect(
+      await attempt({ changes: [SOURCE], since: [], comments: ['Hallo', proof()] }),
+    ).toMatchObject({ outcome: 'merged' });
+    expect(
+      await attempt({ changes: [SOURCE], since: [line('docs/x.md')], comments: [proof()] }),
+    ).toMatchObject({ outcome: 'merged' });
   });
 
   it('mergt nicht, wenn nach dem geprüften Commit noch Quellcode dazukam', async () => {
-    expect(await attempt({ changes: [SOURCE], since: [SOURCE], comments: [proof()] })).toMatchObject({
+    expect(
+      await attempt({ changes: [SOURCE], since: [SOURCE], comments: [proof()] }),
+    ).toMatchObject({
       outcome: 'unreviewed',
       reviews: [{ reviewer: 'code-reviewer', problem: 'outdated' }],
     });
   });
 
   it('mergt nicht bei offenem Blocker', async () => {
-    expect(await attempt({ changes: [SOURCE], since: [], comments: [proof(false)] })).toMatchObject({
-      outcome: 'unreviewed',
-      reviews: [{ reviewer: 'code-reviewer', problem: 'blocker' }],
-    });
+    expect(await attempt({ changes: [SOURCE], since: [], comments: [proof(false)] })).toMatchObject(
+      {
+        outcome: 'unreviewed',
+        reviews: [{ reviewer: 'code-reviewer', problem: 'blocker' }],
+      },
+    );
   });
 
   it('mergt reine Doku ohne Nachweis', async () => {
-    expect(await attempt({ changes: [line('docs/a.md'), line('README.md')] })).toMatchObject({ outcome: 'merged' });
+    expect(await attempt({ changes: [line('docs/a.md'), line('README.md')] })).toMatchObject({
+      outcome: 'merged',
+    });
   });
 
   it('beachtet auch die Zuordnung auf main, damit ein Zweig sie nicht für sich selbst lockert', async () => {
     const mainReviewers = { 'a11y-architect': [{ paths: ['docs/**'] }] };
-    expect(await attempt({ changes: [line('docs/a.md')], mainReviewers })).toMatchObject({ outcome: 'unreviewed', reviews: [{ reviewer: 'a11y-architect' }] });
+    expect(await attempt({ changes: [line('docs/a.md')], mainReviewers })).toMatchObject({
+      outcome: 'unreviewed',
+      reviews: [{ reviewer: 'a11y-architect' }],
+    });
   });
 
   it('verlangt für Commits von Dependabot keinen Nachweis, für alles danach schon', async () => {
     const dependabotCommits = ['d'.repeat(40)];
-    expect(await attempt({ changes: [line('package.json')], since: [], dependabotCommits })).toMatchObject({ outcome: 'merged' });
-    expect(await attempt({ changes: [line('package.json')], since: [SOURCE], dependabotCommits })).toMatchObject({
+    expect(
+      await attempt({ changes: [line('package.json')], since: [], dependabotCommits }),
+    ).toMatchObject({ outcome: 'merged' });
+    expect(
+      await attempt({ changes: [line('package.json')], since: [SOURCE], dependabotCommits }),
+    ).toMatchObject({
       outcome: 'unreviewed',
       reviews: [{ reviewer: 'code-reviewer', files: [SOURCE.path] }],
     });
@@ -424,16 +514,25 @@ describe('watchPullRequest vor dem Merge', () => {
 
   it('mergt nicht, wenn eine offene Frage still beantwortet wird, auch bei reiner Doku', async () => {
     const question = { path: 'docs/open-questions.md', text: 'Q69 · Bestellnummern?' };
-    expect(await attempt({ before: [question], after: [] })).toMatchObject({ outcome: 'protected', decisions: [{ path: question.path }] });
+    expect(await attempt({ before: [question], after: [] })).toMatchObject({
+      outcome: 'protected',
+      decisions: [{ path: question.path }],
+    });
   });
 
   it('mergt nicht, wenn ein ADR neu als angenommen dasteht', async () => {
     const adr = line('docs/decisions/0077-x.md', ['- **Status:** angenommen (Sirat, 2026-12-24)']);
-    expect(await attempt({ changes: [adr] })).toMatchObject({ outcome: 'protected', decisions: [{ path: adr.path }] });
+    expect(await attempt({ changes: [adr] })).toMatchObject({
+      outcome: 'protected',
+      decisions: [{ path: adr.path }],
+    });
   });
 
   it('mergt nicht, solange der Zweig nicht lesbar ist', async () => {
-    expect(await attempt({ error: new Error('git fetch: Netz weg') })).toMatchObject({ outcome: 'github-error', detail: 'git fetch: Netz weg' });
+    expect(await attempt({ error: new Error('git fetch: Netz weg') })).toMatchObject({
+      outcome: 'github-error',
+      detail: 'git fetch: Netz weg',
+    });
   });
 
   it('sagt alles auf einmal: erst die Prüfer, dann was Sirat entscheidet', () => {
@@ -441,10 +540,16 @@ describe('watchPullRequest vor dem Merge', () => {
       number: 12,
       outcome: 'protected',
       reasons: [{ reason: 'Geld', path: 'a.ts' }],
-      decisions: [{ path: 'docs/decisions/0077-x.md', text: '„Status: angenommen (Sirat, 2026-12-24)“' }],
+      decisions: [
+        { path: 'docs/decisions/0077-x.md', text: '„Status: angenommen (Sirat, 2026-12-24)“' },
+      ],
       reviews: [{ reviewer: 'code-reviewer', problem: 'blocker' }],
     });
-    const parts = ['code-reviewer: Blocker offen', '„Status: angenommen (Sirat, 2026-12-24)“ (docs/decisions/0077-x.md)', 'Geld (a.ts)'];
+    const parts = [
+      'code-reviewer: Blocker offen',
+      '„Status: angenommen (Sirat, 2026-12-24)“ (docs/decisions/0077-x.md)',
+      'Geld (a.ts)',
+    ];
     const positions = parts.map((part) => text.indexOf(part));
     expect(positions).toEqual(positions.toSorted((a, b) => a - b));
     expect(positions).not.toContain(-1);
@@ -452,27 +557,52 @@ describe('watchPullRequest vor dem Merge', () => {
 
   it('sagt bei einem Blocker, dass er erst behoben werden muss, und bei Entscheidungen auch den Weg zurück', () => {
     const reviews = [{ reviewer: 'code-reviewer', problem: 'blocker' }];
-    expect(heldText({ number: 12, outcome: 'unreviewed', reasons: [], decisions: [], reviews })).toContain('Blocker offen (beheben, einchecken, erneut prüfen)');
-    const decisions = Array.from({ length: 30 }, (_, i) => ({ path: 'docs/decisions/0077-x.md', text: `„Satz ${i} (Sirat, 2026-12-24)“` }));
-    const text = heldText({ number: 12, outcome: 'protected', reasons: [], decisions, reviews: [] });
+    expect(
+      heldText({ number: 12, outcome: 'unreviewed', reasons: [], decisions: [], reviews }),
+    ).toContain('Blocker offen (beheben, einchecken, erneut prüfen)');
+    const decisions = Array.from({ length: 30 }, (_, i) => ({
+      path: 'docs/decisions/0077-x.md',
+      text: `„Satz ${i} (Sirat, 2026-12-24)“`,
+    }));
+    const text = heldText({
+      number: 12,
+      outcome: 'protected',
+      reasons: [],
+      decisions,
+      reviews: [],
+    });
     expect(text).toContain('und 20 weitere');
     expect(text).toContain('Stimmt etwas nicht');
     expect(text).toContain('node .claude/hooks/pr-merge-guard.mjs 12');
   });
 
   it('schickt niemanden zu Sirat, nur weil der Wächter veraltet ist', async () => {
-    const github = fakeGitHub([pull()], { files: ['docs/a.md'], outdated: ['.claude/hooks/lib/high-risk.mjs'] });
+    const github = fakeGitHub([pull()], {
+      files: ['docs/a.md'],
+      outdated: ['.claude/hooks/lib/high-risk.mjs'],
+    });
     const text = heldText(await watch(github));
     expect(text).toContain('Der Wächter läuft nicht in der Fassung von main');
     expect(text).toContain('node .claude/hooks/pr-merge-guard.mjs 12');
     expect(text).not.toContain('Sirat');
     // Auch neben anderem: Der alte Wächter kennt womöglich nicht jeden Grund.
-    const both = fakeGitHub([pull()], { files: ['deploy/x.sh'], outdated: ['.claude/hooks/lib/high-risk.mjs'] });
-    expect(heldText(await watch(both))).toMatch(/Der Wächter läuft nicht in der Fassung von main[^]*Bei seinem Ja mergt Sirat selbst/);
+    const both = fakeGitHub([pull()], {
+      files: ['deploy/x.sh'],
+      outdated: ['.claude/hooks/lib/high-risk.mjs'],
+    });
+    expect(heldText(await watch(both))).toMatch(
+      /Der Wächter läuft nicht in der Fassung von main[^]*Bei seinem Ja mergt Sirat selbst/,
+    );
   });
 
   it('nennt beim Übergang den Weg zum Nachweis', () => {
-    const text = heldText({ number: 12, outcome: 'unreviewed', reasons: [], decisions: [], reviews: [{ reviewer: 'code-reviewer', problem: 'missing', files: ['a.ts'] }] });
+    const text = heldText({
+      number: 12,
+      outcome: 'unreviewed',
+      reasons: [],
+      decisions: [],
+      reviews: [{ reviewer: 'code-reviewer', problem: 'missing', files: ['a.ts'] }],
+    });
     expect(text).toContain('node tools/review-proof/cli.mjs plan');
     expect(text).toContain('node .claude/hooks/pr-merge-guard.mjs 12');
     expect(text).not.toContain('Stufe');
@@ -505,10 +635,23 @@ describe('createGitHub', () => {
   });
 
   it('liest alle Seiten der Dateiliste mit altem Ort, Art der Änderung und Inhalt des Codes', async () => {
-    const line = { path: 'b.yml', previous: '.github/b.yml', status: 'renamed', changes: 0, patch: null };
+    const line = {
+      path: 'b.yml',
+      previous: '.github/b.yml',
+      status: 'renamed',
+      changes: 0,
+      patch: null,
+    };
     const { calls, github } = recorded(`${JSON.stringify(line)}\n${JSON.stringify(line)}\n`);
     expect(await github.files(12)).toEqual([line, line]);
-    for (const part of ['--paginate', '.previous_filename', '.status', '.changes', '.patch', '[jt]sx?$']) {
+    for (const part of [
+      '--paginate',
+      '.previous_filename',
+      '.status',
+      '.changes',
+      '.patch',
+      '[jt]sx?$',
+    ]) {
       expect(calls[0]).toContain(part);
     }
   });
@@ -519,21 +662,38 @@ describe('createGitHub', () => {
     const { calls, github } = recorded(encoded({ Geld: ['a.ts'] }));
     expect(await github.rulesOnMain()).toEqual({ Geld: ['a.ts'] });
     expect(calls[0]).toContain('contents/.claude/hooks/lib/high-risk-paths.json?ref=main');
-    const failing = (message) => createGitHub(async () => { throw new Error(message); });
+    const failing = (message) =>
+      createGitHub(async () => {
+        throw new Error(message);
+      });
     expect(await failing('gh: Not Found (HTTP 404)').rulesOnMain()).toEqual({});
     await expect(failing('gh: Bad Gateway (HTTP 502)').rulesOnMain()).rejects.toThrow('502');
   });
 
   it('liest nur Kommentare des Repo-Inhabers: Das Repo ist öffentlich, kommentieren kann jeder', async () => {
-    const { calls, github } = recorded(`${JSON.stringify('eins\nzwei')}\n${JSON.stringify('drei')}\n`);
+    const { calls, github } = recorded(
+      `${JSON.stringify('eins\nzwei')}\n${JSON.stringify('drei')}\n`,
+    );
     expect(await github.comments(12)).toEqual(['eins\nzwei', 'drei']);
-    for (const part of ['--paginate', 'issues/12/comments', 'select(.author_association == "OWNER")']) expect(calls[0]).toContain(part);
+    for (const part of [
+      '--paginate',
+      'issues/12/comments',
+      'select(.author_association == "OWNER")',
+    ])
+      expect(calls[0]).toContain(part);
   });
 
   it('erkennt Commits von Dependabot an Konto und Signatur, nicht am frei setzbaren Namen', async () => {
     const { calls, github } = recorded(`${sha}\n`);
     expect(await github.dependabotCommits(12)).toEqual([sha]);
-    for (const part of ['--paginate', 'pulls/12/commits', '.author.login == "dependabot[bot]"', '.committer.login == "web-flow"', '.commit.verification.verified']) expect(calls[0]).toContain(part);
+    for (const part of [
+      '--paginate',
+      'pulls/12/commits',
+      '.author.login == "dependabot[bot]"',
+      '.committer.login == "web-flow"',
+      '.commit.verification.verified',
+    ])
+      expect(calls[0]).toContain(part);
   });
 
   it('schreibt einen Kommentar an den Pull Request', async () => {
@@ -549,14 +709,24 @@ describe('createGitHub', () => {
   });
 
   it('liest Skripte und fremde Pakete eines Stands, unabhängig von ihren Fassungen', async () => {
-    const manifest = { scripts: { check: 'x' }, dependencies: { zod: '4', '@fluvo/core': 'workspace:*' }, devDependencies: { vite: '1' } };
+    const manifest = {
+      scripts: { check: 'x' },
+      dependencies: { zod: '4', '@fluvo/core': 'workspace:*' },
+      devDependencies: { vite: '1' },
+    };
     const { calls, github } = recorded(encoded(manifest));
-    expect(JSON.parse(await github.manifest(sha, 'packages/db/package.json'))).toEqual({ scripts: { check: 'x' }, packages: ['vite', 'zod'] });
+    expect(JSON.parse(await github.manifest(sha, 'packages/db/package.json'))).toEqual({
+      scripts: { check: 'x' },
+      packages: ['vite', 'zod'],
+    });
     expect(calls[0]).toContain(`contents/packages/db/package.json?ref=${sha}`);
     const missing = createGitHub(async () => {
       throw new Error('gh: Not Found (HTTP 404)');
     });
-    expect(JSON.parse(await missing.manifest(sha, 'packages/new/package.json'))).toEqual({ scripts: {}, packages: [] });
+    expect(JSON.parse(await missing.manifest(sha, 'packages/new/package.json'))).toEqual({
+      scripts: {},
+      packages: [],
+    });
   });
 
   it('kennt jede Datei, aus der er besteht', () => {
@@ -564,19 +734,23 @@ describe('createGitHub', () => {
     const imported = new Set(['.claude/hooks/pr-merge-guard.mjs']);
     for (const path of imported) {
       const source = readFileSync(join(root, path), 'utf8');
-      for (const [, target] of source.matchAll(/from '(\.[^']+)'/g)) imported.add(join(dirname(path), target).replaceAll('\\', '/'));
+      for (const [, target] of source.matchAll(/from '(\.[^']+)'/g))
+        imported.add(join(dirname(path), target).replaceAll('\\', '/'));
     }
     expect(GUARD_FILES.toSorted()).toEqual([...imported].toSorted());
   });
 
   it('vergleicht die eigenen Dateien mit main, unabhängig vom Zeilenende', async () => {
-    const own = (path) => readFileSync(join(HOOKS, '..', '..', path), 'utf8').replaceAll('\r\n', '\n');
+    const own = (path) =>
+      readFileSync(join(HOOKS, '..', '..', path), 'utf8').replaceAll('\r\n', '\n');
     const served = (change) =>
       createGitHub(async (_api, url) => {
         const path = url.replace(/^.*\/contents\/|\?ref=main$/g, '');
         return Buffer.from(change(path, own(path))).toString('base64');
       });
-    expect(await served((_path, text) => text.replaceAll('\n', '\r\n')).outdatedGuardFiles()).toEqual([]);
+    expect(
+      await served((_path, text) => text.replaceAll('\n', '\r\n')).outdatedGuardFiles(),
+    ).toEqual([]);
     const other = served((path, text) => (path.endsWith('high-risk.mjs') ? `${text}// neu` : text));
     expect(await other.outdatedGuardFiles()).toEqual(['.claude/hooks/lib/high-risk.mjs']);
     const missing = createGitHub(async () => {
@@ -588,8 +762,11 @@ describe('createGitHub', () => {
   it('merkt, dass er veraltet ist, auch wenn der Ordner nach seinem Start nachgezogen wurde', async () => {
     const folder = newFolder('flovu-guard-');
     cpSync(join(HOOKS, 'lib'), join(folder, '.claude/hooks/lib'), { recursive: true });
-    for (const file of ['lib.mjs', 'pr-merge-guard.mjs']) cpSync(join(HOOKS, file), join(folder, '.claude/hooks', file));
-    const running = await import(pathToFileURL(join(folder, '.claude/hooks/lib/pr-merge.mjs')).href);
+    for (const file of ['lib.mjs', 'pr-merge-guard.mjs'])
+      cpSync(join(HOOKS, file), join(folder, '.claude/hooks', file));
+    const running = await import(
+      pathToFileURL(join(folder, '.claude/hooks/lib/pr-merge.mjs')).href
+    );
     const updated = '.claude/hooks/lib/high-risk.mjs';
     writeFileSync(join(folder, updated), '// neue Fassung\n');
     const github = running.createGitHub(async (_api, url) => {
@@ -610,13 +787,18 @@ describe('pr-merge-guard', () => {
   it('weckt die Sitzung auch, wenn er abstürzt: Sonst wartet sie auf einen Merge, der nie kommt', () => {
     const folder = newFolder('flovu-guard-');
     cpSync(join(HOOKS, 'lib'), join(folder, 'lib'), { recursive: true });
-    for (const file of ['lib.mjs', 'pr-merge-guard.mjs']) cpSync(join(HOOKS, file), join(folder, file));
+    for (const file of ['lib.mjs', 'pr-merge-guard.mjs'])
+      cpSync(join(HOOKS, file), join(folder, file));
     const names = ['againText', 'createGitHub', 'heldText', 'pullRequestFromHook'];
     const broken = `${names.map((name) => `export const ${name} = () => null;`).join('\n')}
 export const REPO = 'x';
 export const watchPullRequest = async () => { throw new Error('unerwartet'); };`;
     writeFileSync(join(folder, 'lib/pr-merge.mjs'), broken);
-    const { status, stderr } = spawnSync(process.execPath, [join(folder, 'pr-merge-guard.mjs'), '12'], { input: '', encoding: 'utf8' });
+    const { status, stderr } = spawnSync(
+      process.execPath,
+      [join(folder, 'pr-merge-guard.mjs'), '12'],
+      { input: '', encoding: 'utf8' },
+    );
     expect(status).toBe(2);
     expect(stderr).toContain('abgestürzt, es läuft kein Wächter: unerwartet');
   });
@@ -633,7 +815,10 @@ export const watchPullRequest = async () => { throw new Error('unerwartet'); };`
   });
 
   it('sagt es, wenn er den Pull Request nicht erkennt', () => {
-    const result = run({ tool_input: { command: 'gh pr create --fill' }, tool_response: { stdout: '' } });
+    const result = run({
+      tool_input: { command: 'gh pr create --fill' },
+      tool_response: { stdout: '' },
+    });
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('kein Wächter');
   });

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { SheetAccessEnd } from '../operator/SheetAccessEnd';
 import { SheetLiveNote } from '../live/SheetLiveNote';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
@@ -68,6 +69,7 @@ export function ConfirmAdvanceDialog({
           Bestellung {target.orderNumber} als {action.past} beenden?
         </h2>
         <SheetLiveNote headingRef={headingRef} />
+        <SheetAccessEnd />
         {failure !== null ? (
           <div className="confirm__error" role="alert">
             <p>{COMMAND_FAILURE_TEXT[failure]}</p>

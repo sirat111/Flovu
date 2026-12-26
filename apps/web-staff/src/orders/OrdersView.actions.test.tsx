@@ -18,6 +18,7 @@ import type {
   OrdersApi,
 } from '../api/orders';
 import { OrdersView } from './OrdersView';
+import { fingerTap } from '../../test/finger-tap';
 import { historySettled } from '../../test/history-settle';
 
 // Statuswechsel aus der Übersicht (Prototyp annahme-uebersicht, `row__act`, `sheet()`, `stages()`,
@@ -1296,6 +1297,71 @@ describe('Grund-Blatt: Aufruf', () => {
       pending.resolve({ status: 'ok', changed: true });
       await pending.promise;
     });
+  });
+});
+
+// Blatt und Rückfrage gehen unter dem Finger auf und zu: Der zweite Tipp eines Doppeltipps trifft dort, was niemand
+// gesehen hat.
+describe('Doppeltipp, der ein Blatt öffnet oder schließt', () => {
+  const FIRST = { detail: 1, x: 700, y: 400, atMs: 1000 };
+  const SECOND = { ...FIRST, detail: 2, atMs: 1200 };
+  const ELSEWHERE = { ...FIRST, y: 560, atMs: 1300 };
+
+  it('beendet mit dem zweiten Tipp keine Bestellung', async () => {
+    const { api, advances } = makeApi();
+    renderView(api);
+    await ready();
+    fingerTap(actionButton(DELIVERY_KIND), FIRST);
+    const dialog = screen.getByRole('alertdialog');
+    const confirm = within(dialog).getByRole('button', { name: 'Ja, geliefert' });
+    fingerTap(confirm, SECOND);
+    expect(confirm.getAttribute('aria-busy')).toBe('false');
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    expect(advances).toEqual([]);
+
+    // Ein Tipp auf einen anderen Knopf zählt sofort.
+    fingerTap(confirm, ELSEWHERE);
+    await waitFor(() => expect(advances).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('schließt das Detail-Blatt mit dem zweiten Tipp nicht wieder', async () => {
+    renderView(makeApi().api);
+    await ready();
+    fingerTap(screen.getByRole('button', { name: 'Bestellung 0412 öffnen' }), FIRST);
+    const sheet = screen.getByRole('dialog', { name: 'Bestellung 0412' });
+    const scrim = document.querySelector('.scrim');
+    if (scrim === null) throw new Error('kein Schleier');
+    fingerTap(scrim, SECOND);
+    expect(screen.queryByRole('dialog', { name: 'Bestellung 0412' })).toBe(sheet);
+
+    fingerTap(scrim, ELSEWHERE);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('öffnet mit dem zweiten Tipp auf „Schließen“ nicht, was unter dem Blatt lag', async () => {
+    renderView(makeApi().api);
+    const sheet = await openSheet('0412');
+    fingerTap(within(sheet).getByRole('button', { name: 'Schließen' }), FIRST);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fingerTap(actionButton(DELIVERY_KIND), SECOND);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await historySettled();
+  });
+
+  it('wählt im Grund-Blatt mit dem zweiten Tipp keinen Grund und schließt es nicht', async () => {
+    renderView(makeApi().api);
+    reasonSheetOpened = true;
+    const sheet = await openSheet(CANCEL_DELIVERY.number);
+    fingerTap(within(sheet).getByRole('button', { name: CANCEL_DELIVERY.label }), FIRST);
+    const reasons = screen.getByRole('dialog', { name: CANCEL_DELIVERY.title });
+    const reason = within(chipGroup(reasons)).getByRole('button', { name: 'Kunde hat abgesagt' });
+    fingerTap(reason, SECOND);
+    expect(reason.getAttribute('aria-pressed')).toBe('false');
+    for (const scrim of document.querySelectorAll('.scrim')) fingerTap(scrim, SECOND);
+    expect(screen.queryByRole('dialog', { name: CANCEL_DELIVERY.title })).toBe(reasons);
+    fingerTap(reason, ELSEWHERE);
+    expect(reason.getAttribute('aria-pressed')).toBe('true');
   });
 });
 

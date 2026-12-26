@@ -3,7 +3,9 @@ import { pgError } from '@fluvo/db';
 import {
   appendPriceListVersion,
   findPriceListVersionOn,
+  latestPriceListVersionId,
   listPriceListVersions,
+  type NewPriceListVersion,
   type OperatorTx,
   sql,
   withOperator,
@@ -15,8 +17,9 @@ import {
   StoredPriceListVersionSchema,
 } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { closeQuietly, connectApp, type DbClient } from './helpers/db-clients.js';
+import { closeQuietly, connectApp, connectMigrator, type DbClient } from './helpers/db-clients.js';
 import { connectOperator } from './helpers/operator-client.js';
+import { untilBlockedBy } from './helpers/operator-customers.js';
 
 // Preisliste des Betreiber-Bereichs (ADR 0069): nur anfügbare Fassungen mit „gültig ab“. Zu jedem Stichtag gilt das
 // größte „gültig ab“ bis zu diesem Tag, bei gleichem Datum die zuletzt angelegte Fassung.
@@ -81,6 +84,14 @@ async function rolledBack(fn: (tx: OperatorTx) => Promise<void>): Promise<void> 
   } catch (error) {
     if (!(error instanceof RolledBack)) throw error;
   }
+}
+
+// Auf dem Stand, der in dieser Transaktion gerade gilt.
+async function append(tx: OperatorTx, version: Omit<NewPriceListVersion, 'expectedVersionId'>) {
+  const expectedVersionId = await latestPriceListVersionId(tx);
+  const result = await appendPriceListVersion(tx, { ...version, expectedVersionId });
+  if (!result.ok) throw new Error('unexpected conflict');
+  return result.version;
 }
 
 async function versionsOn(validFrom: string): Promise<number> {
@@ -194,7 +205,7 @@ describe('appendPriceListVersion', () => {
     await rolledBack(async (tx) => {
       const accountId = await newAccount(tx);
       const wanted = terms('0050-02-28');
-      const version = await appendPriceListVersion(tx, { terms: wanted, accountId });
+      const version = await append(tx, { terms: wanted, accountId });
       expect(StoredPriceListVersionSchema.parse(version)).toEqual(version);
       expect(version).toEqual({ ...wanted, id: version.id, created_at: version.created_at });
       const now = await tx.execute<{ at: string }>(
@@ -208,7 +219,7 @@ describe('appendPriceListVersion', () => {
   it('writes every module into its own column', async () => {
     await rolledBack(async (tx) => {
       const accountId = await newAccount(tx);
-      const { id } = await appendPriceListVersion(tx, { terms: terms('0050-02-28'), accountId });
+      const { id } = await append(tx, { terms: terms('0050-02-28'), accountId });
       const row = await tx.execute(
         sql`select setup_fee_cents, base_price_cents, kitchen_price_cents, kitchen_station_price_cents,
                    driver_price_cents, website_price_cents, phone_ai_price_cents, whatsapp_price_cents
@@ -233,9 +244,9 @@ describe('appendPriceListVersion', () => {
     await rolledBack(async (tx) => {
       const first = await newAccount(tx);
       const second = await newAccount(tx);
-      await appendPriceListVersion(tx, { terms: terms('0050-01-01'), accountId: first });
-      await appendPriceListVersion(tx, { terms: terms('0050-01-01'), accountId: second });
-      await appendPriceListVersion(tx, { terms: terms('0050-01-02'), accountId: second });
+      await append(tx, { terms: terms('0050-01-01'), accountId: first });
+      await append(tx, { terms: terms('0050-01-01'), accountId: second });
+      await append(tx, { terms: terms('0050-01-02'), accountId: second });
       const entry = {
         action: 'operator.price_list_versioned',
         via: 'web',
@@ -258,9 +269,7 @@ describe('appendPriceListVersion', () => {
     const before = await versionsOn(day);
     expect(
       await codeOf(() =>
-        withOperator((tx) =>
-          appendPriceListVersion(tx, { terms: terms(day), accountId: randomUUID() }),
-        ),
+        withOperator((tx) => append(tx, { terms: terms(day), accountId: randomUUID() })),
       ),
     ).toBe('23503');
     expect(await versionsOn(day)).toBe(before);
@@ -272,8 +281,8 @@ describe('appendPriceListVersion', () => {
     const before = await versionsOn(day);
     const failures: unknown[] = [];
     await withOperator(async (tx) => {
-      await appendPriceListVersion(tx, { terms: terms(day), accountId: 'kein-konto' }).catch(
-        (error: unknown) => failures.push(error),
+      await append(tx, { terms: terms(day), accountId: 'kein-konto' }).catch((error: unknown) =>
+        failures.push(error),
       );
     });
     expect(failures).toHaveLength(1);
@@ -285,7 +294,7 @@ describe('appendPriceListVersion', () => {
     const accountId = await withOperator(async (tx) => {
       const id = await newAccount(tx);
       const broken = terms(farAwayDay(), { setup_fee_cents: -1 });
-      await appendPriceListVersion(tx, { terms: broken, accountId: id }).catch((error: unknown) =>
+      await append(tx, { terms: broken, accountId: id }).catch((error: unknown) =>
         failures.push(error),
       );
       return id;
@@ -298,11 +307,96 @@ describe('appendPriceListVersion', () => {
   });
 });
 
+// Zwei offene Fenster: Das zweite, auf altem Stand gefüllt, nähme die Änderung des ersten sonst ohne ein Wort zurück.
+describe('a version that is not the one seen last', () => {
+  const audited = async (tx: OperatorTx, accountId: string) =>
+    (await tx.execute(sql`select 1 from operator_audit_log where account_id = ${accountId}`)).rows
+      .length;
+
+  it('is a conflict and leaves neither a version nor an audit entry', async () => {
+    await rolledBack(async (tx) => {
+      const accountId = await newAccount(tx);
+      const second = await newAccount(tx);
+      const seen = await append(tx, { terms: terms('0050-01-01'), accountId });
+      const between = await append(tx, { terms: terms('0050-02-01'), accountId });
+      const before = await listPriceListVersions(tx);
+      for (const expectedVersionId of [seen.id, null, randomUUID()]) {
+        expect(
+          await appendPriceListVersion(tx, {
+            terms: terms('0050-01-01'),
+            accountId: second,
+            expectedVersionId,
+          }),
+        ).toEqual({ ok: false, error: 'conflict' });
+      }
+      expect(await listPriceListVersions(tx)).toEqual(before);
+      expect(await audited(tx, second)).toBe(0);
+      expect(await latestPriceListVersionId(tx)).toBe(between.id);
+    });
+  });
+
+  // Dieselbe Transaktion, also derselbe Zeitpunkt; und die zuletzt angelegte hat nicht das späteste Datum.
+  it('is decided by the order of creation, not by the day or the time', async () => {
+    await rolledBack(async (tx) => {
+      const accountId = await newAccount(tx);
+      await append(tx, { terms: terms('0050-06-01'), accountId });
+      const last = await append(tx, { terms: terms('0050-01-01'), accountId });
+      expect(await latestPriceListVersionId(tx)).toBe(last.id);
+    });
+  });
+
+  it('lets one of two windows win and answers the other with a conflict', async () => {
+    const [first, second] = await withOperator(async (tx) => [
+      await newAccount(tx),
+      await newAccount(tx),
+    ]);
+    const expectedVersionId = await withOperator(latestPriceListVersionId);
+    const day = farAwayDay();
+    const results = await Promise.all(
+      [first, second].map((accountId) =>
+        withOperator((tx) =>
+          appendPriceListVersion(tx, { terms: terms(day), accountId, expectedVersionId }),
+        ),
+      ),
+    );
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.filter((result) => !result.ok)).toEqual([{ ok: false, error: 'conflict' }]);
+    expect(
+      await withOperator(async (tx) => (await audited(tx, first)) + (await audited(tx, second))),
+    ).toBe(1);
+  });
+
+  // Der unglücklichste Ablauf, erzwungen: Das erste hat geschrieben, aber noch nicht festgeschrieben.
+  it('waits for a version that is being created and then says conflict', async () => {
+    const migrator = await connectMigrator();
+    try {
+      const accountId = await withOperator(newAccount);
+      const day = farAwayDay();
+      const waiting = await withOperator(async (tx) => {
+        const expectedVersionId = await latestPriceListVersionId(tx);
+        await append(tx, { terms: terms(day), accountId });
+        const pid = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+        const other = withOperator((second) =>
+          appendPriceListVersion(second, { terms: terms(day), accountId, expectedVersionId }),
+        );
+        // Scheitert das Warten unten, darf dieses Versprechen nicht unbehandelt bleiben.
+        other.catch(() => undefined);
+        await untilBlockedBy(migrator, pid.rows[0]?.pid ?? 0);
+        return { other };
+      });
+      expect(await waiting.other).toEqual({ ok: false, error: 'conflict' });
+      expect(await versionsOn(day)).toBe(1);
+    } finally {
+      await closeQuietly(migrator);
+    }
+  });
+});
+
 describe('findPriceListVersionOn', () => {
   it('finds nothing before the first version', async () => {
     await rolledBack(async (tx) => {
       const accountId = await newAccount(tx);
-      await appendPriceListVersion(tx, { terms: terms('0001-01-02'), accountId });
+      await append(tx, { terms: terms('0001-01-02'), accountId });
       expect(await findPriceListVersionOn(tx, '0001-01-01')).toBeNull();
     });
   });
@@ -311,8 +405,8 @@ describe('findPriceListVersionOn', () => {
     await rolledBack(async (tx) => {
       const accountId = await newAccount(tx);
       // Bewusst nicht in der Reihenfolge der Tage angelegt: Es zählt „gültig ab“, nicht das Anlegen.
-      const later = await appendPriceListVersion(tx, { terms: terms('0050-03-01'), accountId });
-      const earlier = await appendPriceListVersion(tx, { terms: terms('0050-01-01'), accountId });
+      const later = await append(tx, { terms: terms('0050-03-01'), accountId });
+      const earlier = await append(tx, { terms: terms('0050-01-01'), accountId });
       expect(await findPriceListVersionOn(tx, '0050-01-01')).toEqual(earlier);
       expect(await findPriceListVersionOn(tx, '0050-02-28')).toEqual(earlier);
       expect(await findPriceListVersionOn(tx, '0050-03-01')).toEqual(later);
@@ -323,9 +417,9 @@ describe('findPriceListVersionOn', () => {
   it('takes the version created last when several start on the same day', async () => {
     await rolledBack(async (tx) => {
       const accountId = await newAccount(tx);
-      await appendPriceListVersion(tx, { terms: terms('0050-01-01'), accountId });
-      await appendPriceListVersion(tx, { terms: terms('0050-01-01'), accountId });
-      const last = await appendPriceListVersion(tx, {
+      await append(tx, { terms: terms('0050-01-01'), accountId });
+      await append(tx, { terms: terms('0050-01-01'), accountId });
+      const last = await append(tx, {
         terms: terms('0050-01-01', { setup_fee_cents: 8888 }),
         accountId,
       });
@@ -344,9 +438,9 @@ describe('listPriceListVersions', () => {
   it('lists the latest date first and, on the same day, the one created last first', async () => {
     await rolledBack(async (tx) => {
       const accountId = await newAccount(tx);
-      const a = await appendPriceListVersion(tx, { terms: terms('0050-01-01'), accountId });
-      const c = await appendPriceListVersion(tx, { terms: terms('0050-03-01'), accountId });
-      const b = await appendPriceListVersion(tx, { terms: terms('0050-01-01'), accountId });
+      const a = await append(tx, { terms: terms('0050-01-01'), accountId });
+      const c = await append(tx, { terms: terms('0050-03-01'), accountId });
+      const b = await append(tx, { terms: terms('0050-01-01'), accountId });
       const own = [a.id, b.id, c.id];
       const listed = await listPriceListVersions(tx);
       expect(listed.filter((version) => own.includes(version.id))).toEqual([c, b, a]);
@@ -357,7 +451,7 @@ describe('listPriceListVersions', () => {
   it('reads the date unchanged in any time zone and date style of the session', async () => {
     await rolledBack(async (tx) => {
       const accountId = await newAccount(tx);
-      const { id } = await appendPriceListVersion(tx, { terms: terms('0050-01-01'), accountId });
+      const { id } = await append(tx, { terms: terms('0050-01-01'), accountId });
       for (const zone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
         await tx.execute(sql`select set_config('timezone', ${zone}, true),
                                     set_config('datestyle', 'German, DMY', true)`);

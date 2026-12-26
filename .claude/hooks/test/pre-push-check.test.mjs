@@ -3,7 +3,16 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { EXIT, HARD_LIMIT_MS, LIMIT_MS, SCRIPT, runQuickCheck } from '../lib/quick-check.mjs';
-import { REPO, clonedRepo, commit, git, newFolder, removeFolders, removeTemplate, write } from './throwaway-repo.mjs';
+import {
+  REPO,
+  clonedRepo,
+  commit,
+  git,
+  newFolder,
+  removeFolders,
+  removeTemplate,
+  write,
+} from './throwaway-repo.mjs';
 
 // Der Hook läuft wie unter Claude Code als eigener Prozess. Die Kurzprüfung im Wegwerf-Repo ist ein Ersatz: Sie hält
 // Ordner und Argumente fest und endet mit dem Code aus `result.local`.
@@ -36,12 +45,19 @@ afterAll(async () => {
   await removeTemplate();
 });
 beforeEach(() => {
-  for (const folder of [main, worktree]) for (const name of ['called.local', 'result.local', 'note.local']) rmSync(join(folder, name), { force: true });
+  for (const folder of [main, worktree])
+    for (const name of ['called.local', 'result.local', 'note.local'])
+      rmSync(join(folder, name), { force: true });
 });
 
 function push(command, { cwd = worktree, tool = 'Bash', projectDir = main } = {}) {
   const result = spawnSync(process.execPath, [HOOK], {
-    input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, cwd, tool_input: { command } }),
+    input: JSON.stringify({
+      hook_event_name: 'PreToolUse',
+      tool_name: tool,
+      cwd,
+      tool_input: { command },
+    }),
     env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir },
     encoding: 'utf8',
   });
@@ -155,12 +171,15 @@ describe('was das Ergebnis bewirkt', () => {
     expect(hookSpecificOutput).not.toHaveProperty('permissionDecision');
   });
 
-  it.each([1, 134])('die Kurzprüfung selbst ist abgestürzt (Code %i): angehalten, weil niemand die Inhalte geprüft hat', (code) => {
-    const result = withResult(code);
-    expect(result.status).toBe(2);
-    expect(result.stderr).toContain('abgestürzt');
-    expect(result.stderr).toContain('text of the check');
-  });
+  it.each([1, 134])(
+    'die Kurzprüfung selbst ist abgestürzt (Code %i): angehalten, weil niemand die Inhalte geprüft hat',
+    (code) => {
+      const result = withResult(code);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('abgestürzt');
+      expect(result.stderr).toContain('text of the check');
+    },
+  );
 
   describe('ein älterer Zweig, der die Kurzprüfung noch nicht hat', () => {
     let old;
@@ -212,15 +231,18 @@ describe('was das Ergebnis bewirkt', () => {
     expect(result.stderr).toContain('ausschreiben');
   });
 
-  it.each(['git commit -am "x" && git push', 'git add -A; git commit -m "x"; git push', 'git merge origin/main && git push', 'git switch main && git push', 'git tag -a v2 -m x && git push origin v2'])(
-    'hält „%s“ an: Geprüft wäre der Stand davor',
-    (command) => {
-      const result = push(command);
-      expect(result.status).toBe(2);
-      expect(result.stderr).toContain('eigenen Befehl');
-      expect(called()).toBeNull();
-    },
-  );
+  it.each([
+    'git commit -am "x" && git push',
+    'git add -A; git commit -m "x"; git push',
+    'git merge origin/main && git push',
+    'git switch main && git push',
+    'git tag -a v2 -m x && git push origin v2',
+  ])('hält „%s“ an: Geprüft wäre der Stand davor', (command) => {
+    const result = push(command);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('eigenen Befehl');
+    expect(called()).toBeNull();
+  });
 
   it('ein Commit in einem anderen Ordner stört nicht', () => {
     expect(push(`git -C ${main.replaceAll('\\', '/')} commit -m x; git push`).status).toBe(0);
@@ -232,8 +254,16 @@ describe('Zeitgrenzen', () => {
   it('beendet eine hängende Kurzprüfung samt ihren Kindern', async () => {
     const { main: root } = clonedRepo('flovu-pre-push-hang-');
     mkdirSync(join(root, 'out'));
-    write(root, 'child.mjs', "import { writeFileSync } from 'node:fs';\nlet n = 0;\nsetInterval(() => writeFileSync('out/beat.txt', String((n += 1))), 50);\n");
-    write(root, SCRIPT, "import { spawn } from 'node:child_process';\nspawn(process.execPath, ['child.mjs'], { stdio: 'ignore' });\nsetInterval(() => {}, 1000);\n");
+    write(
+      root,
+      'child.mjs',
+      "import { writeFileSync } from 'node:fs';\nlet n = 0;\nsetInterval(() => writeFileSync('out/beat.txt', String((n += 1))), 50);\n",
+    );
+    write(
+      root,
+      SCRIPT,
+      "import { spawn } from 'node:child_process';\nspawn(process.execPath, ['child.mjs'], { stdio: 'ignore' });\nsetInterval(() => {}, 1000);\n",
+    );
     const result = await runQuickCheck({ root, tips: ['HEAD'], limitMs: 3_000 });
     expect(result.outcome).toBe('hung');
     const beat = () => readFileSync(join(root, 'out/beat.txt'), 'utf8');
@@ -244,7 +274,9 @@ describe('Zeitgrenzen', () => {
 
   it('die Kurzprüfung endet vor dem Hook, der Hook vor Claude Code', () => {
     const { hooks } = JSON.parse(readFileSync(join(REPO, '.claude/settings.json'), 'utf8'));
-    const entries = hooks.PreToolUse.filter((group) => group.hooks.some(({ command }) => command.includes('pre-push-check.mjs')));
+    const entries = hooks.PreToolUse.filter((group) =>
+      group.hooks.some(({ command }) => command.includes('pre-push-check.mjs')),
+    );
     expect(entries).toHaveLength(1);
     expect(entries[0].matcher.split('|')).toEqual(expect.arrayContaining(['Bash', 'PowerShell']));
     const [hook] = entries[0].hooks.filter(({ command }) => command.includes('pre-push-check.mjs'));

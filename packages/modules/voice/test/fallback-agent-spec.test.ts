@@ -111,8 +111,8 @@ describe('fallbackAgentSpecOf', () => {
   });
 
   it('accepts a German mobile number unchanged', () => {
-    expect(fallbackAgentSpecOf(input({ transferNumber: '+491712312520' })).transfer_number).toBe(
-      '+491712312520',
+    expect(fallbackAgentSpecOf(input({ transferNumber: '+491713920020' })).transfer_number).toBe(
+      '+491713920020',
     );
   });
 

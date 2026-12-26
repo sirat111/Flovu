@@ -92,10 +92,15 @@ function flowWithDefaults(body: Json): Json {
       display_position: { x: 0, y: 0 },
       ...node,
     })),
-    tools: recordsOf(body['tools']).map((tool) => ({
-      args_at_root: false,
-      ...withoutEmptyRequired(tool),
-    })),
+    // Ohne gesendete Liste kommt keine zurück.
+    ...(Array.isArray(body['tools'])
+      ? {
+          tools: recordsOf(body['tools']).map((tool) => ({
+            args_at_root: false,
+            ...withoutEmptyRequired(tool),
+          })),
+        }
+      : {}),
   };
 }
 

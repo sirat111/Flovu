@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { ConfirmSheet } from '../new-order/ConfirmSheet';
-import { useWorkHold } from '../pwa/work-holds';
+import { useInputHold, useWorkHold } from '../pwa/work-holds';
 import { useOwnerSheetEntry } from './owner-sheet-history';
 
 // Getipptes geht nicht verloren: der eine Weg, auf dem ein Blatt im Inhaber-Bereich schließt. Jedes Blatt sagt, ob in ihm
@@ -19,7 +19,8 @@ import { useOwnerSheetEntry } from './owner-sheet-history';
 // Ohne Änderung schließt das Blatt sofort. Auch Blätter ohne Eingabe benutzen ihn (`dirty: false`): Escape und
 // Zurück-Taste verhalten sich dann überall gleich. `owner-sheets-guarded.test.ts` prüft, dass keins fehlt.
 //
-// - Während gespeichert wird, meldet ein Blatt `dirty: false`: Dann gilt sein bisheriges Verhalten.
+// - Während gespeichert wird (`saving`), fragt nichts nach: Dann gilt das bisherige Verhalten des Blatts. Ungespeichert
+//   ist die Eingabe trotzdem; endet der Betreiber-Zugriff dabei, sagt es seine Endseite.
 // - Escape und Zurück-Taste sind ein Schritt zurück: zuerst ein offenes inneres Formular (`step`, `useInnerForm`), dann
 //   das Blatt. Schleier und „Zurück“ schließen das ganze Blatt samt innerem Formular.
 // - Die Rückfrage liegt als eigene Ebene über dem Blatt. Das Blatt bleibt stehen, wird aber `inert` (`asking`), und seine
@@ -29,6 +30,7 @@ import { useOwnerSheetEntry } from './owner-sheet-history';
 export interface InnerStep {
   readonly open: boolean;
   readonly dirty: boolean;
+  readonly saving?: boolean;
   readonly cancel: () => void;
 }
 
@@ -56,6 +58,7 @@ interface UnsavedGuardOptions {
   readonly open?: boolean;
   // Etwas im Blatt ist geändert und noch nicht gespeichert.
   readonly dirty: boolean;
+  readonly saving?: boolean;
   readonly onClose: () => void;
   // Inneres Formular derselben Komponente.
   readonly step?: InnerStep;
@@ -65,10 +68,13 @@ const NO_STEP: InnerStep = { open: false, dirty: false, cancel: () => undefined 
 
 export function useUnsavedGuard({
   open = true,
-  dirty,
+  dirty: typed,
+  saving = false,
   onClose,
   step = NO_STEP,
 }: UnsavedGuardOptions): UnsavedGuard {
+  const dirty = typed && !saving;
+  const stepDirty = step.dirty && step.saving !== true;
   // Was nach „Verwerfen“ passiert; `null`: keine Rückfrage offen.
   const [pending, setPending] = useState<{ readonly run: () => void } | null>(null);
   // Schließt die Seite ihr Blatt, während gefragt wird, ist auch die Frage erledigt.
@@ -79,12 +85,13 @@ export function useUnsavedGuard({
   const lastFocusRef = useRef<{ readonly target: HTMLElement; readonly sheet: Element | null }>(
     null,
   );
-  const latest = useRef({ asking, dirty, onClose, step });
+  const latest = useRef({ asking, dirty, onClose, step: { ...step, dirty: stepDirty } });
   useLayoutEffect(() => {
-    latest.current = { asking, dirty, onClose, step };
+    latest.current = { asking, dirty, onClose, step: { ...step, dirty: stepDirty } };
   });
 
   useWorkHold(open && dirty);
+  useInputHold(open && (typed || step.dirty));
 
   const leave = useCallback((changed: boolean, run: () => void) => {
     if (latest.current.asking) return;
@@ -199,8 +206,10 @@ export function InnerFormsProvider({
 }
 
 // Formular in einem Abschnitt des Blatts. Die Rückgabe ist sein „Abbrechen“: Es fragt nach wie das Blatt.
-export function useInnerForm(step: InnerStep): () => void {
+export function useInnerForm({ dirty: typed, saving = false, ...form }: InnerStep): () => void {
   const inner = useContext(InnerFormsContext);
+  const step: InnerStep = { ...form, dirty: typed && !saving };
+  useInputHold(step.open && typed);
   const stepRef = useRef(step);
   useLayoutEffect(() => {
     stepRef.current = step;

@@ -41,33 +41,82 @@ function line(text = '') {
 function buildReceipt(jobNumber, now) {
   const qrData = toCp1252(QR_CONTENT);
   return Buffer.from([
-    ESC, 0x40, // initialise
-    ESC, GS, 0x74, 32, // code page 1252
-    ESC, GS, 0x61, 1, // centre
-    ESC, 0x69, 1, 1, // double high and wide
+    ESC,
+    0x40, // initialise
+    ESC,
+    GS,
+    0x74,
+    32, // code page 1252
+    ESC,
+    GS,
+    0x61,
+    1, // centre
+    ESC,
+    0x69,
+    1,
+    1, // double high and wide
     ...line('TESTBON'),
-    ESC, 0x69, 0, 0,
+    ESC,
+    0x69,
+    0,
+    0,
     ...line(`Nr. ${jobNumber}`),
     ...line(now.toISOString()),
-    ESC, GS, 0x61, 0, // left
+    ESC,
+    GS,
+    0x61,
+    0, // left
     ...line('-'.repeat(LINE_WIDTH_80MM)),
-    ESC, 0x45, // bold on
+    ESC,
+    0x45, // bold on
     ...line('Umlaute: ÄÖÜ äöü ß'),
-    ESC, 0x46, // bold off
+    ESC,
+    0x46, // bold off
     ...line('1x Käse-Pizza, Größe L'),
     ...line('Preis: 12,50 €'),
     ...line('-'.repeat(LINE_WIDTH_80MM)),
     ...line('Erfundene Testdaten, keine Bestellung.'),
     ...line(),
-    ESC, GS, 0x61, 1, // centre
-    ESC, GS, 0x79, 0x53, 0x30, 2, // QR model 2
-    ESC, GS, 0x79, 0x53, 0x31, 1, // error correction M
-    ESC, GS, 0x79, 0x53, 0x32, 6, // cell size in dots
-    ESC, GS, 0x79, 0x44, 0x31, 0, qrData.length & 0xff, qrData.length >> 8, ...qrData,
-    ESC, GS, 0x79, 0x50, // print QR
+    ESC,
+    GS,
+    0x61,
+    1, // centre
+    ESC,
+    GS,
+    0x79,
+    0x53,
+    0x30,
+    2, // QR model 2
+    ESC,
+    GS,
+    0x79,
+    0x53,
+    0x31,
+    1, // error correction M
+    ESC,
+    GS,
+    0x79,
+    0x53,
+    0x32,
+    6, // cell size in dots
+    ESC,
+    GS,
+    0x79,
+    0x44,
+    0x31,
+    0,
+    qrData.length & 0xff,
+    qrData.length >> 8,
+    ...qrData,
+    ESC,
+    GS,
+    0x79,
+    0x50, // print QR
     ...line(),
     ...line(QR_CONTENT),
-    ESC, 0x64, 3, // feed to cutter, then partial cut
+    ESC,
+    0x64,
+    3, // feed to cutter, then partial cut
   ]);
 }
 
@@ -186,7 +235,9 @@ function handleConfirm(url, res) {
   const now = Date.now();
   const sinceFetch = job.fetchedAt === null ? '-' : seconds(job.fetchedAt, now);
   log(`T2  Bon ${job.number} bestätigt, Code: ${code}`);
-  log(`    T0→T1 ${job.fetchedAt === null ? '-' : seconds(job.offeredAt, job.fetchedAt)} s · T1→T2 ${sinceFetch} s · T0→T2 ${seconds(job.offeredAt, now)} s`);
+  log(
+    `    T0→T1 ${job.fetchedAt === null ? '-' : seconds(job.offeredAt, job.fetchedAt)} s · T1→T2 ${sinceFetch} s · T0→T2 ${seconds(job.offeredAt, now)} s`,
+  );
   log('    Zeit bis Papier fertig bitte von Hand stoppen. Enter = nächster Bon.');
   job = null;
   res.writeHead(200).end();

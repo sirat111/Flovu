@@ -2,6 +2,7 @@
 // Pflicht machen, wenn sie an jedem Pull Request ein Ergebnis liefert. Deshalb starten beide Abläufe immer;
 // was früher ihr Pfadfilter entschied, entscheidet jetzt `decideRuns`, und `gateVerdict` fasst das Ergebnis
 // zu der einen Prüfung zusammen, die GitHub verlangt. Im Zweifel läuft die Prüfung.
+import { readFileSync } from 'node:fs';
 
 // Wann der Browser-Lauf an einem Pull Request läuft, Muster wie in Pfadfiltern von GitHub. Er dauert rund eine
 // halbe Stunde und läuft sonst wöchentlich; an Pull Requests nur bei dem, was er unmittelbar prüft. So kommt
@@ -44,6 +45,7 @@ export const DOCS_ONLY_PATHS = Object.freeze([
  * `*` trifft alles außer `/`; alles andere zählt wörtlich. Was Pfadfilter von GitHub sonst kennen (`?`,
  * Klammern, Ausschluss mit `!`, `**` als Teil eines Abschnitts), wird abgelehnt, damit nichts still anders
  * trifft. Dateinamen dürfen Zeilentrenner enthalten; `s` lässt `.` auch diese treffen.
+ * @param {string} pattern
  */
 export function patternToRegExp(pattern) {
   if (/[?[\]]/.test(pattern) || pattern.startsWith('!')) {
@@ -68,12 +70,32 @@ export function patternToRegExp(pattern) {
 const E2E_MATCHERS = E2E_PATHS.map(patternToRegExp);
 const DOCS_ONLY_MATCHERS = DOCS_ONLY_PATHS.map(patternToRegExp);
 
+const REVIEWERS = Object.keys(
+  JSON.parse(
+    readFileSync(new URL('../../.claude/hooks/lib/reviewers.json', import.meta.url), 'utf8'),
+  ),
+);
+
+// Doku, die ein Test der Kette liest: Eine Änderung daran kann ihn rot machen.
+const READ_BY_TESTS = new Set([
+  'docs/konzept/vertraege/datenwoerterbuch.md',
+  // Befehle darin müssen zum Entschlüsseln und zum Wegwerf-Zertifikat der Auslieferung passen.
+  'docs/betrieb-ernstfall.md',
+  'docs/entwicklung.md',
+  // Zu jedem Prüfer aus reviewers.json verlangt ein Test die Beschreibung.
+  ...REVIEWERS.map((reviewer) => `.claude/agents/${reviewer}.md`),
+]);
+
+/** @param {string} file */
 const isDocsOnly = (file) =>
-  file.endsWith('.md') && DOCS_ONLY_MATCHERS.some((matcher) => matcher.test(file));
+  file.endsWith('.md') &&
+  !READ_BY_TESTS.has(file) &&
+  DOCS_ONLY_MATCHERS.some((matcher) => matcher.test(file));
 
 /**
  * Welche Prüfung muss laufen? `files` sind die geänderten Dateien des geprüften Merge-Commits, bei
  * Umbenennungen alter und neuer Name; `baseRef` ist der Ziel-Zweig, `defaultBranch` der Hauptzweig.
+ * @param {{ eventName: string | undefined, baseRef: string | undefined, defaultBranch: string | undefined, files: string[] | null }} input
  */
 export function decideRuns({ eventName, baseRef, defaultBranch, files }) {
   const everything = { check: true, e2e: true };
@@ -93,6 +115,7 @@ export function decideRuns({ eventName, baseRef, defaultBranch, files }) {
 /**
  * Ist das Tor grün? `changes` und `run` sind Job-Ergebnisse von GitHub, `needed` die Entscheidung des
  * Vorab-Jobs als Text. Grün nur, wenn die Prüfung grün war oder zu Recht übersprungen wurde.
+ * @param {{ changes: string | undefined, run: string | undefined, needed: string | undefined }} input
  */
 export function gateVerdict({ changes, run, needed }) {
   if (changes !== 'success') {

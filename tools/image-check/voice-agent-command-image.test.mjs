@@ -39,7 +39,9 @@ function neededOpsFiles(entries) {
 /** Quellen aller COPY-Zeilen einer Bau-Stufe, die unter apps/api/ops liegen. */
 function copiedOpsFiles(dockerfile, stage) {
   const lines = dockerfile.replace(/\\\r?\n/g, ' ').split(/\r?\n/);
-  const start = lines.findIndex((line) => new RegExp(`^FROM\\s+\\S+\\s+AS\\s+${stage}\\s*$`).test(line));
+  const start = lines.findIndex((line) =>
+    new RegExp(`^FROM\\s+\\S+\\s+AS\\s+${stage}\\s*$`).test(line),
+  );
   const end = lines.findIndex((line, i) => i > start && /^FROM\s/.test(line));
   return lines
     .slice(start + 1, end)
@@ -72,18 +74,23 @@ describe('the commands for the phone agent in the program image', () => {
     expect(findForbiddenPaths(paths, 'app')).toEqual([]);
   });
 
-  it.each(['migrate.ts', 'create-tenant.ts', 'onboard.ts', 'register-printer.ts', 'sync-voice-agent.csv'])(
-    'still rejects %s in the program image',
-    (name) => {
-      const path = `/app/apps/api/ops/${name}`;
-      expect(findForbiddenPaths([path], 'app')).toEqual([path]);
-    },
-  );
+  it.each([
+    'migrate.ts',
+    'create-tenant.ts',
+    'onboard.ts',
+    'register-printer.ts',
+    'sync-voice-agent.csv',
+  ])('still rejects %s in the program image', (name) => {
+    const path = `/app/apps/api/ops/${name}`;
+    expect(findForbiddenPaths([path], 'app')).toEqual([path]);
+  });
 
   it('has the image check start each command, only for the program image', () => {
     const cli = read('tools/image-check/cli.mjs');
     for (const entry of ENTRIES) expect(cli).toContain(`['${entry}', `);
-    const appBranch = /if \(target === 'app'\) \{([^}]*)\} else \{/.exec(cli.slice(cli.indexOf('async function main(')));
+    const appBranch = /if \(target === 'app'\) \{([^}]*)\} else \{/.exec(
+      cli.slice(cli.indexOf('async function main(')),
+    );
     expect(appBranch?.[1]).toContain('await checkVoiceAgentCommands(report, image);');
   });
 });

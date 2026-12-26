@@ -63,6 +63,14 @@ export function nextAfter(
   );
 }
 
+// Was nach einem Tag beginnt und nicht gekündigt ist, frühester zuerst: Eine Kündigung zu diesem Tag muss es mit
+// kündigen, sonst gälte der Vertrag von selbst wieder.
+export function livingAfter(versions: readonly ContractVersion[], day: string): ContractVersion[] {
+  return onTimeLine(versions)
+    .filter(({ terms }) => terms.valid_from > day && terms.status !== 'cancelled')
+    .sort((a, b) => (a.terms.valid_from < b.terms.valid_from ? -1 : 1));
+}
+
 // Erster Tag der zusammenhängenden Kündigung, die heute gilt; sonst `null`. Auf der Zeitachse zählen nur nicht
 // ersetzte Fassungen, und je Tag gibt es davon höchstens eine.
 export function cancelledSince(versions: readonly ContractVersion[]): string | null {

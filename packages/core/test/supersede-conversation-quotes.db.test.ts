@@ -92,16 +92,17 @@ describe('supersedeConversationQuotes', () => {
     ).quote_id;
   }
 
-  // Wartet, bis die Verbindung `pid` an einer Sperre haengt (`true`) oder der Befehl fertig ist (`false`).
-  async function waitsOnLock(pid: number, finished: () => boolean): Promise<boolean> {
+  // Wartet, bis die Verbindung `pid` auf `holder` wartet (`true`) oder der Befehl fertig ist (`false`). Ein kurzes
+  // Warten auf andere Testdateien zaehlt nicht.
+  async function waitsFor(pid: number, holder: number, finished: () => boolean): Promise<boolean> {
     const deadline = Date.now() + LOCK_WAIT_LIMIT_MS;
     while (Date.now() < deadline) {
       if (finished()) return false;
-      const res = await migrator.query<{ n: string }>(
-        `select count(*)::text as n from pg_locks where not granted and pid = $1`,
-        [pid],
+      const res = await migrator.query<{ waits: boolean }>(
+        `select $2::int = any(pg_blocking_pids($1::int)) as waits`,
+        [pid, holder],
       );
-      if (Number(res.rows[0]?.n ?? '0') > 0) return true;
+      if (res.rows[0]?.waits === true) return true;
       await new Promise((resolve) => setImmediate(resolve));
     }
     throw new Error(
@@ -116,7 +117,9 @@ describe('supersedeConversationQuotes', () => {
   ): Promise<{ readonly first: A; readonly second: B; readonly secondWaited: boolean }> {
     const done = gate();
     const release = gate();
+    const holder = gate<number>();
     const running = withTenant(a.tenantId, async (tx) => {
+      holder.open(await pidOf(tx));
       const result = await first(tx);
       done.open();
       await release.wait;
@@ -135,7 +138,7 @@ describe('supersedeConversationQuotes', () => {
     waiting.catch(() => undefined);
     let secondWaited: boolean;
     try {
-      secondWaited = await waitsOnLock(await pid.wait, () => finished);
+      secondWaited = await waitsFor(await pid.wait, await holder.wait, () => finished);
     } finally {
       release.open();
     }

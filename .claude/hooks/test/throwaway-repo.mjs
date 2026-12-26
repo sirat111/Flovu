@@ -15,7 +15,10 @@ export const HOOK = join(REPO, '.claude', 'hooks', 'session-start.mjs');
 export const HOOK_TIMEOUT_MS = 15_000;
 
 // Die Git-Einstellungen des Rechners sollen das Ergebnis nicht färben.
-export const GIT_ENV = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(tmpdir(), 'flovu-no-git-config') };
+export const GIT_ENV = {
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_GLOBAL: join(tmpdir(), 'flovu-no-git-config'),
+};
 
 const created = [];
 
@@ -26,14 +29,22 @@ export function newFolder(prefix = 'flovu-session-start-') {
 }
 
 // Ein endendes Git hält seinen Ordner unter Windows noch kurz fest. `rmSync` wiederholt dann trotz `maxRetries` nicht.
-const remove = (folder) => rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+const remove = (folder) =>
+  rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 
 export async function removeFolders() {
   await Promise.all(created.splice(0).map(remove));
 }
 
 export function git(repo, ...args) {
-  const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false'];
+  const identity = [
+    '-c',
+    'user.name=Test',
+    '-c',
+    'user.email=test@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+  ];
   const result = spawnSync('git', [...identity, ...args], {
     cwd: repo,
     encoding: 'utf8',
@@ -88,10 +99,15 @@ export function clonedRepo(prefix) {
 
 /** Viele leere Commits in einem einzigen Git-Aufruf. */
 export function emptyCommits(repo, count) {
-  const step = (i) => `commit refs/heads/main\ncommitter Test <test@example.invalid> ${1_700_000_000 + i} +0000\ndata 4\nstep\n`;
+  const step = (i) =>
+    `commit refs/heads/main\ncommitter Test <test@example.invalid> ${1_700_000_000 + i} +0000\ndata 4\nstep\n`;
   const first = `from refs/heads/main^0\n`;
   const stream = Array.from({ length: count }, (_, i) => step(i) + (i === 0 ? first : '')).join('');
-  const result = spawnSync('git', ['fast-import', '--quiet'], { cwd: repo, input: stream, encoding: 'utf8' });
+  const result = spawnSync('git', ['fast-import', '--quiet'], {
+    cwd: repo,
+    input: stream,
+    encoding: 'utf8',
+  });
   if (result.status !== 0) throw new Error(`git fast-import: ${result.stderr}`);
 }
 
@@ -104,7 +120,8 @@ export const snapshot = (repo) => ({
   stash: git(repo, 'stash', 'list'),
 });
 
-const hookInput = (cwd, input) => JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', cwd, ...input });
+const hookInput = (cwd, input) =>
+  JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup', cwd, ...input });
 // Eigener Ordner für Zwischendateien: Was ein nicht abgewartetes Git dort liegen lässt, räumt der Test mit ab.
 export const temporary = (folder) => ({ TMPDIR: folder, TEMP: folder, TMP: folder });
 const hookEnv = (project, env) => ({
@@ -117,7 +134,10 @@ const hookEnv = (project, env) => ({
 });
 
 /** `realClock` nur für Tests, die die Fristen des Hooks selbst prüfen; allen anderen dürfen sie nicht ablaufen. */
-export function runHook(project, { cwd = project, hook = HOOK, input = {}, env = {}, realClock = false } = {}) {
+export function runHook(
+  project,
+  { cwd = project, hook = HOOK, input = {}, env = {}, realClock = false } = {},
+) {
   const begin = performance.now();
   const result = spawnSync(process.execPath, [...(realClock ? [] : SLOW_CLOCK), hook], {
     input: hookInput(cwd, input),
@@ -125,13 +145,21 @@ export function runHook(project, { cwd = project, hook = HOOK, input = {}, env =
     encoding: 'utf8',
     ...(realClock && { timeout: HOOK_TIMEOUT_MS }),
   });
-  return { status: result.status, output: result.stdout, stderr: result.stderr, ms: performance.now() - begin };
+  return {
+    status: result.status,
+    output: result.stdout,
+    stderr: result.stderr,
+    ms: performance.now() - begin,
+  };
 }
 
 /** Wie `runHook`, aber ohne zu warten, damit mehrere Starts nebeneinander laufen. */
 export function startHook(project, env = {}) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [...SLOW_CLOCK, HOOK], { env: hookEnv(project, env), stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [...SLOW_CLOCK, HOOK], {
+      env: hookEnv(project, env),
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
     let output = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => (output += chunk));

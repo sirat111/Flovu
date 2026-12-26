@@ -31,7 +31,10 @@ export function checkResetTarget(env) {
     };
   }
   if (!DEFAULT_PROJECTS.includes(project)) {
-    return { ok: false, reason: `Abbruch: COMPOSE_PROJECT_NAME="${project}" ist nicht das Entwicklungs-Projekt "fluvo".` };
+    return {
+      ok: false,
+      reason: `Abbruch: COMPOSE_PROJECT_NAME="${project}" ist nicht das Entwicklungs-Projekt "fluvo".`,
+    };
   }
   if (!DEV_DATABASES.includes(database) && !database.endsWith(TEST_SUFFIX)) {
     return {
@@ -65,7 +68,10 @@ export function checkStartTarget(env) {
   return { ok: true };
 }
 
-const psCommand ={ command: 'docker', args: ['compose', 'ps', '--status', 'running', '--quiet', 'db'] };
+const psCommand = {
+  command: 'docker',
+  args: ['compose', 'ps', '--status', 'running', '--quiet', 'db'],
+};
 
 export async function runGuard({ env, run }) {
   const byName = checkResetTarget(env);
@@ -74,7 +80,11 @@ export async function runGuard({ env, run }) {
   try {
     const ps = await run(psCommand);
     if (ps.code !== 0) {
-      return { ok: false, message: 'Abbruch: Docker ließ sich nicht fragen, ob die Datenbank läuft — nichts gelöscht.' };
+      return {
+        ok: false,
+        message:
+          'Abbruch: Docker ließ sich nicht fragen, ob die Datenbank läuft — nichts gelöscht.',
+      };
     }
     if (ps.stdout.trim() === '') {
       return {
@@ -83,9 +93,15 @@ export async function runGuard({ env, run }) {
           'Abbruch: Der Datenbank-Container läuft nicht, darum lässt sich nicht prüfen, was im Volume liegt — nichts gelöscht. Erst `pnpm db:up`, dann noch einmal `pnpm db:reset`.',
       };
     }
-    const listed = await run(psqlCommand({ user: 'postgres', database: 'postgres' }), { input: LIST_DATABASES_SQL });
+    const listed = await run(psqlCommand({ user: 'postgres', database: 'postgres' }), {
+      input: LIST_DATABASES_SQL,
+    });
     if (listed.code !== 0) {
-      return { ok: false, message: 'Abbruch: Die Datenbanken im Volume ließen sich nicht auflisten — nichts gelöscht.' };
+      return {
+        ok: false,
+        message:
+          'Abbruch: Die Datenbanken im Volume ließen sich nicht auflisten — nichts gelöscht.',
+      };
     }
     const pilots = listed.stdout
       .split(/\r?\n/)

@@ -41,7 +41,8 @@ const repo = () => ({
 });
 
 const row = (path) => `| \`${path}\` | Zweck |`;
-const docFor = (generated, rows, extra = '') => `# Ist\n\n${generated}\n\n${rows.map(row).join('\n')}\n${extra}`;
+const docFor = (generated, rows, extra = '') =>
+  `# Ist\n\n${generated}\n\n${rows.map(row).join('\n')}\n${extra}`;
 const ALL = ['apps/api', 'packages/core', 'packages/modules/printing'];
 
 describe('collectBlocks', () => {
@@ -49,7 +50,12 @@ describe('collectBlocks', () => {
     expect(collectBlocks(memoryFs(repo()))).toEqual([
       { path: 'apps/api', name: '@x/api', dependsOn: ['packages/core'], folders: ['routes'] },
       { path: 'packages/core', name: '@x/core', dependsOn: [], folders: [] },
-      { path: 'packages/modules/printing', name: '@x/printing', dependsOn: ['packages/core'], folders: [] },
+      {
+        path: 'packages/modules/printing',
+        name: '@x/printing',
+        dependsOn: ['packages/core'],
+        folders: [],
+      },
     ]);
   });
 });
@@ -79,7 +85,9 @@ describe('ruleNames', () => {
 describe('applyGenerated', () => {
   it('replaces only the generated section', () => {
     const doc = `vorher\n${BEGIN}\nalt\n${END}\nnachher`;
-    expect(applyGenerated(doc, `${BEGIN}\nneu\n${END}`)).toBe(`vorher\n${BEGIN}\nneu\n${END}\nnachher`);
+    expect(applyGenerated(doc, `${BEGIN}\nneu\n${END}`)).toBe(
+      `vorher\n${BEGIN}\nneu\n${END}\nnachher`,
+    );
   });
 
   it('refuses a document without markers', () => {
@@ -97,13 +105,20 @@ describe('checkDoc', () => {
   });
 
   it('accepts Windows line endings', () => {
-    expect(checkDoc(docFor(generated, ALL).replace(/\n/g, '\r\n'), blocks, generated, fs)).toEqual([]);
+    expect(checkDoc(docFor(generated, ALL).replace(/\n/g, '\r\n'), blocks, generated, fs)).toEqual(
+      [],
+    );
   });
 
   it('reports a stale generated section, e.g. after a new building block', () => {
     const grown = memoryFs({ ...repo(), 'packages/db/package.json': pkg('@x/db') });
     const grownBlocks = collectBlocks(grown);
-    const problems = checkDoc(docFor(generated, ALL), grownBlocks, renderGenerated(grownBlocks, []), grown);
+    const problems = checkDoc(
+      docFor(generated, ALL),
+      grownBlocks,
+      renderGenerated(grownBlocks, []),
+      grown,
+    );
     expect(problems).toContain('Baustein ohne Beschreibung: packages/db');
     expect(problems.some((p) => p.includes('pnpm gen:architektur'))).toBe(true);
   });
@@ -115,7 +130,8 @@ describe('checkDoc', () => {
   });
 
   it('reports a reference to a missing path and to a missing symbol', () => {
-    const extra = '1. `apps/api/src/routes/gone.ts`\n2. `packages/core/src/create-order.ts:createOrders` `packages/core/src/create-order.ts:create`';
+    const extra =
+      '1. `apps/api/src/routes/gone.ts`\n2. `packages/core/src/create-order.ts:createOrders` `packages/core/src/create-order.ts:create`';
     expect(checkDoc(docFor(generated, ALL, extra), blocks, generated, fs)).toEqual([
       'Verweis auf einen Pfad, den es nicht gibt: apps/api/src/routes/gone.ts',
       'packages/core/src/create-order.ts enthält createOrders nicht mehr.',
@@ -129,7 +145,8 @@ describe('checkDoc', () => {
   });
 
   it('reports a reference it cannot check instead of skipping it silently', () => {
-    const extra = '1. `packages/core/src/create-order.ts:createOrder()` und `apps/api/src/routes#orders`';
+    const extra =
+      '1. `packages/core/src/create-order.ts:createOrder()` und `apps/api/src/routes#orders`';
     expect(checkDoc(docFor(generated, ALL, extra), blocks, generated, fs)).toEqual([
       'Verweis nicht prüfbar, erwartet `pfad` oder `pfad:Symbol`: packages/core/src/create-order.ts:createOrder()',
       'Verweis nicht prüfbar, erwartet `pfad` oder `pfad:Symbol`: apps/api/src/routes#orders',
@@ -142,7 +159,10 @@ describe('checkDoc', () => {
   });
 
   it('accepts a symbol containing a dollar sign as a whole word', () => {
-    const withDollar = memoryFs({ ...repo(), 'packages/core/src/money.ts': 'export const $cents = 1;' });
+    const withDollar = memoryFs({
+      ...repo(),
+      'packages/core/src/money.ts': 'export const $cents = 1;',
+    });
     const extra = '`packages/core/src/money.ts:$cents`';
     expect(checkDoc(docFor(generated, ALL, extra), blocks, generated, withDollar)).toEqual([]);
   });

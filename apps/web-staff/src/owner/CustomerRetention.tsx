@@ -198,7 +198,7 @@ export function RetentionSheet({
     <EditStep
       which={which}
       text={text}
-      dirty={!common.busy && text !== String(current)}
+      dirty={text !== String(current)}
       fieldError={fieldError}
       error={error}
       common={common}
@@ -231,7 +231,7 @@ function EditStep({
   readonly onSubmit: () => void;
 }) {
   const guard = useSheetTapGuard();
-  const unsaved = useUnsavedGuard({ dirty, onClose: common.onClose });
+  const unsaved = useUnsavedGuard({ dirty, saving: common.busy, onClose: common.onClose });
   const id = useId();
   const onKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter') return;

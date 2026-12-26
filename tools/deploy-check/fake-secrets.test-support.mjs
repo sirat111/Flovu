@@ -5,7 +5,15 @@
 //   ctl/flock-held   `flock -n` meldet die Sperre als gehalten (Exit 1)
 //   ctl/grep-fails   `grep` endet mit 2 wie bei einem Lesefehler, ohne Ausgabe
 // Jeder Aufruf der falschen Programme steht als `name|argumente` in ctl/calls.log.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +45,8 @@ export const BACKUP_ENV = [
 ].join('\n');
 
 // Git-Bash versteht `C:/…` zwar als Pfad, ein absoluter Pfad im Sinne des Skripts beginnt aber mit `/`.
-const bashPath = (path) => posix(path).replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`);
+const bashPath = (path) =>
+  posix(path).replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`);
 
 const FAKE_ID = String.raw`#!/usr/bin/env bash
 printf 'id|%s\n' "$*" >>"$FAKE_SECRETS_CTL/calls.log"
@@ -81,11 +90,18 @@ export function createSecretsHost() {
   const pathName = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
   const env = {
     ...Object.fromEntries(
-      PASSED.filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]]),
+      PASSED.filter((name) => process.env[name] !== undefined).map((name) => [
+        name,
+        process.env[name],
+      ]),
     ),
     // Eine UTF-8-Umgebung wie auf dem Server: Ohne LC_ALL=C hielte grep ein ungültiges Byte für Binärdaten.
     LANG: 'C.UTF-8',
-    [pathName]: scriptSearchPath({ bash: BASH, first: [bin], base: withoutSbin(process.env[pathName] ?? '') }),
+    [pathName]: scriptSearchPath({
+      bash: BASH,
+      first: [bin],
+      base: withoutSbin(process.env[pathName] ?? ''),
+    }),
     FAKE_SECRETS_CTL: posix(ctl),
     FLOVU_SECRETS_DIR: bashPath(secrets),
   };
@@ -110,7 +126,9 @@ export function createSecretsHost() {
     },
     /** Alles im Ordner `secrets` außer den beiden Dateien und der Sperrdatei. */
     leftovers() {
-      return readdirSync(secrets).filter((name) => !['app.env', 'backup.env', '.set-secret.lock'].includes(name));
+      return readdirSync(secrets).filter(
+        (name) => !['app.env', 'backup.env', '.set-secret.lock'].includes(name),
+      );
     },
     calls() {
       return readFileSync(join(ctl, 'calls.log'), 'utf8');
@@ -119,7 +137,11 @@ export function createSecretsHost() {
     run(args, stdin, extraEnv = {}) {
       // Ohne Skript endete Bash mit 127 — eine Ablehnung wäre dann schon „bestanden“.
       if (!existsSync(SET_SECRET)) throw new Error(`Skript fehlt: ${posix(SET_SECRET)}`);
-      return scripts.run([posix(SET_SECRET), ...args], { cwd: dir, env: { ...env, ...extraEnv }, stdin });
+      return scripts.run([posix(SET_SECRET), ...args], {
+        cwd: dir,
+        env: { ...env, ...extraEnv },
+        stdin,
+      });
     },
     cleanUp: () => scripts.cleanUp(dir),
   };

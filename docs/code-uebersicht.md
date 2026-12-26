@@ -96,7 +96,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 - *Durchstellnummer:* Pflicht, deutsch, nie die Hauptnummer; ändert nur der Inhaber.
 - *Stammkunden und Löschen:* Bei „Adresse merken? = Ja" entsteht ein Kundeneintrag, gefunden über den **Rufnummern-Schlüssel**. Der **Löschweg** entfernt Personendaten, lässt den Beleg stehen und trägt ins **Löschregister** ein; die tägliche **Löschfrist-Durchsicht** löscht Abgelaufenes.
 - *Namensliste* (`menu-names.ts`): Namen der Karte, ohne Preise und Archiviertes — die **Hörhilfe** der Telefon-KI.
-- *Verteilen und Takte:* offene **Postfach**-Einträge gehen an die Module; **Takte** laufen je Restaurant getrennt.
+- *Verteilen und Takte* (`pass-loop.ts`): **Postfach**-Einträge gehen an die Module; **Takte** laufen je Restaurant getrennt.
 - *Prüf-Fragen fürs Gespräch* (`check-*.ts`, `find-known-customer.ts`): die fünf Prüf-Funktionen, Preise über `quoteOrder`; Codes statt Sätzen, kanalneutral.
 - *Angebot mit Nummer* (`saved-quotes.ts`, [ADR 0070](decisions/0070-angebot-mit-nummer.md)): gerechnete Bestellung eines Gesprächs, damit nach dem Ja genau das Vorgelesene entsteht; höchstens 10 Minuten. Angelegt über `createOrder` mit seiner Summe als Prüfwert, **nicht quittiert**.
 - *Lesen und Tag:* Übersicht, „Heute", Verlauf ohne Beträge, Lesestand, Tageszahlen, **Inhaber-Protokoll**; nach Tagesabschluss ist der Tag zu. **Ruht** (ADR 0033): Schicht und Kassensturz.

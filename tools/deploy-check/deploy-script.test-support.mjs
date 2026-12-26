@@ -111,16 +111,30 @@ export const COMPOSE_DIFFERS = [
   { label: 'reads another list than the script', line: ALLOW_NARROW, compose: '192.0.2.0/24' },
   { label: 'sets a list although server.env has none', compose: ALLOW_NARROW },
   { label: 'gives an empty value', line: ALLOW_NARROW, compose: '' },
-  { label: 'gives the value with an escaped quote behind it', line: ALLOW_NARROW, compose: `${ALLOW_NARROW}\\"` },
-  { label: 'gives the value behind an escaped quote', line: ALLOW_NARROW, compose: `\\"${ALLOW_NARROW}` },
-  { label: 'gives the value with an escaped backslash', line: ALLOW_NARROW, compose: `${ALLOW_NARROW}\\\\` },
+  {
+    label: 'gives the value with an escaped quote behind it',
+    line: ALLOW_NARROW,
+    compose: `${ALLOW_NARROW}\\"`,
+  },
+  {
+    label: 'gives the value behind an escaped quote',
+    line: ALLOW_NARROW,
+    compose: `\\"${ALLOW_NARROW}`,
+  },
+  {
+    label: 'gives the value with an escaped backslash',
+    line: ALLOW_NARROW,
+    compose: `${ALLOW_NARROW}\\\\`,
+  },
   { label: 'gives no value at all', line: ALLOW_NARROW, absent: true },
   { label: 'gives no value although server.env has none', absent: true },
   { label: 'names the field twice', line: ALLOW_NARROW, twice: true },
 ];
 export function arrangeComposeDiffers(server, { line, compose, absent = false, twice = false }) {
   server.setServerEnv(
-    envText(line === undefined ? server.serverEnvValues : { ...server.serverEnvValues, [ALLOW]: line }),
+    envText(
+      line === undefined ? server.serverEnvValues : { ...server.serverEnvValues, [ALLOW]: line },
+    ),
   );
   if (absent) server.control('compose-allow-absent');
   else if (twice) server.control('out-config', `        "${ALLOW}": "${line}",\n`);
@@ -131,7 +145,8 @@ export function expectComposeDiffersNamed(output) {
   expect(output).toMatch(/Abbruch: .*FLOVU_OPERATOR_ALLOW/);
   expect(output).toMatch(/Docker liest die Zeile anders als geprüft/);
   expect(output).toMatch(/Anführungszeichen, Rückstriche, unsichtbare Zeichen/);
-  for (const value of [ALLOW_ADDRESS, '192.0.2.', '0.0.0.0', '::/0']) expect(output).not.toContain(value);
+  for (const value of [ALLOW_ADDRESS, '192.0.2.', '0.0.0.0', '::/0'])
+    expect(output).not.toContain(value);
 }
 // Die Zeile im Normalfall: Compose liest dasselbe wie das Skript.
 export const ALLOW_PRESENCE = [
@@ -140,11 +155,21 @@ export const ALLOW_PRESENCE = [
 ];
 export const withAllow = (server, line) =>
   server.setServerEnv(
-    envText(line === undefined ? server.serverEnvValues : { ...server.serverEnvValues, [ALLOW]: line }),
+    envText(
+      line === undefined ? server.serverEnvValues : { ...server.serverEnvValues, [ALLOW]: line },
+    ),
   );
 export const ALLOW_STATUS = [
-  { label: 'not set', line: undefined, status: /Erlaubnisliste des Betreiber-Namens: nicht gesetzt, alle Adressen erlaubt/ },
-  { label: 'set with one entry', line: ALLOW_NARROW, status: /Erlaubnisliste des Betreiber-Namens: gesetzt, 1 Eintrag\b/ },
+  {
+    label: 'not set',
+    line: undefined,
+    status: /Erlaubnisliste des Betreiber-Namens: nicht gesetzt, alle Adressen erlaubt/,
+  },
+  {
+    label: 'set with one entry',
+    line: ALLOW_NARROW,
+    status: /Erlaubnisliste des Betreiber-Namens: gesetzt, 1 Eintrag\b/,
+  },
   {
     label: 'set with two entries',
     line: `${ALLOW_NARROW},2001:db8:77:1::/64`,

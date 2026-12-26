@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { LOCAL_REVIEWERS } from '../../.claude/hooks/lib/reviews.mjs';
 import {
   DOCS_ONLY_PATHS,
   E2E_PATHS,
@@ -13,7 +14,7 @@ import {
 // der Eintrag, den .prettierignore dafür tragen muss.
 const PRETTIER_IGNORED = {
   'docs/**': 'docs/',
-  '.claude/**': '.claude/',
+  '.claude/**': '.claude/*',
   'retell-ai/**': 'retell-ai/',
   '**/README.md': 'README.md',
   '**/CLAUDE.md': 'CLAUDE.md',
@@ -190,6 +191,23 @@ describe('decideRuns', () => {
     it('runs for other files under docs/, tests depend on them', () => {
       expect(pr(['docs/x.csv']).check).toBe(true);
       expect(pr(['docs/konzept/oberflaechen/design-system/tokens.css']).check).toBe(true);
+    });
+
+    it.each([
+      'docs/konzept/vertraege/datenwoerterbuch.md',
+      'docs/betrieb-ernstfall.md',
+      'docs/entwicklung.md',
+    ])('runs for %s, a test reads it', (guide) => {
+      expect(existsSync(fileURLToPath(new URL(`../../${guide}`, import.meta.url)))).toBe(true);
+      expect(pr([guide]).check).toBe(true);
+      expect(pr(['docs/roadmap.md', guide]).check).toBe(true);
+    });
+
+    it('runs for the description of a reviewer, a test requires each of them', () => {
+      for (const reviewer of Object.keys(LOCAL_REVIEWERS)) {
+        expect(pr([`.claude/agents/${reviewer}.md`]).check, reviewer).toBe(true);
+      }
+      expect(pr(['.claude/agents/planner.md']).check).toBe(false);
     });
 
     it('runs for files that only contain .md in their name', () => {

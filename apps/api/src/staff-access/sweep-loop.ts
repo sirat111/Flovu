@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
-import type { Ticker } from '../dispatch-loop.js';
+import { createHaltableLoop, type Ticker } from '../pass-loop.js';
 import { createWindowGate } from '../throttle.js';
 import {
   reportStaffAccessProblem,
@@ -50,14 +50,6 @@ export const DEFAULT_STAFF_ACCESS_CLOSE_TIMEOUT_MS = 2_000;
 // kuerzer als der Leerlauf eines Zugriffs, damit eine Stoerung waehrend eines Zugriffs mehr als einmal auffaellt.
 export const STAFF_ACCESS_CHECK_REPORT_WINDOW_MS = 10 * 60 * 1000;
 
-// `tick` faengt jeden Fehler selbst ab (siehe `runOnce`) und wird deshalb nicht weiter behandelt.
-const timerTicker: Ticker = {
-  schedule(tick, delayMs) {
-    const handle = setTimeout(() => void tick(), delayMs);
-    return () => clearTimeout(handle);
-  },
-};
-
 const errorClassOf = (error: unknown): string =>
   error instanceof Error ? error.name : typeof error;
 
@@ -65,15 +57,9 @@ export function createStaffAccessSweepLoop(
   options: StaffAccessSweepLoopOptions,
 ): StaffAccessSweepLoop {
   const { intervalMs, store, now, ending, checkAccount, log, report, beforePass } = options;
-  const ticker = options.ticker ?? timerTicker;
   const checkReportGate = createWindowGate(STAFF_ACCESS_CHECK_REPORT_WINDOW_MS);
   const passReportGate = createWindowGate(STAFF_ACCESS_CHECK_REPORT_WINDOW_MS);
   const beforePassReportGate = createWindowGate(STAFF_ACCESS_CHECK_REPORT_WINDOW_MS);
-
-  let started = false;
-  let stopped = false;
-  let cancelPlanned: (() => void) | undefined;
-  let running: Promise<void> | undefined;
 
   // Beendet wird ueber das Handle: Hat inzwischen eine Anfrage die Sitzung beendet oder ein neues Ticket sie
   // verdraengt, gibt der Speicher nichts heraus, und es bleibt beim einen Ende des anderen Wegs. Gibt den Fehler einer
@@ -98,7 +84,7 @@ export function createStaffAccessSweepLoop(
     for (const open of store.openSessions(now())) {
       // Nach dem Halt hat das Herunterfahren den Speicher geleert; jede weitere Pruefung bewirkte nichts und kostete
       // nur Zeit aus seiner Frist.
-      if (stopped) break;
+      if (loop.isHalted()) break;
       const outcome = await checkAccountOf(open);
       if (outcome !== null) failures.push(outcome.failed);
     }
@@ -154,35 +140,13 @@ export function createStaffAccessSweepLoop(
     }
   }
 
-  async function tick(): Promise<void> {
-    cancelPlanned = undefined;
-    if (stopped) return;
-    try {
-      running = runOnce();
-      await running;
-    } finally {
-      running = undefined;
-      plan();
-    }
-  }
-
-  function plan(): void {
-    if (stopped) return;
-    cancelPlanned = ticker.schedule(tick, intervalMs);
-  }
+  const loop = createHaltableLoop({ intervalMs, runOnce, ticker: options.ticker });
 
   return {
-    start() {
-      if (started || stopped) return;
-      started = true;
-      plan();
-    },
+    start: () => loop.start(),
     async stop() {
-      stopped = true;
-      cancelPlanned?.();
-      cancelPlanned = undefined;
-      // `runOnce` faengt jeden Fehler selbst; das Warten kann also nicht werfen.
-      await running;
+      // Wirft ein Durchlauf doch, etwa weil das Protokoll nichts annimmt, traegt `shutDownStaffAccess` es (`allSettled`).
+      await loop.halt();
     },
   };
 }

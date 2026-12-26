@@ -18,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // nur den Inhaber durch), Aendern nur fuer den Inhaber, ueber `withTenant` als `fluvo_app`. Gleich der Hauptnummer ist sie kein Ausweg und wird abgelehnt, als
 // Ergebnis, nicht geworfen. Leeren kann der Inhaber sie nicht: Jedes Restaurant hat immer eine. Jede echte Aenderung
 // steht als `tenant.transfer_phone_changed` im Protokoll — ohne die Nummer, die ein privates Handy sein kann.
-// Erfundene Rufnummern aus dem Bereich +49 30 23125 xxx.
+// Erfundene Rufnummern aus reservierten Bereichen: +49 30 23125 xxx, +49 171 39200 xx, +44 20 7946 0xxx.
 
 const OWNER = 'user:0a11ce00-0000-4000-8000-000000000501';
 const STAFF = 'user:0a11ce00-0000-4000-8000-000000000502';
@@ -187,13 +187,13 @@ describe('tenant transfer phone', () => {
 
   it('stores the national form as E.164', async () => {
     const tenantId = await newTenant();
-    await set(tenantId, { role: 'owner', actor: OWNER, transfer_phone: '0171 23125 20' });
-    expect(await read(tenantId)).toBe('+491712312520');
+    await set(tenantId, { role: 'owner', actor: OWNER, transfer_phone: '0171 39200 20' });
+    expect(await read(tenantId)).toBe('+491713920020');
   });
 
   it.each([
     ['a premium rate number', '0900 23125 501'],
-    ['a number abroad', '+44 20 23125 501'],
+    ['a number abroad', '+44 20 7946 0501'],
   ])('refuses %s with transfer_phone_not_allowed and stores nothing', async (_label, phone) => {
     const tenantId = await newTenant();
     expect(await set(tenantId, { role: 'owner', actor: OWNER, transfer_phone: phone })).toEqual({

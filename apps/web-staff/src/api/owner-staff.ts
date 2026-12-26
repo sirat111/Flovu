@@ -23,7 +23,7 @@ import {
 } from './http';
 
 // Mitarbeiter und Geräte des Inhabers (ADR 0025, ADR 0026). Same-origin `fetch` mit Zeitlimit, jede Antwort an der
-// Grenze geprüft, nichts wird geworfen. Ein PIN steht nur im Body, nie in der Adresse; der Geräte-Code kommt genau
+// Grenze geprüft, nichts wird geworfen. Eine PIN steht nur im Body, nie in der Adresse; der Geräte-Code kommt genau
 // einmal zurück und wird hier weder gespeichert noch geloggt.
 //
 // `unclear` heißt: Ob es angekommen ist, ist offen (Netz, Zeitlimit, 5xx, unverständliche Antwort). Die Seite lädt

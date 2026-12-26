@@ -229,11 +229,11 @@ describe('menu commands are safe under concurrency (row lock, exactly one event)
     // Genau ein Ereignis startet bei 790; sein `to` ist das `from` des anderen; keine Null-Aenderung.
     const firsts = events.filter((e) => e.from === 790);
     expect(firsts).toHaveLength(1);
-    const mid = firsts[0]!.to;
+    const mid = firsts[0]?.to;
     const second = events.find((e) => e.from === mid && e.to !== mid);
     expect(second).toBeDefined();
-    expect(new Set([mid, second!.to])).toEqual(new Set([800, 900]));
-    expect(finalPrice).toBe(second!.to);
+    expect(new Set([mid, second?.to])).toEqual(new Set([800, 900]));
+    expect(finalPrice).toBe(second?.to);
     for (const e of events) expect(e.from).not.toBe(e.to);
   });
 

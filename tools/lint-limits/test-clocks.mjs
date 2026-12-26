@@ -1,7 +1,7 @@
 // Bremse gegen Tests, die auf einem vollen Rechner rot werden, obwohl nichts kaputt ist. Ein Test hat genau eine Uhr:
 // seine Zeitgrenze in Vitest oder Playwright, die nur einen Hänger melden soll. Gemeldet werden die Muster, die eine
 // zweite mitbringen; Umwege über Hüllen und Variablen (`promisify(execFile)`, `const options = …`) sieht die Regel nicht.
-const TEST_FILES = [
+export const TEST_FILES = [
   '**/*.test.{ts,tsx,mjs}',
   '**/*.test-support.{ts,tsx,mjs}',
   '**/test/**/*.{ts,tsx,mjs}',
@@ -18,7 +18,8 @@ const PROCESS_CLOCK = [
   "CallExpression[callee.name='setTimeout'] > :function CallExpression[callee.property.name='kill']",
 ];
 
-const CLOCK = (name) => `CallExpression.left[callee.object.name='${name}'][callee.property.name='now']`;
+const CLOCK = (name) =>
+  `CallExpression.left[callee.object.name='${name}'][callee.property.name='now']`;
 // `Date.now() - DAY_MS` ist ein Zeitpunkt, keine Dauer: Abgezogen wird dort eine Konstante.
 const SINCE = "BinaryExpression[operator='-'][right.name=/[a-z]/]";
 const STOPWATCH = [

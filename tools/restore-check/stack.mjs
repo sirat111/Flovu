@@ -192,12 +192,17 @@ const tail = (text) => text.trim().split('\n').slice(-3).join('\n');
 
 async function must(args, what, options) {
   const result = await docker(args, options);
-  if (result.code !== 0) fail(`${what} fehlgeschlagen (Exit-Code ${result.code}):\n${tail(result.stderr)}`);
+  if (result.code !== 0)
+    fail(`${what} fehlgeschlagen (Exit-Code ${result.code}):\n${tail(result.stderr)}`);
   return result;
 }
 
 function composeArgs(server, args) {
-  const files = ['-f', COMPOSE_FILE, ...(server.override === undefined ? [] : ['-f', server.override])];
+  const files = [
+    '-f',
+    COMPOSE_FILE,
+    ...(server.override === undefined ? [] : ['-f', server.override]),
+  ];
   return ['compose', '-p', server.project, ...files, ...args];
 }
 
@@ -207,7 +212,8 @@ function compose(server, args, options = {}) {
 
 async function composeMust(server, args, what, options) {
   const result = await compose(server, args, options);
-  if (result.code !== 0) fail(`${what} fehlgeschlagen (Exit-Code ${result.code}):\n${tail(result.stderr)}`);
+  if (result.code !== 0)
+    fail(`${what} fehlgeschlagen (Exit-Code ${result.code}):\n${tail(result.stderr)}`);
   return result;
 }
 
@@ -231,7 +237,8 @@ async function keyPair() {
   );
   const identity = ageIdentityFrom(result.stdout);
   const recipient = ageRecipientFrom(`${result.stdout}\n${result.stderr}`);
-  if (identity === undefined || recipient === undefined) fail('age-keygen lieferte kein Schlüsselpaar');
+  if (identity === undefined || recipient === undefined)
+    fail('age-keygen lieferte kein Schlüsselpaar');
   remember({ identity });
   return { identity, recipient };
 }
@@ -251,9 +258,7 @@ async function setUpServer(key, recipient) {
   const secrets = throwawaySecrets(randomBytes);
   const totpKey = throwawayTotpKey(randomBytes);
   remember(
-    Object.fromEntries(
-      Object.entries({ ...secrets, totpKey }).map(([n, v]) => [`${key}.${n}`, v]),
-    ),
+    Object.fromEntries(Object.entries({ ...secrets, totpKey }).map(([n, v]) => [`${key}.${n}`, v])),
   );
   for (const [file, text] of Object.entries(secretFiles(secrets, recipient, totpKey))) {
     writeFileSync(join(secretsDir, file), text, { mode: 0o600 });
@@ -272,7 +277,9 @@ async function setUpServer(key, recipient) {
       FLOVU_OPERATOR_HOST: OPERATOR_HOST,
     }),
   };
-  const config = JSON.parse((await composeMust(server, ['config', '--format', 'json'], 'compose config')).stdout);
+  const config = JSON.parse(
+    (await composeMust(server, ['config', '--format', 'json'], 'compose config')).stdout,
+  );
   server.override = join(dir, 'override.yml');
   writeFileSync(server.override, restoreOverrideYaml(config, names.volume));
   state.servers[key] = server;
@@ -280,7 +287,10 @@ async function setUpServer(key, recipient) {
 }
 
 async function createSpoolVolume() {
-  await must(['volume', 'create', '--label', 'fluvo.restore-check=1', names.volume], 'Anlegen des Volumes');
+  await must(
+    ['volume', 'create', '--label', 'fluvo.restore-check=1', names.volume],
+    'Anlegen des Volumes',
+  );
   state.volume = names.volume;
 }
 
@@ -301,7 +311,9 @@ const psql = (server, sqlText, extra = []) =>
 async function query(server, sqlText, what) {
   const result = await psql(server, sqlText);
   if (result.code !== 0) {
-    fail(`${what} fehlgeschlagen: ${summarizeToolError(result.stderr) || `Exit-Code ${result.code}`}`);
+    fail(
+      `${what} fehlgeschlagen: ${summarizeToolError(result.stderr) || `Exit-Code ${result.code}`}`,
+    );
   }
   return result.stdout;
 }
@@ -330,25 +342,37 @@ async function checkOldServer() {
   const server = state.servers.old;
   await databaseUp(server);
   const findings = [];
-  const migrate = await compose(server, ['run', '--rm', '-T', 'ops', ...MIGRATE], { timeoutMs: RUN_TIMEOUT_MS });
+  const migrate = await compose(server, ['run', '--rm', '-T', 'ops', ...MIGRATE], {
+    timeoutMs: RUN_TIMEOUT_MS,
+  });
   state.toolOutput.push(migrate.stdout, migrate.stderr);
   if (migrate.code !== 0) return [`Umbau endete mit ${migrate.code}`];
   const seeded = await psql(server, SEED_SQL);
-  if (seeded.code !== 0) return [`Testdaten: ${summarizeToolError(seeded.stderr) || `Exit-Code ${seeded.code}`}`];
+  if (seeded.code !== 0)
+    return [`Testdaten: ${summarizeToolError(seeded.stderr) || `Exit-Code ${seeded.code}`}`];
 
-  const once = await compose(server, ['run', '--rm', '-T', 'backup', 'once'], { timeoutMs: RUN_TIMEOUT_MS });
+  const once = await compose(server, ['run', '--rm', '-T', 'backup', 'once'], {
+    timeoutMs: RUN_TIMEOUT_MS,
+  });
   state.toolOutput.push(once.stdout, once.stderr);
   if (once.code !== 0) findings.push(`backup once endete mit ${once.code}`);
   findings.push(...backupLogFindings(once.stdout));
   state.backupName = backupNameFromLog(once.stdout);
-  if (state.backupName === undefined) findings.push('kein Name einer gelungenen Sicherung im Protokoll');
+  if (state.backupName === undefined)
+    findings.push('kein Name einer gelungenen Sicherung im Protokoll');
   if (findings.length > 0) return findings;
 
   state.original = await snapshot(server);
   state.originalExtensions = await extensions(server);
-  say(`info   ${state.original.counts.size} Tabellen, Migrationsstand ${state.original.migrations.split('|')[0]} Migrationen`);
+  say(
+    `info   ${state.original.counts.size} Tabellen, Migrationsstand ${state.original.migrations.split('|')[0]} Migrationen`,
+  );
   // Der alte Server ist weg; nur die Sicherung im geteilten Volume bleibt.
-  await composeMust(server, ['--profile', 'ops', 'down', '--volumes', '--remove-orphans', '--timeout', '10'], 'Abbau des alten Servers');
+  await composeMust(
+    server,
+    ['--profile', 'ops', 'down', '--volumes', '--remove-orphans', '--timeout', '10'],
+    'Abbau des alten Servers',
+  );
   return [];
 }
 
@@ -433,7 +457,9 @@ async function checkRestore() {
   }
   if (result.second.code !== 0) {
     const summary = summarizeToolError(result.second.stderr);
-    findings.push(`pg_restore endete mit ${result.second.code}${summary === '' ? '' : `: ${summary}`}`);
+    findings.push(
+      `pg_restore endete mit ${result.second.code}${summary === '' ? '' : `: ${summary}`}`,
+    );
   }
   return findings;
 }
@@ -446,26 +472,40 @@ async function checkOpeningLeavesNoLog() {
   const container = `${server.project}-open`;
   const named = decrypt.flatMap((arg) => (arg === '--rm' ? ['--name', container] : [arg]));
   const before = await runningServices(server);
-  const result = await pipe(server, `${state.identity}\n`, named, ['exec', '-T', 'db', 'pg_restore', '--list']);
+  const result = await pipe(server, `${state.identity}\n`, named, [
+    'exec',
+    '-T',
+    'db',
+    'pg_restore',
+    '--list',
+  ]);
   state.toolOutput.push(result.first.stderr);
   const findings = [];
   if (result.first.code !== 0) findings.push(`decrypt endete mit ${result.first.code}`);
   if (result.second.code !== 0) findings.push(`pg_restore --list endete mit ${result.second.code}`);
   const inspected = await docker(['inspect', container]);
-  findings.push(...openServiceFindings(inspected.code === 0 ? JSON.parse(inspected.stdout)[0] : undefined));
+  findings.push(
+    ...openServiceFindings(inspected.code === 0 ? JSON.parse(inspected.stdout)[0] : undefined),
+  );
   const kept = await docker(['logs', container]);
-  if (kept.code === 0 || kept.stdout !== '') findings.push('Docker hält eine Ausgabe von decrypt vor');
+  if (kept.code === 0 || kept.stdout !== '')
+    findings.push('Docker hält eine Ausgabe von decrypt vor');
   await docker(['rm', '-f', container]);
-  if ((await runningServices(server)) !== before) findings.push('Öffnen startete einen anderen Dienst mit');
+  if ((await runningServices(server)) !== before)
+    findings.push('Öffnen startete einen anderen Dienst mit');
   const entries = lines(result.second.stdout)
     .map((line) => / EXTENSION - (\S+)/.exec(line)?.[1])
     .filter((name) => name !== undefined);
-  say(`info   Erweiterungen im Abzug (CREATE EXTENSION IF NOT EXISTS): ${entries.join(', ') || 'keine'}`);
+  say(
+    `info   Erweiterungen im Abzug (CREATE EXTENSION IF NOT EXISTS): ${entries.join(', ') || 'keine'}`,
+  );
   return findings;
 }
 
 async function runningServices(server) {
-  return lines((await compose(server, ['ps', '--services'])).stdout).sort().join(',');
+  return lines((await compose(server, ['ps', '--services'])).stdout)
+    .sort()
+    .join(',');
 }
 
 async function checkRestoredDatabase() {
@@ -474,18 +514,35 @@ async function checkRestoredDatabase() {
   const findings = rowCountFindings(state.original.counts, restored.counts);
   findings.push(...digestFindings(state.original.digests, restored.digests));
   findings.push(...schemaObjectFindings(state.original.objects, restored.objects));
-  findings.push(...catalogueFindings(parseSecurityCatalogue(await query(server, SECURITY_CATALOGUE_SQL, 'Prüfung der Zeilen-Sicherheit'))));
+  findings.push(
+    ...catalogueFindings(
+      parseSecurityCatalogue(
+        await query(server, SECURITY_CATALOGUE_SQL, 'Prüfung der Zeilen-Sicherheit'),
+      ),
+    ),
+  );
   // Als Laufzeitrolle, wie die Probe des Sicherungs-Containers: SET ROLE im selben Aufruf.
-  findings.push(...tenantContextFindings(await psql(server, TENANT_CONTEXT_PROBE_SQL, ['-c', 'set role fluvo_app'])));
+  findings.push(
+    ...tenantContextFindings(
+      await psql(server, TENANT_CONTEXT_PROBE_SQL, ['-c', 'set role fluvo_app']),
+    ),
+  );
   if (restored.migrations !== state.original.migrations) findings.push('Migrationsstand weicht ab');
   findings.push(...ownershipFindings(state.original.ownership, restored.ownership));
   const after = await extensions(server);
-  say(`info   Erweiterungen nach dem Rückspielen: ${after} (Original: ${state.originalExtensions})`);
+  say(
+    `info   Erweiterungen nach dem Rückspielen: ${after} (Original: ${state.originalExtensions})`,
+  );
   if (after !== state.originalExtensions) findings.push('Erweiterungen weichen vom Original ab');
   if (findings.length === 0) {
-    const kinds = (kind) => [...restored.objects.keys()].filter((key) => key.startsWith(`${kind}|`)).length;
-    say(`info   ${restored.counts.size} Tabellen mit gleichen Zeilenzahlen und gleichem Inhalt, ${restored.ownership.length} Einträge zu Besitz und Rechten gleich`);
-    say(`info   gleich: ${kinds('sequence')} Sequenzen mit Stand, ${kinds('function')} Funktionen, ${kinds('trigger')} Trigger`);
+    const kinds = (kind) =>
+      [...restored.objects.keys()].filter((key) => key.startsWith(`${kind}|`)).length;
+    say(
+      `info   ${restored.counts.size} Tabellen mit gleichen Zeilenzahlen und gleichem Inhalt, ${restored.ownership.length} Einträge zu Besitz und Rechten gleich`,
+    );
+    say(
+      `info   gleich: ${kinds('sequence')} Sequenzen mit Stand, ${kinds('function')} Funktionen, ${kinds('trigger')} Trigger`,
+    );
   }
   return findings;
 }
@@ -497,14 +554,26 @@ async function checkRegister() {
   const folder = `/backups/${REGISTER_LOCAL_FOLDER}`;
   await must(
     [
-      ...['run', '--rm', '-i', '--network', 'none', '-v', `${names.volume}:/backups`, '--entrypoint', 'sh'],
+      ...[
+        'run',
+        '--rm',
+        '-i',
+        '--network',
+        'none',
+        '-v',
+        `${names.volume}:/backups`,
+        '--entrypoint',
+        'sh',
+      ],
       ...[IMAGES.backup, '-c', 'umask 077 && mkdir -p "$1" && age -r "$3" -o "$1/$2"', 'sh'],
       ...[folder, registerObjectName(ERASED), state.recipient],
     ],
     'Ablegen des Register-Eintrags',
     { input: `${entryLine(ERASED)}\n` },
   );
-  const migrate = await compose(server, ['run', '--rm', '-T', 'ops', ...MIGRATE], { timeoutMs: RUN_TIMEOUT_MS });
+  const migrate = await compose(server, ['run', '--rm', '-T', 'ops', ...MIGRATE], {
+    timeoutMs: RUN_TIMEOUT_MS,
+  });
   state.toolOutput.push(migrate.stdout, migrate.stderr);
   if (migrate.code !== 0) return [`Umbau nach dem Rückspielen endete mit ${migrate.code}`];
 
@@ -516,12 +585,18 @@ async function checkRegister() {
     findings.push('register-decrypt meldete kein register_decrypt_succeeded');
   }
   if (result.second.code !== 0) findings.push(`Nachholen endete mit ${result.second.code}`);
-  if (!result.second.stdout.includes('Nachgeholt: Kundeneinträge 1, Bestellungen 0, Rückruf-Zettel 0')) {
+  if (
+    !result.second.stdout.includes('Nachgeholt: Kundeneinträge 1, Bestellungen 0, Rückruf-Zettel 0')
+  ) {
     findings.push('Nachholen meldete nicht genau einen Kundeneintrag');
   }
-  const left = lines(await query(server, 'select id from customers order by id;', 'Kundeneinträge'));
+  const left = lines(
+    await query(server, 'select id from customers order by id;', 'Kundeneinträge'),
+  );
   if (left.length !== 1 || left[0] === ERASED.target_id) {
-    findings.push(`${left.length} Kundeneinträge nach dem Nachholen, erwartet nur der nicht genannte`);
+    findings.push(
+      `${left.length} Kundeneinträge nach dem Nachholen, erwartet nur der nicht genannte`,
+    );
   }
   return findings;
 }
@@ -543,13 +618,15 @@ async function checkFailedRestoreLeavesNoRows() {
   };
   const rows = (text) => /\bCOPY \S+, line \d+|Key \(/.test(text);
   const findings = [];
-  if ((await failing(restore)) === 0) findings.push('Rückspielen in die gefüllte Datenbank scheiterte nicht');
+  if ((await failing(restore)) === 0)
+    findings.push('Rückspielen in die gefüllte Datenbank scheiterte nicht');
   const log = await databaseLog(server);
   state.toolOutput.push(log);
   if (rows(log)) findings.push('Protokoll der Datenbank enthält den Inhalt einer Zeile');
   const setting = restore.findIndex((arg) => arg.startsWith('PGOPTIONS='));
   await failing(restore.toSpliced(setting - 1, 2));
-  if (!rows(await databaseLog(server))) findings.push('Gegenprobe ohne Einstellung zeigt nichts: Prüfung ist blind');
+  if (!rows(await databaseLog(server)))
+    findings.push('Gegenprobe ohne Einstellung zeigt nichts: Prüfung ist blind');
   return findings;
 }
 
@@ -569,24 +646,48 @@ async function cleanUp() {
   for (const step of steps) {
     if (step.kind === 'down') {
       const server = Object.values(state.servers).find((s) => s.project === step.project);
-      const down = await compose(server, ['--profile', 'ops', 'down', '--volumes', '--remove-orphans', '--timeout', '10']).catch(() => undefined);
+      const down = await compose(server, [
+        '--profile',
+        'ops',
+        'down',
+        '--volumes',
+        '--remove-orphans',
+        '--timeout',
+        '10',
+      ]).catch(() => undefined);
       // Einmal-Container (`run`), die ein Abbruch stehen ließ, hängen am Projekt-Label.
-      const left = await docker(['ps', '-a', '-q', '--filter', `label=com.docker.compose.project=${step.project}`]).catch(() => undefined);
+      const left = await docker([
+        'ps',
+        '-a',
+        '-q',
+        '--filter',
+        `label=com.docker.compose.project=${step.project}`,
+      ]).catch(() => undefined);
       const ids = lines(left?.stdout ?? '');
-      if (ids.length > 0) await docker(['rm', '-f', '-v', ...ids]).catch(() => undefined);
+      if (ids.length > 0) {
+        const removed = await docker(['rm', '-f', '-v', ...ids]).catch(() => undefined);
+        if (removed?.code !== 0)
+          console.error(`Hinweis: Container ${ids.join(', ')} von Hand entfernen.`);
+      }
       if (down === undefined || down.code !== 0) {
-        console.error(`Hinweis: Abräumen des Projekts ${step.project} scheiterte; docker ps -a, docker network ls prüfen.`);
+        console.error(
+          `Hinweis: Abräumen des Projekts ${step.project} scheiterte; docker ps -a, docker network ls prüfen.`,
+        );
       }
     } else if (step.kind === 'volume') {
       const removed = await docker(['volume', 'rm', '-f', step.name]).catch(() => undefined);
       if (removed === undefined || removed.code !== 0) {
-        console.error(`Hinweis: Volume ${step.name} ließ sich nicht entfernen; docker volume ls prüfen.`);
+        console.error(
+          `Hinweis: Volume ${step.name} ließ sich nicht entfernen; docker volume ls prüfen.`,
+        );
       }
     } else {
       try {
         rmSync(step.path, { recursive: true, force: true });
       } catch (error) {
-        console.error(`Hinweis: Temp-Ordner ließ sich nicht ganz entfernen (${error.code ?? 'unbekannt'}).`);
+        console.error(
+          `Hinweis: Temp-Ordner ließ sich nicht ganz entfernen (${error.code ?? 'unbekannt'}).`,
+        );
       }
     }
   }
@@ -625,14 +726,23 @@ try {
   await setUpServer('new', recipient);
   // Jeder Schritt baut auf dem vorigen auf; nach einem Befund ist der Rest nicht mehr aussagekräftig.
   const steps = [
-    ['alter Server: Umbau, Testdaten in zwei Restaurants, backup once (local-only)', checkOldServer],
+    [
+      'alter Server: Umbau, Testdaten in zwei Restaurants, backup once (local-only)',
+      checkOldServer,
+    ],
     ['neuer Server: leere Datenbank aus den Einrichtungs-Skripten', checkEmptyServer],
     ['Dienst des Zeitplans lehnt das Öffnen ab', checkSchedulerRefusesOpening],
     ['Öffnen ohne Protokoll, ohne Netz, ohne anderen Dienst', checkOpeningLeavesNoLog],
     ['decrypt | pg_restore in die leere Datenbank', checkRestore],
-    ['Kopie: Zeilen, Inhalt, Sequenzen, Funktionen, Trigger, Zeilen-Sicherheit, Rechte, Restaurant-Kontext, Migrationen, Besitz', checkRestoredDatabase],
+    [
+      'Kopie: Zeilen, Inhalt, Sequenzen, Funktionen, Trigger, Zeilen-Sicherheit, Rechte, Restaurant-Kontext, Migrationen, Besitz',
+      checkRestoredDatabase,
+    ],
     ['Löschregister: öffnen und nachholen', checkRegister],
-    ['gescheitertes Rückspielen hinterlässt keine Zeile im Protokoll der Datenbank', checkFailedRestoreLeavesNoRows],
+    [
+      'gescheitertes Rückspielen hinterlässt keine Zeile im Protokoll der Datenbank',
+      checkFailedRestoreLeavesNoRows,
+    ],
   ];
   for (const [label, check] of steps) {
     if (!(await step(label, check))) break;

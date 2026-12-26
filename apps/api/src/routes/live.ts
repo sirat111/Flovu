@@ -21,7 +21,7 @@ export interface LiveRoutesOptions {
   readonly allowedOrigins: ReadonlySet<string>;
 }
 
-// Muster der Leitung, wie Fastify es kennt: Ihre Anfragen stehen nicht im Anfrage-Protokoll (`app.ts`).
+// Muster der Leitung, wie Fastify es kennt: Ihre Anfragen stehen nicht im Anfrage-Protokoll (`server-options.ts`).
 export const LIVE_STREAM_ROUTE = '/api/live/stream';
 
 const LIMIT_WARNING_WINDOW_MS = 60_000;

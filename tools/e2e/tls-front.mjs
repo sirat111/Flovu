@@ -14,22 +14,39 @@ const LOOPBACK = '127.0.0.1';
 export function throwawayCertificate() {
   const folder = mkdtempSync(join(tmpdir(), 'flovu-e2e-tls-'));
   const [key, cert] = [join(folder, 'key.pem'), join(folder, 'cert.pem')];
-  const newKey = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', key];
+  const newKey = [
+    '-newkey',
+    'ec',
+    '-pkeyopt',
+    'ec_paramgen_curve:prime256v1',
+    '-nodes',
+    '-keyout',
+    key,
+  ];
   const name = ['-subj', `/CN=${LOOPBACK}`, '-addext', `subjectAltName=IP:${LOOPBACK}`];
   try {
-    execFileSync('openssl', ['req', '-x509', '-days', '1', ...newKey, '-out', cert, ...name], { stdio: 'pipe' });
+    execFileSync('openssl', ['req', '-x509', '-days', '1', ...newKey, '-out', cert, ...name], {
+      stdio: 'pipe',
+    });
     return { key: readFileSync(key), cert: readFileSync(cert) };
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    throw new Error('Das Programm `openssl` fehlt. Unter Windows bringt es die Git-Bash mit: den Lauf dort starten.', {
-      cause: error,
-    });
+    throw new Error(
+      'Das Programm `openssl` fehlt. Unter Windows bringt es die Git-Bash mit: den Lauf dort starten.',
+      {
+        cause: error,
+      },
+    );
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 }
 
-/** Nimmt TLS an und reicht den Klartext an `targetPort` auf demselben Rechner weiter. */
+/**
+ * Nimmt TLS an und reicht den Klartext an `targetPort` auf demselben Rechner weiter.
+ * @param {{ key: Buffer, cert: Buffer }} certificate
+ * @param {number} targetPort
+ */
 export function tlsFront(certificate, targetPort) {
   return createServer(certificate, (browser) => {
     const server = connect(targetPort, LOOPBACK);

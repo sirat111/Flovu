@@ -4,7 +4,7 @@ import { tenants } from './tenants.js';
 
 // Inhaber-Bestaetigung eines Mitarbeiter-Abschlusses (ADR 0023) als getrennter append-only Fakt, damit
 // der Abschluss selbst unveraendert bleibt. `discrepancy_reason` ist Belegfreitext und steht deshalb nie
-// im Ereignis. Laufzeitrolle nur SELECT/INSERT.
+// im Ereignis. Laufzeitrolle nur SELECT/INSERT, auch die Eigentuemerin aendert oder loescht nichts (Migration 0076).
 export const cashSettlementConfirmations = pgTable(
   'cash_settlement_confirmations',
   {

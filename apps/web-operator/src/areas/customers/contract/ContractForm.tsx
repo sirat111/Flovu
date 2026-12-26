@@ -233,7 +233,7 @@ export function ContractForm({
       saving={busy}
       attempts={state.attempts}
       aria-labelledby={`${id}-title`}
-      onSubmit={(event) => void state.submit(event)}
+      onSubmit={state.submit}
     >
       <div className="form__group">
         <h2 className="form__title" id={`${id}-title`}>
@@ -249,7 +249,12 @@ export function ContractForm({
             max={CONTRACT_MAX_VALID_FROM}
             value={form.values.valid_from}
             error={errors.valid_from}
-            hints={dateHints(form.values.valid_from, contract.today, contract.versions)}
+            hints={dateHints(
+              form.values.valid_from,
+              contract.today,
+              contract.versions,
+              form.status,
+            )}
             readOnly={busy}
             onChange={state.changeDate}
           />

@@ -10,6 +10,10 @@ import { withoutDockerOverrides } from '../image-check/docker.mjs';
 // (um einen roten Fall ohne die ganze Kette zu wiederholen) oder die App mit denselben Testdaten zum
 // Ansehen im Browser (läuft, bis sie beendet wird; danach wird die Datenbank entfernt), wahlweise mit einem
 // angemeldeten Drucker, mit Rückruf-Zetteln der Telefon-KI oder mit eingeschaltetem Betreiber-Bereich samt Vorführ-Konto.
+/**
+ * @typedef {ReturnType<typeof createCredentials>} Credentials
+ * @typedef {{ name: string, ownerPid: number }} OwnedContainer
+ */
 export const THROWAWAY_SCRIPTS = [
   'check',
   'demo:meldeweg',
@@ -40,6 +44,7 @@ const SEGMENT = '[A-Za-z0-9_-][A-Za-z0-9._-]*';
 
 // Je Skript, welche Dateien folgen dürfen: Spec-Dateien unter `e2e/`, wahlweise mit Zeile
 // (`e2e/heute.spec.ts:42`), für Playwright; Datenbank-Testdateien unter `apps/` oder `packages/` für Vitest.
+/** @type {Record<string, RegExp>} */
 const FILE_ARGS = {
   'test:e2e': new RegExp(`^e2e/(?:${SEGMENT}/)*${SEGMENT}\\.spec\\.ts(?::\\d+)?$`),
   'test:db': new RegExp(`^(?:apps|packages)/(?:${SEGMENT}/)*${SEGMENT}\\.db\\.test\\.ts$`),
@@ -50,6 +55,8 @@ const FILE_ARGS = {
  * `test:e2e` (Spec-Dateien unter `e2e/`) und `test:db` (`.db.test.ts`-Dateien unter `apps/` oder
  * `packages/`) nehmen weitere Argumente an, Windows-Trenner werden zu `/`. Ein führendes `--` (wie bei
  * `pnpm … -- …`) wird übergangen. Sonst `null`.
+ * @param {string[]} args
+ * @returns {{ script: string, extra: string[] } | null}
  */
 export function invocationFromArgs(args) {
   if (args.length === 0) return { script: 'check', extra: [] };
@@ -63,9 +70,30 @@ export function invocationFromArgs(args) {
   return { script, extra };
 }
 
-/** Das pnpm-Skript aus den Aufruf-Argumenten; nur Werte aus der Liste, sonst `null`. */
+/**
+ * Das pnpm-Skript aus den Aufruf-Argumenten; nur Werte aus der Liste, sonst `null`.
+ * @param {string[]} args
+ */
 export function scriptFromArgs(args) {
   return invocationFromArgs(args)?.script ?? null;
+}
+
+const SERVES_APP = /^serve:/;
+
+/**
+ * Der Port der App aus der Umgebung des Aufrufers (`FLOVU_PORT`), nur für die Skripte, die sie zum Ansehen starten:
+ * `{ ok: true, port }`, ohne Angabe oder für andere Skripte `port: undefined`. Die Meldung nennt nie den Wert.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string} script
+ * @returns {{ ok: true, port: string | undefined } | { ok: false, reason: string }}
+ */
+export function servePortFrom(env, script) {
+  const raw = SERVES_APP.test(script) ? env.FLOVU_PORT : undefined;
+  if (raw === undefined || raw === '') return { ok: true, port: undefined };
+  // Nur Dezimalziffern: Number() nähme auch '0x1052', '3e3' oder ' 3100' an.
+  const port = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+  if (port >= 1 && port <= 65535) return { ok: true, port: raw };
+  return { ok: false, reason: 'FLOVU_PORT muss eine Portnummer von 1 bis 65535 sein.' };
 }
 
 // Dieselbe Namensregel wie der Lösch-Schutz der DB-Tests: endet auf `_test`, nie mit `pilot`.
@@ -116,7 +144,10 @@ const SERVER_OPTIONS = [
   'full_page_writes=off',
 ];
 
-/** Fünf verschiedene Passwörter mit je 128 Bit Zufall, nur für diesen Lauf. */
+/**
+ * Fünf verschiedene Passwörter mit je 128 Bit Zufall, nur für diesen Lauf.
+ * @param {(size: number) => Buffer} [randomBytes]
+ */
 export function createCredentials(randomBytes = cryptoRandomBytes) {
   const password = () => randomBytes(PASSWORD_BYTES).toString('hex');
   return {
@@ -134,7 +165,11 @@ export function newContainerName() {
 
 const PINNED_IMAGE = /^\s*image:\s*(\S+:[^@\s]+@sha256:[0-9a-f]{64})\s*$/;
 
-/** Das Image der Entwicklungs-Datenbank aus docker-compose.yml — nur mit Tag und Digest. */
+/**
+ * Das Image der Entwicklungs-Datenbank aus docker-compose.yml — nur mit Tag und Digest.
+ * @param {string} composeText
+ * @returns {{ ok: true, image: string } | { ok: false, reason: string }}
+ */
 export function pinnedPostgisImage(composeText) {
   const line = composeText.split(/\r?\n/).find((l) => /^\s*image:/.test(l));
   if (line === undefined) return { ok: false, reason: 'docker-compose.yml nennt kein Image.' };
@@ -148,6 +183,7 @@ export function pinnedPostgisImage(composeText) {
   return { ok: true, image };
 }
 
+/** @param {string} script */
 function initMount(script) {
   // Ein Komma oder Anführungszeichen im Pfad würde die --mount-Angabe zerlegen.
   if (/[,"]/.test(script))
@@ -156,6 +192,7 @@ function initMount(script) {
   return ['--mount', `type=bind,source=${script},target=${INIT_DIR}/${fileName},readonly`];
 }
 
+/** @param {{ name: string, image: string, ownerPid: number, initScripts: string[], platform?: string }} options */
 export function dockerRunArgs({ name, image, ownerPid, initScripts, platform = process.platform }) {
   const mounts = initScripts.flatMap(initMount);
   return [
@@ -183,7 +220,11 @@ export function dockerRunArgs({ name, image, ownerPid, initScripts, platform = p
   ];
 }
 
-/** Umgebung des `docker run`: die Werte, die der Container über `-e NAME` liest, ohne DOCKER_*. */
+/**
+ * Umgebung des `docker run`: die Werte, die der Container über `-e NAME` liest, ohne DOCKER_*.
+ * @param {NodeJS.ProcessEnv} parent
+ * @param {{ credentials: Credentials, database: string }} options
+ */
 export function dockerProcessEnv(parent, { credentials, database }) {
   return {
     ...withoutDockerOverrides(parent),
@@ -202,6 +243,7 @@ export function dockerProcessEnv(parent, { credentials, database }) {
 
 // Alles, was eine andere Datenbank meinen oder den Lauf verstellen könnte: libpq-Werte (PG*), die
 // Zugangswerte der Umgebungsdatei, das Compose-Projekt, Docker-Ziele.
+/** @param {string} name */
 function isDatabaseRelated(name) {
   const upper = name.toUpperCase();
   // Wählt nur den Port des Ende-zu-Ende-Servers, nicht die Datenbank.
@@ -222,6 +264,7 @@ const ENV_FILE_OPTION = /^--env-file(-if-exists)?(=|$)/;
 
 // Eine Umgebungsdatei über NODE_OPTIONS brächte deren Werte doch noch in jeden Node-Prozess der
 // Prüfkette. Alle übrigen Angaben (etwa eine Speichergrenze) bleiben.
+/** @param {string} nodeOptions */
 function withoutEnvFileOptions(nodeOptions) {
   const parts = nodeOptions.split(/\s+/).filter((part) => part !== '');
   const kept = [];
@@ -233,8 +276,14 @@ function withoutEnvFileOptions(nodeOptions) {
   return kept.length === parts.length ? nodeOptions : kept.join(' ');
 }
 
-/** Umgebung von `pnpm check`: nur die Wegwerf-Datenbank, dazu das Kennzeichen für load-env.ts. */
-export function checkChainEnv(parent, { port, credentials, database }) {
+/**
+ * Umgebung von `pnpm check`: nur die Wegwerf-Datenbank, dazu das Kennzeichen für load-env.ts und der geprüfte Port der
+ * App, wenn eine startet (servePortFrom).
+ * @param {NodeJS.ProcessEnv} parent
+ * @param {{ port: number, credentials: Credentials, database: string, servePort: string | undefined }} options
+ */
+export function checkChainEnv(parent, { port, credentials, database, servePort }) {
+  /** @type {NodeJS.ProcessEnv} */
   const kept = {};
   for (const [name, value] of Object.entries(parent)) {
     if (isDatabaseRelated(name)) continue;
@@ -259,9 +308,11 @@ export function checkChainEnv(parent, { port, credentials, database }) {
     FLOVU_OPERATOR_USER: OPERATOR_USER,
     FLOVU_OPERATOR_PASSWORD: credentials.operatorPassword,
     [ENV_SOURCE_FLAG]: ENV_SOURCE_FLAG_VALUE,
+    ...(servePort === undefined ? {} : { FLOVU_PORT: servePort }),
   };
 }
 
+/** @param {string} text */
 const lines = (text) =>
   text
     .split(/\r?\n/)
@@ -270,7 +321,11 @@ const lines = (text) =>
 
 const BINDING = /^(127\.0\.0\.1|\[::1\]):(\d+)$/;
 
-/** Ausgabe von `docker port <name> 5432/tcp`: nur Loopback-Bindungen, der Port der IPv4-Zeile. */
+/**
+ * Ausgabe von `docker port <name> 5432/tcp`: nur Loopback-Bindungen, der Port der IPv4-Zeile.
+ * @param {string} text
+ * @returns {{ ok: true, port: number } | { ok: false, reason: string }}
+ */
 export function parseDockerPort(text) {
   const bindings = lines(text);
   if (bindings.length === 0) return { ok: false, reason: 'Docker nennt keinen Port.' };
@@ -290,7 +345,11 @@ export function parseDockerPort(text) {
   return { ok: true, port };
 }
 
-/** Ausgabe von `docker ps --format '{{.Names}}\t{{.Label …}}'`: Name und Besitzer je Zeile. */
+/**
+ * Ausgabe von `docker ps --format '{{.Names}}\t{{.Label …}}'`: Name und Besitzer je Zeile.
+ * @param {string} text
+ * @returns {OwnedContainer[]}
+ */
 export function parseOwnedContainers(text) {
   return lines(text).flatMap((line) => {
     const [name, pid] = line.split('\t');
@@ -300,7 +359,11 @@ export function parseOwnedContainers(text) {
   });
 }
 
-/** Container früherer Läufe, deren Prozess nicht mehr lebt — nie der eigene, nie ein fremder Name. */
+/**
+ * Container früherer Läufe, deren Prozess nicht mehr lebt — nie der eigene, nie ein fremder Name.
+ * @param {OwnedContainer[]} containers
+ * @param {{ ownPid: number, isAlive: (pid: number) => boolean }} options
+ */
 export function selectOrphans(containers, { ownPid, isAlive }) {
   return containers
     .filter((c) => c.name.startsWith(CONTAINER_NAME_PREFIX))
@@ -314,7 +377,8 @@ const MAX_EXIT_CODE = 255;
  * Exit-Code für die aufrufende Shell. Fehlt der Code (Prozess durch ein Signal beendet) oder liegt er
  * außerhalb 0–255 (Windows-Codes wie 0xC000013A), käme in einer POSIX-Shell modulo 256 womöglich 0
  * an — dann gilt 1.
+ * @param {number | null} code
  */
 export function exitCodeFor(code) {
-  return Number.isInteger(code) && code >= 0 && code <= MAX_EXIT_CODE ? code : 1;
+  return code !== null && Number.isInteger(code) && code >= 0 && code <= MAX_EXIT_CODE ? code : 1;
 }

@@ -29,22 +29,25 @@ function shell(tool, command) {
   });
 }
 
-describe.each(['Bash', 'PowerShell'])('pre-bash-guard (%s): Sicherungsordner, neuer Name', (tool) => {
-  it.each([
-    'ls "$FLOVU_BACKUP_DIR"',
-    'ls ${FLOVU_BACKUP_DIR}/',
-    'Get-ChildItem $env:FLOVU_BACKUP_DIR',
-    'dir %FLOVU_BACKUP_DIR%',
-    'ls "$flovu_backup_dir"',
-  ])('blockiert „%s"', (command) => {
-    const result = shell(tool, command);
-    expect(result.status).toBe(2);
-    expect(result.stderr).toContain('nur durch Sirat');
-  });
+describe.each(['Bash', 'PowerShell'])(
+  'pre-bash-guard (%s): Sicherungsordner, neuer Name',
+  (tool) => {
+    it.each([
+      'ls "$FLOVU_BACKUP_DIR"',
+      'ls ${FLOVU_BACKUP_DIR}/',
+      'Get-ChildItem $env:FLOVU_BACKUP_DIR',
+      'dir %FLOVU_BACKUP_DIR%',
+      'ls "$flovu_backup_dir"',
+    ])('blockiert „%s"', (command) => {
+      const result = shell(tool, command);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('nur durch Sirat');
+    });
 
-  it('lässt die Suche nach dem Namen im Code durch', () => {
-    const result = shell(tool, 'grep -rn FLOVU_BACKUP_DIR tools/pilot-db docs/entwicklung.md');
-    expect(result.stderr).toBe('');
-    expect(result.status).toBe(0);
-  });
-});
+    it('lässt die Suche nach dem Namen im Code durch', () => {
+      const result = shell(tool, 'grep -rn FLOVU_BACKUP_DIR tools/pilot-db docs/entwicklung.md');
+      expect(result.stderr).toBe('');
+      expect(result.status).toBe(0);
+    });
+  },
+);

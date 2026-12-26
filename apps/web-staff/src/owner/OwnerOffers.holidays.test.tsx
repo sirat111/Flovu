@@ -448,6 +448,50 @@ describe('OwnerOffers: Feiertage, Schlüssel je Absicht', () => {
   });
 });
 
+describe('OwnerOffers: Feiertag und Neuladen der App', () => {
+  it('hält ein Neuladen auf, solange ein Feld gefüllt ist', async () => {
+    const { holds } = renderOffers(fakeApi());
+    const scope = await section();
+    expect(holds.isHeld()).toBe(false);
+    fill(scope, '2026-12-26');
+    expect(holds.isHeld()).toBe(true);
+    fill(scope, '', '2. Weihnachtstag');
+    expect(holds.isHeld()).toBe(true);
+    fill(scope, '');
+    expect(holds.isHeld()).toBe(false);
+  });
+
+  it('hält es auf, bis der Tag eingetragen in der Liste steht', async () => {
+    const api = fakeApi();
+    const answer = deferred<Awaited<ReturnType<typeof api.addHoliday>>>();
+    api.addHoliday.mockReturnValueOnce(answer.promise);
+    const { holds } = renderOffers(api);
+    const scope = await section();
+    fill(scope, '2026-12-26');
+    add(scope);
+    await waitFor(() => expect(api.addHoliday).toHaveBeenCalledTimes(1));
+    expect(holds.isHeld()).toBe(true);
+    answer.settle({ status: 'ok', holidayId: NEW_HOLIDAY });
+    await within(scope).findByRole('button', { name: 'Entfernen: Samstag, 26.12.2026' });
+    await waitFor(() => expect(holds.isHeld()).toBe(false));
+  });
+
+  it('hält es auf, solange ein Tag entfernt wird', async () => {
+    const api = fakeApi(WITH_HOLIDAYS);
+    const answer = deferred<Awaited<ReturnType<typeof api.removeHoliday>>>();
+    api.removeHoliday.mockReturnValueOnce(answer.promise);
+    const { holds } = renderOffers(api);
+    const scope = await section();
+    fireEvent.click(within(scope).getByRole('button', { name: 'Entfernen: Freitag, 25.12.2026' }));
+    fireEvent.click(
+      within(scope).getByRole('button', { name: 'Ja, entfernen: Freitag, 25.12.2026' }),
+    );
+    expect(holds.isHeld()).toBe(true);
+    answer.settle({ status: 'ok', changed: true });
+    await waitFor(() => expect(holds.isHeld()).toBe(false));
+  });
+});
+
 describe('OwnerOffers: Feiertage während des Sendens', () => {
   it('lässt Datum und Bezeichnung nicht ändern, zeigt den Fortschritt und ordnet den Fehler der gesendeten Eingabe zu', async () => {
     const api = fakeApi();

@@ -108,7 +108,15 @@ describe('checkImageConfig for target backup', () => {
   it('accepts the base image variables PG_MAJOR, PG_VERSION and PGDATA', () => {
     expect(
       checkImageConfig(
-        { ...BACKUP_CONFIG, Env: ['PG_MAJOR=17', 'PG_VERSION=17.5', 'PGDATA=/var/lib/postgresql/data', 'NODE_ENV=production'] },
+        {
+          ...BACKUP_CONFIG,
+          Env: [
+            'PG_MAJOR=17',
+            'PG_VERSION=17.5',
+            'PGDATA=/var/lib/postgresql/data',
+            'NODE_ENV=production',
+          ],
+        },
         'backup',
       ),
     ).toEqual([]);
@@ -189,11 +197,14 @@ describe('checkImageConfig for target backup', () => {
 
   it('requires NODE_ENV=production and no VITEST', () => {
     const env = BACKUP_CONFIG.Env.filter((entry) => !entry.startsWith('NODE_ENV='));
-    expect(rules(checkImageConfig({ ...BACKUP_CONFIG, Env: env }, 'backup'))).toEqual([
-      'node_env',
-    ]);
+    expect(rules(checkImageConfig({ ...BACKUP_CONFIG, Env: env }, 'backup'))).toEqual(['node_env']);
     expect(
-      rules(checkImageConfig({ ...BACKUP_CONFIG, Env: [...BACKUP_CONFIG.Env, 'VITEST=true'] }, 'backup')),
+      rules(
+        checkImageConfig(
+          { ...BACKUP_CONFIG, Env: [...BACKUP_CONFIG.Env, 'VITEST=true'] },
+          'backup',
+        ),
+      ),
     ).toEqual(['vitest']);
   });
 
@@ -246,9 +257,9 @@ describe('findForbiddenPaths for target backup', () => {
   it('allows the program files, the SQL queries, the manifests and the runtime packages', () => {
     expect(programFiles.length).toBeGreaterThan(5);
     expect(programFiles.some((file) => file.endsWith('.sql'))).toBe(true);
-    expect(findForbiddenPaths([...programFiles, ...MANIFESTS, ...RUNTIME_PACKAGES], 'backup')).toEqual(
-      [],
-    );
+    expect(
+      findForbiddenPaths([...programFiles, ...MANIFESTS, ...RUNTIME_PACKAGES], 'backup'),
+    ).toEqual([]);
   });
 
   it('rejects tests, test helpers and fixtures of the backup program', () => {

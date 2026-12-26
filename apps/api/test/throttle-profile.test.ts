@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { operatorSignInLimitsFor, throttleOptionsFor } from '../src/app.js';
+import { operatorSignInLimitsFor } from '../src/app.js';
 import { parseServerEnv } from '../src/server-env.js';
+import { throttleOptionsFor } from '../src/throttle-defaults.js';
 
 // Bremsen des Ende-zu-Ende-Laufs: Dort laufen Hunderte Fälle nacheinander über ein Gerät und eine Adresse gegen
 // einen Server und schöpften die Budgets eines Tablets in Sekunden aus. `FLOVU_THROTTLE_PROFILE=e2e` hebt die

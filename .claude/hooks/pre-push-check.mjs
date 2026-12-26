@@ -14,10 +14,17 @@ import { parseCommand } from './lib/shell-command.mjs';
 const HELD = 'Hochladen angehalten';
 // Claude Code gibt höchstens 10.000 Zeichen je Text weiter.
 const MAX_CHARS = 9_000;
-const short = (text) => (text.length <= MAX_CHARS ? text : `${text.slice(0, MAX_CHARS)}\n… gekürzt, vollständig: pnpm check:quick`);
+/** @param {string} text */
+const short = (text) =>
+  text.length <= MAX_CHARS
+    ? text
+    : `${text.slice(0, MAX_CHARS)}\n… gekürzt, vollständig: pnpm check:quick`;
 
-const CONTENTS_ONLY = 'Dieser Zweig hat die Kurzprüfung noch nicht: Geprüft sind nur verbotene Inhalte, nicht Typen und Lint. Bald origin/main einmischen.';
-const INCOMPLETE = 'Die Kurzprüfung vor dem Hochladen ist nicht vollständig gelaufen, hochgeladen wird trotzdem. Den Rest prüft die CI.';
+const CONTENTS_ONLY =
+  'Dieser Zweig hat die Kurzprüfung noch nicht: Geprüft sind nur verbotene Inhalte, nicht Typen und Lint. Bald origin/main einmischen.';
+const INCOMPLETE =
+  'Die Kurzprüfung vor dem Hochladen ist nicht vollständig gelaufen, hochgeladen wird trotzdem. Den Rest prüft die CI.';
+/** @type {Record<string, string>} */
 const STOPPED = {
   findings: `${HELD}: Kurzprüfung rot. Beheben, einchecken, erneut hochladen.`,
   crashed: `${HELD}: Die Kurzprüfung selbst ist abgestürzt, die Inhalte sind ungeprüft. Ursache in ${SCRIPT} beheben oder origin/main einmischen.`,
@@ -36,11 +43,17 @@ async function check() {
   if (errors.length > 0) reject(HELD, errors);
 
   const deadline = performance.now() + HARD_LIMIT_MS;
+  /** @type {string[]} */
   const messages = [];
+  /** @type {string[]} */
   const context = [];
   for (const { root, tips } of pushes) {
     // Eine Grenze für alle Ordner zusammen: Liefe Claude Code die Zeit ab, ginge der Befehl ohne Meldung durch.
-    const { outcome, contentsOnly, text } = await runQuickCheck({ root, tips, limitMs: deadline - performance.now() });
+    const { outcome, contentsOnly, text } = await runQuickCheck({
+      root,
+      tips,
+      limitMs: deadline - performance.now(),
+    });
     if (STOPPED[outcome] !== undefined) reject(STOPPED[outcome], [short(text)]);
     if (contentsOnly) messages.push(CONTENTS_ONLY);
     if (outcome === 'incomplete') {
@@ -55,7 +68,10 @@ async function check() {
   process.stdout.write(
     JSON.stringify({
       ...(messages.length > 0 ? { systemMessage: messages.join('\n') } : {}),
-      hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: short([...messages, ...context].join('\n')) },
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        additionalContext: short([...messages, ...context].join('\n')),
+      },
     }),
   );
 }
@@ -63,5 +79,7 @@ async function check() {
 try {
   await check();
 } catch (error) {
-  reject(`${HELD}: Der Hook selbst ist gescheitert, die Inhalte sind ungeprüft. Sirat melden.`, [String(error?.stack ?? error)]);
+  reject(`${HELD}: Der Hook selbst ist gescheitert, die Inhalte sind ungeprüft. Sirat melden.`, [
+    String(error?.stack ?? error),
+  ]);
 }

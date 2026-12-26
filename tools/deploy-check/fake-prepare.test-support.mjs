@@ -29,7 +29,8 @@ const REPLACED = [
 ];
 
 // Ein absoluter Pfad im Sinne der Bash: unter Git-Bash `/c/…` statt `C:/…` (tar hielte `C:` für einen Rechner).
-const bashPath = (path) => posix(path).replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`);
+const bashPath = (path) =>
+  posix(path).replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`);
 
 const FAKE_ID = String.raw`#!/usr/bin/env bash
 [ "$1" = -u ] && [ -n "$2" ] && { echo 1001; exit 0; }
@@ -97,7 +98,8 @@ export function createPrepareHost() {
 
   let script = readFileSync(PREPARE, 'utf8');
   for (const [from, to] of REPLACED) {
-    if (script.split(from).length !== 2) throw new Error(`prepare-server.sh: Zeile nicht genau einmal: ${from}`);
+    if (script.split(from).length !== 2)
+      throw new Error(`prepare-server.sh: Zeile nicht genau einmal: ${from}`);
     script = script.replace(from, to);
   }
   const copy = join(dir, 'prepare-server.sh');

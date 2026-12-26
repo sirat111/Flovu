@@ -20,12 +20,19 @@ const t = input.tool_input || {};
 const base = input.cwd || projectDir(input);
 
 // Bei Glob ist das Muster selbst ein Pfad, bei Grep nur der Filter `glob`.
-const paths = [t.file_path, t.notebook_path, t.path, t.glob, input.tool_name === 'Glob' ? t.pattern : undefined].filter(
-  (p) => typeof p === 'string' && p !== '',
-);
+const paths = [
+  t.file_path,
+  t.notebook_path,
+  t.path,
+  t.glob,
+  input.tool_name === 'Glob' ? t.pattern : undefined,
+].filter(/** @returns {p is string} */ (p) => typeof p === 'string' && p !== '');
 
 // Relative Pfade (und Suchen ohne Pfad) beziehen sich auf den Arbeitsordner der Sitzung.
-if (sessionInPilotCopy(input) || paths.some((p) => isPilotDataPath(p) || isPilotDataPath(resolve(base, p)))) {
+if (
+  sessionInPilotCopy(input) ||
+  paths.some((p) => isPilotDataPath(p) || isPilotDataPath(resolve(base, p)))
+) {
   reject('Zugriff auf echte Pilot-Daten blockiert', [PILOT_ONLY_SIRAT]);
 }
 if (paths.some(isEnvFile)) reject('Zugriff auf eine Umgebungsdatei blockiert', [ENV_ONLY_SIRAT]);

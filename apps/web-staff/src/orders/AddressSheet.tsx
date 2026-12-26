@@ -7,6 +7,7 @@ import {
   type OrderDetailAddress,
 } from '@fluvo/schemas';
 import { keepFocusInside } from '../focus-trap';
+import { useInputHold } from '../pwa/work-holds';
 import { SheetHead } from '../SheetHead';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
@@ -78,6 +79,16 @@ export interface AddressSheetProps {
   readonly onSave: (body: CompleteDeliveryAddressBody) => Promise<AddressSaveOutcome>;
 }
 
+function useTypedAddress(known: OrderDetailAddress | null) {
+  // Verglichen wird mit dem Stand beim Öffnen: Lädt die Bestellung neu, hat hier trotzdem niemand getippt.
+  const [atOpen] = useState({ street: known?.street ?? '', house: known?.house_number ?? '' });
+  const [street, setStreet] = useState(atOpen.street);
+  const [house, setHouse] = useState(atOpen.house);
+  const [floor, setFloor] = useState('');
+  useInputHold(street !== atOpen.street || house !== atOpen.house || floor !== '');
+  return { street, setStreet, house, setHouse, floor, setFloor };
+}
+
 export function AddressSheet({
   target,
   detail,
@@ -93,9 +104,7 @@ export function AddressSheet({
   const whyId = useId();
   const finalId = useId();
   const known = detail.customer?.address ?? null;
-  const [street, setStreet] = useState(known?.street ?? '');
-  const [house, setHouse] = useState(known?.house_number ?? '');
-  const [floor, setFloor] = useState('');
+  const { street, setStreet, house, setHouse, floor, setFloor } = useTypedAddress(known);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [localFailure, setLocalFailure] = useState<CommandFailure | null>(null);

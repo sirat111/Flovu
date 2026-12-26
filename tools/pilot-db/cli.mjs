@@ -31,7 +31,9 @@ async function stopAfterCleanup() {
     try {
       await handler();
     } catch (error) {
-      process.stderr.write(`Hinweis: Aufräumen unvollständig (${error?.code ?? error?.name ?? 'unbekannt'}).\n`);
+      process.stderr.write(
+        `Hinweis: Aufräumen unvollständig (${error?.code ?? error?.name ?? 'unbekannt'}).\n`,
+      );
     }
   }
   process.exit(130);
@@ -67,6 +69,9 @@ main().catch((error) => {
   // Eigene Abbrüche tragen eine verständliche Meldung; Unerwartetes nur mit Fehlertyp und Code,
   // damit nichts aus der Umgebung oder den Daten in die Ausgabe gerät.
   if (error instanceof Abort) console.error(error.message);
-  else console.error(`Abbruch: unerwarteter Fehler (${error?.name ?? 'unbekannt'}${error?.code ? `, ${error.code}` : ''}).`);
+  else
+    console.error(
+      `Abbruch: unerwarteter Fehler (${error?.name ?? 'unbekannt'}${error?.code ? `, ${error.code}` : ''}).`,
+    );
   process.exitCode = 1;
 });

@@ -55,15 +55,26 @@ import {
   requireAnchor,
   writableFindings,
 } from './image-check.mjs';
+import { failedStartCases } from './failed-start-cases.mjs';
+import { ensurePulled, failureReason } from './pull.mjs';
 import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
 assertNoLegacyEnv(process.env);
 
+/**
+ * @import { DockerResult } from './docker.mjs'
+ * @import { FileEntries, ImageConfig, Target } from './image-check.mjs'
+ * @typedef {{ pass: (text: string) => void, fail: (text: string) => void }} Report
+ */
 const DB_BASE = ['PGHOST', 'PGPORT', 'PGDATABASE'];
 const RUNTIME_ENV = [...DB_BASE, 'FLOVU_APP_USER', 'FLOVU_APP_PASSWORD'];
 const MIGRATOR_ENV = [...DB_BASE, 'FLOVU_MIGRATOR_USER', 'FLOVU_MIGRATOR_PASSWORD'];
 
+// Mit diesem Exit-Code meldet `docker run` einen eigenen Fehler, nicht den des Befehls im Container.
+const CONTAINER_NOT_STARTED = 125;
+const NOT_STARTED_NEXT =
+  'Das ist kein Befund am geprüften Image; die Prüfung ist nicht abgeschlossen. Docker prüfen (läuft der Dienst, ist Speicherplatz frei, gibt es das Netz aus --network?), dann den Lauf wiederholen.';
 const HEALTH_DEADLINE_MS = 60_000;
 const HEALTH_RETRY_MS = 250;
 // Ein Fehlstart endet in Sekunden; hängt er, ist das selbst der Befund.
@@ -103,6 +114,8 @@ const REMOVED_IN_APP = [
 
 class Abort extends Error {}
 
+const redact = makeRedactor([...RUNTIME_ENV, ...MIGRATOR_ENV].map((name) => process.env[name]));
+
 const registry = createContainerRegistry(async (name) => {
   const result = await docker(['rm', '-f', name]);
   // „No such container“ heißt: schon weg (etwa durch --rm). Alles andere ist ein Rest.
@@ -130,11 +143,16 @@ function assertNotInterrupted() {
   if (registry.stopped()) throw new Abort('von außen abgebrochen.');
 }
 
+/** @param {string} name */
 function track(name) {
   assertNotInterrupted();
   registry.track(name);
 }
 
+/**
+ * @param {unknown} value
+ * @param {string} what
+ */
 function assertReference(value, what) {
   try {
     return checkReference(value, what);
@@ -143,6 +161,10 @@ function assertReference(value, what) {
   }
 }
 
+/**
+ * @param {string[]} argv
+ * @returns {{ image: string, target: Target, network: string | undefined }}
+ */
 function parseArgs(argv) {
   const [image, target, ...rest] = argv;
   if (image === undefined || target === undefined) {
@@ -155,27 +177,46 @@ function parseArgs(argv) {
   else if (rest.length !== 0) throw new Abort('Unbekannte Option. Erlaubt: --network <netz>.');
   if (target === 'backup' && network !== undefined)
     throw new Abort('--network gilt nicht für das Ziel backup: Seine Container laufen ohne Netz.');
-  return { image: assertReference(image, 'image'), target, network };
+  return {
+    image: assertReference(image, 'image'),
+    target: /** @type {Target} */ (target),
+    network,
+  };
 }
 
+/**
+ * @param {string} text
+ * @param {number} [lines]
+ */
 function tail(text, lines = 20) {
   return text.trimEnd().split('\n').slice(-lines).join('\n');
 }
 
+/**
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string[]} names
+ */
 function requireEnv(env, names) {
   const missing = names.filter((name) => (env[name] ?? '') === '');
   if (missing.length > 0) throw new Abort(`Umgebung unvollständig (fehlt: ${missing.join(', ')}).`);
 }
 
+/** @param {string[]} names */
 function envFlags(names) {
   // `-e NAME` ohne Wert: Docker übernimmt den Wert aus der eigenen Umgebung, er steht nie in der Befehlszeile.
   return names.flatMap((name) => ['-e', name]);
 }
 
+/** @param {string | undefined} network */
 function networkFlags(network) {
   return network === undefined ? [] : ['--network', network];
 }
 
+/**
+ * @param {string[]} list
+ * @param {string} anchor
+ * @param {string} what
+ */
 function anchored(list, anchor, what) {
   try {
     requireAnchor(list, anchor, what);
@@ -185,13 +226,28 @@ function anchored(list, anchor, what) {
 }
 
 // Ein Container je Aufruf, mit Namen und gemerkt, damit er auch bei Frist oder Abbruch entfernt wird.
+/**
+ * @param {string[]} options
+ * @param {string} image
+ * @param {string[]} command
+ * @param {{ timeoutMs?: number }} [limits]
+ * @returns {Promise<DockerResult>}
+ */
 async function runOnce(options, image, command, { timeoutMs = 120_000 } = {}) {
   const name = registry.newName();
   track(name);
   try {
-    return await docker(['run', '--rm', '--name', name, ...options, image, ...command], {
-      timeoutMs,
-    });
+    // Ein Container lädt nie selbst ein Image nach: Das tut loadBaseImage, mit Wiederholung und Grund.
+    const result = await docker(
+      ['run', '--rm', '--pull', 'never', '--name', name, ...options, image, ...command],
+      { timeoutMs },
+    );
+    if (result.code === CONTAINER_NOT_STARTED) {
+      throw new Abort(
+        `Docker hat den Container nicht gestartet: ${redact(failureReason(result))}\n${NOT_STARTED_NEXT}`,
+      );
+    }
+    return result;
   } finally {
     await cleanUp();
   }
@@ -202,6 +258,13 @@ async function runOnce(options, image, command, { timeoutMs = 120_000 } = {}) {
 // `allowDenied` gilt find mit Exit-Code 1 deshalb als gelungen, wenn jede Fehlerzeile nur das meldet.
 const DENIED = /^find: .*: Permission denied$/;
 
+/**
+ * @param {string} what
+ * @param {string[]} options
+ * @param {string} image
+ * @param {string[]} command
+ * @param {{ okCodes?: (number | null)[], timeoutMs?: number, allowDenied?: boolean }} [rules]
+ */
 async function search(
   what,
   options,
@@ -220,14 +283,27 @@ async function search(
   return result.stdout;
 }
 
+/**
+ * @param {string} text
+ * @param {string} [separator]
+ */
 const records = (text, separator = '\0') => text.split(separator).filter((r) => r !== '');
 
+/**
+ * @param {Report} report
+ * @param {string} label
+ * @param {string[]} paths
+ */
 function reportPaths(report, label, paths) {
   for (const path of paths.slice(0, MAX_LISTED)) report.fail(`${label}: ${path}`);
   if (paths.length > MAX_LISTED)
     report.fail(`… und ${paths.length - MAX_LISTED} weitere (${label})`);
 }
 
+/**
+ * @param {string} image
+ * @returns {Promise<ImageConfig>}
+ */
 async function preflight(image) {
   let server;
   try {
@@ -253,6 +329,7 @@ const CONFIG_PASSED = {
     'Einstellungen: Nutzer postgres, Arbeitsordner /app, Einstieg und Befehl des Sicherungsprogramms, keine Zugangs-Variablen, kein ONBUILD; vom Basis-Image nur Freigabe 5432/tcp und Volume des Datenverzeichnisses',
 };
 
+/** @param {Target} target */
 function baseImage(target) {
   try {
     return baseImageFromDockerfile(
@@ -264,27 +341,36 @@ function baseImage(target) {
   }
 }
 
+/** @param {string} image */
 async function historySteps(image) {
   const history = await docker(['history', '--no-trunc', '--format', '{{.CreatedBy}}', image]);
   if (history.code !== 0) throw new Abort('Bau-Verlauf: Abfrage gescheitert.');
   return records(history.stdout, '\n').map((line) => line.trim());
 }
 
-// `docker history` liest nur, was lokal liegt: Das Basis-Image wird bei Bedarf nach Digest geholt.
-async function ensurePulled(reference) {
-  const present = await docker(['image', 'inspect', '--format', '{{.Id}}', reference]);
-  if (present.code === 0) return;
-  const pulled = await docker(['pull', '--quiet', reference], { timeoutMs: 600_000 });
-  if (pulled.code !== 0) throw new Abort('Basis-Image: Laden gescheitert.');
+// `docker history` und ein Container lesen nur, was lokal liegt: Das Basis-Image wird vorher nach Digest geholt.
+/** @param {Target} target */
+async function loadBaseImage(target) {
+  const base = baseImage(target);
+  const pulled = await ensurePulled(base, {
+    docker,
+    sleep: delay,
+    note: (text) => console.error(text),
+    beforeAttempt: assertNotInterrupted,
+  });
+  if (!pulled.ok) throw new Abort(pulled.reason);
+  return base;
 }
 
 // Im Ziel backup nur die eigenen Schritte über dem PostGIS-Image; dessen Verlauf ist nicht unser Bau.
+/**
+ * @param {string} image
+ * @param {Target} target
+ */
 async function ownHistorySteps(image, target) {
   const steps = await historySteps(image);
   if (target !== 'backup') return steps;
-  const base = baseImage(target);
-  await ensurePulled(base);
-  const baseSteps = await historySteps(base);
+  const baseSteps = await historySteps(await loadBaseImage(target));
   try {
     return historyAboveBase(steps, baseSteps);
   } catch (error) {
@@ -292,6 +378,12 @@ async function ownHistorySteps(image, target) {
   }
 }
 
+/**
+ * @param {Report} report
+ * @param {string} image
+ * @param {ImageConfig} config
+ * @param {Target} target
+ */
 async function checkConfigAndHistory(report, image, config, target) {
   const violations = checkImageConfig(config, target);
   for (const v of violations) report.fail(`Einstellung (${v.rule}): ${v.message}`);
@@ -315,6 +407,10 @@ async function checkConfigAndHistory(report, image, config, target) {
     );
 }
 
+/**
+ * @param {string} image
+ * @param {Target} target
+ */
 async function listApp(image, target) {
   // Als root, damit kein Ordner wegen fehlender Rechte aus der Liste fällt.
   const out = await search('Dateiliste', ['--user', '0', '--entrypoint', 'find'], image, [
@@ -333,6 +429,12 @@ async function listApp(image, target) {
   return paths;
 }
 
+/**
+ * @param {Report} report
+ * @param {string} image
+ * @param {Target} target
+ * @param {string[]} paths
+ */
 async function checkFiles(report, image, target, paths) {
   const forbidden = findForbiddenPaths(paths, target);
   reportPaths(report, 'Verbotene Datei', forbidden);
@@ -364,6 +466,10 @@ async function checkFiles(report, image, target, paths) {
   if (writable.length === 0) report.pass('Unter /app ist nichts für den Nutzer beschreibbar');
 }
 
+/**
+ * @param {string[]} entries
+ * @param {string} anchor
+ */
 function anchoredWritable(entries, anchor) {
   try {
     return writableFindings(entries, anchor);
@@ -376,7 +482,16 @@ function anchoredWritable(entries, anchor) {
 // schreiben; sonst könnte er etwa seinen eigenen Interpreter ersetzen. /app prüft checkFiles.
 // /run/lock (und /var/lock, der darauf zeigt) ist im Debian-Basis-Image wie /tmp für alle beschreibbar
 // (Sticky-Bit) — ein Ort für Sperrdateien, kein Programm.
-const WRITABLE_OUTSIDE_APP = ['/tmp', '/var/tmp', '/run/lock', '/var/lock', '/proc', '/sys', '/dev', '/app'];
+const WRITABLE_OUTSIDE_APP = [
+  '/tmp',
+  '/var/tmp',
+  '/run/lock',
+  '/var/lock',
+  '/proc',
+  '/sys',
+  '/dev',
+  '/app',
+];
 // Dazu je Ziel das Zuhause des Nutzers; im Sicherungs-Image der Sicherungsordner und die Ordner, die das
 // PostGIS-Basis-Image dem Nutzer postgres gibt (Zuhause samt Datenverzeichnis, Sockets, Einstellungen
 // und Protokoll eines Postgres, das hier nie läuft). Keiner liegt im Suchpfad für Programme.
@@ -397,6 +512,11 @@ const WRITABLE_PASSED = {
   backup: '/tmp, /var/tmp, /run/lock, /backups und den Postgres-Ordnern des Basis-Images',
 };
 
+/**
+ * @param {Report} report
+ * @param {string} image
+ * @param {Target} target
+ */
 async function checkWritableOutsideApp(report, image, target) {
   const pruned = [...WRITABLE_OUTSIDE_APP, ...WRITABLE_BY_TARGET[target]].flatMap((path, i) =>
     i === 0 ? ['-path', path] : ['-o', '-path', path],
@@ -436,6 +556,11 @@ async function checkWritableOutsideApp(report, image, target) {
     );
 }
 
+/**
+ * @param {Report} report
+ * @param {string} image
+ * @param {Target} target
+ */
 async function checkKeyMaterial(report, image, target) {
   // grep -c meldet jede durchsuchte Datei mit ihrer Trefferzahl; Exit-Code 1 heißt „kein Treffer“, 2 Fehler.
   const out = await search(
@@ -458,6 +583,10 @@ async function checkKeyMaterial(report, image, target) {
     );
 }
 
+/**
+ * @param {string} image
+ * @param {string} anchor
+ */
 async function listOutsideApp(image, anchor) {
   const out = await search(
     'Dateien außerhalb von /app',
@@ -501,6 +630,11 @@ async function listOutsideApp(image, anchor) {
   return entries;
 }
 
+/**
+ * @param {FileEntries} base
+ * @param {FileEntries} own
+ * @param {Target} target
+ */
 function changesOutsideApp(base, own, target) {
   if (target === 'backup') return outsideAppChanges(base, own, BACKUP_OUTSIDE_APP);
   const yarn = [...base.keys()]
@@ -510,9 +644,14 @@ function changesOutsideApp(base, own, target) {
   return diffOutsideApp(base, own, expected);
 }
 
+/**
+ * @param {Report} report
+ * @param {string} image
+ * @param {Target} target
+ */
 async function checkOutsideApp(report, image, target) {
   const anchor = target === 'backup' ? POSTGIS_ENTRYPOINT : NODE_BINARY;
-  const base = await listOutsideApp(baseImage(target), anchor);
+  const base = await listOutsideApp(await loadBaseImage(target), anchor);
   const own = await listOutsideApp(image, anchor);
   const changes = changesOutsideApp(base, own, target);
   reportPaths(
@@ -528,6 +667,10 @@ async function checkOutsideApp(report, image, target) {
     );
 }
 
+/**
+ * @param {Report} report
+ * @param {string} image
+ */
 async function checkNoPackageManager(report, image) {
   const out = await search('Paketmanager', ['--user', '0', '--entrypoint', 'find'], image, [
     '/usr/local/bin',
@@ -547,6 +690,11 @@ async function checkNoPackageManager(report, image) {
     report.pass('Kein Paketmanager (npm, npx, yarn, pnpm, corepack) im Image');
 }
 
+/**
+ * @param {Report} report
+ * @param {string} image
+ * @param {string[]} paths
+ */
 async function checkJournal(report, image, paths) {
   const out = await search('Migrations-Journal', ['--entrypoint', 'cat'], image, [JOURNAL]);
   let unjournaled;
@@ -564,104 +712,11 @@ async function checkJournal(report, image, paths) {
   if (missing.length === 0) report.pass('Jede Migration des Journals liegt im Image');
 }
 
-// Fehlstarts je Ziel: Umgebung, Feldnamen, die die Ausgabe nennen muss, und Befehl beim Start (ohne
-// Angabe der des Images).
-function failedStartCases(target, marker) {
-  if (target === 'backup') return backupFailedStartCases(marker);
-  return [
-    { label: 'leere Umgebung', env: [], expect: ['PGHOST', 'FLOVU_APP_PASSWORD'] },
-    {
-      label: 'ungültige Server-Felder',
-      env: [`FLOVU_PORT=${marker}`, `FLOVU_LOG_LEVEL=${marker}`],
-      expect: ['FLOVU_PORT', 'FLOVU_LOG_LEVEL'],
-    },
-    {
-      label: 'ungültige Datenbank-Felder',
-      env: [`PGPORT=${marker}`, `FLOVU_APP_PASSWORD=${marker}`],
-      expect: ['PGPORT', 'PGHOST'],
-    },
-    ...(target === 'app' ? operatorCommandFailedStartCases(marker) : []),
-  ];
-}
-
-// Der Konto-Befehl des Betreiber-Bereichs liegt im Programm-Image (ADR 0071 Punkt 7). Lädt er dort, prüft er seine
-// Umgebung vor jedem Zugriff und nennt nur Feldnamen; so belegt der Fehlstart, dass er samt allem, was er lädt, im
-// Image liegt.
-const OPERATOR_COMMAND = [
-  'node',
-  '--import',
-  './apps/api/demo/enable-ts.mjs',
-  'apps/api/ops/operator-account.ts',
-  'status',
-  '--login',
-  'pruef-konto',
-];
-
-function operatorCommandFailedStartCases(marker) {
-  return [
-    {
-      label: 'Konto-Befehl, leere Umgebung',
-      env: [],
-      command: OPERATOR_COMMAND,
-      expect: ['PGHOST', 'FLOVU_OPERATOR_USER', 'FLOVU_OPERATOR_PASSWORD'],
-    },
-    {
-      label: 'Konto-Befehl, ungültiger Schlüssel des zweiten Faktors',
-      env: [
-        'PGHOST=db',
-        'PGPORT=5432',
-        'PGDATABASE=fluvo',
-        'FLOVU_OPERATOR_USER=fluvo_operator',
-        `FLOVU_OPERATOR_PASSWORD=${marker}`,
-        `FLOVU_OPERATOR_TOTP_KEY=${marker}`,
-      ],
-      command: OPERATOR_COMMAND,
-      expect: ['FLOVU_OPERATOR_TOTP_KEY'],
-    },
-  ];
-}
-
-// Das Sicherungsprogramm prüft seine Umgebung beim Start (apps/backup/src/config.ts) und nennt je
-// Problem nur Namen und Regel. Auch ein gültiger Wert (Passwort, Zugangsschlüssel) erscheint nie.
-function backupFailedStartCases(marker) {
-  return [
-    {
-      label: 'leere Umgebung, Zeitplan',
-      env: [],
-      expect: [
-        'FLOVU_BACKUP_DB_HOST',
-        'FLOVU_BACKUP_DB_PASSWORD',
-        'FLOVU_BACKUP_AGE_RECIPIENT',
-        'FLOVU_BACKUP_STORAGE',
-      ],
-    },
-    {
-      label: 'leere Umgebung, Sicherung vor einem Deploy',
-      env: [],
-      command: ['once'],
-      expect: ['FLOVU_BACKUP_DB_HOST', 'FLOVU_BACKUP_PROBE_PASSWORD'],
-    },
-    {
-      label: 'ungültige Felder',
-      env: [
-        `FLOVU_BACKUP_DB_PORT=${marker}`,
-        `FLOVU_BACKUP_AGE_RECIPIENT=${marker}`,
-        `FLOVU_BACKUP_HEARTBEAT_URL=${marker}`,
-      ],
-      expect: ['FLOVU_BACKUP_DB_PORT', 'FLOVU_BACKUP_AGE_RECIPIENT', 'FLOVU_BACKUP_HEARTBEAT_URL'],
-    },
-    {
-      label: 'gültige Geheimnisse, übrige Felder fehlen',
-      env: [
-        `FLOVU_BACKUP_DB_PASSWORD=${marker}`,
-        `FLOVU_BACKUP_PROBE_PASSWORD=${marker}`,
-        `FLOVU_BACKUP_S3_SECRET_ACCESS_KEY=${marker}`,
-      ],
-      expect: ['FLOVU_BACKUP_DB_HOST', 'FLOVU_BACKUP_PROBE_HOST'],
-    },
-  ];
-}
-
+/**
+ * @param {Report} report
+ * @param {string} image
+ * @param {Target} target
+ */
 async function checkFailedStart(report, image, target) {
   const marker = `kontrollwert-${randomBytes(8).toString('hex')}`;
   for (const c of failedStartCases(target, marker)) {
@@ -691,6 +746,10 @@ const VOICE_AGENT_COMMANDS = [
   ['apps/api/ops/restore-voice-agent.ts', 'Aufruf: pnpm voice:restore-agent'],
 ];
 
+/**
+ * @param {Report} report
+ * @param {string} image
+ */
 async function checkVoiceAgentCommands(report, image) {
   for (const [entry, usage] of VOICE_AGENT_COMMANDS) {
     const run = await runOnce(
@@ -704,12 +763,18 @@ async function checkVoiceAgentCommands(report, image) {
   }
 }
 
+/** @param {string} name */
 async function isRunning(name) {
   const state = await docker(['inspect', '--format', '{{.State.Running}}', name]);
   return state.code === 0 && state.stdout.trim() === 'true';
 }
 
-async function checkHealthAndStop(report, image, network, redact) {
+/**
+ * @param {Report} report
+ * @param {string} image
+ * @param {string | undefined} network
+ */
+async function checkHealthAndStop(report, image, network) {
   const name = registry.newName();
   track(name);
   const startedAt = Date.now();
@@ -717,6 +782,9 @@ async function checkHealthAndStop(report, image, network, redact) {
     const started = await docker([
       'run',
       '-d',
+      // Wie runOnce: Das Image liegt hier, preflight hat es abgefragt.
+      '--pull',
+      'never',
       '--name',
       name,
       ...networkFlags(network),
@@ -775,7 +843,12 @@ async function checkHealthAndStop(report, image, network, redact) {
   }
 }
 
-async function checkOps(report, image, network, redact) {
+/**
+ * @param {Report} report
+ * @param {string} image
+ * @param {string | undefined} network
+ */
+async function checkOps(report, image, network) {
   const who = await runOnce(['--network', 'none', '--entrypoint', 'id'], image, ['-u']);
   if (who.code === 0 && /^[0-9]+$/.test(who.stdout.trim()) && who.stdout.trim() !== '0')
     report.pass(`Nutzer ohne Root (uid ${who.stdout.trim()})`);
@@ -796,6 +869,7 @@ async function checkOps(report, image, network, redact) {
 }
 
 let failures = 0;
+/** @type {Report} */
 const report = {
   pass: (text) => process.stdout.write(`ok    ${text}\n`),
   fail: (text) => {
@@ -805,6 +879,7 @@ const report = {
 };
 
 // Das Sicherungs-Image braucht für seine Prüfung keine Datenbank, keine Umgebung und kein Netz.
+/** @param {string} image */
 async function checkBackup(image) {
   const config = await preflight(image);
   await checkConfigAndHistory(report, image, config, 'backup');
@@ -817,13 +892,17 @@ async function checkBackup(image) {
   await checkFailedStart(report, image, 'backup');
 }
 
+/**
+ * @param {string} image
+ * @param {Target} target
+ * @param {string | undefined} network
+ */
 async function main(image, target, network) {
   if (target === 'backup') return checkBackup(image);
   requireEnv(process.env, target === 'app' ? RUNTIME_ENV : MIGRATOR_ENV);
   // Vor dem ersten Container: Diese Prüfung migriert und schreibt.
   const guard = checkThrowawayDatabase(process.env);
   if (!guard.ok) throw new Abort(guard.reason);
-  const redact = makeRedactor([...RUNTIME_ENV, ...MIGRATOR_ENV].map((name) => process.env[name]));
 
   const config = await preflight(image);
   await checkConfigAndHistory(report, image, config, target);
@@ -836,13 +915,14 @@ async function main(image, target, network) {
     await checkNoPackageManager(report, image);
     await checkFailedStart(report, image, target);
     await checkVoiceAgentCommands(report, image);
-    await checkHealthAndStop(report, image, network, redact);
+    await checkHealthAndStop(report, image, network);
   } else {
     await checkJournal(report, image, paths);
-    await checkOps(report, image, network, redact);
+    await checkOps(report, image, network);
   }
 }
 
+/** @param {Partial<NodeJS.ErrnoException> | undefined} error */
 function describeError(error) {
   // Eigene Abbrüche tragen eine verständliche Meldung; Unerwartetes nur mit Fehlertyp und Code.
   if (error instanceof Abort) return error.message;

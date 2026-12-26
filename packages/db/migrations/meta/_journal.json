@@ -533,6 +533,13 @@
       "when": 1798226746995,
       "tag": "0075_operator_access_requested_and_owner_log",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798247200443,
+      "tag": "0076_evidence_append_only",
+      "breakpoints": true
     }
   ]
 }

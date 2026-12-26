@@ -17,6 +17,7 @@ import { tenants } from './tenants.js';
 // Ein Anruf der Telefon-KI je Restaurant: Beginn, Ende, Dauer, Ergebnis und die angelegte Bestellung. Bewusst ohne
 // Rufnummer und ohne Transkript (Regel 8). Die Anruf-ID des Anbieters ist global eindeutig: Ein zweites Ereignis zum
 // selben Anruf aendert dieselbe Zeile, und eine Anruf-ID eines anderen Restaurants laesst sich nicht uebernehmen.
+// Nach dem Ende stehen Beginn, Ende und Dauer fest; nur Fehlendes laesst sich einmal nachtragen (Trigger, Migration 0076).
 export const voiceCalls = pgTable(
   'voice_calls',
   {

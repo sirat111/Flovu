@@ -1,6 +1,11 @@
-import { RETELL_TEMPLATE_VERSION } from '@fluvo/module-voice';
+import {
+  buildFallbackSetup,
+  RETELL_FALLBACK_TEMPLATE_VERSION,
+  RETELL_TEMPLATE_VERSION,
+} from '@fluvo/module-voice';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { fallbackSpecWith } from './helpers/retell-fallback-setup.js';
 import { generated } from './helpers/retell-setup.js';
 
 // Der Abgleich mit Retell vergleicht nur den Fingerabdruck der Spezifikation, und darin steht von der Vorlage allein ihre
@@ -21,6 +26,12 @@ const FROZEN: Readonly<Record<number, { readonly sha256: string; readonly bytes:
   12: { sha256: '36f24a328dc8b7054974d97615842bd2f7a951cf3dfe9713d514f29f23cfcfce', bytes: 68004 },
 };
 
+// Der Notfall-Agent hat eine eigene Vorlage mit eigener Version.
+const FROZEN_FALLBACK: typeof FROZEN = {
+  1: { sha256: 'b661063f6767733fb1595f7805664eb9a542511b1fafc40c606256fc9a61e122', bytes: 2021 },
+  2: { sha256: '70bb871252089512d7011b4bfd7b8555db768265b4426c6c9ae9084ce0dc86cb', bytes: 1968 },
+};
+
 const fingerprint = (setup: unknown) => {
   const json = JSON.stringify(setup);
   return {
@@ -38,5 +49,13 @@ describe('the Retell template is frozen per version', () => {
         'Whoever changes the template raises TEMPLATE_VERSION; the sync then updates the agent at Retell. ' +
         'Then record the new fingerprint here under the new version.',
     ).toEqual(FROZEN[RETELL_TEMPLATE_VERSION]);
+  });
+
+  it('so does the setup of the fallback agent', () => {
+    expect(
+      fingerprint(buildFallbackSetup(fallbackSpecWith())),
+      `The fallback template changed under FALLBACK_TEMPLATE_VERSION ${String(RETELL_FALLBACK_TEMPLATE_VERSION)}. ` +
+        'Whoever changes it raises that version and records the new fingerprint here.',
+    ).toEqual(FROZEN_FALLBACK[RETELL_FALLBACK_TEMPLATE_VERSION]);
   });
 });

@@ -39,7 +39,7 @@ Status-Namen englisch wie im Code (`received`, `in_kitchen`, …), deutsche Beze
 
 ## 3. Kontext- und Datenfluss (`kontext-datenfluss.md`)
 
-Entspricht Advansure Kap. 2.5. `flowchart`: flovu in der Mitte, außen Menschen und Fremdsysteme (Voice-Plattform, LLM, Zahlungsanbieter, TSE, Drucker, Geocoder, E-Mail, Hosting, Sentry).
+Entspricht Advansure Kap. 2.5. `flowchart`: flovu in der Mitte, außen Menschen und Fremdsysteme (Voice-Plattform, LLM, Zahlungsanbieter, TSE, Drucker, Geocoder, E-Mail, Hosting, Wächter-Dienst für Fehler-Meldungen nach ADR 0060).
 
 Dazu die **Datenfluss-Tabelle** — sie ist zugleich Grundlage für Verarbeitungsverzeichnis, AVV und DSFA:
 

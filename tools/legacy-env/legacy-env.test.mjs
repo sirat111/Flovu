@@ -28,7 +28,8 @@ const OLD_NAMES_ALLOWED = new Map([
   ['.claude/hooks/pre-bash-guard.mjs', new Set(['FLUVO_BACKUP_DIR'])],
 ]);
 
-const SCANNED = /(\.(ts|tsx|mts|mjs|cjs|js|json|ya?ml|sh|conf|env)|(^|\/)Dockerfile|(^|\/)\.env\.example)$/;
+const SCANNED =
+  /(\.(ts|tsx|mts|mjs|cjs|js|json|ya?ml|sh|conf|env)|(^|\/)Dockerfile|(^|\/)\.env\.example)$/;
 const NOT_SCANNED = [
   /^docs\//,
   /^packages\/db\/migrations\//,

@@ -11,6 +11,7 @@ import { keepFocusInside } from '../focus-trap';
 import { PrinterIcon } from '../icons';
 import { useHeldBackSignal } from '../new-order/use-sheet-history';
 import { formatCents } from '../orders/format';
+import { SheetAccessEnd } from '../operator/SheetAccessEnd';
 import { SheetLiveNote } from '../live/SheetLiveNote';
 import {
   BlockedLine,
@@ -249,6 +250,7 @@ function Title({ id, notice }: { readonly id: string; readonly notice: ReprintNo
         )}
       </h2>
       <SheetLiveNote headingRef={headingRef} />
+      <SheetAccessEnd />
     </>
   );
 }

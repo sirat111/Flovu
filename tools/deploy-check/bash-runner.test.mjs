@@ -21,15 +21,24 @@ describe('bashRunner', () => {
 
   // Eine Warnung auf stderr vor der letzten Zeile auf stdout: Über zwei Leitungen käme sie manchmal danach an.
   it('keeps the order in which a script writes to stderr and stdout, as on a terminal', async () => {
-    const { code, output } = await run(['for i in {1..300}; do echo "warn $i" >&2; echo "line $i"; done', 'exit 3']);
+    const { code, output } = await run([
+      'for i in {1..300}; do echo "warn $i" >&2; echo "line $i"; done',
+      'exit 3',
+    ]);
 
     expect(code).toBe(3);
-    const expected = Array.from({ length: 300 }, (_, index) => [`warn ${index + 1}`, `line ${index + 1}`]).flat();
+    const expected = Array.from({ length: 300 }, (_, index) => [
+      `warn ${index + 1}`,
+      `line ${index + 1}`,
+    ]).flat();
     expect(output.trimEnd().split('\n')).toEqual(expected);
   });
 
   it('leaves the programs a script starts alone: what they send to stderr stays out of a captured value', async () => {
-    const { output } = await run(['value="$(bash -c \'echo hidden >&2; echo seen\' 2>/dev/null)"', 'echo "[$value]"']);
+    const { output } = await run([
+      'value="$(bash -c \'echo hidden >&2; echo seen\' 2>/dev/null)"',
+      'echo "[$value]"',
+    ]);
     expect(output).toBe('[seen]\n');
   });
 });

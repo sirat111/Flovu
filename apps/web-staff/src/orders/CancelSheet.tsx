@@ -6,6 +6,7 @@ import {
 } from '@fluvo/schemas';
 import { keepFocusInside } from '../focus-trap';
 import { NoteIcon } from '../icons';
+import { useInputHold } from '../pwa/work-holds';
 import { SheetHead } from '../SheetHead';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
@@ -126,6 +127,7 @@ export function CancelSheet({
   const [note, setNote] = useState('');
   const text = endText(kind, target);
   const reason = kind === 'cancel' ? cancelReason : unpaidReason;
+  useInputHold(reason !== null);
   const whyText = blockedReason ?? (reason === null ? 'Erst einen Grund wählen.' : null);
   const address = detail?.customer?.address ?? null;
   const name = detail?.customer?.contact_name;

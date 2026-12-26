@@ -17,7 +17,13 @@ import {
   WINDOWS_LINE_END,
   withAllow,
 } from './deploy-script.test-support.mjs';
-import { ENV_VALUE_MARKER, envText, LEAK_MARKER, release, SECRET_MARKER } from './fake-server.test-support.mjs';
+import {
+  ENV_VALUE_MARKER,
+  envText,
+  LEAK_MARKER,
+  release,
+  SECRET_MARKER,
+} from './fake-server.test-support.mjs';
 import {
   ALLOW,
   ALLOW_ADDRESS,

@@ -14,7 +14,14 @@ afterEach(() => {
 });
 
 function git(repo, ...args) {
-  const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false'];
+  const identity = [
+    '-c',
+    'user.name=Test',
+    '-c',
+    'user.email=test@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+  ];
   const result = spawnSync('git', [...identity, ...args], { cwd: repo, encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
   return result.stdout.trim();
@@ -149,8 +156,17 @@ describe('number command', () => {
   it('gives callers at the same moment different numbers', async () => {
     const repo = repository();
     const other = worktree(repo, 'feat-other');
-    const answers = await Promise.all([repo, other, repo, other, repo, other].map((dir) => run(dir, 'ap')));
-    expect(answers.map(({ number }) => number).toSorted()).toEqual(['AP-011', 'AP-012', 'AP-013', 'AP-014', 'AP-015', 'AP-016']);
+    const answers = await Promise.all(
+      [repo, other, repo, other, repo, other].map((dir) => run(dir, 'ap')),
+    );
+    expect(answers.map(({ number }) => number).toSorted()).toEqual([
+      'AP-011',
+      'AP-012',
+      'AP-013',
+      'AP-014',
+      'AP-015',
+      'AP-016',
+    ]);
   });
 
   it('warns that a migration number has a gap below it, and where the missing one is', async () => {

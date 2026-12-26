@@ -74,8 +74,16 @@ describe('duplicateNumbers', () => {
         'packages/db/migrations/0069_three.sql',
       ]),
     ).toEqual([
-      { kind: 'ap', number: 'AP-205', files: ['docs/arbeitspakete/AP-205-eins.md', 'docs/arbeitspakete/AP-205-zwei.md'] },
-      { kind: 'adr', number: '0070', files: ['docs/decisions/0070-eins.md', 'docs/archiv/design/decisions/0070-zwei.md'] },
+      {
+        kind: 'ap',
+        number: 'AP-205',
+        files: ['docs/arbeitspakete/AP-205-eins.md', 'docs/arbeitspakete/AP-205-zwei.md'],
+      },
+      {
+        kind: 'adr',
+        number: '0070',
+        files: ['docs/decisions/0070-eins.md', 'docs/archiv/design/decisions/0070-zwei.md'],
+      },
       {
         kind: 'migration',
         number: '0068',

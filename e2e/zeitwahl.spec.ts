@@ -431,7 +431,7 @@ test.describe('Annahme · Zeitwahl in der Bestellung von Hand', () => {
       await rows
         .first()
         .getByRole('button', { name: /^Quittieren/ })
-        .click();
+        .press('Enter');
       const exact = new RegExp(`^${number}$`);
       await expect(
         ackLane.locator('li.row', { has: page.locator('.row__no', { hasText: exact }) }),
@@ -509,7 +509,8 @@ test.describe('Annahme · Zeitwahl in der Bestellung von Hand', () => {
       const sheet = page.getByRole('dialog', { name: 'Abholzeit ändern' });
       await expect(sheet.getByRole('button', { pressed: true })).toBeVisible();
       await expectNoAxeViolations(page);
-      await sheet.getByRole('button', { name: 'Zurück' }).click();
+      // Taste statt Tipp: „Schließen“ folgt sofort (Tipp-Schutz).
+      await sheet.getByRole('button', { name: 'Zurück' }).press('Enter');
       await page
         .getByRole('dialog', { name: `Bestellung ${duration}` })
         .getByRole('button', { name: 'Schließen' })

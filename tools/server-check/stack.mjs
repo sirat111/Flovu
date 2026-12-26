@@ -18,7 +18,7 @@
 // Geheimnisse liegen nur im Temp-Ordner und in den Containern, nie im Repo, nie in der Ausgabe. Benannte
 // Volumes entstehen keine (Override-Datei); abgeräumt werden Container, Netze und der Temp-Ordner — immer,
 // auch bei Abbruch.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
   chmodSync,
@@ -37,6 +37,14 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { docker, withoutDockerOverrides } from '../image-check/docker.mjs';
+import { checkOperatorAllowList } from './operator-allow-check.mjs';
+import {
+  OUTSIDE,
+  outsideConnect,
+  outsideStatus,
+  removeOutside,
+  setUpOutside,
+} from './outside-sender.mjs';
 import { postgisImageFromDockerfile, SERVER_NETWORKS } from './server-check.mjs';
 import {
   ageRecipientFrom,
@@ -57,6 +65,7 @@ import {
   throwawayTotpKey,
   withProxyDynamicDir,
 } from './stack-plan.mjs';
+import { HOST, httpsGet, OPERATOR_HOST, POLL_MS, SPOOFED } from './stack-requests.mjs';
 import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
@@ -72,21 +81,13 @@ const IMAGES = {
 };
 const MIGRATE = ['node', '--import', './apps/api/demo/enable-ts.mjs', 'apps/api/ops/migrate.ts'];
 
-// Erkennbar erfundene Adressen im Netz public für den Absender-Container; die Absender-Angabe ist gefälscht.
+// Erkennbar erfundene Adressen im Netz public für den Absender-Container.
 const CLIENT_V4 = '10.157.0.50';
 const CLIENT_V6 = 'fd57:157::50';
-const SPOOFED = '203.0.113.66';
-// Rechnername der Wegwerf-Aufstellung (FLOVU_PUBLIC_HOST). Unter `.localhost` erfunden: Browser leiten ihn
-// auf den eigenen Rechner, so ist die Vorführung (`--serve`) ohne Eintrag in der hosts-Datei erreichbar.
-const HOST = 'app.fluvo-check.localhost';
-// Eigener Name des Betreiber-Bereichs (FLOVU_OPERATOR_HOST, ADR 0071 Punkt 1). Nicht unter `.localhost`: Das
-// Programm-Image läuft als Produktion und lehnt einen lokalen Betreiber-Namen dort ab.
-const OPERATOR_HOST = 'betrieb.fluvo-check.test';
 const HTTPS_TARGET_PORT = 8443;
 
 const BUILD_TIMEOUT_MS = 1_800_000;
 const UP_TIMEOUT_S = 300;
-const POLL_MS = 1_000;
 
 const args = new Set(process.argv.slice(2));
 const SERVE = args.has('--serve');
@@ -231,9 +232,7 @@ async function setUp(postgis) {
   const secrets = throwawaySecrets(randomBytes);
   const totpKey = throwawayTotpKey(randomBytes);
   secretValues = { ...secrets, totpKey };
-  for (const [file, text] of Object.entries(
-    secretFiles(secrets, await ageRecipient(), totpKey),
-  )) {
+  for (const [file, text] of Object.entries(secretFiles(secrets, await ageRecipient(), totpKey))) {
     writeFileSync(join(secretsDir, file), text, { mode: 0o600 });
   }
 
@@ -250,7 +249,9 @@ async function setUp(postgis) {
     FLOVU_OPERATOR_HOST: OPERATOR_HOST,
   });
 
-  const base = JSON.parse((await compose(['--profile', 'ops', 'config', '--format', 'json'])).stdout);
+  const base = JSON.parse(
+    (await compose(['--profile', 'ops', 'config', '--format', 'json'])).stdout,
+  );
   const persist = {};
   if (RESTART_DOCKER) {
     // Vorgemerkt vor dem Anlegen: auch ein halb angelegter Ordner wird wieder entfernt.
@@ -291,37 +292,6 @@ async function inspectState(id) {
   const out = await run(['inspect', '-f', '{{json .State}}|{{.RestartCount}}', id]);
   const [json, restarts] = out.stdout.trim().split('|');
   return { ...JSON.parse(json), restarts: Number(restarts) };
-}
-
-function httpsGet(
-  host,
-  port,
-  { agent, family, hostHeader = HOST, servername, path = '/api/health' } = {},
-) {
-  return new Promise((resolve) => {
-    const request = https.request(
-      {
-        host,
-        port,
-        path,
-        // Der Türsteher zeigt ohne Domain sein eigenes Zertifikat; geprüft wird hier der Weg, nicht TLS.
-        rejectUnauthorized: false,
-        headers: { host: hostHeader, 'x-forwarded-for': SPOOFED },
-        timeout: 10_000,
-        // Ohne Angabe nimmt Node den Namen aus der Host-Kopfzeile (SNI); '' schickt keinen.
-        ...(servername === undefined ? {} : { servername }),
-        ...(agent === undefined ? {} : { agent }),
-        ...(family === undefined ? {} : { family }),
-      },
-      (response) => {
-        response.resume();
-        response.on('end', () => resolve(response.statusCode ?? 0));
-      },
-    );
-    request.on('timeout', () => request.destroy());
-    request.on('error', () => resolve(0));
-    request.end();
-  });
 }
 
 async function proxyRemotes() {
@@ -393,9 +363,11 @@ async function checkDomainBinding(httpsPort) {
     hostHeader: 'other.fluvo-check.localhost',
     servername: HOST,
   });
-  if (foreignHost !== 404) findings.push(`fremder Rechnername: Status ${foreignHost}, erwartet 404`);
+  if (foreignHost !== 404)
+    findings.push(`fremder Rechnername: Status ${foreignHost}, erwartet 404`);
   const noSni = await httpsGet('127.0.0.1', httpsPort, { servername: '' });
-  if (noSni !== 0) findings.push(`ohne SNI: Status ${noSni}, erwartet Abbruch beim Verbindungsaufbau`);
+  if (noSni !== 0)
+    findings.push(`ohne SNI: Status ${noSni}, erwartet Abbruch beim Verbindungsaufbau`);
   const foreignSni = await httpsGet('127.0.0.1', httpsPort, {
     servername: 'other.fluvo-check.localhost',
   });
@@ -430,89 +402,23 @@ async function checkOperatorRoutes(httpsPort) {
   return findings;
 }
 
-// Erlaubnisliste des Betreiber-Namens am echten Türsteher (ADR 0071 Nachtrag 2026-12-11). Je Fall entsteht nur der
-// Türsteher neu, mit einem anderen Wert für FLOVU_OPERATOR_ALLOW direkt an Compose, an den Skripten vorbei; Adressen aus
-// den Bereichen für Dokumentation. Erwartet: Ein ungültiger, leerer oder mit Zeichen, die die YAML-Datei brechen könnten,
-// versehener Wert schließt nur den Betreiber-Namen („zu“: 403 oder 404, nie 200; fluvo antwortete auf `/` mit 200), eine
-// Liste ohne den Absender lehnt ab (403), eine Liste aus mehreren Einträgen wird zerlegt (200), und die
-// Restaurant-Adresse antwortet in jedem Fall. Ein Eintrag mit anderen Zeichen als denen einer CIDR ersetzt das Template
-// durch 255.255.255.255/32 (403); eine zeichengültige, aber ungültige CIDR verwirft Traefik samt Weg (404). Ob es
-// regexMatch im Template gibt, belegt erst dieser Schritt: Fehlt die Funktion, verwirft Traefik die ganze Datei, und die
-// Restaurant-Adresse fällt mit — der Schritt meldet genau das, mit dem gesehenen Status.
-const CLOSED = 'zu';
-const OPERATOR_ALLOW_CASES = [
-  { label: 'ungültige CIDR (Präfix 33)', value: '198.51.100.7/33', expected: CLOSED },
-  { label: 'leerer Wert', value: '', expected: CLOSED },
-  {
-    label: 'Anführungszeichen, Raute und Leerzeichen',
-    value: `198.51.100.7/32', "203.0.113.9/32" #x`,
-    expected: CLOSED,
-  },
-  { label: 'nur fremde Adressen', value: '198.51.100.7/32,2001:db8::/32', expected: 403 },
-  { label: 'mehrere Einträge, einer passt', value: '198.51.100.7/32,0.0.0.0/0,::/0', expected: 200 },
-];
-const matches = (status, expected) => (expected === CLOSED ? status === 403 || status === 404 : status === expected);
-const RESTAURANT_WAIT_MS = 60_000;
-
 async function recreateProxy(value) {
   const env = { ...state.composeEnv };
   if (value === undefined) delete env.FLOVU_OPERATOR_ALLOW;
   else env.FLOVU_OPERATOR_ALLOW = value;
   await compose(
-    ['up', '-d', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', String(UP_TIMEOUT_S), 'proxy'],
+    [
+      'up',
+      '-d',
+      '--no-deps',
+      '--force-recreate',
+      '--wait',
+      '--wait-timeout',
+      String(UP_TIMEOUT_S),
+      'proxy',
+    ],
     { env, timeoutMs: (UP_TIMEOUT_S + 30) * 1000 },
   );
-}
-
-// Der Türsteher liest alle Wege aus demselben Ordner auf einmal: Antwortet die Restaurant-Adresse, gilt auch der
-// Betreiber-Weg (oder sein Fehlen) schon.
-async function restaurantStatus(httpsPort) {
-  const deadline = Date.now() + RESTAURANT_WAIT_MS;
-  let status = 0;
-  while (Date.now() < deadline) {
-    status = await httpsGet('127.0.0.1', httpsPort);
-    if (status === 200) return status;
-    await delay(POLL_MS);
-  }
-  return status;
-}
-
-const operatorPageStatus = (httpsPort) =>
-  httpsGet('127.0.0.1', httpsPort, { hostHeader: OPERATOR_HOST, servername: OPERATOR_HOST, path: '/' });
-
-async function checkOperatorAllowList(httpsPort) {
-  const findings = [];
-  try {
-    for (const { label, value, expected } of OPERATOR_ALLOW_CASES) {
-      await recreateProxy(value);
-      const restaurant = await restaurantStatus(httpsPort);
-      if (restaurant !== 200) {
-        findings.push(
-          `${label}: Restaurant-Adresse /api/health Status ${restaurant}, erwartet 200 — der Wert traf mehr als den Betreiber-Namen`,
-        );
-        continue;
-      }
-      const operator = await operatorPageStatus(httpsPort);
-      const wanted = expected === CLOSED ? '403 oder 404 (zu)' : String(expected);
-      if (!matches(operator, expected)) {
-        const open = operator === 200 && expected !== 200 ? ' — der Betreiber-Name bleibt offen' : '';
-        findings.push(`${label}: Betreiber-Name / Status ${operator}, erwartet ${wanted}${open}`);
-      } else {
-        console.log(`…      ${label}: Betreiber-Name / Status ${operator}, Restaurant-Adresse 200`);
-      }
-    }
-  } finally {
-    // Zurück auf die Vorgabe ohne Zeile in server.env, auch nach einem Abbruch mittendrin.
-    await recreateProxy(undefined);
-  }
-  const restaurant = await restaurantStatus(httpsPort);
-  const operator = await operatorPageStatus(httpsPort);
-  if (restaurant !== 200 || operator !== 200) {
-    findings.push(
-      `ohne Zeile (Vorgabe): Restaurant-Adresse Status ${restaurant}, Betreiber-Name Status ${operator}, erwartet je 200`,
-    );
-  }
-  return findings;
 }
 
 // Die Startzeile des Programms über den Betreiber-Zugang (apps/api/src/operator/db-probe.ts): angenommen, nicht
@@ -722,89 +628,6 @@ async function checkClientAddresses() {
   return findings;
 }
 
-// Ein Absender von außerhalb von Docker, wie Verkehr aus dem Internet: eigener Netz-Namensraum, über ein
-// veth-Paar mit dem Rechner verbunden, Adressen aus dem Testbereich (198.18.0.0/15, ULA). Er trifft die
-// veröffentlichten Ports über eine Schnittstelle, die nicht zu Docker gehört — derselbe Weg wie eth0. Anfragen
-// vom Rechner selbst taugen dafür nicht: Docker schreibt deren Absender immer auf den Gateway des Netzes um.
-const OUTSIDE = {
-  namespace: 'fluvo-outside',
-  hostLink: 'fluvo-out-h',
-  nsLink: 'fluvo-out-n',
-  hostV4: '198.18.0.1',
-  clientV4: '198.18.0.2',
-  hostV6: 'fd18:157::1',
-  clientV6: 'fd18:157::2',
-};
-
-function sudo(args) {
-  return spawnSync('sudo', ['-n', ...args], { encoding: 'utf8', timeout: 30_000 });
-}
-
-function removeOutside() {
-  sudo(['ip', 'netns', 'del', OUTSIDE.namespace]);
-  sudo(['ip', 'link', 'del', OUTSIDE.hostLink]);
-}
-
-function setUpOutside() {
-  removeOutside();
-  const ns = (...args) => ['ip', 'netns', 'exec', OUTSIDE.namespace, ...args];
-  const steps = [
-    ['ip', 'netns', 'add', OUTSIDE.namespace],
-    ['ip', 'link', 'add', OUTSIDE.hostLink, 'type', 'veth', 'peer', 'name', OUTSIDE.nsLink],
-    ['ip', 'link', 'set', OUTSIDE.nsLink, 'netns', OUTSIDE.namespace],
-    ['ip', 'addr', 'add', `${OUTSIDE.hostV4}/24`, 'dev', OUTSIDE.hostLink],
-    ['ip', '-6', 'addr', 'add', `${OUTSIDE.hostV6}/64`, 'dev', OUTSIDE.hostLink, 'nodad'],
-    ['ip', 'link', 'set', OUTSIDE.hostLink, 'up'],
-    ns('ip', 'link', 'set', 'lo', 'up'),
-    ns('ip', 'addr', 'add', `${OUTSIDE.clientV4}/24`, 'dev', OUTSIDE.nsLink),
-    ns('ip', '-6', 'addr', 'add', `${OUTSIDE.clientV6}/64`, 'dev', OUTSIDE.nsLink, 'nodad'),
-    ns('ip', 'link', 'set', OUTSIDE.nsLink, 'up'),
-    ns('ip', 'route', 'add', 'default', 'via', OUTSIDE.hostV4),
-    ns('ip', '-6', 'route', 'add', 'default', 'via', OUTSIDE.hostV6),
-    ['sysctl', '-q', '-w', 'net.ipv6.conf.all.forwarding=1'],
-  ];
-  for (const step of steps) {
-    const result = sudo(step);
-    if (result.status !== 0) return `Absender von außen nicht einrichtbar (${step.slice(0, 3).join(' ')})`;
-  }
-  return undefined;
-}
-
-// Der Absender hält seine Verbindung offen, bis der Türsteher befragt ist: eine geschlossene Verbindung steht
-// nicht mehr in dessen Verbindungstabelle. Node vom Rechner, im Namensraum gestartet; endet von selbst.
-function outsideConnect(target, httpsPort) {
-  const script = [
-    "const https = require('node:https');",
-    'const agent = new https.Agent({ keepAlive: true });',
-    `const r = https.request({ host: '${target}', port: ${httpsPort}, path: '/api/health', agent, rejectUnauthorized: false, headers: { host: '${HOST}', 'x-forwarded-for': '${SPOOFED}' } }, (s) => { s.resume(); s.on('end', () => console.log('status ' + s.statusCode)); });`,
-    "r.on('error', () => console.log('status 0'));",
-    'r.end();',
-    'setTimeout(() => process.exit(0), 30000);',
-  ].join('\n');
-  const child = spawn(
-    'sudo',
-    ['-n', 'ip', 'netns', 'exec', OUTSIDE.namespace, process.execPath, '-e', script],
-    { stdio: ['ignore', 'pipe', 'ignore'] },
-  );
-  const status = new Promise((done) => {
-    let out = '';
-    const timer = setTimeout(() => done(0), 15_000);
-    child.stdout.on('data', (chunk) => {
-      out += chunk;
-      const match = /status (\d+)/.exec(out);
-      if (match !== null) {
-        clearTimeout(timer);
-        done(Number(match[1]));
-      }
-    });
-    child.on('exit', () => {
-      clearTimeout(timer);
-      done(0);
-    });
-  });
-  return { status, close: () => child.kill('SIGTERM') };
-}
-
 // Was bei 127.0.0.1 und ::1 ankommt, wird nur berichtet (Docker leitet Loopback ohne userland-proxy über den
 // Gateway des Netzes bzw. für IPv6 gar nicht weiter).
 async function checkHostAddresses(httpsPort) {
@@ -886,16 +709,19 @@ async function checkBackup() {
   return findings;
 }
 
-async function outsideStatus(httpsPort) {
-  const connection = outsideConnect(OUTSIDE.hostV4, httpsPort);
-  const status = await connection.status;
-  connection.close();
-  return status;
-}
-
 // Nur Name, Zustand und Neustart-Zähler: genug zur Fehlersuche, ohne Umgebung oder Protokoll-Inhalte.
 async function stackStates() {
-  const out = await run(['ps', '-a', '--filter', `label=com.docker.compose.project=${project}`, '--format', '{{.Names}} {{.Status}}'], { allowFail: true });
+  const out = await run(
+    [
+      'ps',
+      '-a',
+      '--filter',
+      `label=com.docker.compose.project=${project}`,
+      '--format',
+      '{{.Names}} {{.Status}}',
+    ],
+    { allowFail: true },
+  );
   return out.stdout.trim().split('\n').filter(Boolean);
 }
 
@@ -921,7 +747,8 @@ async function checkDockerRestart(httpsPort) {
           await delay(POLL_MS);
           status = await outsideStatus(httpsPort);
         }
-        if (status !== 200) findings.push(`/api/health von außen durch den Türsteher: Status ${status}`);
+        if (status !== 200)
+          findings.push(`/api/health von außen durch den Türsteher: Status ${status}`);
       } finally {
         removeOutside();
       }
@@ -939,22 +766,36 @@ async function checkDockerRestart(httpsPort) {
   }
   const backup = await inspectState(await containerId('backup'));
   if (!backup.Running) findings.push('Sicherung läuft nach Neustart des Docker-Dienstes nicht');
-  if (findings.length > 0) for (const line of await stackStates()) console.error(`  Zustand: ${line}`);
+  if (findings.length > 0)
+    for (const line of await stackStates()) console.error(`  Zustand: ${line}`);
   return findings;
 }
 
 // --- Ablauf ----------------------------------------------------------------------------------------
 
 async function cleanUp() {
-  for (const name of helpers)
-    await run(['rm', '-f', name], { allowFail: true }).catch(() => undefined);
+  // Bleibt etwas stehen, belegt es die festen Subnetze für den nächsten Lauf: melden, aber den eigentlichen Fehler des
+  // Laufs nicht verdecken.
+  for (const name of helpers) {
+    const removed = await run(['rm', '-f', name], { allowFail: true }).catch(() => undefined);
+    if (removed?.code !== 0) console.error(`Hinweis: Container ${name} von Hand entfernen.`);
+  }
   if (state.composeEnv !== undefined) {
-    await compose(['--profile', 'ops', 'down', '--remove-orphans', '--timeout', '10'], {
-      allowFail: true,
-    }).catch(() => undefined);
+    const down = await compose(
+      ['--profile', 'ops', 'down', '--remove-orphans', '--timeout', '10'],
+      {
+        allowFail: true,
+      },
+    ).catch(() => undefined);
+    if (down?.code !== 0) {
+      console.error(
+        `Hinweis: Abräumen des Projekts ${project} scheiterte; docker ps -a, docker network ls prüfen.`,
+      );
+    }
   }
   if (state.persistDir !== undefined) {
     const postgis = postgisImageFromDockerfile(readFileSync(join(ROOT, 'Dockerfile'), 'utf8'));
+    // Reste meldet das Entfernen des Temp-Ordners darunter.
     await asRootInTmp(postgis, ['rm', '-rf', `/work/${state.persistDir}`]).catch(() => undefined);
   }
   if (state.tmp !== undefined) {
@@ -963,7 +804,9 @@ async function cleanUp() {
     try {
       rmSync(state.tmp, { recursive: true, force: true });
     } catch (error) {
-      console.error(`Hinweis: Temp-Ordner ließ sich nicht ganz entfernen (${error.code ?? 'unbekannt'}).`);
+      console.error(
+        `Hinweis: Temp-Ordner ließ sich nicht ganz entfernen (${error.code ?? 'unbekannt'}).`,
+      );
     }
   }
 }
@@ -1040,7 +883,9 @@ try {
     checkClientAddresses(),
   );
   if (HOST_ADDRESSES)
-    await step('Absender von außerhalb von Docker (IPv4 und IPv6)', () => checkHostAddresses(httpsPort));
+    await step('Absender von außerhalb von Docker (IPv4 und IPv6)', () =>
+      checkHostAddresses(httpsPort),
+    );
   await step('Neustart nach Ende des Programm-Prozesses', () => checkRestartAfterExit(httpsPort));
   await step('Protokolle von app und proxy ohne Adressen und Geheimnisse', () =>
     checkLogs(secrets),
@@ -1049,7 +894,7 @@ try {
   await step('Sicherungslauf gelungen (Abzug, Probe)', () => checkBackup());
   await step(
     'Erlaubnisliste des Betreiber-Namens: ungültig, leer oder mit YAML-Zeichen zu (403/404), fremd 403, zerlegt 200, Restaurants antworten immer',
-    () => checkOperatorAllowList(httpsPort),
+    () => checkOperatorAllowList(httpsPort, recreateProxy),
   );
   await step('Türsteher startet auch, wenn das Programm vor ihm startet', () =>
     checkProxyStartsAfterApp(httpsPort),

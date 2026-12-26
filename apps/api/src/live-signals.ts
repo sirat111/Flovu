@@ -1,7 +1,7 @@
 import { createTenantSignals, type TenantSignalNotice, type TenantSignals } from '@fluvo/db';
 import { NO_ROUTE } from '@fluvo/schemas';
 import type { FastifyInstance } from 'fastify';
-import type { Ticker } from './dispatch-loop.js';
+import type { Ticker } from './pass-loop.js';
 import type { ErrorReportPoint } from './error-report/point.js';
 import { createLiveLines, type LiveLineLimits, type LiveLines } from './live-lines.js';
 

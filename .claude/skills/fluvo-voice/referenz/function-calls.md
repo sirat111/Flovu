@@ -1,0 +1,52 @@
+# Function Calls im Einzelnen
+
+Überblick und harte Regeln stehen in `../SKILL.md`. Kern-Abfragen unter kanalneutralen Namen im Kern; Argumente und Ergebnisse in `packages/schemas/src/order-checks.ts`; Sätze und Handler im Modul: `handle-check-call.ts`, `speech/*`, `check-port.ts`. WhatsApp (ADR 0024) nutzt dieselben Kern-Abfragen und baut eigene Texte.
+
+## Antwortform
+
+- `say` ist immer ein Satz an den Anrufer und darf leer sein.
+- Anweisungen an die KI stehen nur im geschlossenen `next_step`: `proceed`, `ask_size`, `ask_choice`, `ask_which_item`, `ask_extra`, `ask_postal_code`, `ask_district`, `ask_name`, `ask_street`, `ask_phone`, `offer_alternative`, `offer_combo`, `inform_closed`, `hand_to_human`, `retry_call` (eigenen Aufruf berichtigen). Genau dann, wenn ein Ergebnis von `quote_order` an einen Menschen übergibt, steht `next_step` auch oben in der Antwort.
+- Gleicher Sachverhalt ergibt in allen Funktionen denselben `next_step`.
+- Die Antwort wird vor der Rückgabe gegen das Schema geprüft.
+
+## `quote_order` ohne neues Angebot
+
+- `name_missing` (`ask_name`), `street_missing` (`ask_street`), `phone_missing` (`ask_phone`, nur Lieferung ohne übermittelte Nummer), `address_missing` (`ask_postal_code`; auch bei fehlender, leerer oder `null`-Postleitzahl und bei Adresse `null`), `quote_limit_reached` und `day_closed` (beide `hand_to_human`), sonst die Ablehnungen der Rechnung.
+- Kombis: `combo_hint` (`offer_combo`, höchstens einmal je Gespräch, gemerkt in `order_quotes` als sofort ungültiges Angebot), `combo_unavailable` (unbekannt, fremd oder heute nicht gültig, ohne Unterschied), `combo_incomplete`. Alle drei ohne Angebotsnummer.
+- **Bereinigung an der Grenze** (`withSpokenGapsDropped` in `handle-check-call.ts`, nur hier, vor dem Schema): Was der Gast nicht gesagt hat, fehlt. Leere, nur aus Leerzeichen bestehende oder `null`-Felder (Name, optionale Adressfelder) gelten als nicht genannt. Eine Adresse bei Abholung fällt weg. Fehlt bei Lieferung die PLZ (leer, `null` oder ganz weg) oder ist die Adresse `null`, fällt die Adresse weg und der Server fragt nach der PLZ (`address_missing`). Gelesen werden nur eigene Felder. Alles andere entscheidet das strikte Schema: unsichtbare Zeichen, unbekannte Felder, falsche Typen bleiben `invalid_arguments`.
+
+## Rückfragen ohne Kreis
+
+- Eine Rückfrage nennt Kandidaten mit Kennung (`item_id`, `variant_id`, `group_id`/`choice_id`), beim Ort mit Namen.
+- Die Antwort auf Gericht, Wahl, Extra oder Zutat kommt als Kennung aus genau dieser Liste; nach Namen wird dort nur beim ersten Aufruf zugeordnet. Die Größe ordnet der Server immer aus den Worten des Gastes zu (`size`), auch nach der Rückfrage; `size_unknown` liefert die Kennungen trotzdem mit, dass die KI keine davon wählt, steht nur im Prompt.
+- Was sich nicht eindeutig klären lässt, geht an `hand_to_human`, nie raten.
+- Eine Teil-ID, die nicht zum Artikel gehört, ergibt überall `part_not_on_item`.
+- Extras und „ohne“: Namen nur beim ersten Aufruf (normalisiert, gleich oder eindeutiger Präfix); unklar → `extra_unknown`/`without_unknown` mit `ask_extra` und Kandidaten; nichts Passendes → `part_not_offered`; ein Extra ohne Aufpreis für die Größe → `price_missing`. „Doppelt Salami“ → `extra_unknown` mit `once_only`: Ein Extra gibt es je Gericht einmal. „Ohne“ gibt es nur für an der Karte gepflegte Zutaten.
+
+## `create_order` (ADR 0070, Nachtrag 2026-12-10)
+
+In `check-port.ts` (`createOrderOfCall`), unter der Sperre der Anruf-Zeile.
+
+- `ordered`: Bestellart und vorgelesene Minuten, nie die Bestellnummer. Die Bestellung hat Kanal `voice`, ist unquittiert und trägt „· KI“; der Bon kommt mit `order.acknowledged`, spätestens nach 2 Minuten als Notdruck.
+- `total_changed` mit `next_step` `requote`: Der Server legt aus demselben Entwurf sofort ein neues Angebot an (neue Nummer, Summe, Zusammenfassung); eine Bestellung entsteht nicht.
+- Übergabe ohne Bestellung bei `already_ordered` (Anruf hat schon eine), `quote_unknown` (auch die Bestellung eines anderen Anrufs zu dieser Nummer), `quote_superseded`, `quote_expired`, `day_closed` und `order_rejected` (erwartbare Ablehnung des Kerns, mit Code).
+- Eine Wiederholung derselben Nummer im selben Anruf liefert dieselbe Antwort, auch nach dem Gesprächsende. Sonst legt ein beendeter Anruf nichts mehr an.
+- Der Anruf hält die Bestellung in `voice_calls.order_id` (`outcome = 'ordered'`, danach nie geändert, Migration 0059). Endet er ohne Bestellung, setzt das Ende `no_order`; `ordered` bleibt.
+- `createOrder` lehnt das Präfix `quote:` in jeder Schreibweise ab; der Angebotsweg nutzt das paketinterne `createOrderUnderQuoteKey`, das zusätzlich `orders.quoted_minutes` aus `order_quotes.promised_minutes` schreibt.
+- **Einwilligung (K20, ADR 0066 Abschnitt 1):** `remember_customer` (`ja`/`nein`) und `consent_text_version` sind ungeprüfte Argumente. Es zählt nur genau `ja` oder `nein` mit Fassung 2 (Frage am Telefon; 1 ist die der Annahme) und übermittelter Nummer; sonst gilt „nicht gefragt“, und die Bestellung entsteht trotzdem. Gemerkt wird im Kern nur bei einer Lieferung. Neuer Wortlaut heißt neue Fassung. Ein „Ja“ auf „Adresse merken?“ ersetzt am Telefon nie eine andere gemerkte Adresse (`keep_known_address`).
+
+## `escalate_to_human` (ADR 0074)
+
+Legt vor der Übergabe den Rückruf-Zettel an (`openTicketOfCall` → `openCallbackTicket` im Kern), höchstens einen je Gespräch, auch nach dem Gesprächsende. Ein weiterer Aufruf trägt nur eine fehlende Nummer nach (`number_added`).
+
+- Argumente: `reason` (feste Liste, sonst `other`), `callback_phone` (zählt nur ohne übermittelte Nummer und nur, wenn sie wählbar ist), `draft` (Kennungen, Name, Adresse; Notizen fallen weg), `quote_id` (ohne Wirkung). Kein Argument ist ungültig (`readEscalation`).
+- Antwort nur `has_callback_number` `ja`/`nein`, `say` leer. Unklarer Ausgang → 503 wie bei `create_order`, Frist 2 s.
+- Noch nicht in der Vorlage: erst nach Anzeige und Ausrollen aller drei Images.
+
+## `get_customer_by_phone` (E25, ADR 0074 B5)
+
+Fragt, ob es wieder an die gemerkte Straße gehen soll, nur bei `delivery`; nennt nie mehr als die Straße. Danach genügt `use_remembered_address: 'ja'` an `quote_order`; eine genannte Adresse geht vor. Nicht in der Vorlage.
+
+## Siegel
+
+Was eine Antwort festschreibt (Bestellung, Angebot), wird erst nach bestandener Antwortprüfung festgeschrieben. Der Handler reicht `checkAnswer` (im Betrieb `checkAnswerBySchema`) in die Transaktion; lehnt sie ab, rollt sie zurück (`not_sealed`). `quote_order` macht zuerst die älteren Angebote ungültig und legt das neue in einen Savepoint; Ablehnung oder Wurf rollt nur den Savepoint zurück.

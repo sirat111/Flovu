@@ -1,7 +1,13 @@
 // rollback.sh ohne die Fälle der Erlaubnisliste (rollback-operator-allow.test.mjs).
 // Schnittstelle der Skripte und Nachbau des Servers: deploy-script.test-support.mjs.
 import { describe, expect } from 'vitest';
-import { it, MIGRATED, rollbackRefused, SUITE, twoReleases } from './deploy-script.test-support.mjs';
+import {
+  it,
+  MIGRATED,
+  rollbackRefused,
+  SUITE,
+  twoReleases,
+} from './deploy-script.test-support.mjs';
 import {
   APP_ENV_VALUES,
   ENV_VALUE_MARKER,
@@ -126,7 +132,11 @@ describe('rollback.sh', SUITE, () => {
   // Die Form von Passwort und Schlüssel braucht der Start der vorigen Fassung; sie bleibt hart geprüft.
   it.for([
     { label: 'a short password', field: 'FLOVU_OPERATOR_PASSWORD', value: `${SECRET_MARKER}x` },
-    { label: 'a key in plain base64', field: 'FLOVU_OPERATOR_TOTP_KEY', value: `${'k'.repeat(41)}+/` },
+    {
+      label: 'a key in plain base64',
+      field: 'FLOVU_OPERATOR_TOTP_KEY',
+      value: `${'k'.repeat(41)}+/`,
+    },
   ])(
     'refuses before any start when app.env has $label, naming the field without its value',
     async ({ field, value }, { server, w }) => {
@@ -162,7 +172,10 @@ describe('rollback.sh', SUITE, () => {
   }) => {
     await twoReleases(w);
     const other = `${SECRET_MARKER}${'q'.repeat(45)}`;
-    server.setSecretFile('db', envText({ PROBE_SECRET: SECRET_MARKER, FLOVU_OPERATOR_PASSWORD: other }));
+    server.setSecretFile(
+      'db',
+      envText({ PROBE_SECRET: SECRET_MARKER, FLOVU_OPERATOR_PASSWORD: other }),
+    );
     const result = await server.rollback();
     expectRolledBackWithWarning(server, w, result);
     expect(result.output).toMatch(/WARNUNG: .*FLOVU_OPERATOR_PASSWORD.*db\.env/);
@@ -265,9 +278,7 @@ describe('rollback.sh', SUITE, () => {
     expect(inShell.code).not.toBe(0);
     expect(inShell.output).toContain('FLUVO_SECRETS_DIR');
     expect(inShell.output).not.toContain(ENV_VALUE_MARKER);
-    server.setServerEnv(
-      `${envText(server.serverEnvValues)}FLUVO_ACME_DIR=${ENV_VALUE_MARKER}\n`,
-    );
+    server.setServerEnv(`${envText(server.serverEnvValues)}FLUVO_ACME_DIR=${ENV_VALUE_MARKER}\n`);
     const inFile = await server.rollback();
     expect(inFile.code).not.toBe(0);
     expect(inFile.output).toContain('FLUVO_ACME_DIR');

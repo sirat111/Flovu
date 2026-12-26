@@ -86,11 +86,13 @@ import { previewRejectionOf } from '../new-order/use-order-preview';
 import { usePositionSheet } from '../new-order/use-position-sheet';
 import { signalHeldBack, useSheetHistory } from '../new-order/use-sheet-history';
 import { SheetLiveNote } from '../live/SheetLiveNote';
+import { useInputHold } from '../pwa/work-holds';
 import { firstSumSaid, nextAmendSumSaid } from './amend-sum-said';
 import {
   REVISION_CHANGED_TEXT,
   createAmendTicket,
   hasAddressStep,
+  hasUnsavedChange,
   isTicketLocked,
   linesToCheckOf,
   needsNewAddress,
@@ -138,6 +140,7 @@ import {
   useAmendSubmit,
   type LatestRead,
 } from './use-amend-submit';
+import { useTapPause } from '../use-tap-pause';
 
 // Ansicht „Bestellung ändern“ (Prototyp annahme-bestellung, `?amend=`; FA-11, ADR 0022): Karte und Zettel
 // über der Übersicht, Kopf mit „Übersicht“ und Bestellnummer, darunter wie im Prototyp Bestellart und, bei
@@ -495,6 +498,7 @@ function AmendEditor({
   const [openedAtMs] = useState(() => Date.now());
   const [latest, setLatest] = useState<LatestRead | null>(null);
   const [ticket, setTicketState] = useState(initial);
+  useInputHold(hasUnsavedChange(ticket));
   // Die Handler lesen hier: Ein zweiter Tipp im selben Bild sieht schon den Sendestand.
   const ticketRef = useRef(ticket);
   const setTicket = (next: AmendTicket) => {
@@ -810,7 +814,7 @@ function AmendEditor({
     onDone: savedNotice.done,
     onShowAreaChoice,
   });
-  const { noticeOpen } = savedNotice;
+  useTapPause([submission.kind, step, sheetOpen, savedNotice.noticeOpen].join());
 
   // „Weiter ändern“, Escape und die Zurück-Geste schließen die Rückfrage gleich: Der Fokus geht dorthin, wo es weitergeht.
   const keepEditing = () => {
@@ -820,7 +824,7 @@ function AmendEditor({
   const closeSheetByBack = () => (sheetGroup !== null ? positionSheet.onDone() : keepEditing());
   useEditorNavigation({
     sheetOpen,
-    noticeOpen,
+    noticeOpen: savedNotice.noticeOpen,
     backRef,
     logoRef,
     onCoverChange,

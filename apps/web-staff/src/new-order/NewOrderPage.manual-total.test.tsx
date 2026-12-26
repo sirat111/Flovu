@@ -16,6 +16,7 @@ import {
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import type { CreateOrderOutcome, NewOrderApi, PreviewOrderResult } from '../api/new-order';
 import type { GetOrderDetailResult } from '../api/orders';
+import { fingerTap } from '../../test/finger-tap';
 import { NewOrderPage } from './NewOrderPage';
 import {
   addItem,
@@ -495,10 +496,11 @@ function queryRevertButton(): HTMLElement | null {
   return within(sheet()).queryByRole('button', { name: /^Zurücknehmen$/ });
 }
 
-// Ein Tipp: `pointerdown` und ein einfacher Klick.
+// Einzelne Tipps mit dem Finger, jeder eine Sekunde nach dem vorigen: dichter aufeinander wären es Doppeltipps.
+let tapAtMs = 0;
 function tap(el: HTMLElement): void {
-  fireEvent.pointerDown(el);
-  fireEvent.click(el, { detail: 1 });
+  tapAtMs += 1000;
+  fingerTap(el, { detail: 1, x: 1000, y: 640, atMs: tapAtMs });
 }
 
 async function openSheet(): Promise<void> {

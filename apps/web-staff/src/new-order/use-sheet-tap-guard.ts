@@ -23,10 +23,15 @@ import { useRef, type MouseEvent } from 'react';
 
 // Regeln 1–3: ein Klick, der ohne Antippen zählt (Tastatur, Bedienhilfe). Auch für den Vorschlagskasten.
 export function countsWithoutTap(event: MouseEvent): boolean {
+  return isClickWithoutTap(event.nativeEvent);
+}
+
+// Dasselbe für den Klick des Browsers selbst, wo kein React-Handler ihn liefert.
+export function isClickWithoutTap(event: UIEvent): boolean {
   if (event.detail > 1) return false;
   if (event.detail === 0) return true;
   // Ältere Browser liefern den Klick als MouseEvent ohne `pointerId`.
-  const pointerId: unknown = Reflect.get(event.nativeEvent, 'pointerId');
+  const pointerId: unknown = Reflect.get(event, 'pointerId');
   return typeof pointerId === 'number' && pointerId < 0;
 }
 

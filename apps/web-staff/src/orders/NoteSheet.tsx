@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { MAX_NOTE_LENGTH, type ChangeOrderNoteBody } from '@fluvo/schemas';
 import { keepFocusInside } from '../focus-trap';
+import { useInputHold } from '../pwa/work-holds';
 import { SheetHead } from '../SheetHead';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
@@ -53,7 +54,10 @@ export function NoteSheet({
   const hintId = useId();
   const errorId = useId();
   const whyId = useId();
-  const [text, setText] = useState(detail.customer?.note ?? '');
+  // Verglichen wird mit dem Stand beim Öffnen: Lädt die Bestellung neu, hat hier trotzdem niemand getippt.
+  const [atOpen] = useState(detail.customer?.note ?? '');
+  const [text, setText] = useState(atOpen);
+  useInputHold(text !== atOpen);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [mismatch, setMismatch] = useState(false);
   // Die ID macht eine gleiche Meldung erneut hörbar.

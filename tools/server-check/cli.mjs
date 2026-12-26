@@ -1,7 +1,7 @@
 // `pnpm check:server` — prüft die Server-Aufstellung aus deploy/server ohne sie zu starten: Docker Compose
 // löst die Datei auf (`config`, braucht keinen laufenden Docker-Dienst), dann laufen die reinen Prüfungen
-// aus server-check.mjs über das Ergebnis, pg_hba, den Türsteher, die Host-Dateien und die Beispiel-
-// Geheimnisdateien. Nicht Teil von `pnpm check`: braucht die Docker-Kommandozeile.
+// aus server-check.mjs und den *-check.mjs daneben über das Ergebnis, pg_hba, den Türsteher, die Host-Dateien
+// und die Beispiel-Geheimnisdateien. Nicht Teil von `pnpm check`: braucht die Docker-Kommandozeile.
 //
 // Die Umgebung für Compose ist erfunden und erkennbar unecht: eigene Images als Platzhalter mit Digest,
 // Geheimnisse aus deploy/server/secrets.example (nur Namen, keine Werte). Werte aus der eigenen Umgebung
@@ -15,20 +15,22 @@ import {
   composeFindings,
   daemonJsonFindings,
   deployFiles,
-  domainBindingFindings,
-  hostNameFindings,
   journaldFindings,
   legacyNameFindings,
   operatorAllowComposeFindings,
-  operatorRouteFindings,
-  pgHbaFindings,
   postgisImageFromDockerfile,
   secretsExampleFindings,
+  subnetsFromCompose,
+} from './server-check.mjs';
+import { pgHbaFindings } from './pg-hba-check.mjs';
+import {
+  domainBindingFindings,
+  hostNameFindings,
+  operatorRouteFindings,
   serverDynamicFindings,
   serverTraefikFindings,
-  subnetsFromCompose,
   templateCommentFindings,
-} from './server-check.mjs';
+} from './proxy-routes-check.mjs';
 import { diskWatchSetupFindings, diskWatchUnitFindings } from './disk-watch-check.mjs';
 import { backupPolicyFindings, restorePolicyFindings } from './storage-policy-check.mjs';
 import { composeEnvironment } from './stack-plan.mjs';
@@ -165,7 +167,10 @@ try {
       'deploy/proxy/dynamic/fluvo.yml': read('deploy', 'proxy', 'dynamic', 'fluvo.yml'),
     }),
   );
-  count += report('deploy/: kein fest eingetragener Rechnername', hostNameFindings(deployFiles(ROOT)));
+  count += report(
+    'deploy/: kein fest eingetragener Rechnername',
+    hostNameFindings(deployFiles(ROOT)),
+  );
   count += report(
     'Host: daemon.json',
     daemonJsonFindings(read('deploy', 'server', 'host', 'daemon.json')),
@@ -174,25 +179,19 @@ try {
     'Host: Aufbewahrung der Protokolle',
     journaldFindings(read('deploy', 'server', 'host', 'journald-fluvo.conf')),
   );
-  count += report(
-    'Host: Plattenwarnung (Units und Einrichtung)',
-    [
-      ...diskWatchUnitFindings({
-        service: read('deploy', 'server', 'host', 'flovu-disk-watch.service'),
-        timer: read('deploy', 'server', 'host', 'flovu-disk-watch.timer'),
-      }),
-      ...diskWatchSetupFindings(read('deploy', 'server', 'host', 'setup-host.sh')),
-    ],
-  );
-  count += report(
-    'Zweiter Ort: Zugang des Servers legt nur an, Lese-Zugang liest nur',
-    [
-      ...backupPolicyFindings(read('deploy', 'server', 'backup', 'ovh-backup-user-policy.json')),
-      ...restorePolicyFindings(
-        read('deploy', 'server', 'backup', 'ovh-backup-restore-user-policy.json'),
-      ),
-    ],
-  );
+  count += report('Host: Plattenwarnung (Units und Einrichtung)', [
+    ...diskWatchUnitFindings({
+      service: read('deploy', 'server', 'host', 'flovu-disk-watch.service'),
+      timer: read('deploy', 'server', 'host', 'flovu-disk-watch.timer'),
+    }),
+    ...diskWatchSetupFindings(read('deploy', 'server', 'host', 'setup-host.sh')),
+  ]);
+  count += report('Zweiter Ort: Zugang des Servers legt nur an, Lese-Zugang liest nur', [
+    ...backupPolicyFindings(read('deploy', 'server', 'backup', 'ovh-backup-user-policy.json')),
+    ...restorePolicyFindings(
+      read('deploy', 'server', 'backup', 'ovh-backup-restore-user-policy.json'),
+    ),
+  ]);
   count += report('Beispiel-Geheimnisdateien: nur Namen', secretsExampleFindings(secretExamples()));
   count += report('deploy/: keine alten Einstellungsnamen', legacyNameFindings(deployFiles(ROOT)));
   if (count === 0) {

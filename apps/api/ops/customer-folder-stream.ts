@@ -104,6 +104,7 @@ const INVALID = (problem: CustomerStreamProblem): CustomerStream => ({
 // Ergebnis steht dann schon fest, ein Fehler dabei ändert nichts mehr daran.
 function closeWithoutWaiting(source: AsyncIterator<Uint8Array>): void {
   try {
+    // Das Ergebnis steht fest, siehe oben.
     source.return?.().catch(() => undefined);
   } catch {
     // Synchron geworfen: wie eine Ablehnung, ohne Folgen für das Ergebnis.

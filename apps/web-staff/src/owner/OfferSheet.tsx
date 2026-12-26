@@ -19,6 +19,7 @@ export function OfferSheet({
   describedBy,
   said,
   changed,
+  saving,
   asks,
   onBack,
   children,
@@ -30,6 +31,8 @@ export function OfferSheet({
   readonly said: Said | null;
   // Im Formular ist etwas geändert und noch nicht gespeichert; gilt auch, solange die Rückfrage darüber steht.
   readonly changed: boolean;
+  // Solange gesendet wird, bleibt das Blatt offen und sagt warum.
+  readonly saving: boolean;
   // Die Rückfrage beim Entfernen steht da: „Zurück“ führt ins Formular, die Eingaben bleiben.
   readonly asks: boolean;
   // Escape, „Zurück“ und Schleier: aus der Rückfrage ins Formular, sonst aus dem Blatt.
@@ -41,7 +44,8 @@ export function OfferSheet({
   ) => ReactNode;
 }) {
   const guard = useSheetTapGuard();
-  const unsaved = useUnsavedGuard({ dirty: changed && !asks, onClose: onBack });
+  // Steht die Rückfrage beim Entfernen da, führt „Zurück“ nur ins Formular; geändert bleibt es trotzdem.
+  const unsaved = useUnsavedGuard({ dirty: changed, saving: saving || asks, onClose: onBack });
   return (
     <>
       <div

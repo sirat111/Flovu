@@ -25,7 +25,7 @@ import { SheetHeadRow } from '../SheetHead';
 import { useUnsavedGuard, type UnsavedGuard } from './use-unsaved-guard';
 
 // Blätter der Seite „Mitarbeiter und Geräte“ (Prototyp inhaber-mitarbeiter). Jedes Blatt hält nur seine Eingaben;
-// ob etwas gilt, sagt der Server, und die Seite schließt das Blatt nach einem Erfolg. Ein PIN lebt nur im
+// ob etwas gilt, sagt der Server, und die Seite schließt das Blatt nach einem Erfolg. Eine PIN lebt nur im
 // Arbeitsspeicher dieses Blatts, wird nie angezeigt und ist beim Senden schon aus dem Zustand genommen. Der
 // Geräte-Code steht nur im offenen Blatt und ist mit ihm weg.
 
@@ -233,7 +233,11 @@ export function NewPersonSheet({
   const [key, setKey] = useState(newKey);
   const [nameError, setNameError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const unsaved = useUnsavedGuard({ dirty: !common.busy && name !== '', onClose: common.onClose });
+  const unsaved = useUnsavedGuard({
+    dirty: name !== '',
+    saving: common.busy,
+    onClose: common.onClose,
+  });
 
   const save = async () => {
     if (common.why !== null) {
@@ -615,7 +619,8 @@ export function NewDeviceSheet({
   const [copyResult, setCopyResult] = useState<'yes' | 'no' | null>(null);
   const codeRef = useRef<HTMLParagraphElement>(null);
   const unsaved = useUnsavedGuard({
-    dirty: !common.busy && code === null && (kind !== DEFAULT_KIND || label !== ''),
+    dirty: code === null && (kind !== DEFAULT_KIND || label !== ''),
+    saving: common.busy,
     onClose: common.onClose,
   });
 

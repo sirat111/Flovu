@@ -277,7 +277,9 @@ describe('ci.yml gate', () => {
       if (seen.has(file)) continue;
       seen.add(file);
       const text = readFileSync(file, 'utf8');
-      for (const [, source] of text.matchAll(/^(?:import|export)\s(?:[^;]*?\sfrom\s+)?'([^']+)'/gm)) {
+      for (const [, source] of text.matchAll(
+        /^(?:import|export)\s(?:[^;]*?\sfrom\s+)?'([^']+)'/gm,
+      )) {
         imports.push({ file, source });
         if (source.startsWith('.')) open.push(join(dirname(file), source));
       }
@@ -469,8 +471,13 @@ describe('weekly.yml', () => {
     const step = jobSteps(job(weekly, 'coverage')).at(-1) ?? '';
     const stepLimit = Number(/^ {8}timeout-minutes: (\d+)$/m.exec(step)?.[1]);
     expect(stepLimit).toBeLessThan(limit('coverage'));
-    const config = readFileSync(fileURLToPath(new URL('../../playwright.config.ts', import.meta.url)), 'utf8');
-    const playwright = Number(/globalTimeout: process\.env\.CI \? (\d+) \* 60_000/.exec(config)?.[1]);
+    const config = readFileSync(
+      fileURLToPath(new URL('../../playwright.config.ts', import.meta.url)),
+      'utf8',
+    );
+    const playwright = Number(
+      /globalTimeout: process\.env\.CI \? (\d+) \* 60_000/.exec(config)?.[1],
+    );
     expect(playwright).toBeLessThan(limit('webkit'));
   });
 

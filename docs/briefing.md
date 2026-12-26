@@ -67,6 +67,9 @@ familiengeführte Liefer-Restaurants im DACH-Raum. Claim: *„Reibungslos — vo
 17. **BYOD:** Fahrer nutzen eine PWA auf dem Privathandy (kein App-Store). flovu verkauft keine Hardware.
 18. **Offline-First für Küche und Bon:** Beides muss einen Internetausfall überleben. Die KI-Telefonie
     braucht Internet; Fallback: das Telefon klingelt normal durch.
+
+    > **Gebauter Stand:** Die Annahme arbeitet bei Internetausfall auf Papier ([ADR 0013](decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md)); die Offline-Warteschlange ist geplant, nicht gebaut ([ADR 0072](decisions/0072-offline-warteschlange-geplant-nicht-gebaut.md)). Ein Bon ohne Internet ist offen (Q8), ein Küchendisplay gibt es noch nicht.
+
 19. **Website:** ein Template, gefüllt aus Tenant-Konfiguration + Speisekarte. Bestehende Websites werden
     ersetzt, nicht angebunden. Barrierefrei nach WCAG 2.1 AA.
 20. **Lieferando wird nicht ersetzt**, flovu läuft daneben.
@@ -86,6 +89,8 @@ familiengeführte Liefer-Restaurants im DACH-Raum. Claim: *„Reibungslos — vo
 | **Fahrermanager** | QR auf dem Bon (Bestell-ID + Einmal-Token) → Navigation + Bargeldabrechnung; Kassensturz pro Fahrer (Bar/Karte/Storno) | PWA |
 | **Website** | Provisionsfreier Bestellkanal je Restaurant, eigene Domain | Server-gerendertes Template |
 | **KI-Speisekarten-Digitalisierung** | Foto/PDF der Karte → Artikel | Onboarding-Werkzeug (LLM + manuelle Freigabe) |
+
+> **Gebauter Stand:** Es gibt Kern, Basis (Annahme und Bon-Druck) und Anrufmanager KI. Küchen- und Fahrermanager, Website und Karten-Digitalisierung sind noch nicht gebaut. Statt WebSocket meldet der Server Änderungen über eine offene Leitung (SSE), maßgeblich ist die regelmäßige Abfrage ([ADR 0076](decisions/0076-live-meldung-sse-und-signal-aus-der-datenbank.md)).
 
 ---
 
@@ -110,6 +115,13 @@ familiengeführte Liefer-Restaurants im DACH-Raum. Claim: *„Reibungslos — vo
 | Hosting | **netcup (Deutschland)**, Docker, Deploy mit Docker Compose und eigenem Befehl ([ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), 2026-11-14; vorher Hetzner mit Coolify oder Kamal) | EU-Hosting. DB auf demselben Server, alternativ als Managed-Dienst eines EU-Anbieters. Tägliche, getestete Backups an einen zweiten Ort. |
 | Monitoring | Sentry (EU-Region), strukturierte Logs **ohne** personenbezogene Daten | |
 | Login | Inhaber: E-Mail-Link. Küche/Fahrer: PIN bzw. QR-Token | Kein Passwort-Aufwand für fluktuierendes Personal. |
+
+> **Gebauter Stand**, abweichend von der Tabelle:
+> - **Live-Updates:** SSE und Abfrage statt WebSocket ([ADR 0076](decisions/0076-live-meldung-sse-und-signal-aus-der-datenbank.md)).
+> - **Jobs:** kein pg-boss. Module reagieren über die Outbox des Kerns, wiederkehrende Arbeit läuft als Takt im Serverprozess ([ADR 0056](decisions/0056-ereignis-weg-zu-modulen.md), [ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md)).
+> - **Monitoring:** kein Sentry, sondern ein eigener Meldeweg ohne Personendaten ([ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)).
+> - **Offline:** keine Aktions-Warteschlange ([ADR 0072](decisions/0072-offline-warteschlange-geplant-nicht-gebaut.md)); IndexedDB hält nur einen Lese-Stand der offenen Bestellungen ([ADR 0051](decisions/0051-offline-lesestand-annahme-indexeddb.md)).
+> - **Liefergebiete:** benannte Ortsteile mit Postleitzahl statt Flächen in PostGIS ([ADR 0053](decisions/0053-lieferzone-benannter-ortsteil.md)).
 
 **Verworfen:** Supabase + Next.js (Logik verstreut, US-Anbieter) · Make/Notion/Airtable als Produktivsystem
 (kein TSE/GoBD/Offline/Mandantentrennung; der Notion-Prototyp bleibt Blaupause fürs Datenmodell) ·

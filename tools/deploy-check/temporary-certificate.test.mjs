@@ -27,8 +27,7 @@ const it = base.extend({
     });
     const dynamic = join(copy, 'proxy', 'dynamic');
     await use({
-      run: (...args) =>
-        server.run(join(copy, 'temporary-certificate.sh'), args, { env: ENV }),
+      run: (...args) => server.run(join(copy, 'temporary-certificate.sh'), args, { env: ENV }),
       removeWithin: (seconds) =>
         server.run(join(copy, 'temporary-certificate.sh'), ['remove'], {
           env: { ...ENV, FLOVU_DEPLOY_WAIT_SECONDS: String(seconds) },
@@ -112,15 +111,18 @@ describe('temporary-certificate.sh create', SUITE, () => {
         ['a Windows line end', 'app.flovu.test\r'],
       ].map(([label, value]) => ({ field, label, value })),
     ),
-  )('refuses $field with $label, naming only the field', async ({ field, value }, { server, cert }) => {
-    const { [field]: _dropped, ...others } = server.serverEnvValues;
-    server.setServerEnv(envText(value === undefined ? others : { ...others, [field]: value }));
-    const result = await cert.run('create');
-    expect(result.code).not.toBe(0);
-    expect(result.output).toMatch(new RegExp(`Abbruch: .*${field}`));
-    if (value) expect(result.output).not.toContain(value.trim());
-    expect(cert.files()).toEqual(SHIPPED);
-  });
+  )(
+    'refuses $field with $label, naming only the field',
+    async ({ field, value }, { server, cert }) => {
+      const { [field]: _dropped, ...others } = server.serverEnvValues;
+      server.setServerEnv(envText(value === undefined ? others : { ...others, [field]: value }));
+      const result = await cert.run('create');
+      expect(result.code).not.toBe(0);
+      expect(result.output).toMatch(new RegExp(`Abbruch: .*${field}`));
+      if (value) expect(result.output).not.toContain(value.trim());
+      expect(cert.files()).toEqual(SHIPPED);
+    },
+  );
 
   it('refuses a name that server.env carries twice', async ({ server, cert }) => {
     server.setServerEnv(`${envText(server.serverEnvValues)}FLOVU_PUBLIC_HOST=zweiter.flovu.test\n`);
@@ -252,7 +254,10 @@ describe('temporary-certificate.sh remove', SUITE, () => {
   });
 
   it.for([
-    { label: 'an invalid compose configuration', arrange: (server) => server.control('exit-config', '1') },
+    {
+      label: 'an invalid compose configuration',
+      arrange: (server) => server.control('exit-config', '1'),
+    },
     {
       label: 'an invalid allow list',
       arrange: (server) =>
@@ -279,16 +284,13 @@ describe('temporary-certificate.sh usage', SUITE, () => {
     { label: 'an unknown argument', args: ['renew'] },
     { label: 'both at once', args: ['create', 'remove'] },
     { label: 'a switch', args: ['--help'] },
-  ])(
-    'refuses $label without touching anything',
-    async ({ args }, { server, cert }) => {
-      const result = await cert.run(...args);
-      expect(result.code).not.toBe(0);
-      expect(result.output).toMatch(/Aufruf: temporary-certificate\.sh create\|remove/);
-      expect(cert.files()).toEqual(SHIPPED);
-      expect(server.dockerCalls()).toEqual([]);
-    },
-  );
+  ])('refuses $label without touching anything', async ({ args }, { server, cert }) => {
+    const result = await cert.run(...args);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toMatch(/Aufruf: temporary-certificate\.sh create\|remove/);
+    expect(cert.files()).toEqual(SHIPPED);
+    expect(server.dockerCalls()).toEqual([]);
+  });
 
   it('ships as a file that the guide calls by its server path', () => {
     const path = join(ROOT, 'deploy', 'server', 'temporary-certificate.sh');

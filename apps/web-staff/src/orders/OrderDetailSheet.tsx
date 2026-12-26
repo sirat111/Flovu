@@ -311,7 +311,7 @@ export function OrderDetailSheet({
         // Liegt eine Ebene darüber, schließt die ihren Fokus selbst ein.
         onKeyDown={layer === 'top' ? keepFocusInside : undefined}
       >
-        <SheetHeadRow>
+        <SheetHeadRow hidden={layer === 'hidden'}>
           <h2 id={titleId} ref={headingRef} tabIndex={-1}>
             {number === null ? 'Bestellung' : `Bestellung ${number}`}
           </h2>

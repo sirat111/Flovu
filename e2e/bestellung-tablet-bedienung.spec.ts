@@ -401,7 +401,8 @@ test.describe('Annahme · Neue Bestellung · Mengen-Knöpfe lassen die Tastatur 
       await expectQuantity(page, 2);
       await expectKeptFocus(phoneField(page));
 
-      await nextButton(page).click();
+      // Taste statt Tipp: „Eins mehr“ liegt danach an derselben Stelle (Tipp-Schutz).
+      await nextButton(page).press('Enter');
       await nameField(page).focus();
       await watchBlur(nameField(page));
       await pointer.tap(page, plusButton(page));
@@ -560,6 +561,7 @@ test.describe('Annahme · Neue Bestellung · Bestätigung je Bestellart', () => 
     return totalCentsOf(await (await read).json());
   }
 
+  // „Weiter“ davor mit der Taste, sonst gälte „Bestellung anlegen“ als Doppeltipp (Tipp-Schutz).
   async function createdThroughSheet(page: Page): Promise<number> {
     const read = page.waitForResponse(isDetail);
     await createButton(page).click();
@@ -596,7 +598,7 @@ test.describe('Annahme · Neue Bestellung · Bestätigung je Bestellart', () => 
   }) => {
     await signIn(page, seed);
     await onePizzaOnTicket(page, 'Mitnehmen');
-    await nextButton(page).click();
+    await nextButton(page).press('Enter');
 
     const total = await createdThroughSheet(page);
 
@@ -611,7 +613,7 @@ test.describe('Annahme · Neue Bestellung · Bestätigung je Bestellart', () => 
   test('Abholung ohne Name: „ohne Name“, dann die Summe', async ({ page }) => {
     await signIn(page, seed);
     await onePizzaOnTicket(page);
-    await nextButton(page).click();
+    await nextButton(page).press('Enter');
 
     const total = await createdThroughSheet(page);
 
@@ -677,7 +679,8 @@ test.describe('Annahme · Neue Bestellung · Hinweis am Feld nach „Zurück zum
   async function backToFilling(page: Page, phone: string | null): Promise<void> {
     await onePizzaOnTicket(page);
     if (phone !== null) await phoneField(page).fill(phone);
-    await nextButton(page).click();
+    // Taste statt Tipp: „Bestellung anlegen“ folgt sofort (Tipp-Schutz).
+    await nextButton(page).press('Enter');
     await createButton(page).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Zurück zum Ausfüllen' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);

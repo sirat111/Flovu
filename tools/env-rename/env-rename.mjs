@@ -15,6 +15,7 @@ const BACKUP_SUFFIX = '.bak-flovu';
 const ASSIGNMENT = /^(\s*(?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)(\s*=)/;
 const OLD_NAME_IN_COMMENT = /FLUVO_[A-Z0-9_]+/g;
 
+/** @param {string} line */
 function keyOf(line) {
   return ASSIGNMENT.exec(line)?.[2];
 }
@@ -23,6 +24,8 @@ function keyOf(line) {
  * Benennt die Schlüssel um und lässt jeden Wert Zeichen für Zeichen stehen. In Kommentarzeilen werden
  * alte Namen aus der Liste ebenfalls ersetzt. Stehen alter und neuer Name einer Einstellung zugleich in
  * der Datei, wird nichts geändert: Welcher Wert gelten soll, entscheidet ein Mensch.
+ * @param {string} text
+ * @returns {{ ok: true, text: string, renamed: string[] } | { ok: false, conflicts: string[] }}
  */
 export function renameEnvText(text) {
   const parts = text.split(/(\r\n|\n|\r)/);
@@ -30,10 +33,13 @@ export function renameEnvText(text) {
   const conflicts = [...keys].filter((key) => LEGACY.has(key) && keys.has(newNameOf(key))).sort();
   if (conflicts.length > 0) return { ok: false, conflicts };
 
+  /** @type {Set<string>} */
   const renamed = new Set();
   const next = parts.map((part) => {
     if (/^\s*#/.test(part)) {
-      return part.replace(OLD_NAME_IN_COMMENT, (name) => (LEGACY.has(name) ? newNameOf(name) : name));
+      return part.replace(OLD_NAME_IN_COMMENT, (name) =>
+        LEGACY.has(name) ? newNameOf(name) : name,
+      );
     }
     const match = ASSIGNMENT.exec(part);
     if (match === null || !LEGACY.has(match[2])) return part;
@@ -43,7 +49,11 @@ export function renameEnvText(text) {
   return { ok: true, text: next.join(''), renamed: [...renamed].sort() };
 }
 
-/** Stellt eine Datei um. Rückgabe ist der Exit-Code; `out` bekommt nur Namen und Anzahl. */
+/**
+ * Stellt eine Datei um. Rückgabe ist der Exit-Code; `out` bekommt nur Namen und Anzahl.
+ * @param {string} path
+ * @param {{ out: (line: string) => void }} options
+ */
 export function renameEnvFile(path, { out }) {
   const name = basename(path);
   if (!name.startsWith('.env')) {
@@ -86,6 +96,9 @@ export function renameEnvFile(path, { out }) {
   writeFileSync(path, result.text);
   out(`${name}: ${result.renamed.length} Einstellung(en) umbenannt.`);
   for (const old of result.renamed) out(`  ${old} → ${newNameOf(old)}`);
-  if (keepsBackup) out(`Sicherungskopie: ${name}${BACKUP_SUFFIX} (enthält die alten Werte; nach dem Prüfen löschen).`);
+  if (keepsBackup)
+    out(
+      `Sicherungskopie: ${name}${BACKUP_SUFFIX} (enthält die alten Werte; nach dem Prüfen löschen).`,
+    );
   return 0;
 }

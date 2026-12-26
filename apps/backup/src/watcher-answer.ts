@@ -22,7 +22,7 @@ async function shortText(body: ReadableStream<Uint8Array>): Promise<string | und
     if (bytes > MAX_ANSWER_BYTES) break;
     text += decoder.decode(chunk.value, { stream: true });
   }
-  // Damit die Verbindung frei wird.
+  // Damit die Verbindung frei wird; die zu lange Antwort zählt ohnehin nicht.
   await reader.cancel().catch(() => undefined);
   return undefined;
 }
@@ -32,6 +32,7 @@ export type WatcherAnswer = 'counted' | 'not_counted' | 'rejected';
 /** Weist zurück, wenn die Antwort abreißt. Ihr Text verlässt diese Funktion nie: Er könnte die Adresse nennen. */
 export async function watcherAnswer(response: Response): Promise<WatcherAnswer> {
   if (!response.ok) {
+    // Damit die Verbindung frei wird; das Ergebnis steht mit dem Status fest.
     await response.body?.cancel().catch(() => undefined);
     return 'rejected';
   }

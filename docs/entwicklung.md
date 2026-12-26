@@ -98,14 +98,16 @@ Reihenfolge: erst `pnpm format`, dann `pnpm check`. `pnpm check` ist die ganze K
 
 Was sich nicht aus dem Namen ergibt:
 
-- **`pnpm lint`** enthält die Größenbremse: höchstens 20 Verzweigungen und 150 Zeilen je Funktion im Quellcode. Ältere Überschreitungen sind in `tools/lint-limits/frozen-limits.mjs` eingefroren und dürfen nur sinken; nach einer Zerlegung schreibt `node tools/lint-limits/measure.mjs` die Liste neu.
+- **`pnpm lint`** enthält die Größenbremse: höchstens 20 Verzweigungen und 150 Zeilen je Funktion, höchstens 1.000 Zeilen je Datei (auch `.mjs`); Tests, Vorführung und CSS sind ausgenommen. Ältere Überschreitungen sind in `tools/lint-limits/frozen-limits.mjs` eingefroren und dürfen nur sinken; nach einer Zerlegung schreibt `node tools/lint-limits/measure.mjs` die Liste neu.
 - **`pnpm lint`** hält außerdem Tests von der Auslastung des Rechners frei (`tools/lint-limits/test-clocks.mjs`), siehe „Rot, obwohl nichts kaputt ist“.
-- Werkzeuge und Hooks (`tools/`, `.claude/`, JavaScript) haben keine Typ- und keine Formatprüfung; ESLint fängt dort nur grobe Fehler wie unbekannte Namen.
-- **`pnpm check:traces`** verbietet in Code und Tests Spuren der Arbeitsweise (AP-Nummern, Fragenummern wie `F12`, Prüfrunden, Phasen, Namen). Erlaubt bleiben ADR, Qn, FA-/TU-Nummern und Migrationen. Umfang: `tools/process-traces/process-traces.mjs`.
+- **`pnpm lint`** meldet im Code auch verschluckte Fehler (`.catch(() => {})` ohne Grund als Kommentar) und Geld mit Kommazahl (`tools/lint-limits/code-rules.mjs`).
+- **Werkzeuge und Hooks** (`tools/`, `.claude/hooks`, JavaScript) prüft `pnpm typecheck` über `tsconfig.tools.json`; ihre Typen stehen als JSDoc im Kommentar. Einige Ordner und die Tests sind noch ausgenommen, die Liste darf nur kürzer werden (`tools/quick-check/tools-types.test.mjs`).
+- **Neue Spalte in einer Restaurant-Tabelle:** `packages/core/test/personal-data-columns.db.test.ts` bleibt rot, bis sie in `helpers/personal-data-columns.ts` eingeordnet ist (wessen Daten, welcher Weg in Auskunft und Löschung).
+- **`pnpm check:traces`** verbietet in Code und Tests Spuren der Arbeitsweise (AP-Nummern, Fragenummern wie `F12`, Prüfrunden, Phasen, Namen). Erlaubt bleiben ADR, Qn, FA-/TU-Nummern und Migrationen. Dazu meldet es, auch in `e2e/`, Mobilnummern, die jemandem gehören können: Testdaten nehmen `0171 39200 00` bis `99` oder eine andere für Medienproduktionen reservierte Nummer. Umfang: `tools/process-traces/process-traces.mjs`, Nummern: `phone-numbers.mjs` daneben.
 - **`pnpm check:migrations`** hält Umbauten der Datenbank hinzufügend (siehe „Migrationen“).
-- **`pnpm check:docs`** schlägt an, wenn eine Datei aus `tools/doc-budget/doc-budget.mjs` über ihre Wortgrenze wächst (dann kürzen, nicht die Grenze anheben), eine Nummer doppelt vergeben ist, eine AP-Datei falsch heißt oder ihr Kopf unvollständig ist oder wieder eine Paket-Tabelle in `docs/arbeitspakete/README.md` steht. Ab 90 % einer Wortgrenze warnt es nur.
+- **`pnpm check:docs`** schlägt an, wenn eine Datei aus `tools/doc-budget/doc-budget.mjs` über ihre Wortgrenze wächst (dann kürzen, nicht die Grenze anheben), eine Nummer doppelt vergeben ist, eine AP-Datei falsch heißt oder ihr Kopf unvollständig ist oder wieder eine Paket-Tabelle in `docs/arbeitspakete/README.md` steht. Eine eigene Grenze haben auch die Texte, die jede Sitzung vor dem ersten Schritt liest (`CLAUDE.md`, `jarvis.md` und alles unter `.claude/rules/`, zusammen höchstens 3.000 Wörter), und jede `SKILL.md` (2.000 Wörter, Ausnahmen in derselben Datei). Was nur manchmal zählt, gehört in den Ordner `referenz/` des Skills, der hat keine Grenze. Ab 90 % einer Wortgrenze warnt es nur.
 - **`pnpm check:architektur`** schlägt an, wenn `docs/architektur/ist.md` nicht mehr zum Repo passt (neuer Baustein, neue Paket-Abhängigkeit, verschobene Datei, umbenannte Funktion). `pnpm gen:architektur` schreibt den erzeugten Abschnitt neu, auch nach einem Merge-Konflikt darin; den Rest zieht der Agent `architektur-chronist` nach.
-- **`pnpm depcruise`** prüft Regel 2 aus `CLAUDE.md` (Modulgrenze).
+- **`pnpm depcruise`** hält die Grenzen zwischen den Paketen (`.dependency-cruiser.cjs`): Modulgrenze (Regel 2), Anbieter nur über ihre Anschlussstelle, `packages/schemas` ohne alles andere, Werkzeuge nicht per Pfad in Pakete. Ein neues Fremdpaket ist erst erlaubt, wenn es dort in `EXTERNAL_PACKAGES` bei seinem Paket steht.
 
 **`pnpm check:quick`** prüft in unter zwei Minuten nur, was sich gegenüber `origin/main` geändert hat, auch Uneingechecktes und gleich womit geschrieben: Typen der betroffenen Teile, Lint und Format der geänderten Dateien, die Prüfungen über das ganze Repo außer den Tests und verbotene Inhalte (Schlüssel und Schlüsselspeicher, `.env`- und Tondateien, abgeschalteter Zeilen-Schutz, fremdes Modul; in `apps/` und `packages/` auch Personendaten in Logs). Alle Funde kommen auf einmal. Er ersetzt `pnpm check` nicht.
 
@@ -120,6 +122,7 @@ Was sich nicht aus dem Namen ergibt:
 
 - Anderer Port: `FLOVU_E2E_PORT=4179 pnpm test:e2e` (Git Bash) bzw. `$env:FLOVU_E2E_PORT='4179'; pnpm test:e2e` (PowerShell); gilt auch für `test:e2e:throwaway`.
 - Bricht der Lauf nach Sekunden mit einem Hinweis auf den Browser ab, fehlt der Browser zur neuen Playwright-Fassung: `pnpm exec playwright install chromium`.
+- **Tipp-Schutz der Annahme-App:** Ein Skript tippt schneller als ein Mensch. Liegt nach einem Tipp, der etwas öffnet, wechselt oder schließt, das nächste Ziel an derselben Stelle, zählt der Tipp dort 0,4 Sekunden lang nicht. Den Schritt davor dann mit der Taste auslösen (`.press('Enter')`); „Quittieren“ tippt man mit `tapOnceSeen` aus `e2e/live-aufbau.ts`.
 - In der CI läuft `.github/workflows/e2e.yml` wöchentlich, von Hand und bei Pull Requests, die Paket-Fassungen, die Specs, die Playwright-Einstellung, die Tablet- oder Betreiber-App oder die Wegwerf-Datenbank ändern. Die genaue Pfadliste steht nur in `tools/merge-gate/merge-gate.mjs` (`E2E_PATHS`); der Vorab-Job `e2e-changes` wendet sie an, der Job `e2e-gate` meldet in jedem Fall ein Ergebnis.
 - WebKit, die Grundlage von Safari: `E2E_BROWSER=webkit` fährt nur die Auswahl aus `tools/e2e/e2e-browser.mjs`; vorher `pnpm exec playwright install webkit`. WebKit nimmt die Sitzungs-Cookies nur über https an, deshalb steht dort ein TLS-Vorsatz mit Wegwerf-Zertifikat vor dem Server (`tools/e2e/tls-front.mjs`); er belegt den Port über dem des Servers und braucht `openssl`, unter Windows also die Git-Bash. In der CI läuft das wöchentlich (`weekly.yml`).
 
@@ -131,6 +134,16 @@ Was sich nicht aus dem Namen ergibt:
 - Migrationen müssen lückenlos sein. Hält ein anderer Zweig eine kleinere Nummer, nennt der Befehl ihn: erst dessen Stand einmischen, dann `pnpm db:generate`.
 - **`pnpm backlog`** baut die Übersicht aus den Köpfen der AP-Dateien. Sie liegt nicht im Repo; Start-Text, Statuszeile und Cockpit lesen dieselben Dateien (`tools/work-packages/`).
 - Ältere Zweige ändern noch die Tabelle in `docs/arbeitspakete/README.md`. Beim Konflikt mit `main` gilt die Fassung von `main`: `git checkout origin/main -- docs/arbeitspakete/README.md`. Was in der eigenen Zeile stand, gehört in den Kopf der AP-Datei.
+
+### Der Merge-Wächter
+
+Regeln: `.claude/rules/git.md`. Nach `gh pr create` und `gh pr ready` startet der Hook `.claude/hooks/pr-merge-guard.mjs` im Hintergrund, wartet auf die CI und mergt (Sirat, 2026-12-23). Er lebt nur, solange die Sitzung offen ist.
+
+- **Neu starten** nach Rot, Konflikt, fehlendem Nachweis oder geschlossener Sitzung: `node .claude/hooks/pr-merge-guard.mjs <Nummer>` im Hintergrund. Er mergt nur, wenn er selbst in der Fassung von `main` läuft.
+- Pull Requests, die niemand in einer Sitzung geöffnet hat (Dependabot), mergt er nicht von selbst.
+- **Hauptordner:** Die Desktop-App lädt Einstellungen, Hooks, Agenten, Skills und Befehle auch für Sitzungen in Arbeitsordnern aus dem Hauptordner (erste Zeile von `git worktree list`), in der Fassung des dort ausgecheckten Zweigs. Nur `CLAUDE.md` und die Regeln kommen aus dem Arbeitsordner. Der Start-Hook zieht den Hauptordner bei jedem Sitzungsstart nach (nicht beim Verdichten einer laufenden Sitzung), nur vorwärts und nie über ungesicherte Dateien.
+- Fehlt `.claude/hooks/pr-merge-guard.mjs` im Hauptordner, springt der Wächter nicht an und meldet nichts: nach `gh pr create` und `gh pr ready` nachsehen und ihn dann von Hand aus dem Arbeitsordner starten.
+- **Regeldateien immer ganz laden:** Ein `paths`-Kopf in `.claude/rules/` lädt eine Regel nur, wenn das Lese-Werkzeug eine passende Datei öffnet. Beim Lesen per Befehlszeile bleibt sie weg (Probe im Arbeitsordner, 2026-12-26, Claude Code 2.1.328). Deshalb nicht benutzen.
 
 ### Prüf-Nachweis und offene Fragen vor dem Merge
 
@@ -151,7 +164,7 @@ Der Merge-Wächter mergt nur, wenn jeder nötige Fachprüfer den Stand ohne Bloc
 GitHub lässt einen Merge nach `main` nur über einen Pull Request zu (ohne verlangte Freigabe), wenn `merge-gate` (aus `ci.yml`) und `e2e-gate` (aus `e2e.yml`) grün sind und der Zweig den neuesten Stand von `main` enthält; `main` lässt sich weder überschreiben noch löschen, Ausnahmen gibt es keine. Beide Torprüfungen laufen an jedem Pull Request, Entwürfe werden mitgeprüft: Sie sind grün, wenn die Prüfung grün war oder zu Recht übersprungen wurde, und rot bei rot, abgebrochen oder gescheitertem Vorab-Job. Die Regel liegt in `.github/rulesets/main.json`; ein Test in `tools/merge-gate` hält ihre Pflicht-Prüfungen und die Job-Namen der Abläufe zusammen.
 
 - Ob eine Prüfung laufen muss, entscheidet der Vorab-Job an den Dateien des geprüften Merge-Commits.
-- Reine Doku: jede geänderte Datei endet auf `.md` und liegt unter `docs/`, `.claude/` oder `retell-ai/` oder heißt `README.md` bzw. `CLAUDE.md` (Liste `DOCS_ONLY_PATHS` in `tools/merge-gate/merge-gate.mjs`). Dann läuft die Prüfkette nicht; `merge-gate` prüft trotzdem Doku-Größe (`check:docs`) und Ist-Architektur (`check:architektur`), nach Sekunden mergebar. Markdown anderswo formatiert die Kette mit Prettier, dafür läuft sie.
+- Reine Doku: jede geänderte Datei endet auf `.md` und liegt unter `docs/`, `.claude/` oder `retell-ai/` oder heißt `README.md` bzw. `CLAUDE.md` (Liste `DOCS_ONLY_PATHS` in `tools/merge-gate/merge-gate.mjs`). Ausgenommen sind Datenwörterbuch, `docs/betrieb-ernstfall.md` und diese Datei, weil Tests sie lesen (`READ_BY_TESTS` daneben). Bei reiner Doku läuft die Prüfkette nicht; `merge-gate` prüft trotzdem Doku-Größe (`check:docs`) und Ist-Architektur (`check:architektur`), nach Sekunden mergebar. Markdown anderswo formatiert die Kette mit Prettier, dafür läuft sie.
 - Pull Requests gegen andere Zweige als `main` laufen immer voll. Wird ein Pull Request nachträglich auf `main` umgehängt, startet kein neuer Lauf: danach einen neuen Commit pushen oder den Pull Request schließen und wieder öffnen.
 - Wird der Lauf eines Pull Requests abgebrochen (etwa durch einen neuen Push), ist das Tor rot, bis ein neuer Lauf grün ist; notfalls unter Actions „Re-run all jobs“.
 - Grenze: Die Regel schützt vor Versehen. Wer Verwaltungsrechte am Repo hat, kann sie ändern oder abschalten, und ein Pull Request kann die Abläufe oder `tools/merge-gate` selbst ändern. Deshalb Änderungen an Prüfregeln und Hooks vor dem Merge ansehen; der Merge-Wächter (`.claude/rules/git.md`) lässt sie und alles andere der Stufe „hoch“ liegen.
@@ -177,6 +190,15 @@ Umwege über Variablen und Hüllen (`promisify(execFile)`) sieht die Regel nicht
 **`pnpm flaky`** nennt Tests, die in den GitHub-Läufen erst rot und auf demselben Commit dann grün waren, mit Tag und Lauf. Fehlt ein Protokoll, sagt die Liste, dass sie unvollständig ist, und der Befehl endet rot. Ein Eintrag ist ein Fehler im Test oder in der App: Ursache suchen, nicht wiederholen lassen.
 
 **Absturz unter Windows.** „Worker exited unexpectedly“ mit Code 3221226505 und ohne weitere Meldung heißt: Die genannte Testdatei ist abgestürzt und nicht geprüft. Neu laufen lassen; andere rote Tests im selben Lauf bleiben rot. Node 24.0 bis 24.15 stürzt unter Windows selten ab, wenn ein Programm eine Verbindung zum eigenen Rechner öffnet, zum Beispiel zur Testdatenbank; behoben ab 24.16 ([nodejs/node#62561](https://github.com/nodejs/node/pull/62561)). Abhilfe ist eine neuere Fassung derselben Linie: `winget show --id OpenJS.NodeJS.LTS --versions` nennt sie, `winget install --id OpenJS.NodeJS.LTS --version <24.x>` holt sie. CI und Server laufen unter Linux und sind nicht betroffen.
+
+### Wissensgraph (graphify)
+
+Unter `graphify-out/` liegt ein lokaler Wissensgraph über Code und Doku (Skill `graphify`; der Ordner ist nie im Repo). Er zeigt, welche ADRs, Arbeitspakete, Anwendungsfälle oder offenen Fragen ein Thema berühren.
+
+- Fragen: `graphify query "<Begriffe>"`, `graphify path "<A>" "<B>"`, `graphify explain "<Knoten>"`. Begriffe so wählen, wie sie in den Beschriftungen vorkommen; Deutsch und Code-Namen mischen.
+- Er ist Wegweiser, nicht Quelle: Bei [FEST]-Fragen Briefing und ADR selbst lesen. Konzepte und Code-Symbole sind nur schwach verknüpft.
+- Er veraltet still: nach Code-Änderungen `graphify update .` (ohne LLM), nach Doku-Änderungen `/graphify . --update` (Unter-Agenten, kostet Token).
+- Nicht einrichten: Git-Hooks, einen Wächter vor dem Lesen oder einen Abschnitt in `CLAUDE.md`; das Repo hat eigene Hooks. Nie über den Business-Brain-Ordner laufen lassen.
 
 ---
 
@@ -225,6 +247,7 @@ Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach 
 - **Browser-Tests** laufen immer mit eingeschaltetem Betreiber-Bereich; mit eigener `.env` müssen dort `FLOVU_OPERATOR_USER`, `FLOVU_OPERATOR_PASSWORD` und `FLOVU_OPERATOR_TOTP_KEY` stehen, sonst bricht der Lauf vor den Testdaten mit einer Meldung ab.
 - **`pnpm serve:printer:throwaway`** startet die App mit einem angemeldeten Drucker ohne Gerät auf `http://127.0.0.1:3000` (Nachdruck vorführen).
 - **`pnpm serve:callbacks:throwaway`** startet die App mit drei offenen Rückruf-Zetteln der Telefon-KI auf `http://127.0.0.1:3000` (Abschnitt „Zurückrufen“ und Live-Meldung vorführen). Im selben Fenster legt `b` + Enter eine KI-Bestellung an (klingelt am Tablet), `r` + Enter einen neuen Rückruf; das geht auch bei `serve:throwaway` und `serve:printer:throwaway`.
+- **Anderer Port** für alle `serve:…:throwaway`-Befehle: `FLOVU_PORT=3100 pnpm serve:throwaway` (Git Bash) bzw. `$env:FLOVU_PORT='3100'; pnpm serve:throwaway` (PowerShell).
 - **Vorführung am Tablet** mit HTTPS: [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md).
 - **Neue App-Fassung:** Der Server merkt sich die Dateinamen beim Start; nach einem Build neu starten. Die App übernimmt die neue Fassung selbst, sobald nichts offen ist und 30 Sekunden niemand tippt. Steht unten rechts „Aktualisierung klemmt, bitte melden.“, nennt die Browser-Konsole den Grund. Die Fassung in der Leiste kommt aus `FLOVU_APP_VERSION`, sonst aus dem Git-Stand. Ein Tablet ohne „Fassung“ in der Leiste einmal aus der Liste der letzten Apps wegwischen.
 
@@ -413,6 +436,7 @@ pnpm check:image <image> <app|ops|backup> [--network <netz>]
 ```
 
 - Erst `ops` prüfen, dann `app`: So laufen die Migrationen, bevor der Server startet. Das Ziel `backup` braucht weder Datenbank noch `--network`.
+- Fehlt das Basis-Image lokal, lädt `check:image` es vorab, bei einer Netz-Störung bis zu dreimal. Bleibt es dabei, nennt die Meldung Netz oder Registry als Ursache; das ist kein Befund am geprüften Image.
 - `check:image` läuft nur gegen eine Wegwerf-Datenbank in einem eigenen Docker-Netz, Zugang aus der Umgebung des Aufrufs (`PGHOST` = Containername, `PGPORT` 5432). Der Datenbankname muss auf `_image_check` enden.
 - Den Datenbank-Container mit `--rm` und `--tmpfs /var/lib/postgresql/data` starten, sonst bleibt ein anonymes Volume liegen. In Git Bash dazu `MSYS_NO_PATHCONV=1`. Danach das Netz entfernen.
 - **`pnpm image:serve`** startet `fluvo-app:local` auf `https://localhost:8443`. Braucht die laufende Datenbank, einen Geräte-Code aus `pnpm seed` und `FLOVU_TLS_CERT_FILE`/`FLOVU_TLS_KEY_FILE` (mkcert, [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md)) in der `.env` oder im Terminal.

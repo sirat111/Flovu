@@ -83,5 +83,7 @@ if (handler === undefined) {
 try {
   process.stdout.write(`${JSON.stringify(await handler(task))}\n`);
 } catch (error) {
-  process.stdout.write(`${JSON.stringify({ error: error?.code ?? error?.message ?? 'unbekannt' })}\n`);
+  process.stdout.write(
+    `${JSON.stringify({ error: error?.code ?? error?.message ?? 'unbekannt' })}\n`,
+  );
 }

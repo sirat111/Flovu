@@ -34,6 +34,7 @@ import { createTransportSignal, type TransportSignal } from './connectivity/tran
 import { useConnectivity, type ConnectivityTicker } from './connectivity/use-connectivity';
 import { NO_OUTAGE_MARKS, nextOutageMarks, type OutageMarks } from './new-order/outage-marks';
 import { draftHoldsWork, newDraftId } from './new-order/order-draft';
+import { whenSettled } from './new-order/use-sheet-history';
 import {
   hasPendingSubmission,
   useDraftsStore,
@@ -93,7 +94,7 @@ import {
   writeDocumentCookie,
   type CookieWriter,
   type LeaveTo,
-  type OperatorAccessPorts,
+  type OuterAccessPorts,
   type AccessEndTimer,
 } from './operator/use-operator-access';
 import type { AccessEnding } from './operator/AccessBanner';
@@ -254,7 +255,13 @@ function reducer(state: State, action: Action): State {
     case 'operator_start':
       return { screen: 'operator', session: action.session, area: action.area, ending: 'idle' };
     case 'show_access_page':
-      return { screen: 'access_page', page: action.page, returnTo: action.returnTo ?? null };
+      return {
+        screen: 'access_page',
+        page: action.page,
+        returnTo: action.returnTo ?? null,
+        returning: action.returning ?? false,
+        inputDiscarded: action.inputDiscarded ?? false,
+      };
     default:
       break;
   }
@@ -649,7 +656,7 @@ const defaultInvitationsApi = createInvitationsApi(fetch, DEFAULT_TIMEOUT_MS, de
 const defaultStaffAccessApi = createStaffAccessApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 
 // Was der Betreiber-Zugriff außerhalb der Anzeige braucht; ohne Angabe die Standard-Wege.
-function accessPortsOf(props: AppProps): OperatorAccessPorts {
+function accessPortsOf(props: AppProps): OuterAccessPorts {
   return {
     staffAccess: props.staffAccessApi ?? defaultStaffAccessApi,
     auth: props.api ?? defaultApi,
@@ -805,7 +812,7 @@ function AppScreens({
   snapshotNotDeleted,
   ...ownerApis
 }: AppProps & {
-  readonly accessPorts: OperatorAccessPorts;
+  readonly accessPorts: OuterAccessPorts;
   readonly drafts: DraftsStore;
   readonly connection: ConnectionStatus;
   readonly outageMarks: OutageMarks;
@@ -1349,8 +1356,11 @@ function AppScreens({
     (state.screen === 'signin' && state.active === null) || state.screen === 'entering';
   // Auch an `state.screen`: die Zurück-Taste auf der Anmeldeseite kann die Adresse danach wieder auf
   // `/heute` oder ein Blatt stellen; beim Übergang zu „entering“ wird sie erneut zurückgesetzt.
+  // War ein Blatt offen, nimmt es beim Aushängen gerade seinen Eintrag zurück und landet auf dem der vorigen Seite:
+  // Erst dieser wird ersetzt, sonst bliebe deren Adresse stehen.
   useEffect(() => {
-    if (sessionChanges) startAtOverview();
+    if (!sessionChanges) return undefined;
+    return whenSettled(startAtOverview) ?? undefined;
   }, [sessionChanges, state.screen]);
 
   // Fokus bei jedem Flächenwechsel auf die Hauptüberschrift/den Hinweis der neuen Fläche. Der Schlüssel
@@ -1527,6 +1537,7 @@ function AppScreens({
           session={state.session}
           area={state.area}
           ending={state.ending}
+          endsSoon={access.endsSoon}
           returnsAfterEnd={access.returnsAfterEnd && !hasPendingSubmission(drafts.state)}
           onEnd={access.endAccess}
           onToOwner={access.toOwner}

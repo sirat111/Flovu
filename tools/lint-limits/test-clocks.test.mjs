@@ -14,7 +14,9 @@ beforeAll(async () => {
     cwd: root,
     ruleFilter: ({ ruleId }) => ruleId === 'no-restricted-syntax',
     // Die Probe-Dateien gehören zu keinem tsconfig; die Regel braucht keine Typen.
-    overrideConfig: [{ files: ['**/*.{ts,tsx}'], languageOptions: { parserOptions: { projectService: false } } }],
+    overrideConfig: [
+      { files: ['**/*.{ts,tsx}'], languageOptions: { parserOptions: { projectService: false } } },
+    ],
   });
   await eslint.calculateConfigForFile(join(root, 'tools/x/probe.test.mjs'));
 }, LINT_TIMEOUT_MS);
@@ -28,7 +30,10 @@ async function findings(text, file = 'tools/x/probe.test.mjs') {
 
 describe('a second clock in a test', () => {
   it.each([
-    ['a child process with its own timeout', "spawnSync('git', ['status'], { cwd, timeout: 60_000 });"],
+    [
+      'a child process with its own timeout',
+      "spawnSync('git', ['status'], { cwd, timeout: 60_000 });",
+    ],
     ['the same through the module name', "childProcess.execFile('git', [], { timeout: 5 }, done);"],
     ['a timer that kills a child process', 'const t = setTimeout(() => child.kill(), 60_000);'],
     ['a signal with its own clock', "spawn('node', [], { signal: AbortSignal.timeout(60_000) });"],
@@ -63,15 +68,24 @@ describe('a second clock in a test', () => {
   });
 
   it.each([
-    ['the signal of the test', "it('x', async ({ signal }) => { spawn('node', [], { cwd, signal }); });"],
+    [
+      'the signal of the test',
+      "it('x', async ({ signal }) => { spawn('node', [], { cwd, signal }); });",
+    ],
     ['the limit of the test itself', "it('x', { timeout: 60_000 }, run);"],
     ['a wait for an event', 'await vi.waitFor(check, { timeout: 10_000 });'],
     ['a child process that is killed on purpose', "child.kill('SIGTERM');"],
     ['computing time', 'expect(process.threadCpuUsage(before).user).toBeLessThan(1_000_000);'],
     ['a point in time in the past', 'const yesterday = new Date(Date.now() - DAY_MS);'],
     ['the same in a variable', 'const cutoff = Date.now() - DAY_MS;'],
-    ['a point in time that is checked', 'expect(isExpired(new Date(Date.now() - DAY_MS))).toBe(true);'],
-    ['a point in time as a limit', 'expect(row.expiresAt.getTime()).toBeLessThan(Date.now() + DAY_MS);'],
+    [
+      'a point in time that is checked',
+      'expect(isExpired(new Date(Date.now() - DAY_MS))).toBe(true);',
+    ],
+    [
+      'a point in time as a limit',
+      'expect(row.expiresAt.getTime()).toBeLessThan(Date.now() + DAY_MS);',
+    ],
     ['a search with a regular expression', 'const found = /x/.exec(text);'],
   ])('is not %s', async (_label, text) => {
     expect(await findings(text)).toEqual([]);

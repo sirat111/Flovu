@@ -60,19 +60,14 @@ export const NO_ERRORS: FieldErrors = {
 };
 
 // Die zuletzt angelegte Fassung, nicht die mit dem spätesten „gültig ab“: Sonst käme die Vorlage aus einer Fassung,
-// deren Datum vertippt wurde und weit in der Zukunft liegt.
-export function latestCreated(versions: readonly PriceListVersion[]): PriceListVersion | null {
-  return versions.reduce<PriceListVersion | null>(
-    (latest, version) =>
-      latest === null || Date.parse(version.created_at) > Date.parse(latest.created_at)
-        ? version
-        : latest,
-    null,
-  );
+// deren Datum vertippt wurde und weit in der Zukunft liegt. Dieselbe nennt das Anlegen als gesehenen Stand.
+export function latestCreated(list: OperatorPriceListResponse): PriceListVersion | null {
+  return list.versions.find((version) => version.id === list.latest_version_id) ?? null;
 }
 
-export function initialValues({ today, versions }: OperatorPriceListResponse): FormValues {
-  const template = latestCreated(versions);
+export function initialValues(list: OperatorPriceListResponse): FormValues {
+  const { today } = list;
+  const template = latestCreated(list);
   if (template === null) {
     return { valid_from: today, ...perModule(() => ''), commission_rate: '', setup_fee: '' };
   }
@@ -93,23 +88,26 @@ export type ReadForm =
   | { readonly ok: true; readonly body: CreatePriceListVersionBody }
   | { readonly ok: false; readonly errors: FieldErrors };
 
-// `today` ist der Tag vom Laden der Seite; nach Mitternacht urteilt der Server.
-export function readForm(values: FormValues, today: string): ReadForm {
+// Tag und Stand sind die vom Laden der Seite; nach Mitternacht und nach einer fremden Änderung urteilt der Server.
+export function readForm(values: FormValues, list: OperatorPriceListResponse): ReadForm {
   const prices = perModule((module) => parseEuroToCents(values[module]));
   const rate = parsePercentToBasisPoints(values.commission_rate);
   const setupFee = parseEuroToCents(values.setup_fee);
   const errors: FieldErrors = {
-    valid_from: dateError(values.valid_from, today),
+    valid_from: dateError(values.valid_from, list.today),
     ...perModule((module) => (prices[module] === null ? MONEY_INVALID : null)),
     commission_rate: rate === null ? RATE_INVALID : null,
     setup_fee: setupFee === null ? MONEY_INVALID : null,
   };
   if (FIELD_ORDER.some((id) => errors[id] !== null)) return { ok: false, errors };
   const body = CreatePriceListVersionBodySchema.parse({
-    valid_from: values.valid_from,
-    commission_rate_bp: rate,
-    setup_fee_cents: setupFee,
-    module_prices_cents: prices,
+    expected_version_id: list.latest_version_id,
+    terms: {
+      valid_from: values.valid_from,
+      commission_rate_bp: rate,
+      setup_fee_cents: setupFee,
+      module_prices_cents: prices,
+    },
   });
   return { ok: true, body };
 }

@@ -334,9 +334,9 @@ describe('connectionFindings', () => {
       connectionFindings([app, { user: 'fluvo_operator', address: '10.157.2.3' }], SUBNETS),
     ).toEqual([]);
     for (const address of ['10.157.6.3', '10.157.3.3']) {
-      expect(
-        connectionFindings([app, { user: 'fluvo_operator', address }], SUBNETS),
-      ).toEqual([expect.stringMatching(/fluvo_operator/)]);
+      expect(connectionFindings([app, { user: 'fluvo_operator', address }], SUBNETS)).toEqual([
+        expect.stringMatching(/fluvo_operator/),
+      ]);
     }
   });
 
@@ -402,7 +402,11 @@ describe('migrateOutputFindings', () => {
   it('nimmt einen Umbau mit Exit 0 und der Zeile auf stdout', () => {
     expect(migrateOutputFindings({ code: 0, stdout: DONE, stderr: '' })).toEqual([]);
     expect(
-      migrateOutputFindings({ code: 0, stdout: 'Umbau fertig: 0 Migration(en) angewandt.\n', stderr: '' }),
+      migrateOutputFindings({
+        code: 0,
+        stdout: 'Umbau fertig: 0 Migration(en) angewandt.\n',
+        stderr: '',
+      }),
     ).toEqual([]);
   });
 

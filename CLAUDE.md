@@ -2,77 +2,50 @@
 
 flovu ist eine KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kleine Liefer-Restaurants im DACH-Raum: KI nimmt Telefonbestellungen an, ein Kern führt jede Bestellung durch Anruf → Küche → Fahrer → Abrechnung.
 
-**Quelle der Wahrheit:** [docs/briefing.md](docs/briefing.md). Vor jeder nicht-trivialen Aufgabe die betroffenen Abschnitte lesen. Bei Widerspruch zwischen dieser Datei und dem Briefing gilt das Briefing.
+**Quelle der Wahrheit:** [docs/briefing.md](docs/briefing.md). Vor jeder nicht-trivialen Aufgabe die betroffenen Abschnitte lesen. Widerspricht ihm diese Datei, gilt das Briefing.
 
-## Jarvis und der Business Brain
-
-- **Jarvis** (`.claude/agents/jarvis.md`) ist der Generalagent und Sirats einziger Ansprechpartner. Die Hauptsitzung läuft als Jarvis (`settings.json` → `"agent": "jarvis"`). Er nimmt Arbeitspakete entgegen oder plant sie ([docs/arbeitspakete/](docs/arbeitspakete/README.md)), wählt Agenten und Skills aus, prüft und berichtet. Fachagenten reden nicht direkt mit Sirat, sie liefern an Jarvis.
-- **Business Brain** (`C:\Users\sirat\Business_Brain\Business_Brain`) ist Sirats Geschäftswissen: Idee, Annahmen mit Status, Preise, Wettbewerb, Recht. Einstieg über `index.md`. Von hier aus **nur lesen** — ein Hook blockiert Schreibzugriffe. Nichts daraus nach außen geben (Websuche, Artifacts, externe Dienste, Commit-Nachrichten) — und nichts davon ins öffentliche Repo.
-
-- **GitHub:** https://github.com/sirat111/Flovu.git (`origin`, Hauptzweig `main`) ist das zentrale, **öffentliche** Repo. Commit und Push nur auf Sirats Ansage — siehe `.claude/rules/git.md`.
+- **Jarvis** ([.claude/agents/jarvis.md](.claude/agents/jarvis.md)) führt die Hauptsitzung und ist Sirats einziger Ansprechpartner. Fachagenten reden nicht mit Sirat, sie liefern an Jarvis.
+- **Business Brain** (`C:\Users\sirat\Business_Brain\Business_Brain`, Einstieg `index.md`) ist Sirats Geschäftswissen. **Nur lesen**; ein Hook sperrt das Schreiben. Nichts daraus nach außen (Websuche, Artifacts, externe Dienste, Commit-Nachrichten) und nichts in dieses **öffentliche** Repo.
 
 ## Arbeitsmodus
 
-- **Discovery-Phase, jetzt als Durchstich-Spur (ADR 0014, 2026-09-23):** implementieren zuerst, Konzept fallweise nebenbei — Architekturbild, K5-Ausschnitt und K3 vor dem ersten Kern-Code. Produktionscode nur, wenn Sirat es für die jeweilige Aufgabe ausdrücklich ansagt. Ohne Ansage: planen, dokumentieren, Fragen klären.
-- Aktueller Bauschritt und Status: [docs/roadmap.md](docs/roadmap.md).
-- Ungeklärtes steht in [docs/open-questions.md](docs/open-questions.md). Nur was von der Antwort abhängt (im Zweifel hängt es ab), wird **nicht gebaut**, auch nicht bei „du darfst das bauen“: Sirat fragen, mit Empfehlung.
-- Sprache: Doku und Kommunikation Deutsch, Code und Bezeichner Englisch.
+- **Produktionscode nur, wenn Sirat ihn für die jeweilige Aufgabe ausdrücklich ansagt.** Sonst planen, dokumentieren, Fragen klären.
+- **Offene Fragen** ([docs/open-questions.md](docs/open-questions.md)) entscheidet Sirat. Was von der Antwort abhängt (im Zweifel hängt es ab), wird **nicht gebaut**, auch nicht bei „du darfst das bauen“: Sirat fragen, mit Empfehlung. Der Rest darf entstehen.
+- Gebaut wird als Durchstich-Spur ([ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md)): Code zuerst, Konzept fallweise dazu.
+- Sobald Code entsteht, sind sechs Phasen in dieser Reihenfolge verbindlich (`jarvis.md` §4a): **Planen** (Sirats Freigabe) → **Testen zuerst** (rot) → **Bauen** (grün) → **Prüfen** (`/review`, ohne Vorwissen) → **Verifizieren** (`/verify`) → **Vorführen und Sichern**. Zurückgehen ist erlaubt, vorwärts springen nicht. Ein roter Test wird nie passend gemacht.
+- Verlauf gehört in Git, nicht in die Doku: Roadmap, Code-Übersicht und offene Fragen zeigen nur den heutigen Stand, `pnpm check:docs` begrenzt ihre Größe.
+- Doku und Kommunikation Deutsch, Code und Bezeichner Englisch.
 
 ## Verbindlichkeitsstufen
 
-- **[FEST]** = entschieden. Nicht neu diskutieren, nicht „verbessern". Berührt eine Aufgabe eine [FEST]-Entscheidung, Agent `architect` einschalten und Sirat fragen.
+- **[FEST]** = entschieden. Nicht neu diskutieren, nicht „verbessern“: Es ist im Vault geklärt, Code und Verträge bauen darauf auf, manches verlangt das Recht. Berührt eine Aufgabe eine [FEST]-Entscheidung: Agent `architect` und Sirat fragen.
 - **[STACK]** = Arbeitsgrundlage. Abweichen nur mit Begründung, Rückfrage und ADR in `docs/decisions/`.
-- **[OFFEN]** = ungeklärt. Siehe oben.
+- **[OFFEN]** = ungeklärt, siehe oben.
 
 ## Die zehn Regeln, die nie gebrochen werden
 
 1. **Modularer Monolith.** Eine Codebasis, eine DB, ein Deployment. Keine Microservices, kein Kafka, kein Redis.
-2. **Modulgrenze.** `packages/modules/*` importiert nur `core`, `schemas`, `db` — nie ein anderes Modul. Module sprechen nur über Events des Kerns.
+2. **Modulgrenze.** `packages/modules/*` importiert nur `core`, `schemas`, `db`, nie ein anderes Modul. Module sprechen nur über Events des Kerns.
 3. **Ein Eingang.** Telefon, Website und manuelle Annahme rufen denselben Kern-Befehl `createOrder` auf. Der Kern kennt keine Kanäle.
 4. **Zustandsmaschine im Kern.** Nur Vorwärts-Übergänge, Storno als eigener protokollierter Pfad. Der Server entscheidet jeden Übergang.
 5. **Gehirn vs. Hände.** LLM nur für Sprache und Urteil. Preise, Summen, Liefergebiet, Status, Abrechnung sind deterministischer Code.
 6. **Mandantentrennung doppelt.** Jede Tabelle hat `tenant_id`; Middleware **und** Row-Level-Security. Tenant-Kontext per `SET LOCAL` in jeder Transaktion.
-7. **Event-Log unveränderlich.** Auf `order_events` nie `UPDATE` oder `DELETE`. Es ist der GoBD-Audit-Trail.
+7. **Event-Log unveränderlich.** Auf `order_events` nie `UPDATE` oder `DELETE`: Es ist der GoBD-Audit-Trail.
 8. **Kein Audio, keine Personendaten in Logs, Fehlermeldungen oder URLs.**
 9. **Eine Speisekarte.** Keine zweite Kopie der Wahrheit. Der Voice-Prompt ist nur ein Cache; maßgeblich ist immer die API.
 10. **Anbieter hinter Adaptern.** Voice, TSE, Zahlung, Druck, LLM sind austauschbar (`VoiceProvider`, `FiscalProvider`, …).
-
-## Arbeitsablauf
-
-**Jarvis** legt das Arbeitspaket an, wählt das Team und führt es durch den **Arbeitszyklus**. Sobald Code entsteht, sind die sechs Phasen und ihre Reihenfolge verbindlich: **Planen** (Sirats Freigabe) → **Testen zuerst** (rot) → **Bauen** (grün) → **Prüfen** (`/review`, ein zweiter Agent ohne Vorwissen, keine Blocker) → **Verifizieren** (`/verify`) → **Vorführen und Sichern** (Sirat bestätigt, `/handoff`). Zurückgehen ist erlaubt, vorwärts springen nicht. Ein roter Test wird nie passend gemacht. Commit frühestens nach Phase 5. Einzelheiten nur in `.claude/agents/jarvis.md` §4a.
-
-**Doku:** Verlauf gehört in Git, nicht in die Doku. Roadmap, Code-Übersicht und offene Fragen tragen nur den heutigen Stand; ihre Größe prüft `pnpm check:docs`.
-
-**Agil nach ADR 0018:** Kanban mit höchstens 2 APs `in Arbeit` (ein Bau-, ein Klär-Platz), kleine Scheiben mit Story-Satz statt großer Pakete, Rang je AP, Vorführung am Ende jedes Code-Pakets, Zeitbox von 3 Gesprächsrunden je Konzeptstück, Mini-Retrospektive in jeder Übergabe.
-
-Befehle: `/plan`, `/review`, `/verify`, `/handoff`, dazu `/durchstich-test`, `/konzept`, `/council`. Oberflächen bauen auf dem Design-System „Fokus“ auf (ADR 0032): Regeln und Bausteine im Claude-Design-System „flovu Fokus“, Werte für den Code in `docs/konzept/oberflaechen/design-system/tokens.css`, Skill `fluvo-design-system`; das frühere Design ist archiviert (ADR 0031).
-
-### Konzept und Code — Durchstich-Spur (ADR 0014)
-
-Maßgeblich sind [ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md) und `.claude/agents/jarvis.md` §4b (Vorgehen, Abnahme, Konzeptarbeit im Dialog).
 
 ## Wo was liegt
 
 | Ort | Inhalt |
 |---|---|
-| `.claude/agents/` | Agenten |
-| `.claude/skills/` | flovu-Fachwissen, wird bei Bedarf geladen |
-| `.claude/hooks/` | Automatische Prüfungen |
-| `.claude/rules/` | Code-Standards — vor dem Schreiben von Code lesen |
-| `.claude/commands/` | Befehle |
-| `docs/briefing.md` | Umsetzungs-Briefing, Quelle der Wahrheit für die Technik |
-| `docs/roadmap.md` | Baureihenfolge: nur Stufen mit Status |
-| `docs/open-questions.md` | Was noch nicht entschieden ist |
-| `docs/arbeitspakete/` | Arbeitspakete (Übersicht: `pnpm backlog`, Vorlage `_vorlage.md`) |
-| `docs/konzept/` | Konzept-Artefakte K1–K11 (Landkarte in `README.md`) |
-| `docs/decisions/` | ADRs, eine Datei je Entscheidung; ältere nennen das Produkt noch „fluvo“ (ADR 0063) |
-| `docs/handoffs/` | Die letzten drei Übergabe-Notizen |
-| `docs/architektur/` | Ist-Architektur (`ist.md`) und Zielarchitektur (`ziel.md`) |
-| `docs/code-uebersicht.md` | Der Code in Alltagssprache für Sirat |
-| `docs/entwicklung.md` | Starten, testen, prüfen |
-| `docs/open-questions-erledigt.md`, `docs/archiv/` | Beantwortetes und Erledigtes: nur Historie, **nicht maßgeblich** |
-| `apps/`, `packages/` | Code (Struktur siehe Briefing §5.1) |
-| `retell-ai/` | Retell-Studio: Werkbank und Prüfstand für den Gesprächsablauf der Telefon-KI; kein Produktionscode |
-| `tools/cockpit/` | Lokale Übersichtsseite (http://localhost:4777); liest `docs/arbeitspakete/` — AP-Dateien exakt im Format der Vorlage halten |
+| `apps/`, `packages/` | Code (Struktur: Briefing §5.1, Alltagssprache: `docs/code-uebersicht.md`) |
+| `.claude/skills/` | flovu-Fachwissen, bei Bedarf laden |
+| `docs/entwicklung.md` | Starten, testen, prüfen, mergen, ausliefern |
+| `docs/roadmap.md`, `docs/arbeitspakete/` | Stufen mit Status; Arbeitspakete (`pnpm backlog`) |
+| `docs/decisions/` | ADRs; ältere nennen das Produkt „fluvo“ (ADR 0063) |
+| `docs/konzept/`, `docs/architektur/` | Konzept K1–K11; Ist (`ist.md`) und Ziel (`ziel.md`) |
+| `docs/open-questions-erledigt.md`, `docs/archiv/` | Historie, **nicht maßgeblich** |
+| `retell-ai/` | Werkbank für den Gesprächsablauf der Telefon-KI, kein Produktionscode |
 
 Regeln zum Code: @.claude/rules/typescript.md · @.claude/rules/testing.md · @.claude/rules/security.md · @.claude/rules/git.md

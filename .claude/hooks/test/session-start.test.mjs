@@ -2,7 +2,17 @@ import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { REPO, clonedRepo, commit, git, newFolder, removeFolders, removeTemplate, runHook, write } from './throwaway-repo.mjs';
+import {
+  REPO,
+  clonedRepo,
+  commit,
+  git,
+  newFolder,
+  removeFolders,
+  removeTemplate,
+  runHook,
+  write,
+} from './throwaway-repo.mjs';
 
 afterEach(removeFolders);
 afterAll(removeTemplate);
@@ -38,7 +48,9 @@ const WARNING = 'ACHTUNG: Hauptordner';
 
 describe('session start: main folder older than main', () => {
   it('names the branch, the number of commits, the missing change and the manual start of the merge guard', () => {
-    const output = sessionStart(mainMovedOn(['.claude/hooks/new-guard.mjs', 'feat(os): add the new guard']));
+    const output = sessionStart(
+      mainMovedOn(['.claude/hooks/new-guard.mjs', 'feat(os): add the new guard']),
+    );
 
     expect(output).toContain(WARNING);
     expect(output).toContain('Zweig feat/old');
@@ -61,6 +73,7 @@ describe('session start: main folder older than main', () => {
     ['Einstellungen', SETTINGS],
     ['Hooks', '.claude/hooks/lib/new-guard.mjs'],
     ['Hooks', 'tools/work-packages/work-packages.mjs'],
+    ['Hooks', 'tools/work-packages/questions.mjs'],
     ['Agenten', '.claude/agents/planner.md'],
     ['Skills', '.claude/skills/fluvo-voice/SKILL.md'],
     ['Befehle', '.claude/commands/plan.md'],
@@ -72,7 +85,10 @@ describe('session start: main folder older than main', () => {
   });
 
   it('counts the changes it does not list', () => {
-    const changes = Array.from({ length: 7 }, (_, i) => [`.claude/hooks/h${i}.mjs`, `feat(os): hook ${i}`]);
+    const changes = Array.from({ length: 7 }, (_, i) => [
+      `.claude/hooks/h${i}.mjs`,
+      `feat(os): hook ${i}`,
+    ]);
     const output = sessionStart(mainMovedOn(...changes));
 
     expect(output).toContain('7 Commits hinter main');
@@ -87,7 +103,9 @@ describe('session start: main folder older than main', () => {
     );
 
     expect(output).toContain('2 Commits hinter main');
-    expect(output).toContain('Einstellungen, Hooks, Agenten, Skills und Befehle sind auf dem Stand von main.');
+    expect(output).toContain(
+      'Einstellungen, Hooks, Agenten, Skills und Befehle sind auf dem Stand von main.',
+    );
     expect(output).not.toContain('Veraltet:');
   });
 
@@ -121,12 +139,38 @@ describe('session start: the state comes from the folder of the session', () => 
     const worktree = join(base, 'worktree');
     git(main, 'worktree', 'add', '-q', '-b', 'feat/mine', worktree);
     commit(worktree, 'docs/roadmap.md', 'docs: my roadmap', roadmap('Schritt des Arbeitsordners'));
-    commit(worktree, 'docs/open-questions.md', 'docs: questions', '### Q1 · Frage des Arbeitsordners\n');
+    commit(
+      worktree,
+      'docs/open-questions.md',
+      'docs: questions',
+      '### Q1 · Frage des Arbeitsordners\n',
+    );
     commit(worktree, handoff, 'docs: handoff', '# Übergabe des Arbeitsordners\n');
-    commit(worktree, 'docs/arbeitspakete/AP-900-mine.md', 'docs: package', '# AP-900 · Paket des Arbeitsordners\n\n- **Status:** in Arbeit\n- **Rang:** 1 — Nutzen: Probe\n');
+    commit(
+      worktree,
+      'docs/arbeitspakete/AP-900-mine.md',
+      'docs: package',
+      '# AP-900 · Paket des Arbeitsordners\n\n- **Status:** in Arbeit\n- **Rang:** 1 — Nutzen: Probe\n',
+    );
     write(worktree, 'unsaved.md', 'x');
     return { base, main, worktree };
   }
+
+  it('counts a question as open when only its own words sound finished', () => {
+    const { main, worktree } = mainAndWorktree();
+    write(
+      worktree,
+      'docs/open-questions.md',
+      '### Q1 · Kein Leseweg zu erledigten Bestellungen\n### Q2 · Hinweis „Geschlossen“ platzieren\n### Q3 · Frage ✅ beantwortet\n',
+    );
+
+    const output = sessionStart(main, { cwd: worktree });
+
+    expect(output).toContain('## Offene Fragen (2)');
+    expect(output).toContain('- Q1 · Kein Leseweg');
+    expect(output).toContain('- Q2 · Hinweis');
+    expect(output).not.toContain('- Q3');
+  });
 
   it('shows roadmap, packages, questions, handoff and git state of the worktree', () => {
     const { main, worktree } = mainAndWorktree();
@@ -144,7 +188,9 @@ describe('session start: the state comes from the folder of the session', () => 
   it('finds the folder when the session starts further down', () => {
     const { main, worktree } = mainAndWorktree();
 
-    expect(sessionStart(main, { cwd: join(worktree, 'docs', 'handoffs') })).toContain('Schritt des Arbeitsordners');
+    expect(sessionStart(main, { cwd: join(worktree, 'docs', 'handoffs') })).toContain(
+      'Schritt des Arbeitsordners',
+    );
   });
 
   it('falls back to the project folder when the folder of the session is gone or belongs to another repo', () => {

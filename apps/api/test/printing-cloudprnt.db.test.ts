@@ -1,8 +1,8 @@
 import {
+  appendOrderItemCopy,
   closeQuietly,
   connectApp,
   connectMigrator,
-  runAsTenant,
   type DbClient,
 } from '@fluvo/db/testing';
 import {
@@ -630,13 +630,7 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
       const { restaurant, printer } = await setup('Nicht lesbar');
       const broken = await placePrintedOrder(restaurant, 'takeaway', T0);
       // Die Spalte erlaubt jedes JSON; der Kern verlangt ein Array und bricht sonst laut ab (Invariante).
-      await runAsTenant(migrator, restaurant.tenantId, async () => {
-        await migrator.query(
-          `update order_items set options_snapshot = '{}'::jsonb
-            where tenant_id = $1 and order_id = $2`,
-          [restaurant.tenantId, broken],
-        );
-      });
+      await appendOrderItemCopy(migrator, restaurant.tenantId, broken, { optionsSnapshot: {} });
       const next = await placePrintedOrder(restaurant, 'pickup', T0);
 
       const failed = await printer.fetchJob();

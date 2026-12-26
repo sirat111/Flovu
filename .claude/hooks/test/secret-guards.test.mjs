@@ -81,14 +81,15 @@ describe('pre-write-guard: Geheimnisse', () => {
 });
 
 describe('pre-bash-guard: Commit-Prüfung', () => {
-  it.each(['.claude/settings.local.json', '.claude/agents/neuer-agent.md', 'apps/api/src/config.ts'])(
-    'blockiert ein vorgemerktes Token in %s',
-    (file) => {
-      const result = commitGuard(stagedProject({ [file]: `token: ${FAKE_TOKEN}\n` }));
-      expect(result.status).toBe(2);
-      expect(result.stderr).toContain('GitHub-Token');
-    },
-  );
+  it.each([
+    '.claude/settings.local.json',
+    '.claude/agents/neuer-agent.md',
+    'apps/api/src/config.ts',
+  ])('blockiert ein vorgemerktes Token in %s', (file) => {
+    const result = commitGuard(stagedProject({ [file]: `token: ${FAKE_TOKEN}\n` }));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('GitHub-Token');
+  });
 
   // `commit -a` nimmt geänderte, getrackte Dateien mit, die (noch) nicht vorgemerkt sind — etwa nach
   // einer Änderung per Shell-Umleitung am Schreib-Wächter vorbei.
@@ -96,7 +97,17 @@ describe('pre-bash-guard: Commit-Prüfung', () => {
     'blockiert bei „%s" ein nicht vorgemerktes Token in einer getrackten Datei',
     (command) => {
       const project = stagedProject({ '.claude/agents/agent.md': 'ohne Geheimnis\n' });
-      git(project, '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '-m', 'basis');
+      git(
+        project,
+        '-c',
+        'user.name=test',
+        '-c',
+        'user.email=test@example.invalid',
+        'commit',
+        '-q',
+        '-m',
+        'basis',
+      );
       writeFileSync(join(project, '.claude/agents/agent.md'), `token: ${FAKE_TOKEN}\n`);
       const result = commitGuard(project, command);
       expect(result.status).toBe(2);
@@ -105,7 +116,10 @@ describe('pre-bash-guard: Commit-Prüfung', () => {
   );
 
   it('lässt einen Commit ohne Geheimnis durch, auch mit dem Musterkatalog', () => {
-    const project = stagedProject({ '.claude/hooks/lib.mjs': CATALOGUE, 'docs/notiz.md': 'kein Geheimnis\n' });
+    const project = stagedProject({
+      '.claude/hooks/lib.mjs': CATALOGUE,
+      'docs/notiz.md': 'kein Geheimnis\n',
+    });
     expect(commitGuard(project).status).toBe(0);
   });
 });
@@ -115,7 +129,17 @@ describe('Wächter in einem Arbeitsordner', () => {
   const WORKTREE = '.claude/worktrees/beispiel';
   function projectWithWorktree() {
     const project = stagedProject({ 'README.md': 'basis\n' });
-    git(project, '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '-m', 'basis');
+    git(
+      project,
+      '-c',
+      'user.name=test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '-q',
+      '-m',
+      'basis',
+    );
     git(project, 'worktree', 'add', '-q', '-b', 'beispiel', WORKTREE);
     return { project, worktree: join(project, WORKTREE) };
   }

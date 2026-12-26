@@ -46,11 +46,13 @@ export function staticConfigFindings(text) {
   const plain = withoutComments(text);
   const findings = [];
   for (const key of FORBIDDEN_KEYS) {
-    if (new RegExp(`^\\s*${key}\\s*:`, 'm').test(plain)) findings.push(`verbotener Eintrag: ${key}`);
+    if (new RegExp(`^\\s*${key}\\s*:`, 'm').test(plain))
+      findings.push(`verbotener Eintrag: ${key}`);
   }
   if (/docker\.sock/.test(plain)) findings.push('Docker-Socket erwähnt');
   // Kurzschreibweise ({ … }) und Schlüssel in Anführungszeichen entgingen der Suche nach Einträgen.
-  if (/[{}]|^\s*['"]/m.test(plain)) findings.push('Kurzschreibweise oder Schlüssel in Anführungszeichen');
+  if (/[{}]|^\s*['"]/m.test(plain))
+    findings.push('Kurzschreibweise oder Schlüssel in Anführungszeichen');
   for (const [pattern, finding] of REQUIRED_STATIC) {
     if (!pattern.test(plain)) findings.push(finding);
   }
@@ -72,12 +74,18 @@ function plaintextRouterFindings(plain) {
   if (routers.length === 0) findings.push('kein Weg auf dem Klartext-Eingang');
   for (const block of routers) {
     const services = block.match(/^\s*service:.*$/gm) ?? [];
-    if (services.length === 0 || services.some((line) => !/^\s*service:\s*noop@internal\s*$/.test(line))) {
+    if (
+      services.length === 0 ||
+      services.some((line) => !/^\s*service:\s*noop@internal\s*$/.test(line))
+    ) {
       findings.push('ein Klartext-Weg kann fluvo erreichen');
     }
   }
   const api = routers.filter((block) => block.includes('/api'));
-  if (api.length === 0 || !api.every((block) => /middlewares:\s*\[reject-plaintext\]/.test(block))) {
+  if (
+    api.length === 0 ||
+    !api.every((block) => /middlewares:\s*\[reject-plaintext\]/.test(block))
+  ) {
     findings.push('/api ohne HTTPS wird nicht abgelehnt');
   }
   return findings;
@@ -90,7 +98,8 @@ const KEEP_ALIVE_SECONDS = 72;
 export function transportFindings(text) {
   const plain = withoutComments(text);
   const findings = [];
-  if (!/^\s*serversTransport:\s*fluvo\s*$/m.test(plain)) findings.push('Dienst fluvo ohne eigenen Transport');
+  if (!/^\s*serversTransport:\s*fluvo\s*$/m.test(plain))
+    findings.push('Dienst fluvo ohne eigenen Transport');
   const idle = /^\s*idleConnTimeout:\s*(\d+)s\s*$/m.exec(plain);
   if (idle === null || Number(idle[1]) >= KEEP_ALIVE_SECONDS) {
     findings.push('ruhende Verbindungen zu fluvo nicht vor fluvo geschlossen');
@@ -123,7 +132,8 @@ export function dynamicConfigFindings(text) {
     findings.push('Kurzschreibweise oder Schlüssel in Anführungszeichen');
   }
   findings.push(...plaintextRouterFindings(plain));
-  if (!/^\s*stsIncludeSubdomains:\s*false\s*$/m.test(plain)) findings.push('HSTS mit Unter-Adressen');
+  if (!/^\s*stsIncludeSubdomains:\s*false\s*$/m.test(plain))
+    findings.push('HSTS mit Unter-Adressen');
   if (!/^\s*stsPreload:\s*false\s*$/m.test(plain)) findings.push('HSTS mit Vorladeliste');
   if (/docker\.sock/.test(plain)) findings.push('Docker-Socket erwähnt');
   // Verdichtet wird die App beim Bau (ADR 0035). Am Türsteher träfe es jede Antwort von /api und hielte die
@@ -182,7 +192,8 @@ export function plaintextFindings({ api, page }, { pageLocation }) {
   const findings = [];
   if (api?.status !== 403) findings.push(`/api ohne HTTPS: Status ${api?.status ?? 'keiner'}`);
   if (api?.headers?.location !== undefined) findings.push('/api ohne HTTPS wird umgeleitet');
-  if (parseBody(api?.body ?? '') !== undefined) findings.push('/api ohne HTTPS erreicht das Programm');
+  if (parseBody(api?.body ?? '') !== undefined)
+    findings.push('/api ohne HTTPS erreicht das Programm');
   if (page?.status !== 301) findings.push(`Seite ohne HTTPS: Status ${page?.status ?? 'keiner'}`);
   if (page?.headers?.location !== pageLocation) findings.push('Seite ohne HTTPS: falsches Ziel');
   return findings;
@@ -200,7 +211,9 @@ export function operatorPathFindings(
   const findings = [];
   const seen = parseBody(operator?.body ?? '');
   if (operator?.status !== 200 || seen === undefined) {
-    findings.push(`Betreiber-Name erreicht das Programm nicht (Status ${operator?.status ?? 'keiner'})`);
+    findings.push(
+      `Betreiber-Name erreicht das Programm nicht (Status ${operator?.status ?? 'keiner'})`,
+    );
   } else if (seen.host !== operatorHost) {
     findings.push('Betreiber-Name kommt verändert beim Programm an');
   }
@@ -223,7 +236,9 @@ export function operatorPathFindings(
   }
   for (const [path, response] of Object.entries(restaurant)) {
     if (response?.status !== 200 || parseBody(response?.body ?? '') === undefined) {
-      findings.push(`Restaurant-Weg ${path} erreicht das Programm nicht (Status ${response?.status ?? 'keiner'})`);
+      findings.push(
+        `Restaurant-Weg ${path} erreicht das Programm nicht (Status ${response?.status ?? 'keiner'})`,
+      );
     }
   }
   return findings;

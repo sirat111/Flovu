@@ -6,14 +6,27 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { convertTable } from './convert-table.mjs';
 
-const file = (id, { status = 'in Arbeit', rank = '2 — Nutzen: kurz', changed = '2026-12-02', body = '' } = {}) =>
+const file = (
+  id,
+  { status = 'in Arbeit', rank = '2 — Nutzen: kurz', changed = '2026-12-02', body = '' } = {},
+) =>
   `# ${id} · Titel\n\n- **Status:** ${status}\n- **Angelegt:** 2026-12-01 · **Zuletzt geändert:** ${changed}\n- **Roadmap-Schritt:** 3\n- **Entsteht Code?** nein\n- **Rang:** ${rank}\n\n## Ziel\n\n${body}\n`;
 const row = (id, cells = {}) => {
-  const all = { rank: '2', title: 'Titel', status: 'in Arbeit', roadmap: '3', code: 'nein', reason: 'Nutzen: kurz', changed: '2026-12-02', ...cells };
+  const all = {
+    rank: '2',
+    title: 'Titel',
+    status: 'in Arbeit',
+    roadmap: '3',
+    code: 'nein',
+    reason: 'Nutzen: kurz',
+    changed: '2026-12-02',
+    ...cells,
+  };
   return `| ${all.rank} | [${id}](${id}-x.md) | ${all.title} | ${all.status} | ${all.roadmap} | ${all.code} | ${all.reason} | ${all.changed} |`;
 };
 const readme = (...rows) => `# Arbeitspakete\n\n| Rang | AP |\n|---|---|\n${rows.join('\n')}\n`;
-const files = (entries) => new Map(Object.entries(entries).map(([id, text]) => [`${id}-x.md`, text]));
+const files = (entries) =>
+  new Map(Object.entries(entries).map(([id, text]) => [`${id}-x.md`, text]));
 const convertOne = (cells, options) =>
   convertTable(readme(row('AP-001', cells)), files({ 'AP-001': file('AP-001', options) }));
 
@@ -30,7 +43,11 @@ describe('convertTable', () => {
   });
 
   it.each([
-    ['an addition to the status', { status: 'in Arbeit (Epic, belegt keinen WIP-Platz)' }, { status: 'in Arbeit (Epic, belegt keinen WIP-Platz)' }],
+    [
+      'an addition to the status',
+      { status: 'in Arbeit (Epic, belegt keinen WIP-Platz)' },
+      { status: 'in Arbeit (Epic, belegt keinen WIP-Platz)' },
+    ],
     ['the rank the table was sorted by', { rank: '2.5' }, { rank: '2.5 — Nutzen: kurz' }],
     ['a later date', { changed: '2026-12-09' }, { changed: '2026-12-09' }],
   ])('takes %s into the header, and says so', (_, cells, expected) => {
@@ -44,12 +61,26 @@ describe('convertTable', () => {
   });
 
   it('keeps the later date of the file', () => {
-    expect(convertOne({ changed: '2026-11-30' })).toMatchObject({ changedFiles: new Map(), taken: [], missing: [] });
+    expect(convertOne({ changed: '2026-11-30' })).toMatchObject({
+      changedFiles: new Map(),
+      taken: [],
+      missing: [],
+    });
   });
 
   it.each([
-    ['a status that contradicts the file', { status: 'fertig (geprüft)' }, {}, /Status.*fertig \(geprüft\)/],
-    ['a rank the file has no readable place for', { rank: '2.5' }, { rank: 'hoch — Nutzen: kurz', body: '- **Rang:** 7 — alt' }, /Rang.*2\.5/],
+    [
+      'a status that contradicts the file',
+      { status: 'fertig (geprüft)' },
+      {},
+      /Status.*fertig \(geprüft\)/,
+    ],
+    [
+      'a rank the file has no readable place for',
+      { rank: '2.5' },
+      { rank: 'hoch — Nutzen: kurz', body: '- **Rang:** 7 — alt' },
+      /Rang.*2\.5/,
+    ],
     ['a missing rank that contradicts the file', { rank: '—' }, {}, /Rang.*—/],
     ['a title with more in it', { title: 'Titel: Kabel tauschen' }, {}, /Titel.*kabel, tauschen/],
     ['a different code decision', { code: 'ja — Sirat 2026-12-05' }, {}, /Code.*2026-12-05/],
@@ -57,7 +88,12 @@ describe('convertTable', () => {
     // Kurze Wörter kommen im Text darunter leicht vor; hier zählt nur der Kopf.
     ['the opposite code decision', { code: 'ja' }, { body: 'Ja, so bauen.' }, /Code.*ja/],
     ['another roadmap step', { roadmap: '5' }, { body: 'Danach Stufe 5.' }, /Roadmap.*5/],
-    ['a reason with more in it', { reason: 'Nutzen: kurz; Kabel fehlt' }, {}, /Warum.*kabel, fehlt/],
+    [
+      'a reason with more in it',
+      { reason: 'Nutzen: kurz; Kabel fehlt' },
+      {},
+      /Warum.*kabel, fehlt/,
+    ],
   ])('leaves the file alone and reports %s', (_, cells, options, pattern) => {
     const { changedFiles, missing } = convertOne(cells, options);
     expect(changedFiles).toEqual(new Map());
@@ -67,7 +103,10 @@ describe('convertTable', () => {
   });
 
   it('does not report the same facts in other words of the file', () => {
-    const { missing } = convertOne({ code: 'nein — „Kabel“ zuerst' }, { body: 'Zuerst das Kabel.' });
+    const { missing } = convertOne(
+      { code: 'nein — „Kabel“ zuerst' },
+      { body: 'Zuerst das Kabel.' },
+    );
     expect(missing).toEqual([]);
   });
 
@@ -85,7 +124,14 @@ describe('convert-table command', () => {
   });
 
   function git(repo, ...args) {
-    const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false'];
+    const identity = [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      '-c',
+      'commit.gpgsign=false',
+    ];
     const result = spawnSync('git', [...identity, ...args], { cwd: repo, encoding: 'utf8' });
     if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
   }
@@ -95,7 +141,10 @@ describe('convert-table command', () => {
     created.push(repo);
     const dir = join(repo, 'docs', 'arbeitspakete');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'README.md'), readme(row('AP-001', { rank: '2.5', title: 'Titel mit Kabel' })));
+    writeFileSync(
+      join(dir, 'README.md'),
+      readme(row('AP-001', { rank: '2.5', title: 'Titel mit Kabel' })),
+    );
     writeFileSync(join(dir, 'AP-001-x.md'), file('AP-001'));
     git(repo, 'init', '-q', '-b', 'main');
     git(repo, 'add', '.');
@@ -103,7 +152,8 @@ describe('convert-table command', () => {
     return { repo, readmePath: join(dir, 'README.md'), packagePath: join(dir, 'AP-001-x.md') };
   }
 
-  const run = (repo, ...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: repo, encoding: 'utf8' });
+  const run = (repo, ...args) =>
+    spawnSync(process.execPath, [CLI, ...args], { cwd: repo, encoding: 'utf8' });
 
   it('converts the folder it runs in once and has nothing to do afterwards', () => {
     const { repo, readmePath, packagePath } = repository();

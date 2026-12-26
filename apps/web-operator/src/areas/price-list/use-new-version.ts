@@ -2,7 +2,7 @@ import type { OperatorPriceListResponse } from '@fluvo/schemas/operator-price-li
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { usePageHooks } from '../../page-hooks';
 import { replacePath } from '../../router';
-import { refusedFate, runSave, useAttempts } from '../../unsaved-input';
+import { refusedFate, runSave, toldAfter, useAttempts } from '../../unsaved-input';
 import { createVersion, type CreateResult } from './api';
 import {
   DATE_IN_PAST,
@@ -17,6 +17,10 @@ import {
 import { PRICE_LIST_PATH, versionPath } from './paths';
 
 export const FAILURES = {
+  conflict: {
+    title: 'Inzwischen gibt es eine neuere Fassung.',
+    text: 'Diese hier wurde nicht angelegt. Erst alle Fassungen ansehen, dann neu ausfüllen.',
+  },
   rejected: {
     title: 'Fassung nicht angelegt.',
     text: 'Der Server hat die Eingabe abgelehnt. Es wurde nichts angelegt.',
@@ -24,6 +28,10 @@ export const FAILURES = {
   unclear: {
     title: 'Unklar, ob die Fassung angelegt wurde.',
     text: 'Sieh zuerst unter „Alle Fassungen“ nach, bevor du sie noch einmal anlegst.',
+  },
+  probably: {
+    title: 'Vermutlich schon angelegt.',
+    text: 'Beim vorigen Versuch blieb offen, ob es geklappt hat. Inzwischen gibt es eine neuere Fassung. Bitte unter „Alle Fassungen“ nachsehen, bevor du sie noch einmal anlegst.',
   },
 } as const;
 export type FailureKind = keyof typeof FAILURES;
@@ -66,29 +74,28 @@ export function useNewVersion(list: OperatorPriceListResponse) {
   };
 
   // Vorgelesen werden Anzahl und das erste Feld; seinen Fehler liest der Fokus vor, jeder weitere steht an seinem Feld.
-  const showErrors = (found: FieldErrors): void => {
+  // `before`: was dazu noch zu sagen ist; zwei Ansagen nacheinander löschten einander.
+  const showErrors = (found: FieldErrors, before = ''): void => {
     const wrong = FIELD_ORDER.filter((id) => found[id] !== null);
     const first = wrong[0];
     if (first === undefined) return;
     setErrors(found);
     setFocus({ id: first });
     const count = wrong.length === 1 ? 'Ein Feld' : `${wrong.length} Felder`;
-    shout(`${count} prüfen. ${FIELD_LABELS[first]}.`);
+    shout(`${before}${count} prüfen. ${FIELD_LABELS[first]}.`);
   };
 
-  const fail = (kind: FailureKind): void => {
+  const fail = (kind: Exclude<FailureKind, 'probably'>): void => {
+    const told = toldAfter(kind, attempts);
     if (shown.current) {
-      setFailure(kind);
-      shout(`${FAILURES[kind].title} ${FAILURES[kind].text}`);
+      setFailure(told);
+      shout(`${FAILURES[told].title} ${FAILURES[told].text}`);
       return;
     }
-    // Das Formular steht nicht mehr da; die Hülle trägt die Meldung. Blieb ein früherer Versuch unklar, kann trotz der
-    // Ablehnung etwas angelegt sein.
-    const input = refusedFate(attempts);
-    const told = input === 'unclear' ? 'unclear' : kind;
+    // Das Formular steht nicht mehr da; die Hülle trägt die Meldung.
     lateFailure({
       tone: told === 'rejected' ? 'error' : 'warning',
-      input,
+      input: refusedFate(attempts),
       title: `Preisliste: ${FAILURES[told].title}`,
       text: FAILURES[told].text,
       link: { to: PRICE_LIST_PATH, text: ALL_VERSIONS },
@@ -111,9 +118,18 @@ export function useNewVersion(list: OperatorPriceListResponse) {
         sessionLost(refusedFate(attempts));
         return;
       case 'valid-from-in-past':
-        if (shown.current) showErrors({ ...NO_ERRORS, valid_from: DATE_IN_PAST });
-        else fail('rejected');
+        if (!shown.current) {
+          fail('rejected');
+          return;
+        }
+        // Der Fehler am Feld sagt nichts über einen früheren Versuch, dessen Ausgang offen blieb.
+        if (attempts.doubtful) setFailure('unclear');
+        showErrors(
+          { ...NO_ERRORS, valid_from: DATE_IN_PAST },
+          attempts.doubtful ? `${FAILURES.unclear.title} ` : '',
+        );
         return;
+      case 'conflict':
       case 'rejected':
       case 'unclear':
         fail(result.kind);
@@ -123,7 +139,7 @@ export function useNewVersion(list: OperatorPriceListResponse) {
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (busyRef.current) return;
-    const read = readForm(values, list.today);
+    const read = readForm(values, list);
     if (!read.ok) {
       showErrors(read.errors);
       return;

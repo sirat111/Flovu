@@ -2,8 +2,22 @@
 import { readFileSync, existsSync, appendFileSync, mkdirSync, statSync, renameSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 
+/**
+ * @typedef {{
+ *   command?: string, file_path?: string, notebook_path?: string, path?: string, glob?: string, pattern?: string,
+ *   content?: unknown, edits?: { new_string?: string }[], new_string?: string, description?: string,
+ *   subagent_type?: string, skill?: string
+ * }} ToolInput
+ * @typedef {{
+ *   hook_event_name?: string, session_id?: string, agent_type?: string, agent_id?: string, cwd?: string,
+ *   source?: string, reason?: string, tool_name?: string, tool_input?: ToolInput,
+ *   tool_response?: string | { stdout?: string, stderr?: string }
+ * }} HookInput
+ * @type {HookInput}
+ */
 let lastInput = {};
 
+/** @returns {HookInput} */
 export function readInput() {
   try {
     lastInput = JSON.parse(readFileSync(0, 'utf8') || '{}');
@@ -15,12 +29,17 @@ export function readInput() {
 
 // Ereignis-Log für das Cockpit: eine JSON-Zeile je Ereignis in .claude/state/events.jsonl (nicht im Git).
 // Enthält nur Metadaten (wer, was, welche Datei) — keine Prompts, keine Dateiinhalte.
+/**
+ * @param {HookInput} input
+ * @param {Record<string, unknown>} event
+ */
 export function logEvent(input, event) {
   try {
     const dir = join(projectDir(input), '.claude', 'state');
     mkdirSync(dir, { recursive: true });
     const file = join(dir, 'events.jsonl');
-    if (existsSync(file) && statSync(file).size > 5 * 1024 * 1024) renameSync(file, join(dir, 'events.1.jsonl'));
+    if (existsSync(file) && statSync(file).size > 5 * 1024 * 1024)
+      renameSync(file, join(dir, 'events.1.jsonl'));
     const base = {
       ts: new Date().toISOString(),
       session: String(input.session_id || '').slice(0, 8),
@@ -33,11 +52,16 @@ export function logEvent(input, event) {
   }
 }
 
+/** @param {HookInput} input */
 export function projectDir(input) {
   return resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
 }
 
 // Pfad relativ zum Projekt, immer mit "/" — damit Muster auf Windows und Unix gleich greifen.
+/**
+ * @param {HookInput} input
+ * @param {string | undefined} filePath
+ */
 export function relPath(input, filePath) {
   const root = projectDir(input);
   const abs = resolve(root, filePath || '');
@@ -47,6 +71,10 @@ export function relPath(input, filePath) {
 
 // Arbeitsordner liegen unter .claude/worktrees/ im Hauptordner, die Hooks laufen aus dem Hauptordner. Für die
 // Regeln zählt der Pfad im jeweiligen Arbeitsordner, sonst gälte dort jede Datei als Teil von .claude/.
+/**
+ * @param {HookInput} input
+ * @param {string | undefined} filePath
+ */
 export function checkoutFile(input, filePath) {
   const file = relPath(input, filePath);
   const [worktree] = /^\.claude\/worktrees\/[^/]+\//.exec(file) ?? [''];
@@ -54,14 +82,21 @@ export function checkoutFile(input, filePath) {
 }
 
 // Umgebungsdateien liest und schreibt nur Sirat; erlaubt ist die Vorlage mit Namen ohne Werte.
+/** @param {string | undefined} path */
 export function isEnvFile(path) {
   // Windows unterscheidet Groß- und Kleinschreibung nicht: .ENV ist dieselbe Datei.
-  const name = String(path || '').split(/[\\/]/).at(-1).toLowerCase();
+  const name = /** @type {string} */ (
+    String(path || '')
+      .split(/[\\/]/)
+      .at(-1)
+  ).toLowerCase();
   return /^\.env(?:\*|(?:\.[\w*-]+)+)?$/.test(name) && name !== '.env.example';
 }
-export const ENV_ONLY_SIRAT = '.env-Dateien enthalten Zugangsdaten und gehören Sirat; was ein Agent liest, geht an den KI-Anbieter. Namen stehen in .env.example, laden darf sie nur das Programm selbst (node --env-file).';
+export const ENV_ONLY_SIRAT =
+  '.env-Dateien enthalten Zugangsdaten und gehören Sirat; was ein Agent liest, geht an den KI-Anbieter. Namen stehen in .env.example, laden darf sie nur das Programm selbst (node --env-file).';
 
 // Der Text, der durch Write/Edit/MultiEdit neu in die Datei kommt.
+/** @param {HookInput} input */
 export function newText(input) {
   const t = input.tool_input || {};
   if (typeof t.content === 'string') return t.content;
@@ -69,11 +104,17 @@ export function newText(input) {
   return t.new_string || '';
 }
 
+/** @param {HookInput} input */
 export function isFullWrite(input) {
   return typeof (input.tool_input || {}).content === 'string';
 }
 
 // Blockiert den Werkzeugaufruf (PreToolUse) bzw. meldet an das Modell zurück (PostToolUse).
+/**
+ * @param {string} title
+ * @param {string[]} findings
+ * @returns {never}
+ */
 export function reject(title, findings) {
   const blocked = (lastInput.hook_event_name || 'PreToolUse') === 'PreToolUse';
   logEvent(lastInput, {
@@ -82,7 +123,9 @@ export function reject(title, findings) {
     title,
     findings: findings.map((f) => String(f).split('\n')[0].slice(0, 200)),
   });
-  process.stderr.write(`flovu-Hook: ${title}\n` + findings.map((f) => `  - ${f}`).join('\n') + '\n');
+  process.stderr.write(
+    `flovu-Hook: ${title}\n` + findings.map((f) => `  - ${f}`).join('\n') + '\n',
+  );
   process.exit(2);
 }
 
@@ -96,19 +139,29 @@ export const BACKUP_DIR_NAME = /fluvo-sicherung/i;
 // `.dump` als Dateiendung, nicht als Methode (`json.dump(`) oder Namensteil (`x.dump.ts`).
 // Verschlüsselte Sicherungen tragen zusätzlich `.age` (ADR 0062).
 export const DUMP_FILE = /\.dump(?:\.age)?(?:\.partial)?(?![\w(.-])/i;
-export const PILOT_ONLY_SIRAT = 'Echte Pilot-Daten (Pilot-Kopie, Sicherungen): Zugriff nur durch Sirat selbst im Terminal. Agenten lesen, schreiben und löschen dort nichts — was ein Agent liest, geht an den KI-Anbieter.';
+export const PILOT_ONLY_SIRAT =
+  'Echte Pilot-Daten (Pilot-Kopie, Sicherungen): Zugriff nur durch Sirat selbst im Terminal. Agenten lesen, schreiben und löschen dort nichts — was ein Agent liest, geht an den KI-Anbieter.';
 
 // Pfade unter Windows ohne Rücksicht auf Groß/Klein und mit `/` wie `\`.
+/** @param {string | undefined} path */
 export function isPilotDataPath(path) {
   const p = String(path || '').replace(/\\/g, '/');
   return PILOT_NAME.test(p) || BACKUP_DIR_NAME.test(p) || DUMP_FILE.test(p);
 }
 
 // Läuft die Sitzung selbst in der Pilot-Kopie, ist jeder Zugriff einer auf echte Daten.
+/** @param {HookInput} input */
 export function sessionInPilotCopy(input) {
-  return [input.cwd, projectDir(input)].some((dir) => typeof dir === 'string' && PILOT_NAME.test(dir));
+  return [input.cwd, projectDir(input)].some(
+    (dir) => typeof dir === 'string' && PILOT_NAME.test(dir),
+  );
 }
 
+/**
+ * @param {string} startDir
+ * @param {string} fileName
+ * @param {string} stopDir
+ */
 export function findUp(startDir, fileName, stopDir) {
   let dir = startDir;
   for (;;) {
@@ -119,6 +172,7 @@ export function findUp(startDir, fileName, stopDir) {
   }
 }
 
+/** @type {[RegExp, string][]} */
 export const SECRET_PATTERNS = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'privater Schlüssel'],
   [/\b(sk|rk)_(live|test)_[A-Za-z0-9]{16,}/, 'Stripe-Schlüssel'],
@@ -129,10 +183,17 @@ export const SECRET_PATTERNS = [
   [/\bsk-[A-Za-z0-9]{32,}\b/, 'API-Schlüssel (sk-…)'],
   [/\bgh[pousr]_[A-Za-z0-9]{30,}/, 'GitHub-Token'],
   [/\bAKIA[0-9A-Z]{16}\b/, 'AWS-Schlüssel'],
-  [/postgres(?:ql)?:\/\/[^:\s/]+:[^@\s${}<>]{6,}@(?!localhost|127\.0\.0\.1|db[:/]|postgres[:/])/i, 'Datenbank-URL mit Passwort'],
-  [/\b(?:api[_-]?key|secret|token|password|passwd)\b\s*[:=]\s*['"][A-Za-z0-9+/_\-]{24,}['"]/i, 'fest eingetragenes Geheimnis'],
+  [
+    /postgres(?:ql)?:\/\/[^:\s/]+:[^@\s${}<>]{6,}@(?!localhost|127\.0\.0\.1|db[:/]|postgres[:/])/i,
+    'Datenbank-URL mit Passwort',
+  ],
+  [
+    /\b(?:api[_-]?key|secret|token|password|passwd)\b\s*[:=]\s*['"][A-Za-z0-9+/_\-]{24,}['"]/i,
+    'fest eingetragenes Geheimnis',
+  ],
 ];
 
+/** @param {string} text */
 export function findSecrets(text) {
   return SECRET_PATTERNS.filter(([re]) => re.test(text)).map(([, name]) => name);
 }

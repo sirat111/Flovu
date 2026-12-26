@@ -53,7 +53,7 @@ const at = (offsetMs: number): Date => new Date(T0.getTime() + offsetMs);
 const AUDIT_TIMER = 'voice_call_audit';
 const DRIFT_TIMER = 'voice_drift';
 
-// Unter dieser Art meldet die App die Meldungen der beiden Takte an den Meldeweg (Zuordnung je Takt in `app.ts`).
+// Unter dieser Art meldet die App die Meldungen der beiden Takte an den Meldeweg (Zuordnung je Takt in `background-loops.ts`).
 const REPORT_KIND: Readonly<Record<string, string>> = {
   [AUDIT_TIMER]: 'server.voice_metering_gap',
   [DRIFT_TIMER]: 'server.voice_config_drift',

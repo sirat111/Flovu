@@ -3,14 +3,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  deployFiles,
   domainBindingFindings,
   hostNameFindings,
-  operatorAllowComposeFindings,
   operatorRouteFindings,
   serverDynamicFindings,
   templateCommentFindings,
-} from './server-check.mjs';
+} from './proxy-routes-check.mjs';
+import { deployFiles, operatorAllowComposeFindings } from './server-check.mjs';
 import { expectOnly, naming } from './findings.test-support.mjs';
 
 // Bindung des Türstehers an die Domain: Test- und Produktions-Adresse liegen unter derselben Domain und
@@ -68,7 +67,9 @@ describe('domainBindingFindings', () => {
   });
 
   it('nimmt Wege und TLS-Einstellungen auch aus einer Datei und TLS 1.3 an', () => {
-    const one = { 'deploy/server/proxy/dynamic/fluvo.yml': `${routes()}${tlsOptions({ minVersion: 'VersionTLS13' })}` };
+    const one = {
+      'deploy/server/proxy/dynamic/fluvo.yml': `${routes()}${tlsOptions({ minVersion: 'VersionTLS13' })}`,
+    };
     expect(domainBindingFindings(one)).toEqual([]);
   });
 
@@ -96,7 +97,9 @@ describe('domainBindingFindings', () => {
 
   it('meldet eine Host-Regel mit fest eingetragenem Namen', () => {
     expectOnly(
-      domainBindingFindings(files(routes({ appRule: 'Host(`test.flovu.test`) && PathPrefix(`/`)' }))),
+      domainBindingFindings(
+        files(routes({ appRule: 'Host(`test.flovu.test`) && PathPrefix(`/`)' })),
+      ),
       '\\bapp\\b',
       'Host|FLOVU_PUBLIC_HOST',
     );
@@ -109,11 +112,17 @@ describe('domainBindingFindings', () => {
       'certResolver',
     );
     expectOnly(
-      domainBindingFindings(files(routes({ appTls: ['      tls:', '        certResolver: other'] }))),
+      domainBindingFindings(
+        files(routes({ appTls: ['      tls:', '        certResolver: other'] })),
+      ),
       '\\bapp\\b',
       'certResolver',
     );
-    expectOnly(domainBindingFindings(files(routes({ appTls: [] }))), '\\bapp\\b', 'certResolver|tls');
+    expectOnly(
+      domainBindingFindings(files(routes({ appTls: [] }))),
+      '\\bapp\\b',
+      'certResolver|tls',
+    );
   });
 
   it.each([
@@ -161,11 +170,22 @@ function operatorRoutes({
   blockPriority = 999,
   appMiddlewares = 'hsts, limit-general',
   appPriority = null,
-  rejectOperatorPath = ['    reject-operator-path:', '      ipAllowList:', "        sourceRange: ['255.255.255.255/32']"],
+  rejectOperatorPath = [
+    '    reject-operator-path:',
+    '      ipAllowList:',
+    "        sourceRange: ['255.255.255.255/32']",
+  ],
   plaintextPagesRule = `${OPERATOR} && PathPrefix(\`/\`)`,
   plaintextApiRule = `${OPERATOR} && (Path(\`/api\`) || PathPrefix(\`/api/\`))`,
-  limitOperator = ['    limit-operator:', '      rateLimit:', '        average: 5', '        burst: 60',
-    '        sourceCriterion:', '          ipStrategy:', '            ipv6Subnet: 64'],
+  limitOperator = [
+    '    limit-operator:',
+    '      rateLimit:',
+    '        average: 5',
+    '        burst: 60',
+    '        sourceCriterion:',
+    '          ipStrategy:',
+    '            ipv6Subnet: 64',
+  ],
   operatorAllow = OPERATOR_ALLOW,
 } = {}) {
   const router = (name, entry, rule, middlewares, service, priority = null) => [
@@ -180,11 +200,38 @@ function operatorRoutes({
   return [
     'http:',
     '  routers:',
-    ...router('operator-plaintext-api', 'web', plaintextApiRule, 'reject-plaintext', 'noop@internal'),
+    ...router(
+      'operator-plaintext-api',
+      'web',
+      plaintextApiRule,
+      'reject-plaintext',
+      'noop@internal',
+    ),
     ...router('operator-plaintext-pages', 'web', plaintextPagesRule, 'to-https', 'noop@internal'),
-    ...router('operator', 'websecure', operatorRule, operatorMiddlewares, operatorService, operatorPriority),
-    ...router('operator-api-elsewhere', 'websecure', blockRule, blockMiddlewares, blockService, blockPriority),
-    ...router('app', 'websecure', `${HOST} && PathPrefix(\`/\`)`, appMiddlewares, 'fluvo', appPriority),
+    ...router(
+      'operator',
+      'websecure',
+      operatorRule,
+      operatorMiddlewares,
+      operatorService,
+      operatorPriority,
+    ),
+    ...router(
+      'operator-api-elsewhere',
+      'websecure',
+      blockRule,
+      blockMiddlewares,
+      blockService,
+      blockPriority,
+    ),
+    ...router(
+      'app',
+      'websecure',
+      `${HOST} && PathPrefix(\`/\`)`,
+      appMiddlewares,
+      'fluvo',
+      appPriority,
+    ),
     '  middlewares:',
     ...rejectOperatorPath,
     ...operatorAllow,
@@ -229,14 +276,18 @@ describe('operatorRouteFindings', () => {
     );
     expect(
       operatorRouteFindings(
-        operatorFiles({ operatorMiddlewares: 'hsts, operator-allow, limit-operator, limit-general' }),
+        operatorFiles({
+          operatorMiddlewares: 'hsts, operator-allow, limit-operator, limit-general',
+        }),
       ),
     ).toEqual([naming('\\boperator\\b', 'limit-general')]);
   });
 
   it('meldet den Betreiber-Weg ohne HSTS', () => {
     expectOnly(
-      operatorRouteFindings(operatorFiles({ operatorMiddlewares: 'operator-allow, limit-operator' })),
+      operatorRouteFindings(
+        operatorFiles({ operatorMiddlewares: 'operator-allow, limit-operator' }),
+      ),
       '\\boperator\\b',
       'hsts',
     );
@@ -253,16 +304,19 @@ describe('operatorRouteFindings', () => {
   it('meldet einen fehlenden Bremstopf limit-operator oder einen ohne /64', () => {
     expectOnly(operatorRouteFindings(operatorFiles({ limitOperator: [] })), 'limit-operator');
     const wide = ['    limit-operator:', '      rateLimit:', '        average: 5'];
-    expectOnly(operatorRouteFindings(operatorFiles({ limitOperator: wide })), 'limit-operator', '64');
+    expectOnly(
+      operatorRouteFindings(operatorFiles({ limitOperator: wide })),
+      'limit-operator',
+      '64',
+    );
   });
 
   it('meldet Betreiber-Wege, die unter dem Namen der Restaurants das Programm erreichen', () => {
+    expectOnly(operatorRouteFindings(operatorFiles({ blockService: 'fluvo' })), '/api/operator');
     expectOnly(
-      operatorRouteFindings(operatorFiles({ blockService: 'fluvo' })),
-      '/api/operator',
-    );
-    expectOnly(
-      operatorRouteFindings(operatorFiles({ blockRule: `${HOST} && PathPrefix(\`/api/operator/\`)` })),
+      operatorRouteFindings(
+        operatorFiles({ blockRule: `${HOST} && PathPrefix(\`/api/operator/\`)` }),
+      ),
       '/api/operator',
     );
   });
@@ -279,7 +333,9 @@ describe('operatorRouteFindings', () => {
       '/api/operator',
     );
     expectOnly(
-      operatorRouteFindings(operatorFiles({ blockRule: `${HOST} && PathRegexp(\`^/api/operator\`)` })),
+      operatorRouteFindings(
+        operatorFiles({ blockRule: `${HOST} && PathRegexp(\`^/api/operator\`)` }),
+      ),
       '/api/operator',
     );
   });
@@ -294,14 +350,25 @@ describe('operatorRouteFindings', () => {
       operatorRouteFindings(operatorFiles({ rejectOperatorPath: [] })),
       'reject-operator-path',
     );
-    const open = ['    reject-operator-path:', '      ipAllowList:', "        sourceRange: ['0.0.0.0/0']"];
-    expectOnly(operatorRouteFindings(operatorFiles({ rejectOperatorPath: open })), 'reject-operator-path');
+    const open = [
+      '    reject-operator-path:',
+      '      ipAllowList:',
+      "        sourceRange: ['0.0.0.0/0']",
+    ];
+    expectOnly(
+      operatorRouteFindings(operatorFiles({ rejectOperatorPath: open })),
+      'reject-operator-path',
+    );
   });
 
   // Traefik ordnet Wege ohne Angabe nach der Länge ihrer Regel; eine ausdrückliche Priorität auf einem anderen Weg unter
   // dem Restaurant-Namen könnte die Sperre überstimmen.
   it('meldet einen Weg unter dem Restaurant-Namen mit ausdrücklicher Priorität', () => {
-    expectOnly(operatorRouteFindings(operatorFiles({ appPriority: 5000 })), '\\bapp\\b', 'Priorität');
+    expectOnly(
+      operatorRouteFindings(operatorFiles({ appPriority: 5000 })),
+      '\\bapp\\b',
+      'Priorität',
+    );
     expectOnly(operatorRouteFindings(operatorFiles({ appPriority: 1 })), '\\bapp\\b', 'Priorität');
   });
 
@@ -350,7 +417,9 @@ describe('operatorRouteFindings', () => {
       'HTTPS|to-https|Klartext',
     );
     expectOnly(
-      operatorRouteFindings(operatorFiles({ plaintextApiRule: `${HOST} && PathPrefix(\`/api/\`)` })),
+      operatorRouteFindings(
+        operatorFiles({ plaintextApiRule: `${HOST} && PathPrefix(\`/api/\`)` }),
+      ),
       'FLOVU_OPERATOR_HOST',
       '/api',
     );
@@ -387,7 +456,9 @@ describe('operatorRouteFindings: Erlaubnisliste operator-allow', () => {
 
   it('meldet operator-allow erst nach dem Bremstopf limit-operator', () => {
     expectOnly(
-      operatorRouteFindings(operatorFiles({ operatorMiddlewares: 'hsts, limit-operator, operator-allow' })),
+      operatorRouteFindings(
+        operatorFiles({ operatorMiddlewares: 'hsts, limit-operator, operator-allow' }),
+      ),
       '\\boperator\\b',
       'operator-allow',
       'limit-operator',
@@ -396,7 +467,9 @@ describe('operatorRouteFindings: Erlaubnisliste operator-allow', () => {
 
   it('meldet operator-allow an einem Weg der Restaurants oder einem Klartext-Weg des Betreiber-Namens', () => {
     expectOnly(
-      operatorRouteFindings(operatorFiles({ appMiddlewares: 'hsts, operator-allow, limit-general' })),
+      operatorRouteFindings(
+        operatorFiles({ appMiddlewares: 'hsts, operator-allow, limit-general' }),
+      ),
       '\\bapp\\b',
       'operator-allow',
     );
@@ -417,7 +490,12 @@ describe('operatorRouteFindings: Erlaubnisliste operator-allow', () => {
     expectOnly(
       operatorRouteFindings({
         ...operatorFiles(),
-        'deploy/server/proxy/dynamic/zweite.yml': ['http:', '  middlewares:', ...OPERATOR_ALLOW, ''].join('\n'),
+        'deploy/server/proxy/dynamic/zweite.yml': [
+          'http:',
+          '  middlewares:',
+          ...OPERATOR_ALLOW,
+          '',
+        ].join('\n'),
       }),
       'operator-allow',
     );
@@ -425,7 +503,10 @@ describe('operatorRouteFindings: Erlaubnisliste operator-allow', () => {
 
   it.each([
     ['eine feste Adresse', allowWith("          - '192.0.2.10/32'")],
-    ['eine feste IPv6-Adresse neben dem Template', [...OPERATOR_ALLOW, "          - '2001:db8::/32'"]],
+    [
+      'eine feste IPv6-Adresse neben dem Template',
+      [...OPERATOR_ALLOW, "          - '2001:db8::/32'"],
+    ],
     [
       'eine Vorgabe im Template',
       allowWith(
@@ -438,8 +519,14 @@ describe('operatorRouteFindings: Erlaubnisliste operator-allow', () => {
       'Einträge ohne Anführungszeichen',
       allowWith(OPERATOR_ALLOW[3], ALLOW_ENTRY().replace(/'/g, ''), OPERATOR_ALLOW[5]),
     ],
-    ['eine andere Einstellung', OPERATOR_ALLOW.map((line) => line.replace('FLOVU_OPERATOR_ALLOW', 'FLOVU_ALLOW'))],
-    ['Einträgen ohne Zeichenprüfung', allowWith(OPERATOR_ALLOW[3], "          - '{{ . }}'", OPERATOR_ALLOW[5])],
+    [
+      'eine andere Einstellung',
+      OPERATOR_ALLOW.map((line) => line.replace('FLOVU_OPERATOR_ALLOW', 'FLOVU_ALLOW')),
+    ],
+    [
+      'Einträgen ohne Zeichenprüfung',
+      allowWith(OPERATOR_ALLOW[3], "          - '{{ . }}'", OPERATOR_ALLOW[5]),
+    ],
     [
       'einer Zeichenprüfung, die alles durchlässt',
       allowWith(OPERATOR_ALLOW[3], ALLOW_ENTRY('^.+$'), OPERATOR_ALLOW[5]),
@@ -456,9 +543,12 @@ describe('operatorRouteFindings: Erlaubnisliste operator-allow', () => {
       'einem Ersatz-Eintrag mit fester Adresse',
       allowWith(OPERATOR_ALLOW[3], ALLOW_ENTRY(undefined, '192.0.2.10/32'), OPERATOR_ALLOW[5]),
     ],
-  ])('meldet eine Erlaubnisliste mit %s statt nur aus FLOVU_OPERATOR_ALLOW', (_label, operatorAllow) => {
-    expectOnly(operatorRouteFindings(operatorFiles({ operatorAllow })), 'operator-allow');
-  });
+  ])(
+    'meldet eine Erlaubnisliste mit %s statt nur aus FLOVU_OPERATOR_ALLOW',
+    (_label, operatorAllow) => {
+      expectOnly(operatorRouteFindings(operatorFiles({ operatorAllow })), 'operator-allow');
+    },
+  );
 
   it.each([
     ['depth', ['        ipStrategy:', '          depth: 1']],
@@ -492,7 +582,12 @@ describe('operatorRouteFindings: Erlaubnisliste operator-allow', () => {
     expectOnly(
       operatorRouteFindings({
         ...operatorFiles(),
-        'deploy/server/proxy/dynamic/extra.yml': extraRouter('catch-all', 'PathPrefix(`/`)', 'hsts', 5000),
+        'deploy/server/proxy/dynamic/extra.yml': extraRouter(
+          'catch-all',
+          'PathPrefix(`/`)',
+          'hsts',
+          5000,
+        ),
       }),
       'catch-all',
       'operator-allow|FLOVU_OPERATOR_HOST',
@@ -535,23 +630,36 @@ describe('operatorAllowComposeFindings', () => {
   it('ergibt keinen Befund für die Vorgabe nur bei fehlender Zeile, nur am Türsteher', () => {
     expect(operatorAllowComposeFindings(compose())).toEqual([]);
     expect(
-      operatorAllowComposeFindings(compose({ proxy: ['FLOVU_OPERATOR_ALLOW: ${FLOVU_OPERATOR_ALLOW-0.0.0.0/0,::/0}'] })),
+      operatorAllowComposeFindings(
+        compose({ proxy: ['FLOVU_OPERATOR_ALLOW: ${FLOVU_OPERATOR_ALLOW-0.0.0.0/0,::/0}'] }),
+      ),
     ).toEqual([]);
   });
 
   it.each([
     ['fehlt', []],
-    ['gibt einem leeren Wert die Vorgabe (:-)', ["FLOVU_OPERATOR_ALLOW: '${FLOVU_OPERATOR_ALLOW:-0.0.0.0/0,::/0}'"]],
+    [
+      'gibt einem leeren Wert die Vorgabe (:-)',
+      ["FLOVU_OPERATOR_ALLOW: '${FLOVU_OPERATOR_ALLOW:-0.0.0.0/0,::/0}'"],
+    ],
     ['hat eine andere Vorgabe', ["FLOVU_OPERATOR_ALLOW: '${FLOVU_OPERATOR_ALLOW-0.0.0.0/0}'"]],
     ['hat keine Vorgabe', ["FLOVU_OPERATOR_ALLOW: '${FLOVU_OPERATOR_ALLOW}'"]],
     ['verlangt den Wert (:?)', ["FLOVU_OPERATOR_ALLOW: '${FLOVU_OPERATOR_ALLOW:?fehlt}'"]],
     ['ist fest eingetragen', ["FLOVU_OPERATOR_ALLOW: '192.0.2.10/32'"]],
   ])('meldet den Türsteher, wenn FLOVU_OPERATOR_ALLOW %s', (_label, proxy) => {
-    expectOnly(operatorAllowComposeFindings(compose({ proxy })), '\\bproxy\\b', 'FLOVU_OPERATOR_ALLOW');
+    expectOnly(
+      operatorAllowComposeFindings(compose({ proxy })),
+      '\\bproxy\\b',
+      'FLOVU_OPERATOR_ALLOW',
+    );
   });
 
   it('meldet FLOVU_OPERATOR_ALLOW in der Umgebung eines anderen Dienstes', () => {
-    expectOnly(operatorAllowComposeFindings(compose({ app: [ALLOW] })), '\\bapp\\b', 'FLOVU_OPERATOR_ALLOW');
+    expectOnly(
+      operatorAllowComposeFindings(compose({ app: [ALLOW] })),
+      '\\bapp\\b',
+      'FLOVU_OPERATOR_ALLOW',
+    );
   });
 });
 
@@ -564,10 +672,13 @@ describe('templateCommentFindings', () => {
 
   it.each([
     ['einem Kommentar für sich', '    # Die Zeilen `#{{ … }}` sind Template-Befehle'],
-    ['einem Kommentar hinter einem Wert', "      port: '443' # sonst {{ env \"X\" }}"],
+    ['einem Kommentar hinter einem Wert', '      port: \'443\' # sonst {{ env "X" }}'],
   ])('meldet {{ in %s und nennt die Datei', (_label, line) => {
     const path = 'deploy/server/proxy/dynamic/fluvo.yml';
-    expectOnly(templateCommentFindings({ [path]: `http:\n  middlewares:\n${line}\n` }), 'fluvo\\.yml');
+    expectOnly(
+      templateCommentFindings({ [path]: `http:\n  middlewares:\n${line}\n` }),
+      'fluvo\\.yml',
+    );
   });
 });
 
@@ -586,7 +697,8 @@ describe('hostNameFindings', () => {
     const path = 'deploy/server/compose.yml';
     expectOnly(
       hostNameFindings({
-        [path]: 'services:\n  proxy:\n    environment:\n      FLOVU_OPERATOR_HOST: betrieb.flovu.test\n',
+        [path]:
+          'services:\n  proxy:\n    environment:\n      FLOVU_OPERATOR_HOST: betrieb.flovu.test\n',
       }),
       path.replaceAll('.', '\\.'),
     );
@@ -603,7 +715,11 @@ describe('hostNameFindings', () => {
   });
 
   it.each([
-    ['eine Host-Regel', 'deploy/server/proxy/dynamic/routes.yml', "rule: 'Host(`test.flovu.test`)'"],
+    [
+      'eine Host-Regel',
+      'deploy/server/proxy/dynamic/routes.yml',
+      "rule: 'Host(`test.flovu.test`)'",
+    ],
     ['eine SNI-Regel', 'deploy/server/proxy/dynamic/tcp.yml', "rule: 'HostSNI(`test.flovu.test`)'"],
     [
       'eine Zertifikats-Domain',
@@ -625,7 +741,8 @@ describe('hostNameFindings', () => {
 function serverDynamicFiles() {
   const compose = readFileSync(join(ROOT, 'deploy', 'server', 'compose.yml'), 'utf8');
   const source = /source:\s*(\S+)\s*\n\s*target:\s*\/etc\/traefik\/dynamic\s*$/m.exec(compose)?.[1];
-  if (source === undefined) throw new Error('compose.yml bindet keinen Ordner nach /etc/traefik/dynamic');
+  if (source === undefined)
+    throw new Error('compose.yml bindet keinen Ordner nach /etc/traefik/dynamic');
   const dir = resolve(ROOT, 'deploy', 'server', source);
   if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error('Ordner fehlt');
   return Object.fromEntries(
@@ -660,7 +777,10 @@ describe('Bindung an die Domain in den Dateien des Repos', () => {
     expect(
       templateCommentFindings({
         ...serverDynamicFiles(),
-        'deploy/proxy/dynamic/fluvo.yml': readFileSync(join(ROOT, 'deploy', 'proxy', 'dynamic', 'fluvo.yml'), 'utf8'),
+        'deploy/proxy/dynamic/fluvo.yml': readFileSync(
+          join(ROOT, 'deploy', 'proxy', 'dynamic', 'fluvo.yml'),
+          'utf8',
+        ),
       }),
     ).toEqual([]);
   });
@@ -682,7 +802,10 @@ describe('Bindung an die Domain in den Dateien des Repos', () => {
 
   // Die Template-Befehle stehen hinter `#`; der Abgleich darf sie nicht als Kommentar übergehen.
   it('meldet geteilte Wege, deren Erlaubnisliste eine andere Einstellung einsetzt', () => {
-    const server = readFileSync(join(ROOT, 'deploy', 'server', 'proxy', 'dynamic', 'fluvo.yml'), 'utf8');
+    const server = readFileSync(
+      join(ROOT, 'deploy', 'server', 'proxy', 'dynamic', 'fluvo.yml'),
+      'utf8',
+    );
     const shared = readFileSync(join(ROOT, 'deploy', 'proxy', 'dynamic', 'fluvo.yml'), 'utf8');
     const changedShared = shared.replace('(env "FLOVU_OPERATOR_ALLOW")', '(env "FLOVU_ALLOW")');
     expect(changedShared).not.toBe(shared);
@@ -696,13 +819,16 @@ describe('Bindung an die Domain in den Dateien des Repos', () => {
 
   it('Compose reicht FLOVU_OPERATOR_ALLOW nur an den Türsteher, mit Vorgabe nur für eine fehlende Zeile', () => {
     expect(
-      operatorAllowComposeFindings(readFileSync(join(ROOT, 'deploy', 'server', 'compose.yml'), 'utf8')),
+      operatorAllowComposeFindings(
+        readFileSync(join(ROOT, 'deploy', 'server', 'compose.yml'), 'utf8'),
+      ),
     ).toEqual([]);
   });
 
   it('Compose reicht FLOVU_PUBLIC_HOST aus der Server-Umgebung an Türsteher und Programm', () => {
     const compose = readFileSync(join(ROOT, 'deploy', 'server', 'compose.yml'), 'utf8');
-    const passed = compose.match(/^\s+FLOVU_PUBLIC_HOST:\s*\$\{FLOVU_PUBLIC_HOST:\?[^}]*\}\s*$/gm) ?? [];
+    const passed =
+      compose.match(/^\s+FLOVU_PUBLIC_HOST:\s*\$\{FLOVU_PUBLIC_HOST:\?[^}]*\}\s*$/gm) ?? [];
     expect(passed).toHaveLength(2);
     const service = (name) =>
       new RegExp(`^  ${name}:\\n(?:(?!^  \\S).*\\n)*?\\s+FLOVU_PUBLIC_HOST:`, 'm');

@@ -5,8 +5,8 @@ import {
 } from '@fluvo/module-voice';
 import { NO_ROUTE } from '@fluvo/schemas';
 import type { FastifyBaseLogger } from 'fastify';
-import { timerTicker, type Ticker } from './dispatch-loop.js';
 import type { ErrorReportPoint } from './error-report/point.js';
+import { createHaltableLoop, type Ticker } from './pass-loop.js';
 
 // Waechter ueber den Telefon-Anbieter im Serverprozess (Regel 1, ADR 0060): Faellt der Anbieter aus, merkt es sonst erst
 // ein Takt je Restaurant nach Stunden, denn ausbleibende Anrufe sind kein Fehler. Eine Probe je Takt fuer das ganze Konto;
@@ -50,10 +50,6 @@ const minutesBetween = (from: Date, to: Date): number =>
 export function createVoiceProviderWatch(options: VoiceProviderWatchOptions): VoiceProviderWatch {
   const { probe, now, log, report } = options;
   const { provider } = probe;
-  const ticker = options.ticker ?? timerTicker;
-  let started = false;
-  let stopped = false;
-  let cancelPlanned: (() => void) | undefined;
   let failing: Failing | undefined;
 
   function succeeded(): void {
@@ -123,7 +119,7 @@ export function createVoiceProviderWatch(options: VoiceProviderWatchOptions): Vo
     try {
       answer = await probe.check();
     } catch (error) {
-      if (stopped) return;
+      if (loop.isHalted()) return;
       // Ein Fehler im Code der Probe, nicht beim Anbieter. Der Serializer `err` schreibt nur Typ und Programmstellen.
       log.error(
         { event: 'voice.provider_probe_threw', provider, err: error },
@@ -132,38 +128,24 @@ export function createVoiceProviderWatch(options: VoiceProviderWatchOptions): Vo
       failed('probe_failed', undefined);
       return;
     }
-    if (stopped) return;
+    if (loop.isHalted()) return;
     if (answer.ok) succeeded();
     else if (answer.error === 'rate_limited') throttled(answer.httpStatus);
     else failed(answer.error, answer.httpStatus);
   }
 
-  async function tick(): Promise<void> {
-    cancelPlanned = undefined;
-    if (stopped) return;
-    try {
-      await runOnce();
-    } finally {
-      plan(options.intervalMs);
-    }
-  }
-
-  function plan(delayMs: number): void {
-    if (stopped) return;
-    cancelPlanned = ticker.schedule(tick, delayMs);
-  }
+  const loop = createHaltableLoop({
+    initialDelayMs: options.initialDelayMs,
+    intervalMs: options.intervalMs,
+    runOnce,
+    ticker: options.ticker,
+  });
 
   return {
-    start() {
-      if (started || stopped) return;
-      started = true;
-      plan(options.initialDelayMs);
-    },
+    start: () => loop.start(),
     // Wartet nicht auf eine laufende Probe: Sie liest nur, und ihr Ergebnis zaehlt nach dem Ende nicht mehr.
     stop() {
-      stopped = true;
-      cancelPlanned?.();
-      cancelPlanned = undefined;
+      void loop.halt();
     },
   };
 }

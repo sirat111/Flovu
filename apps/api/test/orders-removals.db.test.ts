@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import {
+  appendOrderItemCopy,
   closeQuietly,
   connectMigrator,
-  runAsTenant,
   seedIngredient,
   seedOption,
   seedOptionVariantPrice,
@@ -170,11 +170,7 @@ describe('removals over the order routes', () => {
       );
       expect(created.statusCode).toBe(201);
       const { order_id: orderId } = created.json<{ order_id: string }>();
-      await runAsTenant(migrator, a.tenantId, () =>
-        migrator.query(`update order_items set line_total_cents = 424242 where order_id = $1`, [
-          orderId,
-        ]),
-      );
+      await appendOrderItemCopy(migrator, a.tenantId, orderId, { lineTotalCents: 424242 });
 
       const detail = await app.inject({
         method: 'GET',

@@ -26,7 +26,9 @@ describe('deploy.sh, first deployment', SUITE, () => {
     await w.deployOk('A');
     const pulled = w
       .of('pull')
-      .map((call) => (call.args.includes('compose') ? `${call.app} ${call.ops} ${call.backup}` : call.args))
+      .map((call) =>
+        call.args.includes('compose') ? `${call.app} ${call.ops} ${call.backup}` : call.args,
+      )
       .join('\n');
     for (const image of Object.values(release('A'))) expect(pulled).toContain(image);
     expect(server.calls().length).toBeGreaterThan(0);

@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 // Das Umbau-Image `ops` trägt nur Laufzeit-Pakete, die Migrationen und die Betreiber-Skripte. Der Umbau läuft
 // über den Umbau-Läufer (ADR 0064 Abschnitt 2) mit dem Migrator aus drizzle-orm, nicht über drizzle-kit.
 // Die Dateiliste prüft findForbiddenPaths am gebauten Image; hier stehen die Bauteile davor.
-const read = (path) => readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8');
+const read = (path) =>
+  readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8');
 
 /** Die Kette der Bau-Stufen von `stage` bis zu einem Image außerhalb der Datei. */
 function stageChain(dockerfile, stage) {

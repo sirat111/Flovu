@@ -24,10 +24,12 @@ import { CALLBACK_UNDO_MS } from './callbacks/CallbackUndo';
 import { CALLBACKS_POLL_MS } from './callbacks/use-callback-tickets';
 import { OrderPagesContext, orderPages } from './late/use-order-pages';
 import { newDraftId } from './new-order/order-draft';
+import { TAP_CLICK_GRACE_MS } from './new-order/use-box-tap';
 import { useDraftsStore } from './new-order/use-drafts-store';
 import { resetSheetHistoryState } from './new-order/use-sheet-history';
 import { Shell, type ShellProps } from './Shell';
 import { heldOrderPages } from '../test/late-pages-double';
+import { fingerTap } from '../test/finger-tap';
 import { recordLiveTexts } from '../test/live-regions';
 
 // Rückruf-Zettel in der Übersicht (ADR 0074, Prototyp annahme-uebersicht `?state=rueckruf`): Abschnitt „Zurückrufen“
@@ -222,6 +224,14 @@ async function click(element: HTMLElement): Promise<void> {
   await settle();
 }
 
+// Ein Tipp mit dem Finger, immer an derselben Stelle, wenn nichts anderes dasteht; seine Zeit ist die gefälschte Uhr.
+const HERE = { x: 700, y: 700 };
+async function tap(element: Element | null | undefined, detail: number, at = HERE): Promise<void> {
+  if (element === null || element === undefined) throw new Error('nichts zum Antippen');
+  fingerTap(element, { detail, ...at, atMs: Date.now() });
+  await settle();
+}
+
 async function openRow(index: number): Promise<HTMLElement> {
   const button = rowButtons()[index];
   if (button === undefined) throw new Error(`keine Zeile ${index}`);
@@ -308,6 +318,24 @@ describe('Abschnitt „Zurückrufen“', () => {
     await settle(CALLBACKS_POLL_MS);
     expect(rowButtons()).toHaveLength(1);
     expect(document.activeElement).toBe(rowButtons()[0]);
+  });
+
+  // Mit der Tastatur muss der neue Platz ins Bild rollen; wer tippt, dem springt die Seite nicht weg.
+  it.each([
+    { by: 'mit der Tastatur', visible: true, options: { preventScroll: false } },
+    { by: 'mit dem Finger', visible: false, options: { preventScroll: true } },
+  ])('rollt dabei nur mit, wenn der Fokus $by dort stand', async ({ visible, options }) => {
+    await renderShell(start(listOf([DRAFT_TICKET, BARE_TICKET]), listOf([BARE_TICKET])));
+    const gone = rowButtons()[0];
+    if (gone === undefined) throw new Error('keine Zeile');
+    gone.focus();
+    vi.spyOn(gone, 'matches').mockImplementation(
+      (selector) => selector === ':focus-visible' && visible,
+    );
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    await settle(CALLBACKS_POLL_MS);
+    expect(document.activeElement).toBe(rowButtons()[0]);
+    expect(focus).toHaveBeenLastCalledWith(options);
   });
 
   it('sagt einen neuen Zettel erst an, wenn das offene Blatt zu ist, und dann einmal', async () => {
@@ -550,6 +578,192 @@ describe('„Erledigt“', () => {
     await click(inSheet('Erledigt'));
     expect(fireEvent.keyDown(undoButton(), { key: 'Enter', repeat: true })).toBe(false);
     expect(fireEvent.keyDown(undoButton(), { key: 'Enter' })).toBe(true);
+  });
+
+  // Der zweite Tipp eines Doppeltipps trifft, was unter dem Blatt lag: je nach Fenster und Rollstand die Zeile des
+  // nächsten Rückrufs, eine Bestellung oder „Rückgängig“ selbst.
+  describe('Doppeltipp', () => {
+    it('öffnet mit dem zweiten Tipp nicht den nächsten Rückruf', async () => {
+      const fake = start(listOf([DRAFT_TICKET, BARE_TICKET]));
+      await renderShell(fake);
+      await openRow(0);
+      await tap(inSheet('Erledigt'), 1);
+      await tap(rowButtons()[0], 2);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(undoButton());
+      expect(fake.resolved).toEqual([]);
+
+      // Auch ein Tipp knapp daneben, den der Browser nicht als zweiten zählt …
+      await tap(rowButtons()[0], 1, { x: 725, y: 725 });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      // … und ein gezählter zweiter, der weiter weg landet.
+      await tap(rowButtons()[0], 2, { x: 700, y: 770 });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(undoButton());
+      expect(fake.resolved).toEqual([]);
+    });
+
+    it('nimmt „Erledigt“ mit dem zweiten Tipp nicht gleich wieder zurück', async () => {
+      await renderShell(start(listOf([DRAFT_TICKET, BARE_TICKET])));
+      await openRow(0);
+      await tap(inSheet('Erledigt'), 1);
+      await tap(undoButton(), 2);
+      expect(undoButton()).toBeDefined();
+      expect(rowButtons()).toHaveLength(1);
+    });
+
+    it('öffnet mit dem zweiten Tipp auf „Rückgängig“ nicht, was unter der Meldung lag', async () => {
+      await renderShell(start(listOf([DRAFT_TICKET, BARE_TICKET])));
+      await openRow(0);
+      await click(inSheet('Erledigt'));
+      await tap(undoButton(), 1);
+      await tap(rowButtons()[1], 2);
+      expect(rowButtons()).toHaveLength(2);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    // Eine Menge wird schnell hochgetippt: Was von selbst verschwindet, darf davon keinen Tipp nehmen.
+    it('hält nichts auf, wenn „Rückgängig“ von selbst verschwindet', async () => {
+      await renderShell(start(listOf([DRAFT_TICKET, BARE_TICKET])));
+      await openRow(0);
+      await click(inSheet('Erledigt'));
+      vi.spyOn(undoButton(), 'matches').mockReturnValue(false);
+      await settle(CALLBACK_UNDO_MS - 100);
+      await tap(document.body, 1);
+      await settle(200);
+      expect(screen.queryByRole('button', { name: /^Rückgängig/ })).toBeNull();
+      await tap(rowButtons()[0], 2);
+      expect(sheet()).toBeDefined();
+    });
+
+    it('nimmt kurz danach wieder jeden Tipp an', async () => {
+      const fake = start(listOf([DRAFT_TICKET, BARE_TICKET]));
+      await renderShell(fake);
+      await openRow(0);
+      await tap(inSheet('Erledigt'), 1);
+      await settle(TAP_CLICK_GRACE_MS);
+      await tap(rowButtons()[0], 1);
+      expect(sheet()).toBeDefined();
+      expect(fake.resolved).toEqual([ticketId(1)]);
+    });
+
+    it('nimmt einen Tipp an anderer Stelle sofort an', async () => {
+      await renderShell(start(listOf([DRAFT_TICKET, BARE_TICKET])));
+      await openRow(0);
+      await tap(inSheet('Erledigt'), 1);
+      await tap(undoButton(), 1, { x: 700, y: 760 });
+      expect(rowButtons()).toHaveLength(2);
+
+      // Damit ist der Doppeltipp vorbei: Auch die alte Stelle zählt wieder.
+      await tap(rowButtons()[0], 1);
+      expect(sheet()).toBeDefined();
+    });
+
+    it('hält nichts auf, wenn „Erledigt“ über die Tastatur kam', async () => {
+      await renderShell(start(listOf([DRAFT_TICKET, BARE_TICKET])));
+      await openRow(0);
+      await tap(inSheet('Erledigt'), 0);
+      await tap(undoButton(), 1);
+      expect(rowButtons()).toHaveLength(2);
+    });
+
+    // Tastatur: `detail` 0. Bedienhilfe ohne Antippen: `pointerId` −1.
+    it.each([
+      { by: 'die Tastatur', init: { detail: 0 } },
+      { by: 'eine Bedienhilfe', init: { detail: 1, pointerId: -1 } },
+    ])('lässt $by sofort weiterarbeiten', async ({ init }) => {
+      await renderShell(start(listOf([DRAFT_TICKET, BARE_TICKET])));
+      await openRow(0);
+      await tap(inSheet('Erledigt'), 1);
+      fireEvent(
+        undoButton(),
+        new PointerEvent('click', { bubbles: true, cancelable: true, ...init }),
+      );
+      await settle();
+      expect(rowButtons()).toHaveLength(2);
+    });
+  });
+});
+
+// Das Blatt geht unter dem Finger auf: Der zweite Tipp eines Doppeltipps träfe „Erledigt“, „Schließen“, die Nummer oder
+// den Schleier, ohne dass jemand das Blatt gesehen hat.
+describe('Doppeltipp auf „Ansehen“', () => {
+  const scrim = () => document.querySelector('.scrim');
+  const dial = () => sheet().querySelector('a.call__dial');
+
+  it('löst mit dem zweiten Tipp im Blatt nichts aus', async () => {
+    const fake = start(listOf([DRAFT_TICKET, BARE_TICKET]));
+    await renderShell(fake);
+    const targets = [
+      () => inSheet('Erledigt'),
+      () => inSheet('In Annahme übernehmen'),
+      () => inSheet('Schließen'),
+      scrim,
+    ];
+    for (const target of targets) {
+      await tap(rowButtons()[0], 1);
+      const heading = document.activeElement;
+      expect(heading).toBe(within(sheet()).getByRole('heading', { level: 2 }));
+      await tap(target(), 2);
+      // Knapp daneben zählt der Browser nicht immer als zweiten Tipp.
+      await tap(target(), 1, { x: 725, y: 725 });
+      expect(document.activeElement).toBe(heading);
+      expect(window.location.pathname).toBe('/');
+      await click(inSheet('Schließen'));
+      await settle(TAP_CLICK_GRACE_MS);
+    }
+    expect(rowButtons()).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /^Rückgängig/ })).toBeNull();
+    expect(fake.resolved).toEqual([]);
+  });
+
+  it('wählt mit dem zweiten Tipp nicht die Nummer', async () => {
+    await renderShell(start(listOf([DRAFT_TICKET])));
+    await tap(rowButtons()[0], 1);
+    const link = dial();
+    if (link === null) throw new Error('keine Nummer');
+    // Ob der Browser dem Link folgen würde; jsdom kann es nicht.
+    const follows = (detail: number) => {
+      let follow = false;
+      const heard = (event: Event) => {
+        follow = !event.defaultPrevented;
+        event.preventDefault();
+      };
+      window.addEventListener('click', heard);
+      fingerTap(link, { detail, ...HERE, atMs: Date.now() });
+      window.removeEventListener('click', heard);
+      return follow;
+    };
+    expect(follows(2)).toBe(false);
+    await settle(TAP_CLICK_GRACE_MS);
+    expect(follows(1)).toBe(true);
+  });
+
+  it('nimmt einen Tipp an anderer Stelle sofort und kurz danach jeden an', async () => {
+    await renderShell(start(listOf([DRAFT_TICKET, BARE_TICKET])));
+    await tap(rowButtons()[0], 1);
+    await tap(inSheet('Schließen'), 1, { x: 1200, y: 40 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await tap(rowButtons()[0], 1);
+    await settle(TAP_CLICK_GRACE_MS);
+    await tap(inSheet('Erledigt'), 1);
+    expect(undoButton()).toBeDefined();
+  });
+
+  // Tastatur: `detail` 0. Bedienhilfe ohne Antippen: `pointerId` −1.
+  it.each([
+    { by: 'die Tastatur', init: { detail: 0 } },
+    { by: 'eine Bedienhilfe', init: { detail: 1, pointerId: -1 } },
+  ])('lässt $by im Blatt sofort weiterarbeiten', async ({ init }) => {
+    await renderShell(start(listOf([DRAFT_TICKET, BARE_TICKET])));
+    await tap(rowButtons()[0], 1);
+    fireEvent(
+      inSheet('Erledigt'),
+      new PointerEvent('click', { bubbles: true, cancelable: true, ...init }),
+    );
+    await settle();
+    expect(undoButton()).toBeDefined();
   });
 });
 

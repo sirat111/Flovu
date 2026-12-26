@@ -181,7 +181,10 @@ describe('registerDecryptArgs', () => {
 });
 
 describe('openServiceFindings', () => {
-  const good = { HostConfig: { LogConfig: { Type: 'none' }, NetworkMode: 'none' }, Mounts: [{ Destination: '/backups', RW: false }] };
+  const good = {
+    HostConfig: { LogConfig: { Type: 'none' }, NetworkMode: 'none' },
+    Mounts: [{ Destination: '/backups', RW: false }],
+  };
   it('nimmt einen Container ohne Protokoll, ohne Netz und mit nur lesbarem Ordner an', () => {
     expect(openServiceFindings(good)).toEqual([]);
   });
@@ -460,9 +463,7 @@ describe('parseSchemaObjects', () => {
   it('wirft bei unbekannter Art, fehlenden Feldern oder doppeltem Objekt', () => {
     expect(() => parseSchemaObjects('view|public.v|x\n')).toThrow();
     expect(() => parseSchemaObjects('sequence|public.s|1\n')).toThrow();
-    expect(() =>
-      parseSchemaObjects('sequence|public.s|1|t\nsequence|public.s|2|t\n'),
-    ).toThrow();
+    expect(() => parseSchemaObjects('sequence|public.s|1|t\nsequence|public.s|2|t\n')).toThrow();
   });
 });
 
@@ -537,6 +538,8 @@ describe('cleanupSteps', () => {
   });
 
   it('fasst nie ein fremdes Projekt an', () => {
-    expect(() => cleanupSteps({ projects: ['fluvo'], volume: undefined, tmp: undefined })).toThrow();
+    expect(() =>
+      cleanupSteps({ projects: ['fluvo'], volume: undefined, tmp: undefined }),
+    ).toThrow();
   });
 });

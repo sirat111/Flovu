@@ -84,7 +84,8 @@ function must(args, what) {
 }
 
 function cleanUp() {
-  for (const name of [runner, fake, source, probe]) docker(['rm', '--force', name], { quiet: true });
+  for (const name of [runner, fake, source, probe])
+    docker(['rm', '--force', name], { quiet: true });
   for (const name of [files, certs]) docker(['volume', 'rm', name], { quiet: true });
   docker(['network', 'rm', net], { quiet: true });
 }
@@ -117,8 +118,20 @@ function startDatabase(name, scripts, extraNames, extra) {
     ...extraNames,
   ].flatMap((n) => ['-e', n]);
   must(
-    ['run', '-d', '--name', name, '--network', net, '--tmpfs', '/var/lib/postgresql/data:rw',
-      ...names, ...mounts, ...extra, postgisImage()],
+    [
+      'run',
+      '-d',
+      '--name',
+      name,
+      '--network',
+      net,
+      '--tmpfs',
+      '/var/lib/postgresql/data:rw',
+      ...names,
+      ...mounts,
+      ...extra,
+      postgisImage(),
+    ],
     `Start von ${name}`,
   );
 }
@@ -132,12 +145,27 @@ function postgisImage() {
 function startFake(rejectUploads) {
   docker(['rm', '--force', fake], { quiet: true });
   must(
-    ['run', '-d', '--name', fake, '--network', net, '--user', 'root',
-      '-v', `${certs}:/certs`,
-      '--mount', `type=bind,source=${join(root, 'tools', 'backup-demo')},target=/demo,readonly`,
-      '-e', `FAKE_REJECT_UPLOADS=${rejectUploads ? '1' : '0'}`,
-      '--entrypoint', 'sh', image, '-c',
-      `openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=${fake} -addext subjectAltName=DNS:${fake} -keyout /certs/key.pem -out /certs/cert.pem 2>/dev/null && chmod 644 /certs/cert.pem && chmod 600 /certs/key.pem && exec node /demo/fake-server.mjs`],
+    [
+      'run',
+      '-d',
+      '--name',
+      fake,
+      '--network',
+      net,
+      '--user',
+      'root',
+      '-v',
+      `${certs}:/certs`,
+      '--mount',
+      `type=bind,source=${join(root, 'tools', 'backup-demo')},target=/demo,readonly`,
+      '-e',
+      `FAKE_REJECT_UPLOADS=${rejectUploads ? '1' : '0'}`,
+      '--entrypoint',
+      'sh',
+      image,
+      '-c',
+      `openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=${fake} -addext subjectAltName=DNS:${fake} -keyout /certs/key.pem -out /certs/cert.pem 2>/dev/null && chmod 644 /certs/cert.pem && chmod 600 /certs/key.pem && exec node /demo/fake-server.mjs`,
+    ],
     'Start der Attrappe',
   );
   for (let i = 0; i < 60; i += 1) {
@@ -167,17 +195,44 @@ function runOnce(recipient) {
   };
   const args = Object.entries(settings).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
   return docker([
-    'run', '--rm', '--name', runner, '--network', net,
-    '-v', `${files}:/backups`, '-v', `${certs}:/certs:ro`,
-    '-e', 'FLOVU_BACKUP_DB_PASSWORD', '-e', 'FLOVU_BACKUP_PROBE_PASSWORD',
-    ...args, image, 'once',
+    'run',
+    '--rm',
+    '--name',
+    runner,
+    '--network',
+    net,
+    '-v',
+    `${files}:/backups`,
+    '-v',
+    `${certs}:/certs:ro`,
+    '-e',
+    'FLOVU_BACKUP_DB_PASSWORD',
+    '-e',
+    'FLOVU_BACKUP_PROBE_PASSWORD',
+    ...args,
+    image,
+    'once',
   ]);
 }
 
 const inBackups = (script, extraMounts = []) =>
-  docker(['run', '--rm', '-v', `${files}:/backups:ro`, ...extraMounts, '--entrypoint', 'sh', image, '-c', script], {
-    quiet: true,
-  }).out.trim();
+  docker(
+    [
+      'run',
+      '--rm',
+      '-v',
+      `${files}:/backups:ro`,
+      ...extraMounts,
+      '--entrypoint',
+      'sh',
+      image,
+      '-c',
+      script,
+    ],
+    {
+      quiet: true,
+    },
+  ).out.trim();
 
 function prepare(keyDir) {
   step('Vorbereitung (Wegwerf-Container, dauert beim ersten Mal einige Minuten)');
@@ -203,28 +258,50 @@ function prepare(keyDir) {
   );
   waitForDatabase(source);
   waitForDatabase(probe);
-  const migrate = spawnSync(process.execPath, [join(root, 'node_modules', 'drizzle-kit', 'bin.cjs'), 'migrate'], {
-    cwd: join(root, 'packages', 'db'),
-    env: { ...env, PGHOST: '127.0.0.1', PGPORT: sourcePort, PGDATABASE: database },
-    encoding: 'utf8',
-    windowsHide: true,
-  });
+  const migrate = spawnSync(
+    process.execPath,
+    [join(root, 'node_modules', 'drizzle-kit', 'bin.cjs'), 'migrate'],
+    {
+      cwd: join(root, 'packages', 'db'),
+      env: { ...env, PGHOST: '127.0.0.1', PGPORT: sourcePort, PGDATABASE: database },
+      encoding: 'utf8',
+      windowsHide: true,
+    },
+  );
   if (migrate.status !== 0) {
     say(redact(`${migrate.stdout ?? ''}${migrate.stderr ?? ''}`).trimEnd());
     throw new Error('Migrationen der Quell-Datenbank sind fehlgeschlagen.');
   }
   must(
-    ['exec', source, 'psql', '-U', 'postgres', '-d', database, '-v', 'ON_ERROR_STOP=1', '-q', '-c',
-      `insert into tenants (id, name, timezone) values ('00000000-0000-4000-8000-0000000000d1', '${tenantName}', 'Europe/Berlin')`],
+    [
+      'exec',
+      source,
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      database,
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-q',
+      '-c',
+      `insert into tenants (id, name, timezone) values ('00000000-0000-4000-8000-0000000000d1', '${tenantName}', 'Europe/Berlin')`,
+    ],
     'Anlegen des Test-Restaurants',
   );
-  const keys = must(['run', '--rm', '--entrypoint', 'age-keygen', image], 'Erzeugen des Test-Schlüssels');
+  const keys = must(
+    ['run', '--rm', '--entrypoint', 'age-keygen', image],
+    'Erzeugen des Test-Schlüssels',
+  );
   const recipient = /age1[0-9a-z]+/.exec(keys)?.[0];
   const identity = keys.split(/\r?\n/).find((line) => line.startsWith('AGE-SECRET-KEY-'));
-  if (recipient === undefined || identity === undefined) throw new Error('Kein Test-Schlüssel erhalten.');
+  if (recipient === undefined || identity === undefined)
+    throw new Error('Kein Test-Schlüssel erhalten.');
   writeFileSync(join(keyDir, 'key.txt'), `${identity}\n`, { mode: 0o600 });
   startFake(false);
-  say(`Bereit: Quell-Datenbank mit „${tenantName}“, Wegwerf-Probe, Attrappe für Speicher und Wächter.`);
+  say(
+    `Bereit: Quell-Datenbank mit „${tenantName}“, Wegwerf-Probe, Attrappe für Speicher und Wächter.`,
+  );
   return recipient;
 }
 
@@ -238,34 +315,62 @@ function demo(keyDir) {
 
   step('1 · Sicherung läuft durch (once)');
   const first = runOnce(recipient);
-  say(`Ergebnis: ${first.code === 0 ? 'Erfolg (Exit-Code 0)' : `FEHLER (Exit-Code ${first.code})`}`);
+  say(
+    `Ergebnis: ${first.code === 0 ? 'Erfolg (Exit-Code 0)' : `FEHLER (Exit-Code ${first.code})`}`,
+  );
   showFake();
   const name = inBackups('ls /backups');
   say(`Im Sicherungsordner: ${name}`);
 
   step('2 · Die Datei ist verschlüsselt');
   say(`Erste Zeile der Datei: ${inBackups(`head -n 1 /backups/${name}`)}`);
-  say(`Kommt „${tenantName}“ im Klartext vor? ${inBackups(`grep -c "Test-Pizzeria" /backups/${name} || true`) === '0' ? 'nein' : 'JA — FEHLER'}`);
+  say(
+    `Kommt „${tenantName}“ im Klartext vor? ${inBackups(`grep -c "Test-Pizzeria" /backups/${name} || true`) === '0' ? 'nein' : 'JA — FEHLER'}`,
+  );
 
   step('3 · Mit dem Test-Schlüssel geöffnet ist es ein gültiger Abzug');
   const key = ['-v', `${keyDir}:/key:ro`];
-  say(`Tabellen mit Daten im Abzug: ${inBackups(`age -d -i /key/key.txt /backups/${name} | pg_restore --list | grep -c "TABLE DATA"`, key)}`);
-  say(`Test-Restaurant im geöffneten Abzug gefunden: ${inBackups(`age -d -i /key/key.txt /backups/${name} | pg_restore --data-only -t tenants -f - | grep -c "Test-Pizzeria"`, key) === '1' ? 'ja' : 'NEIN — FEHLER'}`);
+  say(
+    `Tabellen mit Daten im Abzug: ${inBackups(`age -d -i /key/key.txt /backups/${name} | pg_restore --list | grep -c "TABLE DATA"`, key)}`,
+  );
+  say(
+    `Test-Restaurant im geöffneten Abzug gefunden: ${inBackups(`age -d -i /key/key.txt /backups/${name} | pg_restore --data-only -t tenants -f - | grep -c "Test-Pizzeria"`, key) === '1' ? 'ja' : 'NEIN — FEHLER'}`,
+  );
 
   step('4 · Speicher lehnt ab: Lauf zählt nicht und meldet „gescheitert“');
   startFake(true);
   spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 1100)']);
   const second = runOnce(recipient);
-  say(`Ergebnis: ${second.code === 0 ? 'Erfolg — FEHLER, hätte scheitern müssen' : `gescheitert wie erwartet (Exit-Code ${second.code})`}`);
+  say(
+    `Ergebnis: ${second.code === 0 ? 'Erfolg — FEHLER, hätte scheitern müssen' : `gescheitert wie erwartet (Exit-Code ${second.code})`}`,
+  );
   showFake();
   say(`Im Sicherungsordner weiterhin nur: ${inBackups('ls /backups').split(/\s+/).join(', ')}`);
 
   step('5 · Die Rolle fluvo_backup liest alles, schreibt nichts');
   // Jeder Befehl mit eigenem -c läuft in eigener Transaktion.
   const asBackup = (...sql) =>
-    docker(['exec', '-e', 'PGPASSWORD', source, 'psql', '-h', '127.0.0.1', '-U', 'fluvo_backup', '-d', database, '-At',
-      ...sql.flatMap((s) => ['-c', s])], { quiet: true });
-  say(`Lesen über alle Restaurants (ohne Restaurant-Kontext): ${asBackup('select count(*) from tenants').out.trim()} Restaurant(s)`);
+    docker(
+      [
+        'exec',
+        '-e',
+        'PGPASSWORD',
+        source,
+        'psql',
+        '-h',
+        '127.0.0.1',
+        '-U',
+        'fluvo_backup',
+        '-d',
+        database,
+        '-At',
+        ...sql.flatMap((s) => ['-c', s]),
+      ],
+      { quiet: true },
+    );
+  say(
+    `Lesen über alle Restaurants (ohne Restaurant-Kontext): ${asBackup('select count(*) from tenants').out.trim()} Restaurant(s)`,
+  );
   const insert = `insert into tenants (id, name, timezone) values ('00000000-0000-4000-8000-0000000000d2', 'Fremd', 'Europe/Berlin')`;
   say(`Schreiben: ${asBackup(insert).out.trim()}`);
   // Auch wenn die Rolle das Nur-Lesen für ihre Sitzung abschaltet, fehlt ihr jedes Schreibrecht.

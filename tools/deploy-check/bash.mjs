@@ -27,7 +27,9 @@ export function scriptSearchPath({
   platform = process.platform,
   bash = findBash(),
   first = [],
-  base = process.env[Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH'] ?? '',
+  base = process.env[
+    Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH'
+  ] ?? '',
 } = {}) {
   const windows = platform === 'win32';
   const gitBash = windows ? [win32.dirname(bash)] : [];

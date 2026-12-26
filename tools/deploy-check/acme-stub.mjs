@@ -101,7 +101,10 @@ function issue(order, csr) {
   // `openssl x509 -req` liest den Antrag in dieser Fassung nur als PEM.
   const lines = csr.toString('base64').match(/.{1,64}/g) ?? [];
   const label = 'CERTIFICATE REQUEST-----';
-  writeFileSync(`${base}.csr`, [`-----BEGIN ${label}`, ...lines, `-----END ${label}`, ''].join('\n'));
+  writeFileSync(
+    `${base}.csr`,
+    [`-----BEGIN ${label}`, ...lines, `-----END ${label}`, ''].join('\n'),
+  );
   writeFileSync(`${base}.ext`, `subjectAltName=${order.names.map((n) => `DNS:${n}`).join(',')}\n`);
   const leaf = openssl([
     ...['x509', '-req', '-in', `${base}.csr`, '-extfile', `${base}.ext`],
@@ -217,7 +220,9 @@ function serve() {
       );
       response.end(answer.chain ?? JSON.stringify(answer.body));
     } catch (error) {
-      console.log(`fehler ${path.split('/')[1]} ${error instanceof Error ? error.name : 'unbekannt'}`);
+      console.log(
+        `fehler ${path.split('/')[1]} ${error instanceof Error ? error.name : 'unbekannt'}`,
+      );
       response.statusCode = 500;
       response.end('{}');
     }

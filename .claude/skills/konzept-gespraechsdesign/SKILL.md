@@ -41,7 +41,7 @@ Für `get_customer_by_phone`, `check_menu_item`, `validate_address`, `create_ord
 | Antwort | kurz und **sprechbar**; enthält, was die KI als Nächstes sagen soll |
 | Fehlerfälle | je Fall ein Code + Handlungsanweisung („Artikel aus → Alternative X/Y anbieten") |
 | Zeitbudget | Ziel < 150 ms serverseitig; was passiert bei Überschreitung |
-| Idempotenz | `create_order`: Schlüssel = Anruf-ID |
+| Idempotenz | `create_order`: Schlüssel = Angebotsnummer aus `quote_order` (`quote:<id>`, ADR 0070), nie die Anruf-ID |
 | Darf nicht | z. B. `get_customer_by_phone` gibt keine früheren Bestellungen preis, bevor der Anrufer sich als Kunde zu erkennen gibt |
 
 Es gibt bewusst **keine** Function für Rabatt, Storno, Preisänderung, Status-Auskunft.

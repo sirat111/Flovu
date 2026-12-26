@@ -1,6 +1,9 @@
 # packages/modules
 
-Hier liegen die Fachmodule von flovu (z. B. `intake`, `voice`, `kitchen`, `printing`, `fiscal`), je Modul ein Ordner `packages/modules/<name>/`. Gebaut ist bisher `printing` (Druckaufträge, Bon-Layout, StarPRNT-Druckbefehle; angebunden über den Ereignis-Weg, ADR 0056).
+Hier liegen die Fachmodule von flovu (z. B. `intake`, `voice`, `kitchen`, `printing`, `fiscal`), je Modul ein Ordner `packages/modules/<name>/`. Gebaut sind bisher:
+
+- `printing` — Druckaufträge, Bon-Layout, StarPRNT-Druckbefehle; angebunden über den Ereignis-Weg (ADR 0056)
+- `voice` — Telefon-KI: Entscheidung vor dem Abheben, Prüf-Funktionen und Bestellung über den Kern, Abgleich der Agenten je Restaurant; Retell steckt hinter dem Adapter `VoiceProvider` (ADR 0068)
 
 ## Grenzregel (maschinell geprüft)
 

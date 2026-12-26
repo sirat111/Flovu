@@ -42,7 +42,7 @@ Was in Reviews am häufigsten auffällt, in absteigender Häufigkeit:
 - [ ] **Dialoge:** `role="dialog"`, `aria-modal="true"`, `aria-labelledby`; Fokus wandert beim Öffnen hinein, bleibt drin (Tab/Shift+Tab kreisen), `Escape` schließt, Fokus kehrt zum Auslöser zurück.
 - [ ] **Positiver `tabIndex`** erzeugt unvorhersehbare Reihenfolge — nur `0` oder `-1`.
 - [ ] **`aria-hidden` auf fokussierbarem Element** → Tastaturfalle.
-- [ ] **Dynamische Inhalte stumm:** neue Bestellung, „Aktion abgelehnt", „Offline — 3 Aktionen warten" landen in einer Live-Region (`role="status"` polite; `role="alert"` nur für Dringendes).
+- [ ] **Dynamische Inhalte stumm:** neue Bestellung, „Aktion abgelehnt", „Keine Verbindung" landen in einer Live-Region (`role="status"` polite; `role="alert"` nur für Dringendes).
 - [ ] **Bilder:** dekorativ `alt=""`; inhaltlich beschreibend, ohne „Bild von".
 - [ ] **Farbe allein** trägt Bedeutung (rote Kante = Fehler ohne Text).
 
@@ -79,7 +79,7 @@ Muster für das Signal „neue Bestellung" (zeigt nur das Prinzip):
 
 ## Werkzeuge
 
-- **axe** (`@axe-core/playwright` bzw. `vitest-axe`) läuft in Komponententests und in den Playwright-Abläufen — steht in `.claude/rules/testing.md`. Kein Release der Website ohne grünen axe-Lauf.
+- **axe** (`@axe-core/playwright` bzw. `vitest-axe`) läuft in Komponententests und in den Playwright-Abläufen — siehe `docs/entwicklung.md` zu `pnpm test:e2e`. Kein Release der Website ohne grünen axe-Lauf.
 - **ESLint `jsx-a11y`** fängt Label-, Alt- und Rollen-Fehler beim Schreiben. Fehlt das Plugin, ist das ein Befund.
 - **Einmal von Hand** (Pflicht vor jedem Website-Release, Skill `fluvo-compliance`): nur Tastatur durch den Bestellablauf; Screenreader (NVDA oder VoiceOver) über Speisekarte, Warenkorb, „zahlungspflichtig bestellen"; 200 % Zoom.
 - Werkzeuge finden etwa die Hälfte der Probleme. Fokus-Reihenfolge, sinnvolle Labels und Kontrast bei Sonnenlicht prüft ein Mensch.

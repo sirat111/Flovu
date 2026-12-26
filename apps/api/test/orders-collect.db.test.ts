@@ -27,7 +27,7 @@ async function latestEventActor(
 
 // Route stillgelegt nach ADR 0033: fluvo kassiert im Piloten nicht. Der Kern-Befehl
 // recordCollection bleibt durch packages/core/test/record-collection.db.test.ts gedeckt. Reaktivierung =
-// Route in apps/api/src/app.ts wieder registrieren und das `.skip` hier entfernen.
+// Route in apps/api/src/api-routes.ts wieder registrieren und das `.skip` hier entfernen.
 describe.skip('POST /orders/:id/collect — recordCollection behind the session', () => {
   let migrator: DbClient;
 

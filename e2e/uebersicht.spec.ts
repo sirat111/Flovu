@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { tapOnceSeen } from './live-aufbau.js';
 import { isWebkitViewportNotice } from './webkit-konsole.js';
 
 // Ende-zu-Ende der Bestelluebersicht nach Prototyp-HTML im echten Browser gegen den echten Server mit
@@ -650,7 +651,7 @@ test.describe('Annahme · Uebersicht', () => {
       const orderNumber = await nowBarOrderNumber(page);
 
       // Ein Tipp, keine Rueckfrage.
-      await now.getByRole('button', { name: /^Quittieren/ }).click();
+      await tapOnceSeen(now.getByRole('button', { name: /^Quittieren/ }));
       await expect(page.getByRole('alertdialog')).toHaveCount(0);
       await expect(page.getByText(`Bestellung ${orderNumber} quittiert.`)).toBeVisible();
       await expect(page.getByText(/Rückgängig/i)).toHaveCount(0);
@@ -667,7 +668,7 @@ test.describe('Annahme · Uebersicht', () => {
         const more = now.getByRole('button', { name: /^Quittieren/ });
         if ((await more.count()) === 0) break;
         const next = await nowBarOrderNumber(page);
-        await more.click();
+        await tapOnceSeen(more);
         await expect(page.getByText(`Bestellung ${next} quittiert.`)).toBeVisible();
         // Erst weiter, wenn die neu geladene Liste die quittierte Bestellung nicht mehr anbietet.
         await expect(now).not.toContainText(`${next} · `);
@@ -709,7 +710,7 @@ test.describe('Annahme · Uebersicht', () => {
       if (match?.[1] === undefined) throw new Error(`Bestellnummer nicht aus "${label}" lesbar`);
       const orderNumber = match[1];
 
-      await button.click();
+      await tapOnceSeen(button);
 
       await expect(page.getByRole('alertdialog')).toHaveCount(0);
       await expect(page.getByText(`Bestellung ${orderNumber} quittiert.`)).toBeVisible();
@@ -750,10 +751,9 @@ test.describe('Annahme · Uebersicht', () => {
         await signIn(page, seed);
 
         const orderNumber = await nowBarOrderNumber(page);
-        await page
-          .getByRole('region', { name: 'Jetzt' })
-          .getByRole('button', { name: /^Quittieren/ })
-          .click();
+        await tapOnceSeen(
+          page.getByRole('region', { name: 'Jetzt' }).getByRole('button', { name: /^Quittieren/ }),
+        );
         await expect(page.getByText(`Bestellung ${orderNumber} quittiert.`)).toBeVisible();
         await expectNoAxeViolations(page);
       });

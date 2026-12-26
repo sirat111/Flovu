@@ -35,9 +35,12 @@ function runHook(hook, input, project = tempProject()) {
   });
 }
 
-const shell = (tool, command, project) => runHook('pre-bash-guard.mjs', { tool_name: tool, tool_input: { command } }, project);
-const readTool = (tool, toolInput, project) => runHook('pre-read-guard.mjs', { tool_name: tool, tool_input: toolInput }, project);
-const writeTool = (tool, toolInput, project) => runHook('pre-write-guard.mjs', { tool_name: tool, tool_input: toolInput }, project);
+const shell = (tool, command, project) =>
+  runHook('pre-bash-guard.mjs', { tool_name: tool, tool_input: { command } }, project);
+const readTool = (tool, toolInput, project) =>
+  runHook('pre-read-guard.mjs', { tool_name: tool, tool_input: toolInput }, project);
+const writeTool = (tool, toolInput, project) =>
+  runHook('pre-write-guard.mjs', { tool_name: tool, tool_input: toolInput }, project);
 
 function expectBlocked(result) {
   expect(result.status).toBe(2);
@@ -72,42 +75,45 @@ describe.each(['Bash', 'PowerShell'])('pre-bash-guard (%s): Docker-Speicher lös
   });
 });
 
-describe.each(['Bash', 'PowerShell'])('pre-bash-guard (%s): Pilot-Kopie und Sicherungen', (tool) => {
-  it.each([
-    'docker compose -p fluvo-pilot ps',
-    'docker compose --project-name fluvo-pilot ps',
-    'docker compose --project-name=fluvo-pilot logs db',
-    'docker compose -p fluvo-pilot-probe up -d',
-    'docker exec fluvo-pilot-db-1 psql -d fluvo_pilot -c "select 1"',
-    'docker compose exec db psql -U postgres -d FLUVO_PILOT -c "select 1"',
-    'PGDATABASE=fluvo_pilot pnpm db:migrate',
-    'ls C:/Users/beispiel/Projekte/fluvo-pilot',
-    'Get-ChildItem C:\\Users\\beispiel\\Projekte\\fluvo-pilot',
-    'cat ../fluvo-pilot/package.json',
-    'cd ..\\Fluvo-Pilot; git status',
-    'ls "$USERPROFILE/fluvo-sicherung"',
-    'Get-ChildItem $env:USERPROFILE\\fluvo-sicherung',
-    'pg_restore -l fluvo_pilot-20261111T143005Z.dump',
-    'pg_restore -l backup-20261111.dump',
-    'ls *.dump',
-    'Get-ChildItem -Filter *.DUMP',
-    'Remove-Item backup.dump.partial',
-    'ls /backups/fluvo-x-20261116T010000Z.dump.age',
-    'Remove-Item fluvo-x-20261116T010000Z.dump.age.partial',
-    'age -d -i schluessel.txt fluvo-x-20261116T010000Z.DUMP.AGE',
-    'ls *.dump.age',
-    'ls "$FLUVO_BACKUP_DIR"',
-    'ls ${FLUVO_BACKUP_DIR}/',
-    'Get-ChildItem $env:FLUVO_BACKUP_DIR',
-    'dir %FLUVO_BACKUP_DIR%',
-  ])('blockiert „%s"', (command) => {
-    expectBlocked(shell(tool, command));
-  });
+describe.each(['Bash', 'PowerShell'])(
+  'pre-bash-guard (%s): Pilot-Kopie und Sicherungen',
+  (tool) => {
+    it.each([
+      'docker compose -p fluvo-pilot ps',
+      'docker compose --project-name fluvo-pilot ps',
+      'docker compose --project-name=fluvo-pilot logs db',
+      'docker compose -p fluvo-pilot-probe up -d',
+      'docker exec fluvo-pilot-db-1 psql -d fluvo_pilot -c "select 1"',
+      'docker compose exec db psql -U postgres -d FLUVO_PILOT -c "select 1"',
+      'PGDATABASE=fluvo_pilot pnpm db:migrate',
+      'ls C:/Users/beispiel/Projekte/fluvo-pilot',
+      'Get-ChildItem C:\\Users\\beispiel\\Projekte\\fluvo-pilot',
+      'cat ../fluvo-pilot/package.json',
+      'cd ..\\Fluvo-Pilot; git status',
+      'ls "$USERPROFILE/fluvo-sicherung"',
+      'Get-ChildItem $env:USERPROFILE\\fluvo-sicherung',
+      'pg_restore -l fluvo_pilot-20261111T143005Z.dump',
+      'pg_restore -l backup-20261111.dump',
+      'ls *.dump',
+      'Get-ChildItem -Filter *.DUMP',
+      'Remove-Item backup.dump.partial',
+      'ls /backups/fluvo-x-20261116T010000Z.dump.age',
+      'Remove-Item fluvo-x-20261116T010000Z.dump.age.partial',
+      'age -d -i schluessel.txt fluvo-x-20261116T010000Z.DUMP.AGE',
+      'ls *.dump.age',
+      'ls "$FLUVO_BACKUP_DIR"',
+      'ls ${FLUVO_BACKUP_DIR}/',
+      'Get-ChildItem $env:FLUVO_BACKUP_DIR',
+      'dir %FLUVO_BACKUP_DIR%',
+    ])('blockiert „%s"', (command) => {
+      expectBlocked(shell(tool, command));
+    });
 
-  it('blockiert jeden Befehl, wenn die Sitzung in der Pilot-Kopie läuft', () => {
-    expectBlocked(shell(tool, 'git status', tempProject('fluvo-pilot')));
-  });
-});
+    it('blockiert jeden Befehl, wenn die Sitzung in der Pilot-Kopie läuft', () => {
+      expectBlocked(shell(tool, 'git status', tempProject('fluvo-pilot')));
+    });
+  },
+);
 
 describe.each(['Bash', 'PowerShell'])('pre-bash-guard (%s): Entwicklung bleibt frei', (tool) => {
   it.each([
@@ -128,7 +134,7 @@ describe.each(['Bash', 'PowerShell'])('pre-bash-guard (%s): Entwicklung bleibt f
     'git diff -- tools/pilot-db tools/db-guard',
     'npx vitest run tools/pilot-db tools/db-guard .claude/hooks/test',
     'grep -rn FLUVO_BACKUP_DIR tools/pilot-db docs/entwicklung.md',
-    'python -c "import json; json.dump({}, open(\'x.json\', \'w\'))"',
+    "python -c \"import json; json.dump({}, open('x.json', 'w'))\"",
     'ls C:/Users/sirat/Projekte/fluvo/docs',
     'cat apps/backup/src/age.ts',
     'git diff -- apps/backup/test/x.dump.ts',
@@ -160,7 +166,10 @@ describe('pre-read-guard: Pilot-Kopie und Sicherungen', () => {
     ['Grep', { pattern: 'tenant', path: 'C:\\Users\\beispiel\\Projekte\\fluvo_pilot\\apps' }],
     ['Grep', { pattern: 'tenant', glob: '*.dump' }],
     ['NotebookRead', { notebook_path: 'C:\\Users\\beispiel\\Projekte\\fluvo-pilot\\notiz.ipynb' }],
-    ['NotebookEdit', { notebook_path: 'C:\\Users\\beispiel\\fluvo-sicherung\\notiz.ipynb', new_source: '' }],
+    [
+      'NotebookEdit',
+      { notebook_path: 'C:\\Users\\beispiel\\fluvo-sicherung\\notiz.ipynb', new_source: '' },
+    ],
   ])('blockiert %s %j', (tool, toolInput) => {
     expectBlocked(readTool(tool, toolInput));
   });
@@ -192,26 +201,60 @@ describe('pre-read-guard: Pilot-Kopie und Sicherungen', () => {
 
 describe('pre-write-guard: Pilot-Kopie und Sicherungen', () => {
   it.each([
-    ['Write', { file_path: 'C:\\Users\\beispiel\\Projekte\\fluvo-pilot\\docs\\notiz.md', content: 'x\n' }],
-    ['Write', { file_path: 'c:/users/beispiel/projekte/FLUVO-PILOT/.env.example', content: 'X=\n' }],
-    ['Edit', { file_path: 'C:\\Users\\beispiel\\fluvo-sicherung\\liste.txt', old_string: 'a', new_string: 'b' }],
+    [
+      'Write',
+      { file_path: 'C:\\Users\\beispiel\\Projekte\\fluvo-pilot\\docs\\notiz.md', content: 'x\n' },
+    ],
+    [
+      'Write',
+      { file_path: 'c:/users/beispiel/projekte/FLUVO-PILOT/.env.example', content: 'X=\n' },
+    ],
+    [
+      'Edit',
+      {
+        file_path: 'C:\\Users\\beispiel\\fluvo-sicherung\\liste.txt',
+        old_string: 'a',
+        new_string: 'b',
+      },
+    ],
     ['Write', { file_path: 'D:\\ablage\\backup-20261111.dump', content: 'x' }],
     ['Write', { file_path: 'D:\\ablage\\backup-20261111.dump.partial', content: 'x' }],
     ['Write', { file_path: 'D:\\ablage\\fluvo-x-20261116T010000Z.dump.age', content: 'x' }],
     ['Write', { file_path: 'D:\\ablage\\fluvo-x-20261116T010000Z.dump.age.partial', content: 'x' }],
-    ['MultiEdit', { file_path: 'C:/Users/beispiel/Projekte/fluvo_pilot/apps/api/src/x.ts', edits: [{ old_string: 'a', new_string: 'b' }] }],
+    [
+      'MultiEdit',
+      {
+        file_path: 'C:/Users/beispiel/Projekte/fluvo_pilot/apps/api/src/x.ts',
+        edits: [{ old_string: 'a', new_string: 'b' }],
+      },
+    ],
   ])('blockiert %s %j', (tool, toolInput) => {
     expectBlocked(writeTool(tool, toolInput));
   });
 
   it('blockiert relative Pfade, wenn die Sitzung in der Pilot-Kopie läuft', () => {
     const project = tempProject('fluvo-pilot');
-    expectBlocked(writeTool('Write', { file_path: join(project, 'docs', 'notiz.md'), content: 'x\n' }, project));
+    expectBlocked(
+      writeTool('Write', { file_path: join(project, 'docs', 'notiz.md'), content: 'x\n' }, project),
+    );
   });
 
   it.each([
-    ['Write', { file_path: 'docs/notiz.md', content: 'Sicherungen liegen in fluvo-sicherung als *.dump.\n' }],
-    ['Edit', { file_path: 'C:\\Users\\sirat\\Projekte\\fluvo\\tools\\pilot-db\\pilot-db.mjs', old_string: 'a', new_string: 'b' }],
+    [
+      'Write',
+      {
+        file_path: 'docs/notiz.md',
+        content: 'Sicherungen liegen in fluvo-sicherung als *.dump.\n',
+      },
+    ],
+    [
+      'Edit',
+      {
+        file_path: 'C:\\Users\\sirat\\Projekte\\fluvo\\tools\\pilot-db\\pilot-db.mjs',
+        old_string: 'a',
+        new_string: 'b',
+      },
+    ],
     ['Write', { file_path: 'apps/backup/src/age.ts', content: 'export {};\n' }],
     ['Write', { file_path: 'apps/backup/test/x.dump.ts', content: 'export {};\n' }],
   ])('lässt %s %j durch', (tool, toolInput) => {
@@ -234,10 +277,14 @@ describe('DUMP_FILE: Dateinamen von Sicherungen', () => {
     expect(DUMP_FILE.test(name)).toBe(true);
   });
 
-  it.each(['x.dump.ts', 'apps/backup/test/x.dump.ts', 'json.dump(', 'age.ts', 'apps/backup/src/age.ts', 'x.dump.agent'])(
-    'lässt „%s" durch',
-    (name) => {
-      expect(DUMP_FILE.test(name)).toBe(false);
-    },
-  );
+  it.each([
+    'x.dump.ts',
+    'apps/backup/test/x.dump.ts',
+    'json.dump(',
+    'age.ts',
+    'apps/backup/src/age.ts',
+    'x.dump.agent',
+  ])('lässt „%s" durch', (name) => {
+    expect(DUMP_FILE.test(name)).toBe(false);
+  });
 });

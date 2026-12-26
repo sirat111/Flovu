@@ -130,7 +130,9 @@ describe('40-fluvo-operator-role.sh', SUITE, () => {
   });
 
   // Scheitert die Passwort-Anweisung, schriebe PostgreSQL sie sonst samt Passwort ins Server-Protokoll.
-  it('turns off statement logging for its session before setting the password', async ({ host }) => {
+  it('turns off statement logging for its session before setting the password', async ({
+    host,
+  }) => {
     const result = await host.run({ FLOVU_OPERATOR_PASSWORD: PASSWORD });
     expect(result.code, result.output).toBe(0);
     const lines = host.sql().split('\n');
@@ -186,7 +188,10 @@ describe('40-fluvo-operator-role.sh', SUITE, () => {
   });
 
   it('ignores a password when login is switched off', async ({ host }) => {
-    const result = await host.run({ FLOVU_OPERATOR_LOGIN: 'off', FLOVU_OPERATOR_PASSWORD: PASSWORD });
+    const result = await host.run({
+      FLOVU_OPERATOR_LOGIN: 'off',
+      FLOVU_OPERATOR_PASSWORD: PASSWORD,
+    });
     expect(result.code, result.output).toBe(0);
     expect(host.calls().flat().join('\n')).not.toContain(PASSWORD);
     // Auch die Umgebung von psql trägt es dann nicht.

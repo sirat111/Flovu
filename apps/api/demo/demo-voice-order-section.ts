@@ -672,6 +672,7 @@ async function demoQuoteCall(
       ui.print(`       Antwort: ${textField(busy.json(), 'error')}`);
       await holder.query('rollback');
     } finally {
+      // Nach einem Fehler oben noch offen, sonst schon beendet; das Schliessen darunter raeumt in jedem Fall auf.
       await holder.query('rollback').catch(() => undefined);
       await closeQuietly(holder);
     }

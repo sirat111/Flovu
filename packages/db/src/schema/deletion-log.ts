@@ -4,9 +4,10 @@ import { tenants } from './tenants.js';
 
 // Loeschregister (ADR 0066 Abschnitt 7): je geloeschtem Ziel ein Eintrag, im selben Schritt wie die Loeschung. Nur
 // interne Kennungen, nie eine Rufnummer oder ihr Hash (eine Rufnummer liesse sich durch Ausprobieren zurueckrechnen).
-// Nach einem Rueckspielen loescht ein Betreiber-Befehl die genannten Zeilen erneut. Laufzeitrolle nur SELECT/INSERT
-// (Migration 0048), wie beim Ereignisprotokoll. `seq` vergibt die Datenbank ueber alle Restaurants: In dieser
-// Reihenfolge schiebt der Sicherungs-Container die Eintraege zum zweiten Ort.
+// Nach einem Rueckspielen loescht ein Betreiber-Befehl die genannten Zeilen erneut. `seq` vergibt die Datenbank ueber
+// alle Restaurants: In dieser Reihenfolge schiebt der Sicherungs-Container die Eintraege zum zweiten Ort. Deshalb darf
+// die Laufzeitrolle nur INSERT (Migration 0048): Mit Leserecht liessen sich fremde Loeschungen abzaehlen. Aendern oder
+// loeschen kann auch die Eigentuemerin nichts (Migration 0076).
 export const deletionLog = pgTable(
   'deletion_log',
   {

@@ -71,7 +71,9 @@ describe('recreate-proxy.sh', SUITE, () => {
     expect(result.output).toMatch(/200/);
   });
 
-  it('says that everyone may reach the operator name when server.env has no line', async ({ server }) => {
+  it('says that everyone may reach the operator name when server.env has no line', async ({
+    server,
+  }) => {
     server.setRunningRelease('A');
     const result = await server.recreateProxy();
     expect(result.code, result.output).toBe(0);
@@ -201,7 +203,10 @@ describe('recreate-proxy.sh', SUITE, () => {
     expect(w.steps()).not.toContain('up');
   });
 
-  it('refuses an invalid compose configuration before touching the proxy', async ({ server, w }) => {
+  it('refuses an invalid compose configuration before touching the proxy', async ({
+    server,
+    w,
+  }) => {
     server.setRunningRelease('A');
     server.control('exit-config', '1');
     const result = await server.recreateProxy();
@@ -221,7 +226,10 @@ describe('recreate-proxy.sh', SUITE, () => {
     expectAllowNamedNotShown(result.output, '');
   });
 
-  it('shows no value from environment or secret files and no container output', async ({ server, w }) => {
+  it('shows no value from environment or secret files and no container output', async ({
+    server,
+    w,
+  }) => {
     server.setRunningRelease('A');
     narrowed(server);
     server.control('leak', `${LEAK_MARKER}\n`);

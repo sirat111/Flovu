@@ -6,14 +6,22 @@ import { useEffect, useRef } from 'react';
 
 export const TOAST_MS = 6000;
 
-export function Toast({ text, onDone }: { readonly text: string; readonly onDone: () => void }) {
+export function Toast({
+  text,
+  onDone,
+  ms = TOAST_MS,
+}: {
+  readonly text: string;
+  readonly onDone: () => void;
+  readonly ms?: number;
+}) {
   const onDoneRef = useRef(onDone);
   useEffect(() => {
     onDoneRef.current = onDone;
   }, [onDone]);
   useEffect(() => {
-    const timer = setTimeout(() => onDoneRef.current(), TOAST_MS);
+    const timer = setTimeout(() => onDoneRef.current(), ms);
     return () => clearTimeout(timer);
-  }, []);
+  }, [ms]);
   return <p className="toast">{text}</p>;
 }

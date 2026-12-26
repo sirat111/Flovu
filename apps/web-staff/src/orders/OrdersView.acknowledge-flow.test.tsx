@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   AcknowledgeOrderBody,
+  CallbackTicketView,
   OpenOrderListItem,
   OrderDetail,
   OrderListView,
@@ -12,6 +13,10 @@ import type {
   OrderCommandResult,
   OrdersApi,
 } from '../api/orders';
+import { createNewOrderApi } from '../api/new-order';
+import { CHECKED_AT, ticket } from '../callbacks/callback.test-support';
+import type { CallbackTicketsView } from '../callbacks/use-callback-tickets';
+import { fingerTap, holdPageClock } from '../../test/finger-tap';
 import { OrdersView } from './OrdersView';
 
 // Ablauf rund um das Quittieren: solange ein Befehl läuft, zeigt der getippte Knopf „läuft" und alle
@@ -374,6 +379,7 @@ async function settle(pending: Deferred<OrderCommandResult>, result: OrderComman
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   window.history.replaceState(null, '', '/');
 });
 
@@ -1072,5 +1078,216 @@ describe('Quittieren: Idempotenz-Schlüssel beim neuen Tipp', () => {
     await waitFor(() => expect(acknowledgeKeys).toHaveLength(2));
     expect(acknowledgeKeys[0]).toEqual(expect.any(String));
     expect(acknowledgeKeys[1]).toBe(acknowledgeKeys[0]);
+  });
+});
+
+// Die Übersicht mit offenen Rückruf-Zetteln; sie stehen zwischen der Leiste „Jetzt“ und den Spalten.
+function OverviewWithCallers(props: {
+  readonly api: OrdersApi;
+  readonly callers: readonly CallbackTicketView[];
+}) {
+  const nothing = () => undefined;
+  const view: CallbackTicketsView = {
+    open: props.callers,
+    openMore: 0,
+    openCount: props.callers.length,
+    hidden: new Set(),
+    resolved: [],
+    fresh: new Set(),
+    nowMs: Date.parse(CHECKED_AT),
+    unknownSince: null,
+    said: null,
+    failures: new Map(),
+    hasLeft: () => false,
+    undoTicket: null,
+    markOpened: nothing,
+    resolve: nothing,
+    undo: nothing,
+    commit: nothing,
+  };
+  const ordering = createNewOrderApi(() => Promise.reject(new Error('fragt hier niemand')));
+  return (
+    <OrdersView
+      api={props.api}
+      timezone={TIMEZONE}
+      businessDay={BUSINESS_DAY}
+      onSessionExpired={nothing}
+      callbacks={{ view, ordering, onTakeOver: () => null }}
+    />
+  );
+}
+
+// Quittiert wird ohne Rückfrage, und die nächste Bestellung rückt an dieselbe Stelle nach.
+describe('Schnelle Tipps auf „Quittieren“', () => {
+  const HERE = { x: 700, y: 200 };
+
+  it.each([
+    { where: 'in der Leiste', detail: 1, button: () => nowBarAckButton() },
+    { where: 'in der Leiste', detail: 2, button: () => nowBarAckButton() },
+    { where: 'in der Spalte', detail: 1, button: (number: string) => rowAckButton(number) },
+  ])(
+    'der zweite Tipp $where quittiert die nachgerückte Bestellung nicht (Klick $detail)',
+    async ({ detail, button }) => {
+      const { api, acknowledges } = makeApi({ open: [openList(BEFORE), openList(AFTER)] });
+      renderView(api);
+      await ready();
+      fingerTap(button('0512'), { detail: 1, ...HERE, atMs: 1000 });
+      await waitFor(() => expect(nowBarAckButton().textContent).toContain('0513'));
+
+      fingerTap(button('0513'), { detail, ...HERE, atMs: 1300 });
+      expectIdle(button('0513'));
+      expect(acknowledges).toEqual([VOICE_DELIVERY_ID]);
+
+      // Danach zählt ein Tipp wieder.
+      fingerTap(button('0513'), { detail: 1, ...HERE, atMs: 2000 });
+      await waitFor(() => expect(acknowledges).toEqual([VOICE_DELIVERY_ID, VOICE_PICKUP_ID]));
+    },
+  );
+
+  // Mit „Quittieren läuft…“ rutscht der Knopf zur Seite, und unter dem Finger liegt die Zeile, die das Blatt öffnet.
+  it('der zweite Tipp öffnet nicht das Blatt der Bestellung, die gerade quittiert wird', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api, detailCalls } = makeApi({ acknowledge: [pending.promise] });
+    renderView(api);
+    await ready();
+    fingerTap(rowAckButton('0512'), { detail: 1, ...HERE, atMs: 1000 });
+    expectBusy(rowAckButton('0512'));
+    const open = screen.getByRole('button', { name: 'Bestellung 0512 öffnen' });
+    fingerTap(open, { detail: 1, ...HERE, atMs: 1200 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(detailCalls).toEqual([]);
+
+    // Danach öffnet ein Tipp sie wieder.
+    fingerTap(open, { detail: 1, ...HERE, atMs: 1800 });
+    expect(screen.getByRole('dialog', { name: 'Bestellung 0512' })).not.toBeNull();
+    await act(async () => {
+      pending.resolve({ status: 'ok', changed: true });
+      await pending.promise;
+    });
+  });
+
+  const QUEUE = [1, 2, 3, 4, 5, 6].map((n) =>
+    voicePickup({ id: `0d0d0d0d-0d0d-4d0d-8d0d-00000000060${n}`, order_number: `060${n}` }),
+  );
+  // Die Liste, nachdem die ersten `done` quittiert sind.
+  const queueAfter = (done: number, orders = QUEUE) =>
+    openList(orders.map((order, index) => ({ ...order, acknowledged: index < done })));
+
+  // Rund zwei Tipps je Sekunde, unregelmäßig wie von Hand; die neue Liste steht je 120 ms nach dem Tipp da. Am Rechner
+  // zählt der Browser so zügige Klicks als eine Folge.
+  it.each([
+    { by: 'mit dem Finger', detailOf: () => 1 },
+    { by: 'mit der Maus', detailOf: (index: number) => index + 1 },
+  ])('zügiges Quittieren im eigenen Takt lässt keinen Tipp aus ($by)', async ({ detailOf }) => {
+    const setClock = holdPageClock();
+    const { api, acknowledges } = makeApi({ open: QUEUE.map((_, done) => queueAfter(done)) });
+    renderView(api);
+    await ready();
+
+    let atMs = 1000;
+    const pauses = [430, 570, 500, 440, 560];
+    for (const [index, pauseMs] of pauses.entries()) {
+      setClock(atMs);
+      fingerTap(nowBarAckButton(), { detail: detailOf(index), ...HERE, atMs });
+      setClock(atMs + 120);
+      await waitFor(() => expect(nowBarAckButton().textContent).toContain(`060${index + 2}`));
+      atMs += pauseMs;
+    }
+    expect(acknowledges).toEqual(QUEUE.slice(0, -1).map((order) => order.id));
+  });
+
+  // Der Server bestätigt, die neue Liste braucht noch: Der erste Tipp ist längst vorbei, wenn die nächste nachrückt.
+  async function acknowledgeFirstWithLateList(setClock: (atMs: number) => void) {
+    const late = deferred<ListOrdersResult>();
+    const recorded = makeApi({ open: [queueAfter(0), late.promise] });
+    renderView(recorded.api);
+    await ready();
+    setClock(1000);
+    fingerTap(nowBarAckButton(), { detail: 1, ...HERE, atMs: 1000 });
+    setClock(1200);
+    await waitFor(() => expect(recorded.openViews).toHaveLength(2));
+    await waitFor(() => expectIdle(nowBarAckButton()));
+    setClock(2000);
+    await act(async () => {
+      late.resolve(queueAfter(1));
+      await late.promise;
+    });
+    expect(nowBarAckButton().textContent).toContain('0602');
+    return recorded;
+  }
+
+  it('gleich nach einer späten Liste quittiert ein Tipp nicht, was gerade nachrückte', async () => {
+    const { acknowledges } = await acknowledgeFirstWithLateList(holdPageClock());
+    fingerTap(nowBarAckButton(), { detail: 1, ...HERE, atMs: 2100 });
+    expectIdle(nowBarAckButton());
+    expect(acknowledges).toEqual([QUEUE[0]?.id]);
+
+    fingerTap(nowBarAckButton(), { detail: 1, ...HERE, atMs: 2600 });
+    await waitFor(() => expect(acknowledges).toEqual([QUEUE[0]?.id, QUEUE[1]?.id]));
+  });
+
+  // Zeile für Zeile: Der Finger zielt auf die zweite Zeile, da rutscht die Spalte hoch, und dort steht die dritte.
+  it('trifft beim Abarbeiten der Spalte nicht die Zeile, die gerade hochrutscht', async () => {
+    const { acknowledges } = await acknowledgeFirstWithLateList(holdPageClock());
+    const secondRow = { ...HERE, y: HERE.y + 70 };
+    fingerTap(rowAckButton('0603'), { detail: 1, ...secondRow, atMs: 2100 });
+    expectIdle(rowAckButton('0603'));
+    expect(acknowledges).toEqual([QUEUE[0]?.id]);
+
+    // Andere Knöpfe rutschen nicht mit und wirken sofort.
+    fingerTap(screen.getByRole('button', { name: 'Bestellung 0604 öffnen' }), {
+      detail: 1,
+      x: 300,
+      y: secondRow.y,
+      atMs: 2150,
+    });
+    expect(screen.getByRole('dialog', { name: 'Bestellung 0604' })).not.toBeNull();
+  });
+
+  // Der Abschnitt „Zurückrufen“ steht über der Spalte: Fällt dort ein Zettel weg, rutschen alle Zeilen hoch.
+  it('trifft nicht die falsche Zeile, wenn darüber ein Rückruf wegfällt', async () => {
+    const setClock = holdPageClock();
+    const { api, acknowledges } = makeApi({ open: [queueAfter(0)] });
+    const view = render(<OverviewWithCallers api={api} callers={[ticket(1), ticket(2)]} />);
+    await ready();
+    setClock(2000);
+    view.rerender(<OverviewWithCallers api={api} callers={[ticket(2)]} />);
+    fingerTap(rowAckButton('0602'), { detail: 1, ...HERE, atMs: 2100 });
+    expectIdle(rowAckButton('0602'));
+    expect(acknowledges).toEqual([]);
+
+    fingerTap(rowAckButton('0602'), { detail: 1, ...HERE, atMs: 2600 });
+    await waitFor(() => expect(acknowledges).toEqual([QUEUE[1]?.id]));
+  });
+
+  it('eine neue Bestellung hinter den wartenden nimmt keinen Tipp weg', async () => {
+    const setClock = holdPageClock();
+    const { api, acknowledges, openViews } = makeApi({
+      open: [queueAfter(0, QUEUE.slice(0, 2)), queueAfter(0, QUEUE.slice(0, 3))],
+    });
+    renderView(api);
+    await ready();
+    setClock(2000);
+    fireEvent.click(reloadButton());
+    await waitFor(() => expect(openViews).toHaveLength(2));
+    await screen.findByRole('button', { name: 'Bestellung 0603 öffnen' });
+    fingerTap(nowBarAckButton(), { detail: 1, ...HERE, atMs: 2100 });
+    await waitFor(() => expect(acknowledges).toEqual([QUEUE[0]?.id]));
+  });
+
+  it('die erste Bestellung nach der Ruhe quittiert niemand, bevor er sie sehen konnte', async () => {
+    const setClock = holdPageClock();
+    const { api, acknowledges, openViews } = makeApi({
+      open: [openList([manualPickup()]), openList([manualPickup(), voicePickup()])],
+    });
+    renderView(api);
+    await screen.findByRole('button', { name: 'Bestellung 0514 öffnen' });
+    setClock(2000);
+    fireEvent.click(reloadButton());
+    await waitFor(() => expect(openViews).toHaveLength(2));
+    await screen.findByRole('button', { name: 'Bestellung 0513 öffnen' });
+    fingerTap(nowBarAckButton(), { detail: 1, ...HERE, atMs: 2100 });
+    expectIdle(nowBarAckButton());
+    expect(acknowledges).toEqual([]);
   });
 });

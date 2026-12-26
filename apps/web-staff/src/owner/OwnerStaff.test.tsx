@@ -15,7 +15,7 @@ import { OwnerStaff } from './OwnerStaff';
 
 // Inhaberbereich, Seite „Mitarbeiter und Geräte“ (Prototyp inhaber-mitarbeiter, ADR 0025, ADR 0026). Personen
 // anlegen, PIN setzen, deaktivieren; Geräte einrichten und sperren. Der Inhaber selbst bleibt aktiv und bekommt
-// hier keinen neuen Code. Ein PIN steht nie im Bild. API hereingereicht, ein Server im Speicher, erfundene
+// hier keinen neuen Code. Eine PIN steht nie im Bild. API hereingereicht, ein Server im Speicher, erfundene
 // Testdaten.
 
 const OWNER = '0a0a0a0a-0a0a-4a0a-8a0a-000000000001';

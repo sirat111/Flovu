@@ -7,13 +7,19 @@ afterEach(removeFolders);
 
 const WARNING = 'ACHTUNG: Hooks ausgefallen';
 
-const command = (text) => ({ hooks: { PreToolUse: [{ matcher: 'Write', hooks: [{ type: 'command', command: text }] }] } });
+const command = (text) => ({
+  hooks: { PreToolUse: [{ matcher: 'Write', hooks: [{ type: 'command', command: text }] }] },
+});
 const hookAt = (file) => command(`node "$CLAUDE_PROJECT_DIR/${file}"`);
 
 /** Projektordner mit einem eingetragenen Hook `guard.mjs`; `files` liegen in .claude/hooks. */
 function projectWith(files, settings = hookAt('.claude/hooks/guard.mjs')) {
   const project = newFolder();
-  write(project, '.claude/settings.json', typeof settings === 'string' ? settings : JSON.stringify(settings));
+  write(
+    project,
+    '.claude/settings.json',
+    typeof settings === 'string' ? settings : JSON.stringify(settings),
+  );
   for (const [file, text] of Object.entries(files)) write(project, `.claude/hooks/${file}`, text);
   return project;
 }
@@ -38,7 +44,10 @@ describe('session start: hooks that do not work', () => {
     ['needs a file that is missing', { 'guard.mjs': "import './lib/gone.mjs';\n" }, 'gone.mjs'],
     [
       'needs an export that is missing',
-      { 'guard.mjs': "import { reject } from './lib.mjs';\nreject();\n", 'lib.mjs': 'export const other = 1;\n' },
+      {
+        'guard.mjs': "import { reject } from './lib.mjs';\nreject();\n",
+        'lib.mjs': 'export const other = 1;\n',
+      },
       'reject',
     ],
   ])('names a hook that %s', (_, files, reason) => {
@@ -63,8 +72,10 @@ describe('session start: hooks that do not work', () => {
 
   it('stays quiet about working hooks and does not run them', () => {
     const project = projectWith({
-      'guard.mjs': "import { writeFileSync } from 'node:fs';\nimport './lib.mjs';\nwriteFileSync(process.env.TRACE, 'guard');\nawait 1;\n",
-      'lib.mjs': "import { writeFileSync } from 'node:fs';\nwriteFileSync(process.env.TRACE, 'lib');\n",
+      'guard.mjs':
+        "import { writeFileSync } from 'node:fs';\nimport './lib.mjs';\nwriteFileSync(process.env.TRACE, 'guard');\nawait 1;\n",
+      'lib.mjs':
+        "import { writeFileSync } from 'node:fs';\nwriteFileSync(process.env.TRACE, 'lib');\n",
     });
     const trace = join(project, 'trace');
 
@@ -90,7 +101,9 @@ describe('session start: the hooks of this repo', () => {
     const { project, hook } = copyOfHooks();
     const output = sessionStart(project, { hook });
 
-    expect(readFileSync(join(project, '.claude/settings.json'), 'utf8')).toContain('pre-bash-guard.mjs');
+    expect(readFileSync(join(project, '.claude/settings.json'), 'utf8')).toContain(
+      'pre-bash-guard.mjs',
+    );
     expect(output).toContain('Hooks: alle eingetragenen lassen sich laden.');
     expect(output).not.toContain('nicht geprüft');
   });
@@ -98,6 +111,7 @@ describe('session start: the hooks of this repo', () => {
   it.each([
     ['lib.mjs', '.claude/hooks/lib.mjs'],
     ['the reader of the packages', 'tools/work-packages/work-packages.mjs'],
+    ['the reader of the questions', 'tools/work-packages/questions.mjs'],
     ['the part that reads git', '.claude/hooks/lib/git.mjs'],
     ['the part that pulls', '.claude/hooks/lib/main-folder.mjs'],
     ['the part that shows the state', '.claude/hooks/lib/session-state.mjs'],
@@ -115,7 +129,8 @@ describe('session start: the hooks of this repo', () => {
 
   it('still starts in time and shows the rest when a part never comes to an end', () => {
     const { project, hook } = copyOfHooks();
-    const endless = 'setInterval(() => {}, 1000);\nexport const report = () => new Promise(() => {});\n';
+    const endless =
+      'setInterval(() => {}, 1000);\nexport const report = () => new Promise(() => {});\n';
     write(project, '.claude/hooks/lib/main-folder.mjs', endless);
 
     const output = sessionStart(project, { hook, realClock: true });
