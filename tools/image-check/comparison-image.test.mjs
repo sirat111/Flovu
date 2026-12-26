@@ -84,6 +84,15 @@ describe('a container Docker does not start', () => {
   });
 });
 
+describe('the failed starts of the image check', () => {
+  it('include the operator command in the program image', async ({ signal }) => {
+    const { calls } = await checkImage(signal, {}, 'app');
+    const starts = calls.filter((args) => args.includes('apps/api/ops/operator-account.ts'));
+    expect(starts.length).toBeGreaterThan(0);
+    expect(starts.every((args) => args[0] === 'run' && args.includes(IMAGE))).toBe(true);
+  });
+});
+
 const comparisons = (calls) => calls.filter((args) => args.join(' ').includes('%y %m'));
 const isPull = (args) => args[0] === 'pull';
 
