@@ -1,7 +1,7 @@
 import type { TimerFailure, TimerLog, TimerNotice, TimerPassSummary } from '@fluvo/core';
 import type { FastifyBaseLogger } from 'fastify';
-import type { Ticker } from './dispatch-loop.js';
-import { sqlstateOf } from './sqlstate.js';
+import { createPassLoop, safelyFor, type PassLoop, type Ticker } from './pass-loop.js';
+import { sqlstateOf, withSqlstate } from './sqlstate.js';
 
 // Takt eines Moduls im Serverprozess (ADR 0056 Punkt 5, Regel 1): eine Schleife neben den Routen wie Verteiler und
 // Löschfrist. Der erste Durchlauf kommt nach einem Takt, der nächste wird erst geplant, wenn der vorige fertig ist. Ein
@@ -50,36 +50,9 @@ export interface TimerLoopOptions {
   readonly onFailure?: (failure: TimerLoopFailure) => void;
 }
 
-export interface TimerLoop {
-  start(): void;
-  stop(): Promise<void>;
-}
+export type TimerLoop = PassLoop;
 
-// Wie bei der Löschfrist: Alle Schleifen enden nacheinander im Zeitbudget des Herunterfahrens. Ein abgebrochener
-// Durchlauf schadet nicht, der Takt holt im nächsten Lauf nach.
-const DEFAULT_CLOSE_TIMEOUT_MS = 2_000;
-
-// `tick` fängt jeden Fehler selbst ab (siehe `runOnce`) und wird deshalb nicht weiter behandelt.
-const timerTicker: Ticker = {
-  schedule(tick, delayMs) {
-    const handle = setTimeout(() => void tick(), delayMs);
-    return () => clearTimeout(handle);
-  },
-};
-
-// Eine Logzeile oder Meldung, deren Scheitern weder die übrigen noch den nächsten Takt aufhält.
-function safely(log: FastifyBaseLogger, write: () => void): void {
-  try {
-    write();
-  } catch {
-    try {
-      log.error({ event: 'timer_log_failed' }, 'timer log line could not be written');
-    } catch {
-      // Auch die Meldung über den Ausfall ließ sich nicht schreiben. Ein anderes Ziel als das Log gibt es hier nicht;
-      // der Takt muss trotzdem weiterlaufen.
-    }
-  }
-}
+const safely = safelyFor('timer');
 
 function logNotice(log: FastifyBaseLogger, notice: TimerNotice): void {
   log.warn(
@@ -110,19 +83,8 @@ function logNote(log: FastifyBaseLogger, note: TimerLog): void {
   else log.info(fields, 'timer note for a tenant');
 }
 
-function withSqlstate(sqlstate: string | undefined): { readonly sqlstate?: string } {
-  return sqlstate === undefined ? {} : { sqlstate };
-}
-
 export function createTimerLoop(options: TimerLoopOptions): TimerLoop {
   const { intervalMs, runPass, log, onNotice, onFailure } = options;
-  const ticker = options.ticker ?? timerTicker;
-  const closeTimeoutMs = options.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS;
-
-  let started = false;
-  let stopped = false;
-  let cancelPlanned: (() => void) | undefined;
-  let running: Promise<void> | undefined;
 
   function report(failure: TimerLoopFailure): void {
     if (onFailure === undefined) return;
@@ -207,50 +169,12 @@ export function createTimerLoop(options: TimerLoopOptions): TimerLoop {
     }
   }
 
-  async function tick(): Promise<void> {
-    cancelPlanned = undefined;
-    if (stopped) return;
-    try {
-      running = runOnce();
-      await running;
-    } finally {
-      running = undefined;
-      plan();
-    }
-  }
-
-  function plan(): void {
-    if (stopped) return;
-    cancelPlanned = ticker.schedule(tick, intervalMs);
-  }
-
-  return {
-    start() {
-      if (started || stopped) return;
-      started = true;
-      plan();
-    },
-    async stop() {
-      stopped = true;
-      cancelPlanned?.();
-      cancelPlanned = undefined;
-      const current = running;
-      if (current === undefined) return;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timedOut = new Promise<boolean>((done) => {
-        timer = setTimeout(() => done(true), closeTimeoutMs);
-      });
-      const gaveUp = await Promise.race([current.then(() => false), timedOut]);
-      clearTimeout(timer);
-      if (gaveUp) {
-        // Der Durchlauf läuft weiter, plant danach aber nichts mehr (`stopped`).
-        safely(log, () =>
-          log.warn(
-            { event: 'timer_stop_timed_out', close_timeout_ms: closeTimeoutMs },
-            'timer loop stop timed out',
-          ),
-        );
-      }
-    },
-  };
+  return createPassLoop({
+    name: 'timer',
+    log,
+    intervalMs,
+    runOnce,
+    ticker: options.ticker,
+    closeTimeoutMs: options.closeTimeoutMs,
+  });
 }

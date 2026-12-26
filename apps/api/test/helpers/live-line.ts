@@ -1,7 +1,7 @@
 import { Agent, get, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
 import type { TenantSignalNotice, TenantSignals, TenantSignalSubscriber } from '@fluvo/db';
 import type { FastifyInstance } from 'fastify';
-import type { Ticker } from '../../src/dispatch-loop.js';
+import type { Ticker } from '../../src/pass-loop.js';
 
 // Helfer der Tests fuer `GET /api/live/stream`: ein Empfaenger ueber einen echten HTTP-Port, ein Takt von Hand und eine
 // Signalquelle ohne Datenbank. Gewartet wird nur auf Ereignisse.

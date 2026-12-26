@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { assertDatabaseEnv, checkDatabaseReady } from '@fluvo/db';
-import { buildApp, operatorSignInLimitsFor, throttleOptionsFor } from './app.js';
+import { buildApp, operatorSignInLimitsFor } from './app.js';
 import { parseErrorReportEnv } from './error-report/env.js';
 import { installProcessErrorHandlers } from './error-report/process-handlers.js';
 import {
@@ -21,6 +21,7 @@ import {
 } from './operator/env.js';
 import { parseServerEnv } from './server-env.js';
 import { assertBuiltApps } from './static-dir.js';
+import { throttleOptionsFor } from './throttle-defaults.js';
 import {
   logVoiceDeadlineStartup,
   logVoiceStartup,

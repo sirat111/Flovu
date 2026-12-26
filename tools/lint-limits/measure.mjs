@@ -5,11 +5,15 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
-import { frozenLimitsFromResults, renderFrozenLimits, sizeLimitConfig } from './lint-limits.mjs';
+import {
+  SIZE_RULES,
+  frozenLimitsFromResults,
+  renderFrozenLimits,
+  sizeLimitConfig,
+} from './lint-limits.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const listFile = fileURLToPath(new URL('./frozen-limits.mjs', import.meta.url));
-const SIZE_RULES = ['complexity', 'max-lines-per-function'];
 
 const eslint = new ESLint({
   cwd: root,
@@ -17,8 +21,8 @@ const eslint = new ESLint({
   overrideConfig: [
     // Steht hinter den eingefrorenen Dateien und setzt sie für die Messung auf die allgemeinen
     // Grenzen zurück — sonst bliebe jede Datei unsichtbar, die unter ihrem alten Wert liegt.
-    sizeLimitConfig(),
-    // Die beiden Regeln brauchen keine Typen; ohne Projektdienst dauert der Lauf Sekunden.
+    ...sizeLimitConfig(),
+    // Diese Regeln brauchen keine Typen; ohne Projektdienst dauert der Lauf Sekunden.
     {
       files: ['**/*.{ts,mts,cts,tsx}'],
       languageOptions: { parserOptions: { projectService: false } },
