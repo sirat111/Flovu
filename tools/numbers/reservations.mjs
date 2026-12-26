@@ -78,7 +78,8 @@ export function reserveNumber({ dir, kind, usedNumbers, holder, now }) {
     const number = nextFree(usedNumbers(), (candidate) =>
       reservations.some((r) => r.number === candidate && isActive(r, now)),
     );
-    const generation = 1 + Math.max(0, ...reservations.filter((r) => r.number === number).map((r) => r.generation));
+    const generation =
+      1 + Math.max(0, ...reservations.filter((r) => r.number === number).map((r) => r.generation));
     try {
       writeFileSync(join(dir, fileName({ kind, number, generation })), holder, { flag: 'wx' });
       return number;

@@ -12,7 +12,8 @@ const root = process.argv[2] ?? fileURLToPath(new URL('../..', import.meta.url))
  */
 function report(findings, advice) {
   if (findings.length === 0) return;
-  for (const f of findings) console.error(`${f.file}:${f.line}  „${f.match}"  ${f.content.slice(0, 120)}`);
+  for (const f of findings)
+    console.error(`${f.file}:${f.line}  „${f.match}"  ${f.content.slice(0, 120)}`);
   console.error(`\n${advice}\n`);
   process.exitCode = 1;
 }
@@ -32,5 +33,7 @@ report(
 );
 
 if (process.exitCode === undefined) {
-  process.stdout.write(`Keine Prozess-Spuren und keine vergebbaren Mobilnummern in ${NUMBER_ROOTS.join(', ')}.\n`);
+  process.stdout.write(
+    `Keine Prozess-Spuren und keine vergebbaren Mobilnummern in ${NUMBER_ROOTS.join(', ')}.\n`,
+  );
 }

@@ -59,7 +59,9 @@ describe('disk-watch.sh, report', SUITE, () => {
     expect(onlyReport(host).urls[0]).toBe(OK_URL);
   });
 
-  it('reports to the failure address when one file system reaches the threshold', async ({ host }) => {
+  it('reports to the failure address when one file system reaches the threshold', async ({
+    host,
+  }) => {
     host.setDf(
       dfLine({ percent: '42%', mount: '/' }),
       dfLine({ percent: '91%' }),
@@ -155,7 +157,9 @@ describe('disk-watch.sh, report', SUITE, () => {
     expect(options).not.toMatch(/location|(^|\s)-L(\s|$)/);
   });
 
-  it('fails with a fixed line when the watcher is unreachable, without curl text', async ({ host }) => {
+  it('fails with a fixed line when the watcher is unreachable, without curl text', async ({
+    host,
+  }) => {
     host.control('exit-curl', '6');
     host.control('curl-noise', `curl: (6) Could not resolve host for ${OK_URL}\n`);
     const result = await host.run();
@@ -361,7 +365,10 @@ describe('disk-watch.sh, settings', SUITE, () => {
   // Wie die Startsperre der Container (ADR 0063): alter und neuer Name, nie der Wert.
   it('refuses an old FLUVO_ name and names the new one', async ({ host }) => {
     host.setSettings(
-      settingsText({ ok: undefined }).replace('# Plattenwarnung (erfunden)', `FLUVO_DISK_WATCH_URL=${OK_URL}`),
+      settingsText({ ok: undefined }).replace(
+        '# Plattenwarnung (erfunden)',
+        `FLUVO_DISK_WATCH_URL=${OK_URL}`,
+      ),
     );
     const result = await host.run();
     expect(result.code).not.toBe(0);

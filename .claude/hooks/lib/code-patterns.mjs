@@ -122,7 +122,8 @@ function analyzeArgs(text) {
       const literal = text.slice(i + 1, j);
       const rest = text.slice(j + 1);
       code += /^\s*:/.test(rest) ? ` ${literal} ` : ' ';
-      if (stack.length === 1 && /%[sdoj]/.test(literal) && /^\s*,\s*[^\s)]/.test(rest)) formatValue = true;
+      if (stack.length === 1 && /%[sdoj]/.test(literal) && /^\s*,\s*[^\s)]/.test(rest))
+        formatValue = true;
       i = j;
       continue;
     }
@@ -195,11 +196,18 @@ function consoleFindings(lines) {
   return lines.flatMap((text, i) => {
     const method = /^\s*console\.(log|debug|info)\s*\(/.exec(text)?.[1];
     if (method === undefined) return [];
-    return [{ line: i + 1, endLine: i + 1, reason: `console.${method} im Produktivcode. Den strukturierten Logger verwenden.` }];
+    return [
+      {
+        line: i + 1,
+        endLine: i + 1,
+        reason: `console.${method} im Produktivcode. Den strukturierten Logger verwenden.`,
+      },
+    ];
   });
 }
 
-const FLOAT_MONEY = /\b(price|total|amount|subtotal|tax|sum)\w*\s*[:=][^=].*(\.toFixed\(|parseFloat\(|\*\s*0?\.\d+|\/\s*100\b)/i;
+const FLOAT_MONEY =
+  /\b(price|total|amount|subtotal|tax|sum)\w*\s*[:=][^=].*(\.toFixed\(|parseFloat\(|\*\s*0?\.\d+|\/\s*100\b)/i;
 
 /**
  * @param {string[]} lines
@@ -208,7 +216,14 @@ const FLOAT_MONEY = /\b(price|total|amount|subtotal|tax|sum)\w*\s*[:=][^=].*(\.t
 function moneyFindings(lines) {
   return lines.flatMap((text, i) =>
     FLOAT_MONEY.test(text) && !text.includes('fluvo-money-ok')
-      ? [{ line: i + 1, endLine: i + 1, reason: 'sieht nach Gleitkomma-Rechnung mit Geld aus. Beträge sind Ganzzahlen in Cent; gerechnet wird nur im Kern.' }]
+      ? [
+          {
+            line: i + 1,
+            endLine: i + 1,
+            reason:
+              'sieht nach Gleitkomma-Rechnung mit Geld aus. Beträge sind Ganzzahlen in Cent; gerechnet wird nur im Kern.',
+          },
+        ]
       : [],
   );
 }
@@ -226,6 +241,9 @@ const isTestFile = (file) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(file) || file.i
  */
 export function codeFindings(file, lines) {
   const productive = !isTestFile(file) && !file.startsWith('scripts/');
-  return [...piiFindings(lines), ...(productive ? consoleFindings(lines) : []), ...moneyFindings(lines)];
+  return [
+    ...piiFindings(lines),
+    ...(productive ? consoleFindings(lines) : []),
+    ...moneyFindings(lines),
+  ];
 }
-

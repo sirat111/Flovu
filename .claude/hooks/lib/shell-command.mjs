@@ -13,7 +13,20 @@ const SHELLS = new Set(['bash', 'sh', 'zsh', 'pwsh', 'powershell']);
 // Führen ihren Text als Befehl aus, ohne einen Schalter wie `-c`.
 const EVALUATES = new Set(['eval', 'iex', 'invoke-expression']);
 const CHANGE_DIR = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
-const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', 'time', 'try', 'finally']);
+const KEYWORDS = new Set([
+  'if',
+  'then',
+  'else',
+  'elif',
+  'do',
+  'while',
+  'until',
+  '!',
+  '{',
+  'time',
+  'try',
+  'finally',
+]);
 const WRAPPERS = new Set(['env', 'sudo', 'nohup', 'timeout', 'nice', 'xargs', 'command', 'exec']);
 const ASSIGNMENT = /^\w+=/;
 
@@ -26,7 +39,10 @@ export function resolvePath(base, path) {
   if (path === undefined || /[$%`*]/.test(path)) return null;
   const local = path.replace(/^~(?=[\\/]|$)/, () => homedir());
   // PowerShell trennt Ordner auch unter Linux mit `\`; Node kennt dort nur `/`.
-  const native = process.platform === 'win32' ? local.replace(/^\/([a-zA-Z])(?=\/|$)/, '$1:/') : local.replaceAll('\\', '/');
+  const native =
+    process.platform === 'win32'
+      ? local.replace(/^\/([a-zA-Z])(?=\/|$)/, '$1:/')
+      : local.replaceAll('\\', '/');
   if (base === null) return /^(?:[a-zA-Z]:)?[\\/]/.test(native) ? resolve(native) : null;
   return resolve(base, native);
 }
@@ -54,11 +70,15 @@ function closingParen(text, start) {
 function withoutHeredocs(text, nested) {
   return text
     .replace(/@(['"])\r?\n[\s\S]*?\n\1@/g, "''")
-    .replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n(?:([\s\S]*?)\n)?[ \t]*\2(?=\s|\)|$)/g, (_all, _quote, _end, rest, body, offset, whole) => {
-      const receiver = whole.slice(whole.lastIndexOf('\n', offset) + 1, offset);
-      if ([...SHELLS].some((shell) => new RegExp(`\\b${shell}\\b`).test(receiver))) nested.push(body ?? '');
-      return rest;
-    });
+    .replace(
+      /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n(?:([\s\S]*?)\n)?[ \t]*\2(?=\s|\)|$)/g,
+      (_all, _quote, _end, rest, body, offset, whole) => {
+        const receiver = whole.slice(whole.lastIndexOf('\n', offset) + 1, offset);
+        if ([...SHELLS].some((shell) => new RegExp(`\\b${shell}\\b`).test(receiver)))
+          nested.push(body ?? '');
+        return rest;
+      },
+    );
 }
 
 /**
@@ -129,7 +149,8 @@ function tokenize(text, nested) {
  */
 function toCall(words) {
   let start = 0;
-  while (start < words.length && (KEYWORDS.has(words[start]) || ASSIGNMENT.test(words[start]))) start += 1;
+  while (start < words.length && (KEYWORDS.has(words[start]) || ASSIGNMENT.test(words[start])))
+    start += 1;
   if (start >= words.length) return null;
   const name = /** @type {string} */ (words[start].split(/[\\/]/).at(-1))
     .replace(/\.exe$/i, '')
@@ -180,9 +201,12 @@ export function parseCommand(text, base) {
     words = [];
     if (call === null) return;
     const { name, args } = call;
-    if (CHANGE_DIR.has(name)) dir = resolvePath(dir, args.findLast((arg) => !arg.startsWith('-')) ?? homedir());
+    if (CHANGE_DIR.has(name))
+      dir = resolvePath(dir, args.findLast((arg) => !arg.startsWith('-')) ?? homedir());
     calls.push(name === 'git' ? gitCall(args, dir) : { name, args, dir });
-    const script = SHELLS.has(name) ? args.findIndex((arg) => /^-(?:\w*c|command)$/i.test(arg)) : -1;
+    const script = SHELLS.has(name)
+      ? args.findIndex((arg) => /^-(?:\w*c|command)$/i.test(arg))
+      : -1;
     if (EVALUATES.has(name)) calls.push(...parseCommand(args.join(' '), dir));
     if (script !== -1) calls.push(...parseCommand(args.slice(script + 1).join(' '), dir));
   };

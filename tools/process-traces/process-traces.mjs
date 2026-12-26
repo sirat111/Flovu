@@ -27,7 +27,14 @@ const TRACE = new RegExp(
 // Migrationen sind nach dem Einchecken unveränderlich (rules/git.md); ihre Alt-Kommentare bleiben.
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', 'migrations', '__fixtures__']);
 const CODE_FILE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|sql)$/;
-export const SCAN_ROOTS = ['apps', 'packages', 'tools/osm-streets', 'tools/onboard-sheet', 'tools/voice-bench', 'tools/e2e'];
+export const SCAN_ROOTS = [
+  'apps',
+  'packages',
+  'tools/osm-streets',
+  'tools/onboard-sheet',
+  'tools/voice-bench',
+  'tools/e2e',
+];
 /** Mobilnummern stehen auch in den Browser-Tests. */
 export const NUMBER_ROOTS = [...SCAN_ROOTS, 'e2e'];
 
@@ -65,10 +72,12 @@ function codeFiles(dir) {
  * @param {string[]} [roots]
  */
 export function scanRepo(root, find = findProcessTraces, roots = SCAN_ROOTS) {
-  return roots.flatMap((scanRoot) => codeFiles(join(root, scanRoot))).flatMap((file) =>
-    find(readFileSync(file, 'utf8')).map((trace) => ({
-      file: relative(root, file).split(sep).join('/'),
-      ...trace,
-    })),
-  );
+  return roots
+    .flatMap((scanRoot) => codeFiles(join(root, scanRoot)))
+    .flatMap((file) =>
+      find(readFileSync(file, 'utf8')).map((trace) => ({
+        file: relative(root, file).split(sep).join('/'),
+        ...trace,
+      })),
+    );
 }

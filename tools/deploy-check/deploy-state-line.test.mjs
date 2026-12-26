@@ -40,7 +40,9 @@ describe('deploy.sh and rollback.sh end with the state line', SUITE, () => {
   it('names the new release after a second deploy, not the previous one', async ({ w }) => {
     await w.deployOk('A');
     const result = await w.deployOk('B', 2);
-    expect(stateLines(result.output)).toEqual([stateLine('Auslieferung', timeOf(w.lastLog()), 'B')]);
+    expect(stateLines(result.output)).toEqual([
+      stateLine('Auslieferung', timeOf(w.lastLog()), 'B'),
+    ]);
   });
 
   it('ends with the state line also when it ends with a warning', async ({ server, w }) => {
@@ -48,7 +50,9 @@ describe('deploy.sh and rollback.sh end with the state line', SUITE, () => {
     const result = await w.deployOk('A');
     expect(result.output).toMatch(/Fertig mit Warnung/);
     expect(stateLines(result.output)).toHaveLength(1);
-    expect(withoutWarnings(result.output).at(-1)).toBe(stateLine('Auslieferung', timeOf(w.lastLog()), 'A'));
+    expect(withoutWarnings(result.output).at(-1)).toBe(
+      stateLine('Auslieferung', timeOf(w.lastLog()), 'A'),
+    );
   });
 
   it('a rollback ends with one line: Rückweg, the time of its line in deploy.log and the release it went back to', async ({
@@ -65,10 +69,16 @@ describe('deploy.sh and rollback.sh end with the state line', SUITE, () => {
   });
 
   it.for([
-    { label: 'the new release is not healthy', arrange: (s) => s.control('unhealthy', `${release('B').FLOVU_APP_IMAGE}\n`) },
+    {
+      label: 'the new release is not healthy',
+      arrange: (s) => s.control('unhealthy', `${release('B').FLOVU_APP_IMAGE}\n`),
+    },
     { label: 'the backup fails', arrange: (s) => s.control('exit-backup', '1') },
     { label: 'the migration fails', arrange: (s) => s.control('exit-migrate', '1') },
-    { label: 'it is refused before any step', arrange: (s) => s.control('swaps', 'Filename\tType\n/swapfile\tfile\n') },
+    {
+      label: 'it is refused before any step',
+      arrange: (s) => s.control('swaps', 'Filename\tType\n/swapfile\tfile\n'),
+    },
   ])('prints no state line when $label', async ({ arrange }, { server, w }) => {
     // Gegenprobe: Der Lauf davor endete mit ihr.
     expect(stateLines((await w.deployOk('A')).output)).toHaveLength(1);
@@ -92,7 +102,10 @@ describe('deploy.sh and rollback.sh end with the state line', SUITE, () => {
 describe('status.sh', SUITE, () => {
   const stateFiles = (server) =>
     Object.fromEntries(
-      readdirSync(server.state).map((name) => [name, readFileSync(join(server.state, name), 'utf8')]),
+      readdirSync(server.state).map((name) => [
+        name,
+        readFileSync(join(server.state, name), 'utf8'),
+      ]),
     );
 
   it('says plainly that nothing has been deployed yet', async ({ server }) => {
@@ -110,9 +123,13 @@ describe('status.sh', SUITE, () => {
     const deployed = await w.deployOk('B', 3);
     const result = await server.status();
     expect(result.code, result.output).toBe(0);
-    expect(result.output).toMatch(new RegExp(`release\\.env.*app=${release('B').FLOVU_APP_IMAGE.replace(/[.]/g, '\\.')}`));
     expect(result.output).toMatch(
-      new RegExp(`release\\.previous\\.env.*app=${release('A').FLOVU_APP_IMAGE.replace(/[.]/g, '\\.')}`),
+      new RegExp(`release\\.env.*app=${release('B').FLOVU_APP_IMAGE.replace(/[.]/g, '\\.')}`),
+    );
+    expect(result.output).toMatch(
+      new RegExp(
+        `release\\.previous\\.env.*app=${release('A').FLOVU_APP_IMAGE.replace(/[.]/g, '\\.')}`,
+      ),
     );
     expect(result.output).toContain(w.lastLog());
     expect(lines(result.output).at(-1)).toBe(stateLines(deployed.output)[0]);
@@ -143,7 +160,10 @@ describe('status.sh', SUITE, () => {
     expect(lines(result.output).at(-1)).toBe(stateLine('Auslieferung', timeOf(okLine), 'B'));
   });
 
-  it('warns and ends with an error when release.env and deploy.log disagree', async ({ server, w }) => {
+  it('warns and ends with an error when release.env and deploy.log disagree', async ({
+    server,
+    w,
+  }) => {
     await twoReleases(w);
     writeFileSync(join(server.state, 'release.env'), envText(release('C')));
     const result = await server.status();

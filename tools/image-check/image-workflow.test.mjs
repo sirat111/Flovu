@@ -75,7 +75,9 @@ describe('image-build.yml', () => {
     const build = at(/\bdocker build\b/);
     const push = at(/\bdocker push\b/);
     for (const target of EXPECTED_TARGETS) {
-      const check = at(new RegExp(`tools/image-check/cli\\.mjs\\s+\\S+\\s+${target}(?=\\s|$)`, 'm'));
+      const check = at(
+        new RegExp(`tools/image-check/cli\\.mjs\\s+\\S+\\s+${target}(?=\\s|$)`, 'm'),
+      );
       expect(check, target).toBeGreaterThan(build);
       expect(check, target).toBeLessThan(push);
     }
@@ -139,7 +141,9 @@ describe('workflows that set up a database', () => {
       const at = (pattern) => s.findIndex((step) => pattern.test(step));
       const roles = at(/20-fluvo-roles\.sh/);
       const operator = at(/40-fluvo-operator-role\.sh/);
-      const migrate = at(/tools\/image-check\/cli\.mjs\s+\S+\s+ops(?=\s|$)|\bpnpm (?:check|test:db)\b/m);
+      const migrate = at(
+        /tools\/image-check\/cli\.mjs\s+\S+\s+ops(?=\s|$)|\bpnpm (?:check|test:db)\b/m,
+      );
       expect(operator).toBeGreaterThan(roles);
       expect(migrate).toBeGreaterThan(operator);
       expect(s[operator]).toMatch(/-e FLOVU_OPERATOR_PASSWORD\b/);

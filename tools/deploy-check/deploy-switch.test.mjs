@@ -50,7 +50,9 @@ describe('a switch that did not finish', SUITE, () => {
     await expectOpen(server, 'Auslieferung', 'B');
   });
 
-  it('the very first deploy killed: status.sh does not say that nothing was deployed', async ({ server }) => {
+  it('the very first deploy killed: status.sh does not say that nothing was deployed', async ({
+    server,
+  }) => {
     server.control('kill-on-health', 'TERM');
     await deployFails(server, 'A');
     const result = await server.status();
@@ -58,7 +60,10 @@ describe('a switch that did not finish', SUITE, () => {
     await expectOpen(server, 'Auslieferung', 'A');
   });
 
-  it('a deploy that cannot write the release files says so, and status.sh too', async ({ server, w }) => {
+  it('a deploy that cannot write the release files says so, and status.sh too', async ({
+    server,
+    w,
+  }) => {
     await twoReleases(w);
     block(server, 'release.previous.env.tmp');
     const result = await deployFails(server, 'C');
@@ -67,7 +72,10 @@ describe('a switch that did not finish', SUITE, () => {
     await expectOpen(server, 'Auslieferung', 'C');
   });
 
-  it('a rollback that cannot write the release files says so, and status.sh too', async ({ server, w }) => {
+  it('a rollback that cannot write the release files says so, and status.sh too', async ({
+    server,
+    w,
+  }) => {
     await twoReleases(w);
     block(server, 'release.env.tmp');
     const result = await server.rollback();
@@ -90,12 +98,18 @@ describe('a switch that did not finish', SUITE, () => {
     await deployFails(server, 'B');
     server.clearControl('kill-on-health');
     await w.deployOk('B');
-    await expectSettled(server, new RegExp(`^Stand: Auslieferung .*app=${app('B').replaceAll('.', '\\.')} `));
+    await expectSettled(
+      server,
+      new RegExp(`^Stand: Auslieferung .*app=${app('B').replaceAll('.', '\\.')} `),
+    );
   });
 });
 
 describe('a switch that finished', SUITE, () => {
-  it('leaves nothing behind after a deploy, a rollback and a deploy that went back by itself', async ({ server, w }) => {
+  it('leaves nothing behind after a deploy, a rollback and a deploy that went back by itself', async ({
+    server,
+    w,
+  }) => {
     await twoReleases(w);
     await expectSettled(server, /^Stand: Auslieferung /);
     expect((await server.rollback()).code).toBe(0);
@@ -106,7 +120,9 @@ describe('a switch that finished', SUITE, () => {
     await expectSettled(server, /^Stand: Rückweg /);
   });
 
-  it('leaves nothing behind when the very first release is unhealthy and was stopped', async ({ server }) => {
+  it('leaves nothing behind when the very first release is unhealthy and was stopped', async ({
+    server,
+  }) => {
     server.control('unhealthy', `${app('A')}\n`);
     await deployFails(server, 'A');
     await expectSettled(server, /^Gescheiterter Lauf/);

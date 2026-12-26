@@ -32,15 +32,27 @@ function functionWithComplexity(complexity) {
     { length: complexity - 1 },
     (_, i) => `  if (n === ${i}) total += ${i};`,
   );
-  return ['export function probe(n: number): number {', '  let total = 0;', ...branches, '  return total;', '}', ''].join(
-    '\n',
-  );
+  return [
+    'export function probe(n: number): number {',
+    '  let total = 0;',
+    ...branches,
+    '  return total;',
+    '}',
+    '',
+  ].join('\n');
 }
 
 // Eine Funktion mit genau `lines` Zeilen (Kopf und schließende Klammer zählen mit), ohne Verzweigung.
 function functionWithLines(lines) {
   const body = Array.from({ length: lines - 4 }, (_, i) => `  total += ${i};`);
-  return ['export function probe(): number {', '  let total = 0;', ...body, '  return total;', '}', ''].join('\n');
+  return [
+    'export function probe(): number {',
+    '  let total = 0;',
+    ...body,
+    '  return total;',
+    '}',
+    '',
+  ].join('\n');
 }
 
 function describeWithLines(lines) {
@@ -223,7 +235,9 @@ describe('file length limit in the repository lint configuration', () => {
 
 describe('frozen limits of a single file', () => {
   const frozenFile = 'packages/core/src/size-probe-frozen.ts';
-  const frozen = { [frozenFile]: { complexity: COMPLEXITY_LIMIT + 5, maxLines: MAX_LINES_LIMIT + 30 } };
+  const frozen = {
+    [frozenFile]: { complexity: COMPLEXITY_LIMIT + 5, maxLines: MAX_LINES_LIMIT + 30 },
+  };
 
   it(
     'accepts the frozen file exactly at its frozen values',
@@ -234,7 +248,11 @@ describe('frozen limits of a single file', () => {
         functionWithComplexity(COMPLEXITY_LIMIT + 5),
         overrides,
       );
-      const length = await sizeFindings(frozenFile, functionWithLines(MAX_LINES_LIMIT + 30), overrides);
+      const length = await sizeFindings(
+        frozenFile,
+        functionWithLines(MAX_LINES_LIMIT + 30),
+        overrides,
+      );
       expect([...complexity, ...length]).toEqual([]);
     },
     LINT_TIMEOUT_MS,
@@ -249,7 +267,11 @@ describe('frozen limits of a single file', () => {
         functionWithComplexity(COMPLEXITY_LIMIT + 6),
         overrides,
       );
-      const length = await sizeFindings(frozenFile, functionWithLines(MAX_LINES_LIMIT + 31), overrides);
+      const length = await sizeFindings(
+        frozenFile,
+        functionWithLines(MAX_LINES_LIMIT + 31),
+        overrides,
+      );
       expect([...complexity, ...length]).toEqual(['complexity', 'max-lines-per-function']);
     },
     LINT_TIMEOUT_MS,
@@ -279,9 +301,9 @@ describe('frozen limits of a single file', () => {
   });
 
   it('rejects an entry that does not exceed the general limit, so it gets removed instead of kept', () => {
-    expect(() => frozenOverrides({ 'apps/api/src/a.ts': { complexity: COMPLEXITY_LIMIT } })).toThrow(
-      /apps\/api\/src\/a\.ts/,
-    );
+    expect(() =>
+      frozenOverrides({ 'apps/api/src/a.ts': { complexity: COMPLEXITY_LIMIT } }),
+    ).toThrow(/apps\/api\/src\/a\.ts/);
     expect(() => frozenOverrides({ 'apps/api/src/a.ts': { maxLines: MAX_LINES_LIMIT } })).toThrow();
     expect(() => frozenOverrides({ 'apps/api/src/a.ts': {} })).toThrow();
   });

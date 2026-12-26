@@ -88,7 +88,10 @@ async function run(args, timeoutMs) {
   return result.stdout.trim();
 }
 
-const mount = (source, target) => ['--mount', `type=bind,source=${source},target=${target},readonly`];
+const mount = (source, target) => [
+  '--mount',
+  `type=bind,source=${source},target=${target},readonly`,
+];
 
 async function setUp(nodeImage, traefikImage) {
   const edge = name('edge');
@@ -191,7 +194,8 @@ async function setUp(nodeImage, traefikImage) {
 async function probe(client, task) {
   const out = await run(['exec', client.container, 'node', '/srv/probe.mjs', JSON.stringify(task)]);
   const result = JSON.parse(out.split('\n').at(-1) ?? '{}');
-  if (result.error !== undefined) fail(`Absender ${client.name}: Anfrage gescheitert (${result.error})`);
+  if (result.error !== undefined)
+    fail(`Absender ${client.name}: Anfrage gescheitert (${result.error})`);
   return result;
 }
 
@@ -284,7 +288,9 @@ async function checks(proxy) {
   const RESTAURANT_PATHS = ['/api/orders', '/api/operat', '/heute'];
   const responses = async (host, paths) =>
     Object.fromEntries(
-      await Promise.all(paths.map(async (path) => [path, await probe(a, operatorRequest(host, path))])),
+      await Promise.all(
+        paths.map(async (path) => [path, await probe(a, operatorRequest(host, path))]),
+      ),
     );
   report(
     'Betreiber-Bereich: /api/operator nur unter eigenem Namen, sonst 403 am Türsteher (jede Schreibweise)',
@@ -396,17 +402,32 @@ async function checks(proxy) {
     [
       'kaputte Anfrage auf Port 80',
       400,
-      { host: PROXY_V4, port: 8080, tls: false, payload: `KAPUTT /api/x?${SPOOFED} HTTP/9\r\nHost: ${HOST}\r\n\r\n` },
+      {
+        host: PROXY_V4,
+        port: 8080,
+        tls: false,
+        payload: `KAPUTT /api/x?${SPOOFED} HTTP/9\r\nHost: ${HOST}\r\n\r\n`,
+      },
     ],
     [
       'kaputte Anfrage über HTTPS',
       400,
-      { host: PROXY_V6, port: Number(HTTPS_PORT), tls: true, payload: `GET /api/x HTTP/1.1\r\nHost: ${HOST}\r\nContent-Length: -1\r\n\r\n` },
+      {
+        host: PROXY_V6,
+        port: Number(HTTPS_PORT),
+        tls: true,
+        payload: `GET /api/x HTTP/1.1\r\nHost: ${HOST}\r\nContent-Length: -1\r\n\r\n`,
+      },
     ],
     [
       'Klartext auf den HTTPS-Port',
       404,
-      { host: PROXY_V4, port: Number(HTTPS_PORT), tls: false, payload: `GET /api/x?${SPOOFED} HTTP/1.1\r\nHost: ${HOST}\r\n\r\n` },
+      {
+        host: PROXY_V4,
+        port: Number(HTTPS_PORT),
+        tls: false,
+        payload: `GET /api/x?${SPOOFED} HTTP/1.1\r\nHost: ${HOST}\r\n\r\n`,
+      },
     ],
   ];
   const unanswered = [];
@@ -510,7 +531,9 @@ try {
     console.error(`\ncheck:proxy: ${findings.length} Befund(e):\n  ${findings.join('\n  ')}`);
   }
 } catch (error) {
-  console.error(`\ncheck:proxy abgebrochen: ${error instanceof Error ? error.message : 'unbekannt'}`);
+  console.error(
+    `\ncheck:proxy abgebrochen: ${error instanceof Error ? error.message : 'unbekannt'}`,
+  );
 } finally {
   await cleanUp();
 }

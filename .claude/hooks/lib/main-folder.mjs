@@ -31,22 +31,46 @@ const NO_UPKEEP = ['-c', 'maintenance.auto=false', '-c', 'gc.auto=0'];
 const FETCH = [
   ...NO_UPKEEP,
   // Beendet einen Abruf ohne Antwort, auf den niemand mehr wartet.
-  '-c', 'http.lowSpeedLimit=1', '-c', 'http.lowSpeedTime=20',
+  '-c',
+  'http.lowSpeedLimit=1',
+  '-c',
+  'http.lowSpeedTime=20',
   // Ohne FETCH_HEAD: Den liest womöglich gerade ein `git pull` in diesem Ordner.
-  'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', `+refs/heads/main:${REMOTE_MAIN}`,
+  'fetch',
+  '--quiet',
+  '--no-tags',
+  '--no-write-fetch-head',
+  'origin',
+  `+refs/heads/main:${REMOTE_MAIN}`,
 ];
 // Ohne `--no-overwrite-ignore` überschriebe Git ignorierte Dateien ohne Rückfrage, ohne `--no-autostash` legte es je
 // nach Einstellung ungesicherte Änderungen auf den gemeinsamen Stapel.
-const MERGE = [...NO_UPKEEP, 'merge', '--ff-only', '--no-autostash', '--no-overwrite-ignore', '--quiet', REMOTE_MAIN];
+const MERGE = [
+  ...NO_UPKEEP,
+  'merge',
+  '--ff-only',
+  '--no-autostash',
+  '--no-overwrite-ignore',
+  '--quiet',
+  REMOTE_MAIN,
+];
 
 const BUSY = /Unable to create '[^']*\.lock'|cannot lock ref/;
-const OFFLINE = /unable to access|Could not (?:resolve host|read from remote)|Connection (?:refused|reset|timed out)/i;
+const OFFLINE =
+  /unable to access|Could not (?:resolve host|read from remote)|Connection (?:refused|reset|timed out)/i;
 const IN_THE_WAY = /would (?:be overwritten by merge|lose untracked files)/;
 
 // Was die App aus dem Hauptordner lädt. Die Hooks lesen Arbeitspakete und offene Fragen über tools/work-packages.
 const LOADED = [
   ['Einstellungen', ['.claude/settings.json']],
-  ['Hooks', ['.claude/hooks/', 'tools/work-packages/work-packages.mjs', 'tools/work-packages/questions.mjs']],
+  [
+    'Hooks',
+    [
+      '.claude/hooks/',
+      'tools/work-packages/work-packages.mjs',
+      'tools/work-packages/questions.mjs',
+    ],
+  ],
   ['Agenten', ['.claude/agents/']],
   ['Skills', ['.claude/skills/']],
   ['Befehle', ['.claude/commands/']],
@@ -91,7 +115,9 @@ function gitWithin(limitMs, folder, args) {
     };
     const timer = setTimeout(() => settle({ timedOut: true }), limitMs);
     child.on('error', (error) => settle({ stderr: error.message }));
-    child.on('exit', (status) => settle({ ok: status === 0, stderr: readFileSync(logFile, 'utf8') }));
+    child.on('exit', (status) =>
+      settle({ ok: status === 0, stderr: readFileSync(logFile, 'utf8') }),
+    );
   });
 }
 
@@ -102,7 +128,8 @@ async function gitRepeated(limitMs, folder, args, again) {
   const lastRetry = begin + Math.min(BUSY_WAIT_MS, limitMs / 2);
   for (;;) {
     const result = await gitWithin(begin + limitMs - Date.now(), folder, args);
-    if (result.ok || result.timedOut || !again(result.stderr) || Date.now() >= lastRetry) return result;
+    if (result.ok || result.timedOut || !again(result.stderr) || Date.now() >= lastRetry)
+      return result;
     await sleep(BUSY_RETRY_MS);
   }
 }
@@ -115,20 +142,26 @@ export function firstError(stderr) {
 }
 
 function fetchFailure({ timedOut, stderr }) {
-  if (timedOut) return `der Abruf von GitHub war nach ${FETCH_LIMIT_MS / 1000} Sekunden nicht fertig`;
+  if (timedOut)
+    return `der Abruf von GitHub war nach ${FETCH_LIMIT_MS / 1000} Sekunden nicht fertig`;
   if (OFFLINE.test(stderr)) return 'GitHub ist nicht erreichbar (kein Netz?)';
   return `der Abruf ist gescheitert (${firstError(stderr)})`;
 }
 
-const listed = (files) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` und ${files.length - 5} weitere` : ''}`;
+const listed = (files) =>
+  `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` und ${files.length - 5} weitere` : ''}`;
 
 function mergeFailure({ timedOut, stderr }) {
   if (timedOut) return 'Git ist noch nicht fertig und arbeitet dort weiter';
   if (IN_THE_WAY.test(stderr)) {
-    const files = stderr.split(/\r?\n/).filter((line) => line.startsWith('\t')).map((line) => line.trim());
+    const files = stderr
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('\t'))
+      .map((line) => line.trim());
     return `dort liegen ungesicherte Dateien im Weg: ${listed(files)}`;
   }
-  if (/Not possible to fast-forward/.test(stderr)) return 'dort gibt es eigene Commits, die main nicht hat';
+  if (/Not possible to fast-forward/.test(stderr))
+    return 'dort gibt es eigene Commits, die main nicht hat';
   if (BUSY.test(stderr)) {
     return `ein anderer Git-Befehl arbeitet dort, oder eine Sperre ist liegen geblieben (${firstError(stderr)})`;
   }
@@ -137,18 +170,33 @@ function mergeFailure({ timedOut, stderr }) {
 
 /** Zweig, Commit und Abstand zu main in möglichst wenigen Aufrufen; null, wenn es nichts zu vergleichen gibt. */
 async function standOf(folder) {
-  const refs = await readGit(folder, 'rev-parse', 'HEAD', REMOTE_MAIN, '--symbolic-full-name', 'HEAD');
+  const refs = await readGit(
+    folder,
+    'rev-parse',
+    'HEAD',
+    REMOTE_MAIN,
+    '--symbolic-full-name',
+    'HEAD',
+  );
   if (refs === null) return null;
   const [head, main, name] = refs.split(/\r?\n/);
-  const count = head === main ? '0' : await readGit(folder, 'rev-list', '--count', `HEAD..${REMOTE_MAIN}`);
+  const count =
+    head === main ? '0' : await readGit(folder, 'rev-list', '--count', `HEAD..${REMOTE_MAIN}`);
   // Ohne Zweig nennt Git nur „HEAD“.
-  return count === null ? null : { head, branch: name.replace(/^HEAD$|^refs\/heads\//, ''), behind: Number(count) };
+  return count === null
+    ? null
+    : { head, branch: name.replace(/^HEAD$|^refs\/heads\//, ''), behind: Number(count) };
 }
 
 async function fetchMain(folder) {
   // Zwei Abrufe zur selben Zeit stören sich auf viele Arten (Sperren, unter Windows auch verweigerte Rechte). Deshalb
   // wird alles wiederholt, was nicht am Netz liegt.
-  const result = await gitRepeated(FETCH_LIMIT_MS, folder, FETCH, (stderr) => !OFFLINE.test(stderr));
+  const result = await gitRepeated(
+    FETCH_LIMIT_MS,
+    folder,
+    FETCH,
+    (stderr) => !OFFLINE.test(stderr),
+  );
   return result.ok ? null : fetchFailure(result);
 }
 
@@ -167,7 +215,15 @@ async function isHeld(path) {
  * es erst beim Schreiben, bricht mittendrin ab und ließe den Ordner halb nachgezogen zurück.
  */
 async function heldFiles(folder) {
-  const diff = await readGit(folder, 'diff', '--name-only', '--no-renames', '-z', 'HEAD', REMOTE_MAIN);
+  const diff = await readGit(
+    folder,
+    'diff',
+    '--name-only',
+    '--no-renames',
+    '-z',
+    'HEAD',
+    REMOTE_MAIN,
+  );
   if (diff === null) return null;
   const files = diff.split('\0').filter(Boolean);
   const held = await Promise.all(files.map((file) => isHeld(join(folder, file))));
@@ -189,12 +245,16 @@ async function heldFilesAfterWaiting(folder, limitMs) {
 }
 
 async function mergeMain(folder, deadline) {
-  const held = await heldFilesAfterWaiting(folder, deadline - REPORT_RESERVE_MS - MERGE_MINIMUM_MS - Date.now());
+  const held = await heldFilesAfterWaiting(
+    folder,
+    deadline - REPORT_RESERVE_MS - MERGE_MINIMUM_MS - Date.now(),
+  );
   if (held === null) return 'welche Dateien sich ändern, ließ sich nicht feststellen';
   if (held.length > 0) return `ein Programm hält dort Dateien offen: ${listed(held)}`;
   // Während des Wartens kann dort jemand den Zweig gewechselt haben. Ein Wechsel, der jetzt erst läuft, fällt hier nicht
   // auf; das Nachziehen verwirft auch dann nichts (`--ff-only`).
-  if ((await readGit(folder, 'symbolic-ref', '--short', 'HEAD')) !== 'main') return 'dort wurde gerade der Zweig gewechselt';
+  if ((await readGit(folder, 'symbolic-ref', '--short', 'HEAD')) !== 'main')
+    return 'dort wurde gerade der Zweig gewechselt';
   const left = deadline - REPORT_RESERVE_MS - Date.now();
   const limitMs = Math.min(MERGE_LIMIT_MS, Math.max(MERGE_MINIMUM_MS, left));
   const result = await gitRepeated(limitMs, folder, MERGE, (stderr) => BUSY.test(stderr));
@@ -210,18 +270,28 @@ function noPullReason(folder, source) {
 
 /** Welche der geladenen Arten sich zwischen zwei Ständen geändert haben; null, wenn sie sich nicht vergleichen lassen. */
 async function changedKinds(folder, range) {
-  const diff = await readGit(folder, 'diff', '--name-only', '--no-renames', '-z', range, '--', ...LOADED_PATHS);
+  const diff = await readGit(
+    folder,
+    'diff',
+    '--name-only',
+    '--no-renames',
+    '-z',
+    range,
+    '--',
+    ...LOADED_PATHS,
+  );
   if (diff === null) return null;
   const files = diff.split('\0');
-  return LOADED.filter(([, paths]) => files.some((file) => paths.some((path) => file.startsWith(path)))).map(
-    ([kind]) => kind,
-  );
+  return LOADED.filter(([, paths]) =>
+    files.some((file) => paths.some((path) => file.startsWith(path))),
+  ).map(([kind]) => kind);
 }
 
 async function outdatedLines(folder) {
   const outdated = await changedKinds(folder, `HEAD...${REMOTE_MAIN}`);
   if (outdated === null) return ['Was davon veraltet ist, ließ sich nicht feststellen.'];
-  if (outdated.length === 0) return ['Einstellungen, Hooks, Agenten, Skills und Befehle sind auf dem Stand von main.'];
+  if (outdated.length === 0)
+    return ['Einstellungen, Hooks, Agenten, Skills und Befehle sind auf dem Stand von main.'];
   return [`Veraltet: ${outdated.join(', ')}.`, ...(await missingChanges(folder))];
 }
 
@@ -231,7 +301,15 @@ const mergeGuardRegistered = (folder) => {
 };
 
 async function missingChanges(folder) {
-  const log = await readGit(folder, 'log', '--no-merges', '--format=%h %s', `HEAD..${REMOTE_MAIN}`, '--', ...LOADED_PATHS);
+  const log = await readGit(
+    folder,
+    'log',
+    '--no-merges',
+    '--format=%h %s',
+    `HEAD..${REMOTE_MAIN}`,
+    '--',
+    ...LOADED_PATHS,
+  );
   const commits = log ? log.split(/\r?\n/) : [];
   return [
     ...commits.slice(0, 5).map((commit) => `- ${commit}`),
@@ -249,7 +327,9 @@ async function warning(folder, { branch, behind }, reason) {
     'Sirat melden; dort nichts selbst umstellen, verwerfen oder beiseitelegen.',
     ...(mergeGuardRegistered(folder)
       ? []
-      : ['Den Merge-Wächter nach `gh pr create` von Hand starten, im Hintergrund: node .claude/hooks/pr-merge-guard.mjs <Nummer>']),
+      : [
+          'Den Merge-Wächter nach `gh pr create` von Hand starten, im Hintergrund: node .claude/hooks/pr-merge-guard.mjs <Nummer>',
+        ]),
   ];
 }
 
@@ -259,7 +339,10 @@ async function pulledLine(folder, before) {
   return [
     `Hauptordner nachgezogen: ${plural(count)}, jetzt auf dem Stand von main.`,
     ...(kinds?.length > 0
-      ? [`Geändert: ${kinds.join(', ')}.`, 'Geänderte Befehle und die eigene Rolle gelten sicher erst in der nächsten Sitzung.']
+      ? [
+          `Geändert: ${kinds.join(', ')}.`,
+          'Geänderte Befehle und die eigene Rolle gelten sicher erst in der nächsten Sitzung.',
+        ]
       : []),
   ].join(' ');
 }
@@ -270,7 +353,9 @@ async function ownFolderWarning(root, folder) {
   const own = await readGit(root, 'rev-parse', '--show-toplevel');
   if (own === null || own === folder) return [];
   const outdated = (await changedKinds(own, `HEAD...${REMOTE_MAIN}`)) ?? [];
-  return outdated.length > 0 ? [`ACHTUNG: Diese Sitzung lädt aus ${own}, dort veraltet: ${outdated.join(', ')}.`] : [];
+  return outdated.length > 0
+    ? [`ACHTUNG: Diese Sitzung lädt aus ${own}, dort veraltet: ${outdated.join(', ')}.`]
+    : [];
 }
 
 /** Der erste Eintrag von `git worktree list` ist immer der Hauptordner. */
@@ -283,7 +368,9 @@ async function mainFolderLines(folder, source, deadline) {
   let reason = noPullReason(folder, source) ?? (await fetchMain(folder));
   const before = await standOf(folder);
   if (before === null) {
-    return [`Hauptordner nicht prüfbar: kein Vergleich mit origin/main in ${folder}${reason ? ` (${reason})` : ''}.`];
+    return [
+      `Hauptordner nicht prüfbar: kein Vergleich mit origin/main in ${folder}${reason ? ` (${reason})` : ''}.`,
+    ];
   }
   let now = before;
   if (reason === null && before.branch === 'main' && before.behind > 0) {
@@ -295,7 +382,10 @@ async function mainFolderLines(folder, source, deadline) {
 
   if (now.branch !== 'main' || now.behind > 0) return warning(folder, now, reason);
   if (now.head !== before.head) return [await pulledLine(folder, before.head)];
-  if (reason) return [`Hauptordner: gleich dem zuletzt geholten main. Ob es Neueres gibt, ist offen: ${reason}.`];
+  if (reason)
+    return [
+      `Hauptordner: gleich dem zuletzt geholten main. Ob es Neueres gibt, ist offen: ${reason}.`,
+    ];
   return ['Hauptordner: auf dem Stand von main.'];
 }
 
@@ -303,6 +393,10 @@ async function mainFolderLines(folder, source, deadline) {
 export async function report({ root, source, limitMs }) {
   const deadline = Date.now() + limitMs;
   const folder = await mainFolderOf(root);
-  if (folder === null) return [`Hauptordner nicht prüfbar: ${root} ist kein Git-Ordner, oder Git fehlt.`];
-  return [...(await mainFolderLines(folder, source, deadline)), ...(await ownFolderWarning(root, folder))];
+  if (folder === null)
+    return [`Hauptordner nicht prüfbar: ${root} ist kein Git-Ordner, oder Git fehlt.`];
+  return [
+    ...(await mainFolderLines(folder, source, deadline)),
+    ...(await ownFolderWarning(root, folder)),
+  ];
 }

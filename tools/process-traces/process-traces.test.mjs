@@ -35,14 +35,16 @@ describe('findProcessTraces', () => {
   });
 
   it('nennt die Zeilennummer jedes Treffers', () => {
-    const text = ['const a = 1;', '// AP-032: neu', 'const b = 2;', '// Sirat 2026-10-15'].join('\n');
+    const text = ['const a = 1;', '// AP-032: neu', 'const b = 2;', '// Sirat 2026-10-15'].join(
+      '\n',
+    );
     expect(findProcessTraces(text).map((t) => t.line)).toEqual([2, 4]);
   });
 
   it('meldet Verweise auf offene Fragen eines Arbeitspakets, laesst FA-Nummern und Bezeichner durch', () => {
-    expect(findProcessTraces('// Tagesmenge (F1) = heute angelegt oder heute beendet')).toMatchObject([
-      { match: 'F1' },
-    ]);
+    expect(
+      findProcessTraces('// Tagesmenge (F1) = heute angelegt oder heute beendet'),
+    ).toMatchObject([{ match: 'F1' }]);
     expect(findProcessTraces('// Vorgabe aus F12')).toMatchObject([{ match: 'F12' }]);
     expect(findProcessTraces('// Standardvariante je Artikel (FA-12)')).toEqual([]);
     expect(findProcessTraces('const F100 = 1; // dreistellig ist keine Frage')).toEqual([]);

@@ -41,7 +41,12 @@ export function respond(state, { method, url, bodyBytes }) {
     return { status: 200, headers: {}, body: 'OK', note: 'Wächter: Lebenszeichen „lebt“ erhalten' };
   }
   if (method === 'POST' && path === '/hb/fail') {
-    return { status: 200, headers: {}, body: 'OK', note: 'Wächter: Meldung „gescheitert“ erhalten' };
+    return {
+      status: 200,
+      headers: {},
+      body: 'OK',
+      note: 'Wächter: Meldung „gescheitert“ erhalten',
+    };
   }
   return { status: 404, headers: {}, body: '' };
 }

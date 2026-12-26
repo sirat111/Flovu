@@ -11,13 +11,16 @@ import {
 // Das Programm-Image liefert unter dem Betreiber-Namen die Betreiber-App aus (ADR 0071 Punkt 1). Es muss sie
 // deshalb bauen und enthalten — nur ihren gebauten Ordner, ohne Quellen, ohne Service Worker. Die Dateiliste prüft
 // findForbiddenPaths am gebauten Image; hier stehen die Bauteile davor.
-const read = (path) => readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8');
+const read = (path) =>
+  readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8');
 
 /** Zeilen einer Bau-Stufe, Fortsetzungen mit `\` zu einer Zeile zusammengezogen. */
 function stageLines(dockerfile, stage) {
   const joined = dockerfile.replace(/\\\r?\n/g, ' ');
   const lines = joined.split(/\r?\n/);
-  const start = lines.findIndex((line) => new RegExp(`^FROM\\s+\\S+\\s+AS\\s+${stage}\\s*$`, 'i').test(line));
+  const start = lines.findIndex((line) =>
+    new RegExp(`^FROM\\s+\\S+\\s+AS\\s+${stage}\\s*$`, 'i').test(line),
+  );
   if (start === -1) return [];
   const end = lines.findIndex((line, i) => i > start && /^FROM\s/i.test(line));
   return lines.slice(start + 1, end === -1 ? undefined : end).filter((l) => !/^\s*#/.test(l));
@@ -66,7 +69,9 @@ describe('the operator app in the program image', () => {
   it('copies the sources the build of the operator app needs into its build stage', () => {
     const stage = operatorBuildStage(dockerfile);
     expect(stage, 'keine Stufe baut @fluvo/web-operator').toBeDefined();
-    const copies = stageLines(dockerfile, stage).filter((line) => /^COPY\b/.test(line)).join('\n');
+    const copies = stageLines(dockerfile, stage)
+      .filter((line) => /^COPY\b/.test(line))
+      .join('\n');
     for (const part of [
       'apps/web-operator/index.html',
       'apps/web-operator/vite.config.ts',
@@ -90,7 +95,9 @@ describe('the operator app in the program image', () => {
   });
 
   it('keeps the operator app out of the backup image', () => {
-    const run = stageLines(dockerfile, 'backup-files').find((line) => /^RUN\b.*\brm -rf\b/.test(line));
+    const run = stageLines(dockerfile, 'backup-files').find((line) =>
+      /^RUN\b.*\brm -rf\b/.test(line),
+    );
     expect(run).toMatch(/\bapps\/web-operator\b/);
   });
 });

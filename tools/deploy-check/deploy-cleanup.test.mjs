@@ -51,13 +51,17 @@ describe('deploy.sh removes images of old releases', SUITE, () => {
     expect(result.output).toMatch(/Fertig: app=/);
     expect(result.output).toMatch(/Aufräumen: 3 Image\(s\) alter Fassungen entfernt/);
     expect(removed(w).sort()).toEqual(imagesOf('A').sort());
-    expect(server.images().sort()).toEqual([...['B', 'C', 'D', 'E'].flatMap(imagesOf), ...FOREIGN].sort());
+    expect(server.images().sort()).toEqual(
+      [...['B', 'C', 'D', 'E'].flatMap(imagesOf), ...FOREIGN].sort(),
+    );
     for (const image of imagesOf('A')) expect(result.output).toContain(image);
     // Erst nach dem Start und dem Lebenszeichen.
     const order = w.workSteps();
     expect(order.indexOf('rmi')).toBeGreaterThan(order.lastIndexOf('health'));
     // Die State-Zeile bleibt die letzte.
-    expect(lines(result.output).at(-1)).toMatch(/^Stand: Auslieferung .* app=registry\.flovu\.test\/fluvo\/app@sha256:4{64} /);
+    expect(lines(result.output).at(-1)).toMatch(
+      /^Stand: Auslieferung .* app=registry\.flovu\.test\/fluvo\/app@sha256:4{64} /,
+    );
   });
 
   it('never forces, never prunes and never names a foreign image', async ({ server, w }) => {
@@ -91,7 +95,9 @@ describe('deploy.sh removes images of old releases', SUITE, () => {
     server.control('out-migrate', MIGRATED(0));
     const result = await server.deploy([file]);
     expect(result.code, result.output).toBe(0);
-    expect(removed(w).sort()).toEqual([release('A').FLOVU_APP_IMAGE, release('A').FLOVU_OPS_IMAGE].sort());
+    expect(removed(w).sort()).toEqual(
+      [release('A').FLOVU_APP_IMAGE, release('A').FLOVU_OPS_IMAGE].sort(),
+    );
     expect(server.images()).toContain(release('A').FLOVU_BACKUP_IMAGE);
   });
 
@@ -107,7 +113,10 @@ describe('deploy.sh removes images of old releases', SUITE, () => {
     for (const image of imagesOf('A')) expect(server.images()).toContain(image);
   });
 
-  it('removes the images of a failed run once it is older than the kept releases', async ({ server, w }) => {
+  it('removes the images of a failed run once it is older than the kept releases', async ({
+    server,
+    w,
+  }) => {
     stocked(server);
     await w.deployOk('A');
     server.control('unhealthy', `${release('C').FLOVU_APP_IMAGE}\n`);
@@ -119,7 +128,10 @@ describe('deploy.sh removes images of old releases', SUITE, () => {
     expect(removed(w).sort()).toEqual([...imagesOf('A'), ...imagesOf('C')].sort());
   });
 
-  it('keeps the images of a failed run that is newer than the oldest kept release', async ({ server, w }) => {
+  it('keeps the images of a failed run that is newer than the oldest kept release', async ({
+    server,
+    w,
+  }) => {
     stocked(server);
     await deployAll(w, ['A', 'B']);
     server.control('unhealthy', `${release('C').FLOVU_APP_IMAGE}\n`);
@@ -134,18 +146,26 @@ describe('deploy.sh removes images of old releases', SUITE, () => {
 
   it.for([
     { label: 'by its image id', line: `${digest('a')} other/name@${digest('a')}` },
-    { label: 'by the name it was started with', line: `sha256:${'5e'.repeat(32)} ${release('A').FLOVU_APP_IMAGE}` },
-  ])('leaves an image alone that a container still uses ($label)', async ({ line }, { server, w }) => {
-    stocked(server);
-    await deployAll(w, ['A', 'B', 'C']);
-    server.control('in-use', `${line}\n`);
-    server.resetCalls();
-    const result = await w.deployOk('D');
-    expect(removed(w)).not.toContain(release('A').FLOVU_APP_IMAGE);
-    expect(removed(w).sort()).toEqual([release('A').FLOVU_OPS_IMAGE, release('A').FLOVU_BACKUP_IMAGE].sort());
-    expect(server.images()).toContain(release('A').FLOVU_APP_IMAGE);
-    expect(result.output).toMatch(/Container/);
-  });
+    {
+      label: 'by the name it was started with',
+      line: `sha256:${'5e'.repeat(32)} ${release('A').FLOVU_APP_IMAGE}`,
+    },
+  ])(
+    'leaves an image alone that a container still uses ($label)',
+    async ({ line }, { server, w }) => {
+      stocked(server);
+      await deployAll(w, ['A', 'B', 'C']);
+      server.control('in-use', `${line}\n`);
+      server.resetCalls();
+      const result = await w.deployOk('D');
+      expect(removed(w)).not.toContain(release('A').FLOVU_APP_IMAGE);
+      expect(removed(w).sort()).toEqual(
+        [release('A').FLOVU_OPS_IMAGE, release('A').FLOVU_BACKUP_IMAGE].sort(),
+      );
+      expect(server.images()).toContain(release('A').FLOVU_APP_IMAGE);
+      expect(result.output).toMatch(/Container/);
+    },
+  );
 });
 
 describe('deploy.sh deletes nothing when it should not', SUITE, () => {
@@ -179,9 +199,15 @@ describe('deploy.sh deletes nothing when it should not', SUITE, () => {
 
   it.for([
     { label: 'a line of unknown form', append: 'kaputt\n' },
-    { label: 'a line with an image without digest', append: `2026-12-24T10:00:00Z deploy ok app=fluvo/app:latest ops=x backup=y migrations=0\n` },
+    {
+      label: 'a line with an image without digest',
+      append: `2026-12-24T10:00:00Z deploy ok app=fluvo/app:latest ops=x backup=y migrations=0\n`,
+    },
     // Docker nähme den Namen sonst für einen Schalter.
-    { label: 'an image name that starts with a dash', append: `2026-12-24T10:00:00Z deploy ok app=-f/app@${digest('7')} ops=-f/ops@${digest('7')} backup=-f/backup@${digest('7')} migrations=0\n` },
+    {
+      label: 'an image name that starts with a dash',
+      append: `2026-12-24T10:00:00Z deploy ok app=-f/app@${digest('7')} ops=-f/ops@${digest('7')} backup=-f/backup@${digest('7')} migrations=0\n`,
+    },
   ])(
     'when deploy.log has $label: warns with the reason, deletes nothing, the deploy still counts',
     async ({ append }, { server, w }) => {
@@ -242,7 +268,9 @@ describe('deploy.sh deletes nothing when it should not', SUITE, () => {
     const result = await w.deployOk('E');
     expect(result.code).toBe(0);
     expect(result.output).toMatch(
-      new RegExp(`WARNUNG: Aufräumen: ${release('B').FLOVU_OPS_IMAGE.replace(/[.]/g, '\\.')} nicht entfernt \\(.*Container`),
+      new RegExp(
+        `WARNUNG: Aufräumen: ${release('B').FLOVU_OPS_IMAGE.replace(/[.]/g, '\\.')} nicht entfernt \\(.*Container`,
+      ),
     );
     expect(removed(w).sort()).toEqual(imagesOf('B').sort());
     expect(server.images()).toContain(release('B').FLOVU_OPS_IMAGE);

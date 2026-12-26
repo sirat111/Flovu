@@ -43,7 +43,10 @@ describe('checkBackupDir', () => {
   });
 
   it('accepts an existing absolute directory outside any repository', () => {
-    expect(checkBackupDir(outside, options({ [outside]: 'directory' }))).toEqual({ ok: true, dir: outside });
+    expect(checkBackupDir(outside, options({ [outside]: 'directory' }))).toEqual({
+      ok: true,
+      dir: outside,
+    });
   });
 
   // Unter Windows 11 Home lässt sich nur das Systemlaufwerk verschlüsseln.
@@ -56,9 +59,14 @@ describe('checkBackupDir', () => {
     expect(result.reason).toContain('Systemlaufwerk');
     const viaLink = 'C:\\Users\\someone\\link-auf-d';
     expect(
-      checkBackupDir(viaLink, options({ [viaLink]: 'directory' }, { realpath: (p) => (p === viaLink ? other : p) })).ok,
+      checkBackupDir(
+        viaLink,
+        options({ [viaLink]: 'directory' }, { realpath: (p) => (p === viaLink ? other : p) }),
+      ).ok,
     ).toBe(false);
-    expect(checkBackupDir(outside, options({ [outside]: 'directory' }, { systemDrive: undefined })).ok).toBe(false);
+    expect(
+      checkBackupDir(outside, options({ [outside]: 'directory' }, { systemDrive: undefined })).ok,
+    ).toBe(false);
   });
 
   it('rejects a missing value, a relative path and a missing directory', () => {
@@ -85,7 +93,10 @@ describe('checkBackupDir', () => {
     const link = 'C:\\Users\\someone\\link';
     const target = 'C:\\Users\\someone\\code\\fluvo\\docs';
     expect(
-      checkBackupDir(link, options({ [link]: 'directory' }, { realpath: (p) => (p === link ? target : p) })).ok,
+      checkBackupDir(
+        link,
+        options({ [link]: 'directory' }, { realpath: (p) => (p === link ? target : p) }),
+      ).ok,
     ).toBe(false);
   });
 
@@ -95,7 +106,11 @@ describe('checkBackupDir', () => {
   });
 
   it('rejects device paths and network shares', () => {
-    for (const dir of ['\\\\?\\C:\\Sicherung', '\\\\.\\C:\\Sicherung', '\\\\server\\share\\sicherung']) {
+    for (const dir of [
+      '\\\\?\\C:\\Sicherung',
+      '\\\\.\\C:\\Sicherung',
+      '\\\\server\\share\\sicherung',
+    ]) {
       expect(checkBackupDir(dir, options({ [dir]: 'directory' })).ok).toBe(false);
     }
   });
@@ -113,7 +128,10 @@ describe('checkBackupDir', () => {
   it('returns the real path, so that writing and reading use what was checked', () => {
     const link = 'C:\\Users\\someone\\sicherung-link';
     const real = 'C:\\Users\\someone\\fluvo-sicherung';
-    const result = checkBackupDir(link, options({ [link]: 'directory' }, { realpath: (p) => (p === link ? real : p) }));
+    const result = checkBackupDir(
+      link,
+      options({ [link]: 'directory' }, { realpath: (p) => (p === link ? real : p) }),
+    );
     expect(result).toEqual({ ok: true, dir: real });
   });
 
@@ -135,13 +153,19 @@ describe('checkBackupDir', () => {
 
 describe('checkPilotEnvironment', () => {
   it('accepts only a pilot database inside a pilot compose project', () => {
-    expect(checkPilotEnvironment({ PGDATABASE: 'fluvo_pilot', COMPOSE_PROJECT_NAME: 'fluvo-pilot' }).ok).toBe(true);
+    expect(
+      checkPilotEnvironment({ PGDATABASE: 'fluvo_pilot', COMPOSE_PROJECT_NAME: 'fluvo-pilot' }).ok,
+    ).toBe(true);
   });
 
   it('rejects the development database, a missing project name and a non-pilot project', () => {
-    expect(checkPilotEnvironment({ PGDATABASE: 'fluvo', COMPOSE_PROJECT_NAME: 'fluvo-pilot' }).ok).toBe(false);
+    expect(
+      checkPilotEnvironment({ PGDATABASE: 'fluvo', COMPOSE_PROJECT_NAME: 'fluvo-pilot' }).ok,
+    ).toBe(false);
     expect(checkPilotEnvironment({ PGDATABASE: 'fluvo_pilot' }).ok).toBe(false);
-    expect(checkPilotEnvironment({ PGDATABASE: 'fluvo_pilot', COMPOSE_PROJECT_NAME: 'fluvo' }).ok).toBe(false);
+    expect(
+      checkPilotEnvironment({ PGDATABASE: 'fluvo_pilot', COMPOSE_PROJECT_NAME: 'fluvo' }).ok,
+    ).toBe(false);
   });
 });
 
@@ -192,7 +216,10 @@ describe('resolveRestoreFile', () => {
   const options = { database: 'fluvo_pilot', entries, now: NOW };
 
   it('takes the newest backup without an argument', () => {
-    expect(resolveRestoreFile(undefined, options)).toEqual({ ok: true, name: 'fluvo_pilot-20261111T143005Z.dump' });
+    expect(resolveRestoreFile(undefined, options)).toEqual({
+      ok: true,
+      name: 'fluvo_pilot-20261111T143005Z.dump',
+    });
   });
 
   it('accepts a named backup of this database from the backup folder', () => {
@@ -214,7 +241,10 @@ describe('resolveRestoreFile', () => {
   });
 
   it('skips a link when choosing the newest backup', () => {
-    const linkNewest = [file('fluvo_pilot-20261110T080000Z.dump'), { name: 'fluvo_pilot-20261111T143005Z.dump', kind: 'symlink' }];
+    const linkNewest = [
+      file('fluvo_pilot-20261110T080000Z.dump'),
+      { name: 'fluvo_pilot-20261111T143005Z.dump', kind: 'symlink' },
+    ];
     expect(resolveRestoreFile(undefined, { ...options, entries: linkNewest })).toEqual({
       ok: true,
       name: 'fluvo_pilot-20261110T080000Z.dump',
@@ -254,7 +284,11 @@ describe('docker commands', () => {
     pgRestoreReadAllCommand(),
     pgRestoreCommand('fluvo_pilot_restore_20261111_143005'),
     dropRestoreDatabaseCommand('fluvo_pilot_restore_20261111_143005'),
-    psqlCommand({ user: 'fluvo_app', database: 'fluvo_pilot_restore_20261111_143005', variables: { target: 'x' } }),
+    psqlCommand({
+      user: 'fluvo_app',
+      database: 'fluvo_pilot_restore_20261111_143005',
+      variables: { target: 'x' },
+    }),
   ];
 
   it('are argument arrays for docker compose exec without a shell', () => {
@@ -271,11 +305,30 @@ describe('docker commands', () => {
 
   it('dumps as the container superuser in custom format, the database as its own argument', () => {
     const { args } = pgDumpCommand('fluvo_pilot');
-    expect(args).toEqual(['compose', 'exec', '-T', 'db', 'pg_dump', '-U', 'postgres', '-Fc', '-d', 'fluvo_pilot']);
+    expect(args).toEqual([
+      'compose',
+      'exec',
+      '-T',
+      'db',
+      'pg_dump',
+      '-U',
+      'postgres',
+      '-Fc',
+      '-d',
+      'fluvo_pilot',
+    ]);
   });
 
   it('reads the whole archive once to prove it is complete', () => {
-    expect(pgRestoreReadAllCommand().args).toEqual(['compose', 'exec', '-T', 'db', 'pg_restore', '-f', '/dev/null']);
+    expect(pgRestoreReadAllCommand().args).toEqual([
+      'compose',
+      'exec',
+      '-T',
+      'db',
+      'pg_restore',
+      '-f',
+      '/dev/null',
+    ]);
   });
 
   it('restores from stdin and stops at the first error', () => {
@@ -294,7 +347,11 @@ describe('docker commands', () => {
   });
 
   it('passes psql values as variables, never inside the SQL text', () => {
-    const { args } = psqlCommand({ user: 'fluvo_app', database: 'd', variables: { target: 'fluvo_pilot_restore_x' } });
+    const { args } = psqlCommand({
+      user: 'fluvo_app',
+      database: 'd',
+      variables: { target: 'fluvo_pilot_restore_x' },
+    });
     expect(args).toContain('ON_ERROR_STOP=1');
     const index = args.indexOf('target=fluvo_pilot_restore_x');
     expect(index).toBeGreaterThan(0);
@@ -304,13 +361,19 @@ describe('docker commands', () => {
   it('refuse unsafe identifiers', () => {
     expect(() => pgDumpCommand('fluvo pilot')).toThrow();
     expect(() => pgRestoreCommand('x;y')).toThrow();
-    expect(() => psqlCommand({ user: 'fluvo_app', database: 'd', variables: { target: 'a b' } })).toThrow();
+    expect(() =>
+      psqlCommand({ user: 'fluvo_app', database: 'd', variables: { target: 'a b' } }),
+    ).toThrow();
   });
 });
 
 describe('parseSecurityCatalogue', () => {
   it('reads the psql line', () => {
-    expect(parseSecurityCatalogue('0|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n')).toEqual({
+    expect(
+      parseSecurityCatalogue(
+        '0|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
+      ),
+    ).toEqual({
       unsealed: 0,
       total: 34,
       privileged: false,
@@ -319,7 +382,8 @@ describe('parseSecurityCatalogue', () => {
       orderEventsPrivileges: 'INSERT,SELECT',
       orderEventsColumnPrivileges: '',
       tenantsPrivileges: 'SELECT',
-      tenantsColumnPrivileges: 'area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE',
+      tenantsColumnPrivileges:
+        'area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE',
       unsealedNames: [],
     });
   });
@@ -344,7 +408,7 @@ describe('summarizeToolError', () => {
       'pg_restore: while PROCESSING TOC:',
       'pg_restore: error: could not execute query: ERROR:  duplicate key value violates unique constraint "customers_phone_uq"',
       'DETAIL:  Key (phone)=(+49 30 23125 001) already exists.',
-      "CONTEXT:  COPY customers, line 1: \"Erika Beispiel\t+49 30 23125 001\"",
+      'CONTEXT:  COPY customers, line 1: "Erika Beispiel\t+49 30 23125 001"',
     ].join('\n');
     const summary = summarizeToolError(stderr);
     expect(summary).toContain('duplicate key value');
@@ -354,7 +418,9 @@ describe('summarizeToolError', () => {
   });
 
   it('cuts the line at the first quote, so embedded quotes cannot let values through', () => {
-    const summary = summarizeToolError('psql: error: ERROR:  invalid input "ab"c Erika" for type uuid\n');
+    const summary = summarizeToolError(
+      'psql: error: ERROR:  invalid input "ab"c Erika" for type uuid\n',
+    );
     expect(summary).toContain('invalid input');
     expect(summary).not.toContain('Erika');
     expect(summary).not.toContain('ab');

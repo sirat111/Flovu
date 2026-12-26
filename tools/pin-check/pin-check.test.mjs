@@ -150,7 +150,9 @@ describe('the outside images of this repository', () => {
   it('stand in the Dockerfile without a variable, with tag and digest', () => {
     const lines = files.Dockerfile.split(/\r?\n/).filter((line) => /^\s*FROM\s/i.test(line));
     const stages = new Set(lines.map((line) => /\sAS\s+(\S+)\s*$/i.exec(line)?.[1]));
-    const outside = lines.map((line) => line.trim().split(/\s+/)[1]).filter((name) => !stages.has(name));
+    const outside = lines
+      .map((line) => line.trim().split(/\s+/)[1])
+      .filter((name) => !stages.has(name));
     expect(outside).toHaveLength(2);
     for (const image of outside) expect(image).toMatch(/^[a-z/]+:[\w.-]+@sha256:[0-9a-f]{64}$/);
   });
@@ -198,7 +200,10 @@ describe('the outside images of this repository', () => {
     const proposed = {
       ...files,
       'docker-compose.yml': files['docker-compose.yml'].replaceAll(current, POSTGIS_NEXT),
-      'deploy/server/compose.yml': files['deploy/server/compose.yml'].replaceAll(current, POSTGIS_NEXT),
+      'deploy/server/compose.yml': files['deploy/server/compose.yml'].replaceAll(
+        current,
+        POSTGIS_NEXT,
+      ),
     };
     expect(databaseImageFindings(proposed)).toEqual([
       expect.stringContaining('Dockerfile:'),
@@ -215,7 +220,8 @@ describe('.github/dependabot.yml', () => {
     .split(/^ {2}- package-ecosystem:/m)
     .slice(1)
     .map((block) => ({ ecosystem: block.split('\n')[0].trim(), block }));
-  const entryOf = (ecosystem) => entries.find((entry) => entry.ecosystem === ecosystem)?.block ?? '';
+  const entryOf = (ecosystem) =>
+    entries.find((entry) => entry.ecosystem === ecosystem)?.block ?? '';
   const folders = (ecosystem) => {
     const block = entryOf(ecosystem);
     const single = /^ {4}directory: (\S+)$/m.exec(block)?.[1];
@@ -257,7 +263,9 @@ describe('.github/dependabot.yml', () => {
     (_, block) => {
       expect(block).toMatch(/^ {4}schedule:\n {6}interval: weekly\n {6}day: monday\n/m);
       expect(block).toMatch(/^ {4}cooldown:\n {6}default-days: 7$/m);
-      expect(Number(/^ {4}open-pull-requests-limit: (\d+)$/m.exec(block)?.[1])).toBeLessThanOrEqual(5);
+      expect(Number(/^ {4}open-pull-requests-limit: (\d+)$/m.exec(block)?.[1])).toBeLessThanOrEqual(
+        5,
+      );
     },
   );
 

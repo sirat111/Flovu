@@ -89,7 +89,14 @@ const FILE = 'apps/api/src/example.ts';
 describe('post-edit-checks: Personendaten in mehrzeiligen Logaufrufen', () => {
   it('meldet die Zeile des Aufrufs, wenn das Feld erst in der nächsten Zeile steht', () => {
     const result = checkFile(
-      ['const x = readInput();', 'request.log.warn(', '  { contact_phone: x },', '  "rejected",', ');', ''].join('\n'),
+      [
+        'const x = readInput();',
+        'request.log.warn(',
+        '  { contact_phone: x },',
+        '  "rejected",',
+        ');',
+        '',
+      ].join('\n'),
     );
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('Personendaten');
@@ -132,7 +139,13 @@ describe('post-edit-checks: Personendaten in mehrzeiligen Logaufrufen', () => {
 
   it('lässt einen mehrzeiligen Aufruf mit Kommentar fluvo-pii-ok in der Aufrufzeile durch', () => {
     const result = checkFile(
-      ['request.log.warn( // fluvo-pii-ok: Test', '  { contact_phone: x },', '  "rejected",', ');', ''].join('\n'),
+      [
+        'request.log.warn( // fluvo-pii-ok: Test',
+        '  { contact_phone: x },',
+        '  "rejected",',
+        ');',
+        '',
+      ].join('\n'),
     );
     expect(result.stderr).not.toContain('Personendaten');
     expect(result.status).toBe(0);

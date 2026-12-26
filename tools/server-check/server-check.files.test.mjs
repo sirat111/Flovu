@@ -535,13 +535,25 @@ describe('Dateien der Server-Aufstellung im Repo', () => {
 
   it('Prüfung des Protokoll-Blocks: unter logging von ops steht genau driver: none', () => {
     const compose = (logging) =>
-      ['services:', '  app:', '    image: x', '  ops:', '    image: y', ...logging, '    networks:', '      migrate: {}', ''].join('\n');
+      [
+        'services:',
+        '  app:',
+        '    image: x',
+        '  ops:',
+        '    image: y',
+        ...logging,
+        '    networks:',
+        '      migrate: {}',
+        '',
+      ].join('\n');
     expect(loggingOffOnlyIn(compose(['    logging:', '      driver: none']), ['ops'])).toBe(true);
     expect(loggingOffOnlyIn(compose(['    logging: { driver: none }']), ['ops'])).toBe(true);
     expect(loggingOffOnlyIn(compose(['    logging:', "      driver: 'none'"]), ['ops'])).toBe(true);
     // Beim falschen Dienst oder bei einem zu viel.
     expect(loggingOffOnlyIn(compose(['    logging: { driver: none }']), ['app'])).toBe(false);
-    expect(loggingOffOnlyIn(compose(['    logging: { driver: none }']), ['app', 'ops'])).toBe(false);
+    expect(loggingOffOnlyIn(compose(['    logging: { driver: none }']), ['app', 'ops'])).toBe(
+      false,
+    );
     for (const logging of [
       ['    logging:', '      driver: none', '      options:', '        max-size: 1m'],
       ['    logging:', '      options:', '        max-size: 1m', '      driver: none'],

@@ -32,20 +32,29 @@ describe('respond — storage', () => {
   });
 
   it('answers anything else with 404', () => {
-    expect(respond({ rejectUploads: false }, { method: 'DELETE', url: '/fluvo-demo/x', bodyBytes: 0 }).status).toBe(404);
+    expect(
+      respond({ rejectUploads: false }, { method: 'DELETE', url: '/fluvo-demo/x', bodyBytes: 0 })
+        .status,
+    ).toBe(404);
   });
 });
 
 describe('respond — monitoring', () => {
   it('records the ok heartbeat', () => {
-    const answer = respond({ rejectUploads: false }, { method: 'POST', url: '/hb/ok', bodyBytes: 0 });
+    const answer = respond(
+      { rejectUploads: false },
+      { method: 'POST', url: '/hb/ok', bodyBytes: 0 },
+    );
     expect(answer.status).toBe(200);
     expect(answer.note).toMatch(/lebt/);
     expect(answer.body).toBe('OK');
   });
 
   it('records the failed heartbeat', () => {
-    const answer = respond({ rejectUploads: true }, { method: 'POST', url: '/hb/fail', bodyBytes: 0 });
+    const answer = respond(
+      { rejectUploads: true },
+      { method: 'POST', url: '/hb/fail', bodyBytes: 0 },
+    );
     expect(answer.status).toBe(200);
     expect(answer.note).toMatch(/gescheitert/);
     expect(answer.body).toBe('OK');

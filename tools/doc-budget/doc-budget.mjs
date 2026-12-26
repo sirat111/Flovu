@@ -20,7 +20,8 @@ const isRule = (file) => file.startsWith(RULES_DIR) && file.endsWith('.md');
 
 // Ein Skill lädt als Ganzes. Was nur manchmal zählt, gehört in seinen Ordner `referenz/`; der hat keine Grenze.
 const SKILLS_DIR = '.claude/skills/';
-const isSkill = (file) => /^[^/]+\/SKILL\.md$/.test(file.startsWith(SKILLS_DIR) ? file.slice(SKILLS_DIR.length) : '');
+const isSkill = (file) =>
+  /^[^/]+\/SKILL\.md$/.test(file.startsWith(SKILLS_DIR) ? file.slice(SKILLS_DIR.length) : '');
 export const SKILL_LIMIT = 2000;
 export const SKILL_LIMITS = {
   // Prüfliste gegen Datenlecks zwischen Restaurants: Wer sie braucht, braucht sie ganz.
@@ -39,7 +40,11 @@ export function budgets(files) {
   };
   return [
     ...Object.entries(FILE_LIMITS).map(([file, limit]) => single(file, limit)),
-    { name: RULE_FILES, files: [...READ_BY_EVERY_SESSION, ...found(isRule, RULES_DIR)], limit: RULES_LIMIT },
+    {
+      name: RULE_FILES,
+      files: [...READ_BY_EVERY_SESSION, ...found(isRule, RULES_DIR)],
+      limit: RULES_LIMIT,
+    },
     ...found(isSkill, SKILLS_DIR).map((file) => single(file, SKILL_LIMITS[file] ?? SKILL_LIMIT)),
   ];
 }
@@ -52,17 +57,23 @@ export function countWords(text) {
 // `readText` liefert den Inhalt oder undefined, wenn die Datei fehlt; dann sind auch die Wörter unbekannt (null).
 function measure({ name, files, limit }, readText) {
   const texts = files.map(readText);
-  const words = texts.includes(undefined) ? null : texts.reduce((sum, text) => sum + countWords(text), 0);
+  const words = texts.includes(undefined)
+    ? null
+    : texts.reduce((sum, text) => sum + countWords(text), 0);
   return { name, words, limit };
 }
 
 export function checkBudgets(all, readText) {
-  return all.map((budget) => measure(budget, readText)).filter(({ words, limit }) => words === null || words > limit);
+  return all
+    .map((budget) => measure(budget, readText))
+    .filter(({ words, limit }) => words === null || words > limit);
 }
 
 // Ab hier wird gewarnt: Zwei Zweige, die beide knapp unter einer Grenze liegen, reißen sie erst zusammen in main.
 const WARN_FROM = 0.9;
 
 export function nearLimit(all, readText) {
-  return all.map((budget) => measure(budget, readText)).filter(({ words, limit }) => words >= limit * WARN_FROM && words <= limit);
+  return all
+    .map((budget) => measure(budget, readText))
+    .filter(({ words, limit }) => words >= limit * WARN_FROM && words <= limit);
 }

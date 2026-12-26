@@ -119,7 +119,9 @@ export function restoreTargetName(now) {
 function assertRestoreTarget(target) {
   assertIdentifier(target, 'Ziel-Datenbank');
   if (!target.startsWith(RESTORE_PREFIX)) {
-    throw new Abort(`Abbruch: Verworfen werden nur Datenbanken, deren Name mit ${RESTORE_PREFIX} beginnt.`);
+    throw new Abort(
+      `Abbruch: Verworfen werden nur Datenbanken, deren Name mit ${RESTORE_PREFIX} beginnt.`,
+    );
   }
 }
 
@@ -167,17 +169,24 @@ function parentsOf(dir, platform) {
 // `hasGitAt(dir)` sagt, ob dort `.git` liegt; `cloudRoots` sind Ordner, die ein Cloud-Dienst abgleicht.
 // `systemDrive` (z. B. `C:`): Unter Windows 11 Home lässt sich nur das Systemlaufwerk verschlüsseln;
 // Sicherungen echter Daten gehören deshalb dorthin.
-export function checkBackupDir(dir, { repoRoot, platform, kind, realpath, hasGitAt, cloudRoots, systemDrive }) {
+export function checkBackupDir(
+  dir,
+  { repoRoot, platform, kind, realpath, hasGitAt, cloudRoots, systemDrive },
+) {
   if (typeof dir !== 'string' || dir.trim() === '') {
     return { ok: false, reason: 'Abbruch: FLOVU_BACKUP_DIR ist nicht gesetzt.' };
   }
   if (isDeviceOrNetworkPath(dir)) {
-    return { ok: false, reason: 'Abbruch: FLOVU_BACKUP_DIR darf kein Geräte- oder Netzwerkpfad sein.' };
+    return {
+      ok: false,
+      reason: 'Abbruch: FLOVU_BACKUP_DIR darf kein Geräte- oder Netzwerkpfad sein.',
+    };
   }
   if (!isFullyQualified(dir, platform)) {
     return {
       ok: false,
-      reason: 'Abbruch: FLOVU_BACKUP_DIR muss ein vollständiger Pfad mit Laufwerk sein (z. B. C:\\Users\\<name>\\fluvo-sicherung).',
+      reason:
+        'Abbruch: FLOVU_BACKUP_DIR muss ein vollständiger Pfad mit Laufwerk sein (z. B. C:\\Users\\<name>\\fluvo-sicherung).',
     };
   }
   const found = kind(dir);
@@ -193,10 +202,16 @@ export function checkBackupDir(dir, { repoRoot, platform, kind, realpath, hasGit
   try {
     real = realpath(dir);
   } catch {
-    return { ok: false, reason: 'Abbruch: Der echte Pfad von FLOVU_BACKUP_DIR lässt sich nicht bestimmen.' };
+    return {
+      ok: false,
+      reason: 'Abbruch: Der echte Pfad von FLOVU_BACKUP_DIR lässt sich nicht bestimmen.',
+    };
   }
   if (isDeviceOrNetworkPath(real)) {
-    return { ok: false, reason: 'Abbruch: FLOVU_BACKUP_DIR zeigt auf einen Geräte- oder Netzwerkpfad.' };
+    return {
+      ok: false,
+      reason: 'Abbruch: FLOVU_BACKUP_DIR zeigt auf einen Geräte- oder Netzwerkpfad.',
+    };
   }
   if (platform === 'win32') {
     const onSystemDrive =
@@ -206,19 +221,25 @@ export function checkBackupDir(dir, { repoRoot, platform, kind, realpath, hasGit
     if (!onSystemDrive) {
       return {
         ok: false,
-        reason: 'Abbruch: FLOVU_BACKUP_DIR liegt nicht auf dem Systemlaufwerk — nur das lässt sich unter Windows 11 Home verschlüsseln.',
+        reason:
+          'Abbruch: FLOVU_BACKUP_DIR liegt nicht auf dem Systemlaufwerk — nur das lässt sich unter Windows 11 Home verschlüsseln.',
       };
     }
   }
   // Vom echten Pfad aus alle Elternordner hoch: Sicherungen gehören in kein Git-Repo — weder in diese
   // Kopie noch in die Entwicklungs-Kopie daneben.
   if (isInside(real, repoRoot, platform) || parentsOf(real, platform).some((p) => hasGitAt(p))) {
-    return { ok: false, reason: 'Abbruch: FLOVU_BACKUP_DIR liegt in einem Git-Repo — Sicherungen gehören nie ins Repo.' };
+    return {
+      ok: false,
+      reason:
+        'Abbruch: FLOVU_BACKUP_DIR liegt in einem Git-Repo — Sicherungen gehören nie ins Repo.',
+    };
   }
   if (cloudRoots.some((rootDir) => isInside(real, rootDir, platform))) {
     return {
       ok: false,
-      reason: 'Abbruch: FLOVU_BACKUP_DIR liegt in einem von OneDrive abgeglichenen Ordner — die Sicherung ginge an einen weiteren Dienst.',
+      reason:
+        'Abbruch: FLOVU_BACKUP_DIR liegt in einem von OneDrive abgeglichenen Ordner — die Sicherung ginge an einen weiteren Dienst.',
     };
   }
   return { ok: true, dir: real };
@@ -253,7 +274,15 @@ export function pgRestoreReadAllCommand() {
 // Spielt eine Sicherung von stdin ein; ein einziger Fehler bricht alles ab (eine Transaktion).
 export function pgRestoreCommand(target) {
   assertIdentifier(target, 'Ziel-Datenbank');
-  return exec('pg_restore', '-U', 'postgres', '--exit-on-error', '--single-transaction', '-d', target);
+  return exec(
+    'pg_restore',
+    '-U',
+    'postgres',
+    '--exit-on-error',
+    '--single-transaction',
+    '-d',
+    target,
+  );
 }
 
 // SQL kommt über stdin; `-tA` liefert nackte Werte zum Auswerten.
@@ -265,7 +294,20 @@ export function psqlCommand({ user, database, variables = {} }) {
     assertIdentifier(value, name);
     return ['-v', `${name}=${value}`];
   });
-  return exec('psql', '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-U', user, '-d', database, ...vars);
+  return exec(
+    'psql',
+    '-X',
+    '-q',
+    '-t',
+    '-A',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-U',
+    user,
+    '-d',
+    database,
+    ...vars,
+  );
 }
 
 export function dropRestoreDatabaseCommand(target) {
@@ -283,7 +325,8 @@ const FLAG = /^[tf]$/;
 
 function count(value) {
   const n = Number(value);
-  if (!COUNT.test(value) || !Number.isInteger(n)) throw new Abort('Abbruch: unerwartete Ausgabe der Prüfung.');
+  if (!COUNT.test(value) || !Number.isInteger(n))
+    throw new Abort('Abbruch: unerwartete Ausgabe der Prüfung.');
   return n;
 }
 
@@ -324,14 +367,18 @@ export const ORDER_EVENTS_PRIVILEGES = 'INSERT,SELECT';
 // Soll-Stand aus den Migrationen: lesen (0000), nur die Abholzeit (0024), Adresse und Telefon (0036) sowie
 // die beiden Löschfristen (0049), die Ortsvorwahl (0061) und die zweite Nummer (0068) setzen. Ein Restaurant anlegen darf nur der Eigentümer.
 export const TENANTS_PRIVILEGES = 'SELECT';
-export const TENANTS_COLUMN_PRIVILEGES = 'area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE';
+export const TENANTS_COLUMN_PRIVILEGES =
+  'area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE';
 
 // Fehlertexte der Werkzeuge können Datenwerte enthalten (DETAIL: Key (…)=(…), CONTEXT: COPY …, Zeile).
 // Ausgegeben wird nur die erste Fehlerzeile, Werte in Anführungszeichen ersetzt.
 export function summarizeToolError(stderr) {
   const line = stderr
     .split(/\r?\n/)
-    .find((l) => /\b(error|fatal|panic)\b/i.test(l) && !/^\s*(DETAIL|CONTEXT|HINT|LINE \d+|QUERY):/.test(l));
+    .find(
+      (l) =>
+        /\b(error|fatal|panic)\b/i.test(l) && !/^\s*(DETAIL|CONTEXT|HINT|LINE \d+|QUERY):/.test(l),
+    );
   if (line === undefined) return '';
   // Ab dem ersten Anführungszeichen ist alles abgeschnitten: ein Wert mit eigenem Anführungszeichen
   // ließe sich sonst durch eine Ersetzung „zwischen den Zeichen“ schmuggeln.

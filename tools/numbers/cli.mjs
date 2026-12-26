@@ -19,7 +19,9 @@ const note = (text) => process.stderr.write(`${text}\n`);
 
 /** @param {string[]} places */
 const placeNames = (places) =>
-  places.length > 3 ? `${places.slice(0, 3).join(', ')} und ${places.length - 3} weitere` : places.join(', ');
+  places.length > 3
+    ? `${places.slice(0, 3).join(', ')} und ${places.length - 3} weitere`
+    : places.join(', ');
 
 /**
  * @param {string} cwd
@@ -28,14 +30,20 @@ const placeNames = (places) =>
  */
 function showState(cwd, dir, now) {
   const reservations = activeReservations(dir, now);
-  for (const [kind, { label }] of /** @type {[Kind, { label: string }][]} */ (Object.entries(KINDS))) {
+  for (const [kind, { label }] of /** @type {[Kind, { label: string }][]} */ (
+    Object.entries(KINDS)
+  )) {
     const own = reservations.filter((r) => r.kind === kind);
-    const next = nextFree([...placesByNumber(cwd, kind).keys()], (n) => own.some((r) => r.number === n));
+    const next = nextFree([...placesByNumber(cwd, kind).keys()], (n) =>
+      own.some((r) => r.number === n),
+    );
     process.stdout.write(`${label}: nächste freie Nummer ${formatNumber(kind, next)}\n`);
   }
   for (const { kind, number, holder, at } of reservations) {
     const hours = Math.floor((now - at) / 3_600_000);
-    process.stdout.write(`  ${formatNumber(/** @type {Kind} */ (kind), number)} reserviert seit ${hours} Std. von ${holder}\n`);
+    process.stdout.write(
+      `  ${formatNumber(/** @type {Kind} */ (kind), number)} reserviert seit ${hours} Std. von ${holder}\n`,
+    );
   }
   if (reservations.length > 0) process.stdout.write(`Zurückgeben: Datei löschen in ${dir}\n`);
 }
@@ -56,14 +64,23 @@ function noteMigrationGap(cwd, root, dir, number, now) {
   for (let missing = Math.max(0, ...here) + 1; missing < number; missing += 1) {
     const reservation = reservations.find((r) => r.number === missing);
     if (!places.has(missing) && reservation?.holder === root) {
-      const file = join(dir, fileName(/** @type {Reservation} */ (reservations.find((r) => r.number === number))));
-      note(`${formatNumber('migration', missing)} ist schon für diesen Ordner reserviert: zuerst diese Nummer nehmen.`);
+      const file = join(
+        dir,
+        fileName(/** @type {Reservation} */ (reservations.find((r) => r.number === number))),
+      );
+      note(
+        `${formatNumber('migration', missing)} ist schon für diesen Ordner reserviert: zuerst diese Nummer nehmen.`,
+      );
       note(`Die neue zurückgeben, falls sie zu viel ist: Datei löschen, ${file}`);
       continue;
     }
-    const where = places.has(missing) ? placeNames(/** @type {string[]} */ (places.get(missing))) : `reserviert von ${reservation?.holder ?? 'unbekannt'}`;
+    const where = places.has(missing)
+      ? placeNames(/** @type {string[]} */ (places.get(missing)))
+      : `reserviert von ${reservation?.holder ?? 'unbekannt'}`;
     note(`${formatNumber('migration', missing)} fehlt in diesem Ordner (${where}).`);
-    note('Migrationen müssen lückenlos sein: erst diesen Stand einmischen, dann `pnpm db:generate`.');
+    note(
+      'Migrationen müssen lückenlos sein: erst diesen Stand einmischen, dann `pnpm db:generate`.',
+    );
   }
 }
 
@@ -85,7 +102,10 @@ function main([kind, ...rest], cwd) {
   }
   const { root, commonDir } = repository;
   const dir = join(commonDir, 'flovu-numbers');
-  if (!fetchRemotes(cwd)) note('Warnung: Entfernte Zweige nicht abrufbar, gerechnet wird mit dem letzten bekannten Stand.');
+  if (!fetchRemotes(cwd))
+    note(
+      'Warnung: Entfernte Zweige nicht abrufbar, gerechnet wird mit dem letzten bekannten Stand.',
+    );
 
   if (kind === undefined) {
     showState(cwd, dir, Date.now());
@@ -100,7 +120,9 @@ function main([kind, ...rest], cwd) {
     now,
   });
   process.stdout.write(`${formatNumber(/** @type {Kind} */ (kind), number)}\n`);
-  note(`Reserviert für diesen Ordner, höchstens ${HOLD_MS / 86_400_000} Tage; danach zählt nur noch die Datei.`);
+  note(
+    `Reserviert für diesen Ordner, höchstens ${HOLD_MS / 86_400_000} Tage; danach zählt nur noch die Datei.`,
+  );
   if (kind === 'migration') noteMigrationGap(cwd, root, dir, number, now);
   return 0;
 }

@@ -17,7 +17,10 @@ describe('checkOperatorE2eEnv', () => {
   });
 
   it('nennt jede fehlende oder leere Einstellung beim Namen', () => {
-    const result = checkOperatorE2eEnv({ FLOVU_OPERATOR_USER: 'fluvo_operator', FLOVU_OPERATOR_PASSWORD: '' });
+    const result = checkOperatorE2eEnv({
+      FLOVU_OPERATOR_USER: 'fluvo_operator',
+      FLOVU_OPERATOR_PASSWORD: '',
+    });
     expect(result.ok).toBe(false);
     expect(result.message).toContain('FLOVU_OPERATOR_PASSWORD');
     expect(result.message).toContain('FLOVU_OPERATOR_TOTP_KEY');
@@ -39,6 +42,8 @@ describe('checkOperatorE2eEnv', () => {
 
   it('verlangt keinen Rechnernamen: den setzt der Lauf selbst', () => {
     expect(OPERATOR_E2E_HOST).toBe('operator.localhost');
-    expect(checkOperatorE2eEnv({ ...COMPLETE, FLOVU_OPERATOR_HOST: undefined })).toEqual({ ok: true });
+    expect(checkOperatorE2eEnv({ ...COMPLETE, FLOVU_OPERATOR_HOST: undefined })).toEqual({
+      ok: true,
+    });
   });
 });

@@ -90,7 +90,11 @@ describe('diskWatchUnitFindings', () => {
 
   it('meldet Zeilenenden mit \\r', () => {
     expectOnly(diskWatchUnitFindings(units(SERVICE.replaceAll('\n', '\r\n'))), 'service', '\\\\r');
-    expectOnly(diskWatchUnitFindings(units(SERVICE, TIMER.replaceAll('\n', '\r\n'))), 'timer', '\\\\r');
+    expectOnly(
+      diskWatchUnitFindings(units(SERVICE, TIMER.replaceAll('\n', '\r\n'))),
+      'timer',
+      '\\\\r',
+    );
   });
 
   it.each([
@@ -104,7 +108,9 @@ describe('diskWatchUnitFindings', () => {
 
   it('nimmt einen Takt von höchstens einer Stunde auch als OnCalendar-Ausdruck an', () => {
     expect(
-      diskWatchUnitFindings(units(SERVICE, TIMER.replace('OnCalendar=hourly', 'OnCalendar=*-*-* *:00:00'))),
+      diskWatchUnitFindings(
+        units(SERVICE, TIMER.replace('OnCalendar=hourly', 'OnCalendar=*-*-* *:00:00')),
+      ),
     ).toEqual([]);
   });
 });
@@ -133,8 +139,14 @@ describe('diskWatchSetupFindings', () => {
 
   it.each([
     ['Skript', "tr -d '\\r' < disk-watch.sh > /usr/local/bin/flovu-disk-watch\n"],
-    ['service', "tr -d '\\r' < flovu-disk-watch.service > /etc/systemd/system/flovu-disk-watch.service\n"],
-    ['timer', "tr -d '\\r' < flovu-disk-watch.timer > /etc/systemd/system/flovu-disk-watch.timer\n"],
+    [
+      'service',
+      "tr -d '\\r' < flovu-disk-watch.service > /etc/systemd/system/flovu-disk-watch.service\n",
+    ],
+    [
+      'timer',
+      "tr -d '\\r' < flovu-disk-watch.timer > /etc/systemd/system/flovu-disk-watch.timer\n",
+    ],
     ['daemon-reload', 'systemctl daemon-reload\n'],
     ['enable', 'systemctl enable --now flovu-disk-watch.timer\n'],
     ['755', 'chmod 755 /usr/local/bin/flovu-disk-watch\n'],

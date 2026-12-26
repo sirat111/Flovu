@@ -340,14 +340,22 @@ export function createServer() {
     FLOVU_OPERATOR_HOST: `betrieb-${ENV_VALUE_MARKER}.flovu.test`,
   };
   writeFileSync(serverEnv, envText(serverEnvValues));
-  for (const tag of ['A', 'B', 'C', 'D', 'E']) writeFileSync(join(dir, `release-${tag}.env`), envText(release(tag)));
+  for (const tag of ['A', 'B', 'C', 'D', 'E'])
+    writeFileSync(join(dir, `release-${tag}.env`), envText(release(tag)));
 
   const pathName = pathKey();
   const baseEnv = {
     ...Object.fromEntries(
-      PASSED.filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]]),
+      PASSED.filter((name) => process.env[name] !== undefined).map((name) => [
+        name,
+        process.env[name],
+      ]),
     ),
-    [pathName]: scriptSearchPath({ bash: BASH, first: [bin], base: withoutSbin(process.env[pathName] ?? '') }),
+    [pathName]: scriptSearchPath({
+      bash: BASH,
+      first: [bin],
+      base: withoutSbin(process.env[pathName] ?? ''),
+    }),
     FAKE_SERVER_CTL: posix(ctl),
     FAKE_COMPOSE_REQUIRED: COMPOSE_REQUIRED.join(' '),
     FLOVU_DEPLOY_STATE_DIR: posix(state),
@@ -417,7 +425,11 @@ export function createServer() {
     },
     images() {
       const path = join(ctl, 'images');
-      return existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter((line) => line !== '') : [];
+      return existsSync(path)
+        ? readFileSync(path, 'utf8')
+            .split('\n')
+            .filter((line) => line !== '')
+        : [];
     },
     /** Legt eine laufende Fassung als release.env in den Zustandsordner, ohne Deploy-Lauf. */
     setRunningRelease(tag) {

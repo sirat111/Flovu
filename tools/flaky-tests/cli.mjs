@@ -29,7 +29,9 @@ async function runsIn(span) {
   const runs = pages.flatMap(({ workflow_runs: page }) => page);
   // Lieber abbrechen als eine Liste zeigen, in der still etwas fehlt.
   if (runs.length < pages[0].total_count) {
-    throw new Error(`GitHub gab für ${span} nur ${runs.length} von ${pages[0].total_count} Läufen heraus.`);
+    throw new Error(
+      `GitHub gab für ${span} nur ${runs.length} von ${pages[0].total_count} Läufen heraus.`,
+    );
   }
   return runs;
 }
@@ -39,14 +41,23 @@ async function runsIn(span) {
  * @param {number} attempt
  */
 const conclusionOf = async (id, attempt) =>
-  (await gh('api', `repos/{owner}/{repo}/actions/runs/${id}/attempts/${attempt}`, '--jq', '.conclusion')).trim();
+  (
+    await gh(
+      'api',
+      `repos/{owner}/{repo}/actions/runs/${id}/attempts/${attempt}`,
+      '--jq',
+      '.conclusion',
+    )
+  ).trim();
 
 /** @param {import('./flaky-tests.mjs').Attempt} one */
 async function logOf({ id, attempt }) {
   try {
     return await gh('run', 'view', String(id), '--attempt', String(attempt), '--log-failed');
   } catch (error) {
-    process.stderr.write(`Protokoll zu Lauf ${id}, Versuch ${attempt}: ${String(error.stderr || error.message).trim()}\n`);
+    process.stderr.write(
+      `Protokoll zu Lauf ${id}, Versuch ${attempt}: ${String(error.stderr || error.message).trim()}\n`,
+    );
     return undefined;
   }
 }

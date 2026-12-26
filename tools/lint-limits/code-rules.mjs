@@ -7,7 +7,8 @@ import { TEST_FILES } from './test-clocks.mjs';
 // `.on('error', () => {})`, Ersatzwerte, die in einer Liste oder als `false` verschwinden, und Handler, die nur
 // protokollieren. Ob der Kommentar wirklich einen Grund nennt, bleibt Sache der Prüfung.
 
-const isFunction = (node) => node?.type === 'ArrowFunctionExpression' || node?.type === 'FunctionExpression';
+const isFunction = (node) =>
+  node?.type === 'ArrowFunctionExpression' || node?.type === 'FunctionExpression';
 const isNothing = (node) =>
   !node ||
   (node.type === 'Identifier' && node.name === 'undefined') ||
@@ -32,15 +33,18 @@ function rejectionHandler({ callee, arguments: args }) {
 
 function resultIsRead(call) {
   const { parent } = call;
-  if (parent.type === 'AwaitExpression' || parent.type === 'ChainExpression') return resultIsRead(parent);
-  if (parent.type === 'MemberExpression' && parent.property.name === 'finally') return resultIsRead(parent.parent);
+  if (parent.type === 'AwaitExpression' || parent.type === 'ChainExpression')
+    return resultIsRead(parent);
+  if (parent.type === 'MemberExpression' && parent.property.name === 'finally')
+    return resultIsRead(parent.parent);
   if (parent.type === 'UnaryExpression' && parent.operator === 'void') return false;
   return parent.type !== 'ExpressionStatement';
 }
 
 function statementOf(node) {
   let current = node;
-  while (!/(?:Statement|Declaration)$/.test(current.type) && current.parent) current = current.parent;
+  while (!/(?:Statement|Declaration)$/.test(current.type) && current.parent)
+    current = current.parent;
   return /^Export/.test(current.parent?.type) ? current.parent : current;
 }
 
@@ -80,7 +84,8 @@ const noSwallowedRejection = {
 
 // Mit Wortgrenze: `priceCents` und `price_cents`, aber nicht `recentSeconds` oder `percentShare`.
 const CENTS = /(?:(?:^|[^a-zA-Z])cents|Cents|CENTS)$/;
-const MONEY = /(?:^|[^a-zA-Z])cents|Cents(?![a-z])|CENTS|[pP]rice|PRICE|[aA]mount|AMOUNT|[pP]reis|PREIS|[bB]etrag|BETRAG/;
+const MONEY =
+  /(?:^|[^a-zA-Z])cents|Cents(?![a-z])|CENTS|[pP]rice|PRICE|[aA]mount|AMOUNT|[pP]reis|PREIS|[bB]etrag|BETRAG/;
 
 const CALCULATE = {
   '+': (a, b) => a + b,
@@ -91,7 +96,8 @@ const CALCULATE = {
 // Der Wert einer Zahl im Quelltext, auch mit Vorzeichen, hinter einem Typ oder als kleine Rechnung wie `1 + 0.19`.
 function numberOf(node) {
   if (node?.type === 'Literal') return typeof node.value === 'number' ? node.value : undefined;
-  if (node?.type === 'TSAsExpression' || node?.type === 'TSSatisfiesExpression') return numberOf(node.expression);
+  if (node?.type === 'TSAsExpression' || node?.type === 'TSSatisfiesExpression')
+    return numberOf(node.expression);
   if (node?.type === 'UnaryExpression' && node.operator === '-') {
     const value = numberOf(node.argument);
     return value === undefined ? undefined : -value;
@@ -99,7 +105,9 @@ function numberOf(node) {
   if (node?.type !== 'BinaryExpression') return undefined;
   const left = numberOf(node.left);
   const right = numberOf(node.right);
-  return left === undefined || right === undefined ? undefined : CALCULATE[node.operator]?.(left, right);
+  return left === undefined || right === undefined
+    ? undefined
+    : CALCULATE[node.operator]?.(left, right);
 }
 function isDecimal(node) {
   const value = numberOf(node);
@@ -133,7 +141,8 @@ const noDecimalMoney = {
       const { left, right } = node;
       if (!/^[-+*/]=?$/.test(node.operator)) return false;
       const mixes =
-        (isDecimal(left) && namesMoney(right, visitorKeys)) || (isDecimal(right) && namesMoney(left, visitorKeys));
+        (isDecimal(left) && namesMoney(right, visitorKeys)) ||
+        (isDecimal(right) && namesMoney(left, visitorKeys));
       if (mixes) report({ node, messageId: 'decimal' });
       return mixes;
     };

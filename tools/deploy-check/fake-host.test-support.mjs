@@ -10,7 +10,15 @@
 //   ctl/answer      Text der Antwort (sonst „OK“, wie der Wächter); mit `--fail` und einem Code ab 400 bleibt er weg
 //   ctl/curl-noise  schreibt `curl` auf stderr und stdout, wie eine Fehlermeldung mit der Adresse darin
 // Jeder Aufruf von `curl` hinterlässt ctl/curl-<n>.args (ein Argument je Zeile) und ctl/curl-<n>.stdin.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -167,7 +175,8 @@ function requestOf(args, stdin) {
     if (match === null) continue;
     const [, key, value] = match;
     if (key === 'url') urls.push(unquote(value));
-    else if (['data', 'data-binary', 'data-raw', 'data-ascii'].includes(key)) bodies.push(unquote(value));
+    else if (['data', 'data-binary', 'data-raw', 'data-ascii'].includes(key))
+      bodies.push(unquote(value));
   }
   return { urls, body: bodies.join('&') };
 }
@@ -189,9 +198,16 @@ export function createHost() {
   const pathName = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
   const baseEnv = {
     ...Object.fromEntries(
-      PASSED.filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]]),
+      PASSED.filter((name) => process.env[name] !== undefined).map((name) => [
+        name,
+        process.env[name],
+      ]),
     ),
-    [pathName]: scriptSearchPath({ bash: BASH, first: [bin], base: withoutSbin(process.env[pathName] ?? '') }),
+    [pathName]: scriptSearchPath({
+      bash: BASH,
+      first: [bin],
+      base: withoutSbin(process.env[pathName] ?? ''),
+    }),
     FAKE_HOST_CTL: posix(ctl),
     HOSTNAME: HOST_MARKER,
   };
@@ -227,7 +243,9 @@ export function createHost() {
         .filter((n) => n !== undefined)
         .sort((a, b) => Number(a) - Number(b))
         .map((n) => {
-          const args = readFileSync(join(ctl, `curl-${n}.args`), 'utf8').split('\n').slice(0, -1);
+          const args = readFileSync(join(ctl, `curl-${n}.args`), 'utf8')
+            .split('\n')
+            .slice(0, -1);
           const stdinPath = join(ctl, `curl-${n}.stdin`);
           const stdin = existsSync(stdinPath) ? readFileSync(stdinPath, 'utf8') : '';
           return { args, stdin, ...requestOf(args, stdin) };

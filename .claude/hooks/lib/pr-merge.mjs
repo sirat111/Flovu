@@ -6,7 +6,14 @@
 import { readFileSync } from 'node:fs';
 import { decisionClaims } from './decisions.mjs';
 import { LOCAL_RULES, RULES_PATH, combineRules, highRiskReasons } from './high-risk.mjs';
-import { LOCAL_REVIEWERS, REVIEWERS_PATH, fileList, openReviews, readProofs, reviewText } from './reviews.mjs';
+import {
+  LOCAL_REVIEWERS,
+  REVIEWERS_PATH,
+  fileList,
+  openReviews,
+  readProofs,
+  reviewText,
+} from './reviews.mjs';
 
 /**
  * @import { Branch } from './branch.mjs'
@@ -46,7 +53,12 @@ export const GUARD_FILES = [
   '.claude/hooks/lib/reviews.mjs',
 ];
 // Beim Start gelesen: Wird der Ordner nachgezogen, während der Wächter wartet, läuft er trotzdem in der alten Fassung.
-const OWN = new Map(GUARD_FILES.map((path) => [path, readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')]));
+const OWN = new Map(
+  GUARD_FILES.map((path) => [
+    path,
+    readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8'),
+  ]),
+);
 const REQUIRED_GATES = ['merge-gate', 'e2e-gate'];
 
 const MINUTE = 60_000;
@@ -76,7 +88,11 @@ function latestChecks(rollup) {
     const known = latest.get(key);
     if (known && known.startedAt > startedAt) continue;
     const unfinished = item.status !== undefined && item.status !== 'COMPLETED';
-    latest.set(key, { name, startedAt, result: unfinished ? '' : (item.conclusion ?? item.state ?? '') });
+    latest.set(key, {
+      name,
+      startedAt,
+      result: unfinished ? '' : (item.conclusion ?? item.state ?? ''),
+    });
   }
   return [...latest.values()];
 }
@@ -117,7 +133,8 @@ export function decide(pr) {
 
 // `gh` am Anfang eines Befehls, auch nach `&&`, in `$(…)`, nach `$url =` oder Umgebungsvariablen.
 /** @param {string} sub */
-const ghCommand = (sub) => new RegExp(`(?:^|[\\n;&|(=])\\s*(?:\\w+=\\S*\\s+)*gh\\s+pr\\s+${sub}\\b[^\\n;&|]*`, 'i');
+const ghCommand = (sub) =>
+  new RegExp(`(?:^|[\\n;&|(=])\\s*(?:\\w+=\\S*\\s+)*gh\\s+pr\\s+${sub}\\b[^\\n;&|]*`, 'i');
 const CREATE = ghCommand('create');
 const READY = ghCommand('ready');
 
@@ -129,7 +146,8 @@ const READY = ghCommand('ready');
 export function pullRequestFromHook(input) {
   const command = String(input.tool_input?.command ?? '');
   const response = input.tool_response ?? {};
-  const output = typeof response === 'string' ? response : `${response.stdout ?? ''}\n${response.stderr ?? ''}`;
+  const output =
+    typeof response === 'string' ? response : `${response.stdout ?? ''}\n${response.stderr ?? ''}`;
   const create = CREATE.exec(command);
   const ready = create ? null : READY.exec(command);
   if (!create && !ready) return null;
@@ -140,7 +158,8 @@ export function pullRequestFromHook(input) {
   const numbers = [...new Set([...output.matchAll(pattern)].map((match) => Number(match[1])))];
   if (numbers.length === 1) return { number: numbers[0], created: Boolean(create) };
   if (numbers.length === 0) {
-    if (/\s--(?:help|dry-run|web|undo)\b/.test(/** @type {RegExpExecArray} */ (create ?? ready)[0])) return null;
+    if (/\s--(?:help|dry-run|web|undo)\b/.test(/** @type {RegExpExecArray} */ (create ?? ready)[0]))
+      return null;
     if (/https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/i.test(output)) return null;
   }
   return { unclear: true };
@@ -162,7 +181,12 @@ export function createGitHub(gh) {
    */
   const readText = async (path, ref) => {
     try {
-      const content = await gh('api', `repos/${REPO}/contents/${path}?ref=${ref}`, '--jq', '.content');
+      const content = await gh(
+        'api',
+        `repos/${REPO}/contents/${path}?ref=${ref}`,
+        '--jq',
+        '.content',
+      );
       return Buffer.from(content, 'base64').toString('utf8');
     } catch (error) {
       if (/HTTP 404/.test(error.message)) return null;
@@ -191,7 +215,13 @@ export function createGitHub(gh) {
       const jq =
         '.[] | {path: .filename, previous: .previous_filename, status: .status, changes: .changes, ' +
         'patch: (if (.filename | test("[.][cm]?[jt]sx?$")) then .patch else null end)} | @json';
-      const lines = await gh('api', '--paginate', `${api}/${number}/files?per_page=100`, '--jq', jq);
+      const lines = await gh(
+        'api',
+        '--paginate',
+        `${api}/${number}/files?per_page=100`,
+        '--jq',
+        jq,
+      );
       return lines
         .split('\n')
         .filter(Boolean)
@@ -210,14 +240,30 @@ export function createGitHub(gh) {
      */
     comments: async (number) => {
       const jq = '.[] | select(.author_association == "OWNER") | .body | @json';
-      const lines = await gh('api', '--paginate', `repos/${REPO}/issues/${number}/comments?per_page=100`, '--jq', jq);
-      return lines.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+      const lines = await gh(
+        'api',
+        '--paginate',
+        `repos/${REPO}/issues/${number}/comments?per_page=100`,
+        '--jq',
+        jq,
+      );
+      return lines
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
     },
     // Am Konto und daran erkannt, dass GitHub selbst den Commit erzeugt und signiert hat: Den Verfasser kann jeder setzen.
     /** @param {number | string} number */
     dependabotCommits: async (number) => {
-      const jq = '.[] | select(.author.login == "dependabot[bot]" and .committer.login == "web-flow" and .commit.verification.verified) | .sha';
-      const lines = await gh('api', '--paginate', `${api}/${number}/commits?per_page=100`, '--jq', jq);
+      const jq =
+        '.[] | select(.author.login == "dependabot[bot]" and .committer.login == "web-flow" and .commit.verification.verified) | .sha';
+      const lines = await gh(
+        'api',
+        '--paginate',
+        `${api}/${number}/commits?per_page=100`,
+        '--jq',
+        jq,
+      );
       return lines.split('\n').filter(Boolean);
     },
     /**
@@ -232,8 +278,14 @@ export function createGitHub(gh) {
      */
     manifest: async (ref, path) => {
       const { scripts = {}, ...rest } = (await readJson(path, ref)) ?? {};
-      const specs = Object.entries({ ...rest.dependencies, ...rest.devDependencies, ...rest.optionalDependencies });
-      const packages = specs.filter(([, spec]) => !spec.startsWith('workspace:')).map(([name]) => name);
+      const specs = Object.entries({
+        ...rest.dependencies,
+        ...rest.devDependencies,
+        ...rest.optionalDependencies,
+      });
+      const packages = specs
+        .filter(([, spec]) => !spec.startsWith('workspace:'))
+        .map(([name]) => name);
       return JSON.stringify({ scripts, packages: packages.toSorted() });
     },
     outdatedGuardFiles: async () => {
@@ -256,7 +308,14 @@ export function createGitHub(gh) {
      * @param {string} sha
      */
     update: (number, sha) =>
-      gh('api', '--method', 'PUT', `${api}/${number}/update-branch`, '-f', `expected_head_sha=${sha}`),
+      gh(
+        'api',
+        '--method',
+        'PUT',
+        `${api}/${number}/update-branch`,
+        '-f',
+        `expected_head_sha=${sha}`,
+      ),
   };
 }
 
@@ -280,7 +339,8 @@ async function highRisk(github, number, sha, rules) {
   const manifests = files.flatMap(({ path, previous }) => [path, previous]).filter(isManifest);
   const changedManifests = [];
   for (const path of new Set(manifests)) {
-    if ((await github.manifest('main', path)) !== (await github.manifest(sha, path))) changedManifests.push(path);
+    if ((await github.manifest('main', path)) !== (await github.manifest(sha, path)))
+      changedManifests.push(path);
   }
   const outdated = await github.outdatedGuardFiles();
   return [
@@ -314,14 +374,16 @@ async function holdOf({ github, branch, number, pr }) {
     reviewers: combineRules(LOCAL_REVIEWERS, await github.reviewersOnMain()),
     areas,
   });
-  if (reasons.length + decisions.length > 0) return { outcome: 'protected', reasons, decisions, reviews };
+  if (reasons.length + decisions.length > 0)
+    return { outcome: 'protected', reasons, decisions, reviews };
   return reviews.length > 0 ? { outcome: 'unreviewed', reasons, decisions, reviews } : null;
 }
 
 const MAX_QUOTES = 10;
 
 /** @param {number | string} number */
-export const startText = (number) => `neu starten (im Hintergrund): node .claude/hooks/pr-merge-guard.mjs ${number}`;
+export const startText = (number) =>
+  `neu starten (im Hintergrund): node .claude/hooks/pr-merge-guard.mjs ${number}`;
 /** @param {number | string} number */
 export const againText = (number) => `Danach den Wächter ${startText(number)}`;
 
@@ -339,7 +401,8 @@ export function heldText({ number, outcome, reasons, decisions, reviews }) {
   if (decisions.length > 0) {
     const quotes = decisions.slice(0, MAX_QUOTES).map(({ path, text }) => `- ${text} (${path})`);
     // Sehr lange Meldungen kürzt Claude Code, dann fehlte das Ende.
-    if (decisions.length > MAX_QUOTES) quotes.push(`- und ${decisions.length - MAX_QUOTES} weitere im Diff`);
+    if (decisions.length > MAX_QUOTES)
+      quotes.push(`- und ${decisions.length - MAX_QUOTES} weitere im Diff`);
     parts.push(
       `Hier gilt etwas als entschieden. Sirat jede Stelle wörtlich zeigen und fragen, ob sie stimmt:\n${quotes.join('\n')}\nStimmt etwas nicht: zurücknehmen und hochladen. ${againText(number)}`,
     );
@@ -347,13 +410,18 @@ export function heldText({ number, outcome, reasons, decisions, reviews }) {
   const highRiskChanges = reasons.filter(({ reason }) => reason !== STALE_GUARD);
   if (highRiskChanges.length > 0) {
     const byReason = [...Map.groupBy(highRiskChanges, ({ reason }) => reason)];
-    const list = byReason.map(([reason, entries]) => `${reason} (${fileList([...new Set(entries.map(({ path }) => path))])})`);
+    const list = byReason.map(
+      ([reason, entries]) =>
+        `${reason} (${fileList([...new Set(entries.map(({ path }) => path))])})`,
+    );
     parts.push(
       `Stufe „hoch“: ${list.join('; ')}. Sirat in Alltagssprache sagen, was sich dort ändert.`,
     );
   }
-  if (highRiskChanges.length < reasons.length) parts.push(`${STALE_GUARD}. Ihn aus einem Ordner auf aktuellem main ${startText(number)}`);
-  if (highRiskChanges.length + decisions.length > 0) parts.push('Bei seinem Ja mergt Sirat selbst.');
+  if (highRiskChanges.length < reasons.length)
+    parts.push(`${STALE_GUARD}. Ihn aus einem Ordner auf aktuellem main ${startText(number)}`);
+  if (highRiskChanges.length + decisions.length > 0)
+    parts.push('Bei seinem Ja mergt Sirat selbst.');
   return parts.join('\n');
 }
 
@@ -362,7 +430,14 @@ export function heldText({ number, outcome, reasons, decisions, reviews }) {
  * `branch` aus branch.mjs; gemergt wird nur genau der Commit, dessen Prüfungen grün waren.
  * @param {{ number: number, github: GitHub, branch: Branch, now: () => number, sleep: (ms: number) => Promise<unknown>, justCreated?: boolean }} options
  */
-export async function watchPullRequest({ number, github, branch, now, sleep, justCreated = false }) {
+export async function watchPullRequest({
+  number,
+  github,
+  branch,
+  now,
+  sleep,
+  justCreated = false,
+}) {
   const start = now();
   let updates = 0;
   /** @type {string | null} */
@@ -377,7 +452,8 @@ export async function watchPullRequest({ number, github, branch, now, sleep, jus
    * @param {WatchResult['outcome']} outcome
    * @param {object} [extra]
    */
-  const end = (outcome, extra = {}) => /** @type {WatchResult} */ ({ number, updates, outcome, ...extra });
+  const end = (outcome, extra = {}) =>
+    /** @type {WatchResult} */ ({ number, updates, outcome, ...extra });
 
   for (let first = true; now() - start < LIMITS.totalMs; first = false) {
     if (!first) await sleep(LIMITS.pollMs);

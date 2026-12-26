@@ -544,7 +544,10 @@ describe('findMissingMigrations', () => {
   });
 
   it('does not count a file of the same name in another folder', () => {
-    const elsewhere = [`/app/packages/db/0001_old_kulan_gath.sql`, `${dir}/meta/0001_old_kulan_gath.sql`];
+    const elsewhere = [
+      `/app/packages/db/0001_old_kulan_gath.sql`,
+      `${dir}/meta/0001_old_kulan_gath.sql`,
+    ];
     expect(findMissingMigrations([complete[0], ...elsewhere], journal)).toEqual([
       '0001_old_kulan_gath',
     ]);
@@ -799,7 +802,9 @@ describe('baseImageFromDockerfile', () => {
 
   it('reads the Dockerfile of this repository', () => {
     const text = readFileSync(join(root, 'Dockerfile'), 'utf8');
-    expect(baseImageFromDockerfile(text)).toMatch(/^node:24\.[\d.]+-bookworm-slim@sha256:[0-9a-f]{64}$/);
+    expect(baseImageFromDockerfile(text)).toMatch(
+      /^node:24\.[\d.]+-bookworm-slim@sha256:[0-9a-f]{64}$/,
+    );
   });
 });
 

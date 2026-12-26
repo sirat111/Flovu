@@ -10,7 +10,13 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { PACKAGES_DIR, baseStatus, isPackageFile, parseWorkPackage, tableRows } from './work-packages.mjs';
+import {
+  PACKAGES_DIR,
+  baseStatus,
+  isPackageFile,
+  parseWorkPackage,
+  tableRows,
+} from './work-packages.mjs';
 
 const README = `${PACKAGES_DIR}/README.md`;
 
@@ -67,14 +73,16 @@ function setHeader(text, field, from, to) {
 function corrections(row, current) {
   const found = [];
   if (row.status !== current.status) {
-    const isAddition = row.status.startsWith(`${current.status} (`) && baseStatus(row.status) === current.status;
+    const isAddition =
+      row.status.startsWith(`${current.status} (`) && baseStatus(row.status) === current.status;
     found.push({ field: 'Status', from: isAddition ? current.status : '', to: row.status });
   }
   if (row.rank !== current.rank) {
     const areNumbers = [row.rank, current.rank].every((rank) => /^\d/.test(rank));
     found.push({ field: 'Rang', from: areNumbers ? current.rank : '', to: row.rank });
   }
-  if (row.changed > current.changed) found.push({ field: 'Zuletzt geändert', from: current.changed, to: row.changed });
+  if (row.changed > current.changed)
+    found.push({ field: 'Zuletzt geändert', from: current.changed, to: row.changed });
   return found;
 }
 
@@ -84,7 +92,9 @@ export function convertTable(readme, files) {
   const rows = tableRows(readme).map(parseRow);
   if (rows.length === 0) return undefined;
 
-  const packages = new Map([...files].map(([file, text]) => [parseWorkPackage(file, text).id, { file, text }]));
+  const packages = new Map(
+    [...files].map(([file, text]) => [parseWorkPackage(file, text).id, { file, text }]),
+  );
   const lost = rows.filter((row) => !packages.has(row.id)).map((row) => row.id);
   if (lost.length > 0) throw new Error(`Zeilen ohne AP-Datei, nichts geändert: ${lost.join(', ')}`);
 
@@ -97,7 +107,8 @@ export function convertTable(readme, files) {
     let next = text;
     for (const { field, from, to } of corrections(row, current)) {
       const changed = setHeader(next, field, from, to);
-      if (changed === undefined) missing.push(`${row.id}: ${field} in der Tabelle „${to}“, in der Datei anders`);
+      if (changed === undefined)
+        missing.push(`${row.id}: ${field} in der Tabelle „${to}“, in der Datei anders`);
       else {
         taken.push(`${row.id}: ${field} „${from}“ → „${to}“`);
         next = changed;
@@ -115,7 +126,10 @@ export function convertTable(readme, files) {
     };
     for (const [key, label] of COLUMNS) {
       const unknown = words(row[key]).filter((word, index) => !isKnown(key, word, index));
-      if (unknown.length > 0) missing.push(`${row.id}: ${label} „${row[key]}“, in der Datei anders oder nicht: ${unknown.join(', ')}`);
+      if (unknown.length > 0)
+        missing.push(
+          `${row.id}: ${label} „${row[key]}“, in der Datei anders oder nicht: ${unknown.join(', ')}`,
+        );
     }
     if (next !== text) changedFiles.set(file, next);
   }
@@ -124,7 +138,10 @@ export function convertTable(readme, files) {
 
 function readmeAt(root, ref) {
   if (ref === undefined) return readFileSync(join(root, README), 'utf8');
-  const result = spawnSync('git', ['show', '--end-of-options', `${ref}:${README}`], { cwd: root, encoding: 'utf8' });
+  const result = spawnSync('git', ['show', '--end-of-options', `${ref}:${README}`], {
+    cwd: root,
+    encoding: 'utf8',
+  });
   if (result.status !== 0) throw new Error(`git show ${ref}:${README}: ${result.stderr.trim()}`);
   return result.stdout;
 }
@@ -146,7 +163,8 @@ function main(args, root) {
   }
   for (const [file, text] of result.changedFiles) writeFileSync(join(dir, file), text);
   writeFileSync(join(root, README), result.readme);
-  const list = (title, lines) => process.stdout.write(`${[`${title}: ${lines.length}`, ...lines].join('\n')}\n\n`);
+  const list = (title, lines) =>
+    process.stdout.write(`${[`${title}: ${lines.length}`, ...lines].join('\n')}\n\n`);
   list('Nur in der Tabelle, bitte ansehen', result.missing);
   list('In die AP-Dateien übernommen', result.taken);
   process.stdout.write('README ohne Tabelle geschrieben.\n');

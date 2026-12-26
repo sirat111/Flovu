@@ -335,9 +335,7 @@ describe('Image-Pins', () => {
   });
 
   it('nimmt kein PostGIS-Image ohne Digest an', () => {
-    expect(
-      postgisImageFromDockerfile('FROM postgis/postgis:99-9.9 AS backup\n'),
-    ).toBeUndefined();
+    expect(postgisImageFromDockerfile('FROM postgis/postgis:99-9.9 AS backup\n')).toBeUndefined();
     expect(postgisImageFromDockerfile('FROM scratch\n')).toBeUndefined();
     const other = `FROM node:99.9.9@sha256:${'d'.repeat(64)} AS backup\n`;
     expect(postgisImageFromDockerfile(other)).toBeUndefined();
@@ -635,9 +633,7 @@ describe('composeFindings: Netze', () => {
   });
 
   it('nimmt eine feste Adresse am Rand des frei vergebenen Bereichs genau', () => {
-    expect(changed((c) => (c.networks.edge.ipam.config[0].ip_range = '10.157.1.4/30'))).toEqual(
-      [],
-    );
+    expect(changed((c) => (c.networks.edge.ipam.config[0].ip_range = '10.157.1.4/30'))).toEqual([]);
     expectOnly(
       changed((c) => (c.networks.edge.ipam.config[0].ip_range = '10.157.1.0/30')),
       NAME.edge,
@@ -1251,9 +1247,17 @@ describe('composeFindings: Dienst zum Öffnen einer Sicherung', () => {
   const open = (mutate) => changed((c) => mutate(c.services['backup-open']));
 
   it('meldet ihn ohne abgeschaltetes Protokoll', () => {
-    expectOnly(open((s) => delete s.logging), NAME['backup-open'], 'logging');
+    expectOnly(
+      open((s) => delete s.logging),
+      NAME['backup-open'],
+      'logging',
+    );
     for (const driver of ['json-file', 'journald', 'local', 'syslog']) {
-      expectOnly(open((s) => (s.logging = { driver })), NAME['backup-open'], 'logging');
+      expectOnly(
+        open((s) => (s.logging = { driver })),
+        NAME['backup-open'],
+        'logging',
+      );
     }
     expectOnly(
       open((s) => (s.logging = { driver: 'none', options: { tag: 'x' } })),
@@ -1263,16 +1267,36 @@ describe('composeFindings: Dienst zum Öffnen einer Sicherung', () => {
   });
 
   it('meldet ihn mit Netz: ohne network_mode, mit einem anderen und in einem Netz der Aufstellung', () => {
-    expectOnly(open((s) => delete s.network_mode), NAME['backup-open'], 'network_mode');
+    expectOnly(
+      open((s) => delete s.network_mode),
+      NAME['backup-open'],
+      'network_mode',
+    );
     for (const mode of ['bridge', 'host', 'service:backup']) {
-      expectOnly(open((s) => (s.network_mode = mode)), NAME['backup-open'], 'network_mode');
+      expectOnly(
+        open((s) => (s.network_mode = mode)),
+        NAME['backup-open'],
+        'network_mode',
+      );
     }
-    expectOnly(open((s) => (s.networks = { backup: null })), NAME['backup-open'], NAME.backup);
+    expectOnly(
+      open((s) => (s.networks = { backup: null })),
+      NAME['backup-open'],
+      NAME.backup,
+    );
   });
 
   it('meldet ihn ohne Profil (liefe sonst bei jedem `up` mit) und mit Neustart-Regel', () => {
-    expectOnly(open((s) => delete s.profiles), NAME['backup-open'], 'profil');
-    expectOnly(open((s) => (s.restart = 'unless-stopped')), NAME['backup-open'], 'restart');
+    expectOnly(
+      open((s) => delete s.profiles),
+      NAME['backup-open'],
+      'profil',
+    );
+    expectOnly(
+      open((s) => (s.restart = 'unless-stopped')),
+      NAME['backup-open'],
+      'restart',
+    );
   });
 
   it('meldet jede Einstellung außer dem Ordner: Öffnen braucht keinen Zugang', () => {
@@ -1283,23 +1307,43 @@ describe('composeFindings: Dienst zum Öffnen einer Sicherung', () => {
       'PGPASSWORD',
       'FLOVU_OPERATOR_TOTP_KEY',
     ]) {
-      expectOnly(open((s) => (s.environment[name] = '')), NAME['backup-open'], name);
+      expectOnly(
+        open((s) => (s.environment[name] = '')),
+        NAME['backup-open'],
+        name,
+      );
     }
   });
 
   it('meldet einen beschreibbaren, einen fremden und einen fehlenden Sicherungsordner', () => {
-    expectOnly(open((s) => delete s.volumes[0].read_only), NAME['backup-open'], 'lesend');
+    expectOnly(
+      open((s) => delete s.volumes[0].read_only),
+      NAME['backup-open'],
+      'lesend',
+    );
     expectOnly(
       open((s) => (s.volumes = [{ ...named('pgdata', '/backups'), read_only: true }])),
       NAME['backup-open'],
       'backup-spool',
     );
-    expectOnly(open((s) => delete s.volumes), NAME['backup-open'], 'backup-spool');
+    expectOnly(
+      open((s) => delete s.volumes),
+      NAME['backup-open'],
+      'backup-spool',
+    );
   });
 
   it('meldet ein Einbinden an anderer Stelle: Der Befehl läse einen leeren Ordner', () => {
-    expectOnly(open((s) => (s.volumes[0].target = '/anderswo')), NAME['backup-open'], 'FLOVU_BACKUP_DIR');
-    expectOnly(open((s) => delete s.environment.FLOVU_BACKUP_DIR), NAME['backup-open'], 'FLOVU_BACKUP_DIR');
+    expectOnly(
+      open((s) => (s.volumes[0].target = '/anderswo')),
+      NAME['backup-open'],
+      'FLOVU_BACKUP_DIR',
+    );
+    expectOnly(
+      open((s) => delete s.environment.FLOVU_BACKUP_DIR),
+      NAME['backup-open'],
+      'FLOVU_BACKUP_DIR',
+    );
   });
 
   // Daran erkennt das Programm den Dienst des Zeitplans und lehnt dort das Öffnen ab.
@@ -1342,14 +1386,20 @@ function sourceCompose(services) {
     ...Object.entries(services).flatMap(([name, { envFile, environment = [] }]) => [
       `  ${name}:`,
       '    <<: *hardening',
-      ...(envFile === undefined ? [] : [`    env_file: \${FLOVU_SECRETS_DIR:?FLOVU_SECRETS_DIR fehlt}/${envFile}`]),
-      ...(environment.length === 0 ? [] : ['    environment:', ...environment.map((line) => `      ${line}`)]),
+      ...(envFile === undefined
+        ? []
+        : [`    env_file: \${FLOVU_SECRETS_DIR:?FLOVU_SECRETS_DIR fehlt}/${envFile}`]),
+      ...(environment.length === 0
+        ? []
+        : ['    environment:', ...environment.map((line) => `      ${line}`)]),
     ]),
     '',
   ].join('\n');
 }
 const ALL_SERVICES = {
-  proxy: { environment: ['FLOVU_OPERATOR_HOST: ${FLOVU_OPERATOR_HOST:?FLOVU_OPERATOR_HOST fehlt}'] },
+  proxy: {
+    environment: ['FLOVU_OPERATOR_HOST: ${FLOVU_OPERATOR_HOST:?FLOVU_OPERATOR_HOST fehlt}'],
+  },
   app: { envFile: 'app.env', environment: ['FLOVU_OPERATOR_USER: fluvo_operator'] },
   db: { envFile: 'db.env' },
   backup: { envFile: 'backup.env' },
@@ -1402,7 +1452,11 @@ describe('composeSourceEnvFindings: Umgebung je Dienst ohne Docker', () => {
 
   it('meldet eine Umgebungsdatei, die es unter secrets.example nicht gibt, und einen fehlenden Dienst', () => {
     const unknown = { ...ALL_SERVICES, ops: { ...ALL_SERVICES.ops, envFile: 'fremd.env' } };
-    expectOnly(composeSourceEnvFindings(sourceCompose(unknown), SECRET_EXAMPLES), NAME.ops, 'fremd\\.env');
+    expectOnly(
+      composeSourceEnvFindings(sourceCompose(unknown), SECRET_EXAMPLES),
+      NAME.ops,
+      'fremd\\.env',
+    );
     const { ops: _dropped, ...withoutOps } = ALL_SERVICES;
     expectOnly(composeSourceEnvFindings(sourceCompose(withoutOps), SECRET_EXAMPLES), NAME.ops);
   });
@@ -1410,7 +1464,10 @@ describe('composeSourceEnvFindings: Umgebung je Dienst ohne Docker', () => {
   it('nennt im Befund nie einen Wert', () => {
     const services = {
       ...ALL_SERVICES,
-      ops: { ...ALL_SERVICES.ops, environment: ['FLOVU_OPERATOR_TOTP_KEY: erfunden-schluessel-31'] },
+      ops: {
+        ...ALL_SERVICES.ops,
+        environment: ['FLOVU_OPERATOR_TOTP_KEY: erfunden-schluessel-31'],
+      },
     };
     const findings = composeSourceEnvFindings(sourceCompose(services), SECRET_EXAMPLES);
     expect(findings.join('\n')).not.toContain('erfunden-schluessel-31');

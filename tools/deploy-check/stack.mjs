@@ -241,16 +241,16 @@ function serverCopy() {
   const settings = join(state.serverDir, 'proxy', 'traefik.yml');
   const parts = readFileSync(settings, 'utf8').split(/^ {4}acme:\r?\n/m);
   if (parts.length !== 2) fail('proxy/traefik.yml: Zertifikatsstelle nicht genau einmal gefunden');
-  const stub = [
-    `      caServer: ${CA.directory}`,
-    `      caCertificates: [/acme/${CA.trusted}]`,
-  ];
+  const stub = [`      caServer: ${CA.directory}`, `      caCertificates: [/acme/${CA.trusted}]`];
   writeFileSync(settings, parts.join(['    acme:', ...stub, ''].join('\n')));
   // Der Türsteher läuft nicht als Besitzer der Kopie.
   chmodSync(settings, 0o644);
   // Der Attrappe traut im Container auch wget, wie auf einem Server der echten Zertifikatsstelle.
-  const environment = readFileSync(state.composeFile, 'utf8').split(/^(?= {6}FLOVU_HSTS_SECONDS:)/m);
-  if (environment.length !== 2) fail('compose.yml: Umgebung des Türstehers nicht genau einmal gefunden');
+  const environment = readFileSync(state.composeFile, 'utf8').split(
+    /^(?= {6}FLOVU_HSTS_SECONDS:)/m,
+  );
+  if (environment.length !== 2)
+    fail('compose.yml: Umgebung des Türstehers nicht genau einmal gefunden');
   writeFileSync(state.composeFile, environment.join(`      SSL_CERT_FILE: /acme/${CA.trusted}\n`));
   const dynamic = join(state.serverDir, 'proxy', 'dynamic');
   for (const file of readdirSync(dynamic)) chmodSync(join(dynamic, file), 0o644);
@@ -270,9 +270,7 @@ async function setUp() {
   const secrets = throwawaySecrets(randomBytes);
   const totpKey = throwawayTotpKey(randomBytes);
   secretValues = { ...secrets, totpKey };
-  for (const [file, text] of Object.entries(
-    secretFiles(secrets, await ageRecipient(), totpKey),
-  )) {
+  for (const [file, text] of Object.entries(secretFiles(secrets, await ageRecipient(), totpKey))) {
     writeFileSync(join(secretsDir, file), text, { mode: 0o600 });
   }
 
@@ -443,7 +441,9 @@ async function throughProxy(release, path) {
 async function servedVersion(release) {
   const index = await throughProxy(release, '/');
   if (index === undefined) return undefined;
-  const scripts = [...index.matchAll(/<script[^>]*\bsrc="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1]);
+  const scripts = [...index.matchAll(/<script[^>]*\bsrc="(\/assets\/[^"]+\.js)"/g)].map(
+    (m) => m[1],
+  );
   for (const path of scripts) {
     const bundle = (await throughProxy(release, path)) ?? '';
     const found = Object.entries(VERSIONS).find(([, version]) => bundle.includes(version));
@@ -457,10 +457,12 @@ async function runningFindings(expected, release) {
   const health = await throughProxy(release, '/api/health');
   if (health === undefined) findings.push('/api/health durch den Türsteher: keine Antwort 200');
   const served = await servedVersion(release);
-  if (served !== expected) findings.push(`ausgeliefert wird Fassung ${served ?? 'keine'}, erwartet ${expected}`);
+  if (served !== expected)
+    findings.push(`ausgeliefert wird Fassung ${served ?? 'keine'}, erwartet ${expected}`);
   const id = (await compose(release, ['ps', '-q', 'app'])).stdout.trim().split('\n')[0] ?? '';
   const image = id === '' ? '' : (await run(['inspect', '-f', '{{.Image}}', id])).stdout.trim();
-  if (image === '' || !state.images[expected].endsWith(`@${image}`)) findings.push(`Container app läuft nicht mit dem Image von ${expected}`);
+  if (image === '' || !state.images[expected].endsWith(`@${image}`))
+    findings.push(`Container app läuft nicht mit dem Image von ${expected}`);
   return findings;
 }
 
@@ -509,11 +511,7 @@ const authorityRefuses = (on) =>
 // --- Ablauf ----------------------------------------------------------------------------------------
 
 async function checkTemporaryCertificate() {
-  return scriptFindings(
-    'temporary-certificate create',
-    await temporaryCertificate('create'),
-    true,
-  );
+  return scriptFindings('temporary-certificate create', await temporaryCertificate('create'), true);
 }
 
 // Der Türsteher fragt für einen Namen nur an, wenn er kein Zertifikat dafür hat. Erst nach dem ersten Deployment prüfbar:
@@ -523,10 +521,14 @@ async function checkNoRequestYet() {
   const findings = [];
   const log = await compose('A', ['logs', '--no-color', 'proxy']);
   if (/acme/i.test(`${log.stdout}${log.stderr}`)) {
-    findings.push('Türsteher versuchte mit Wegwerf-Zertifikat ein echtes zu holen (sein Protokoll)');
+    findings.push(
+      'Türsteher versuchte mit Wegwerf-Zertifikat ein echtes zu holen (sein Protokoll)',
+    );
   }
   await startCertificateAuthority();
-  findings.push(...scriptFindings('recreate-proxy mit Wegwerf-Zertifikat', await recreateProxy(), true));
+  findings.push(
+    ...scriptFindings('recreate-proxy mit Wegwerf-Zertifikat', await recreateProxy(), true),
+  );
   await pause(5000);
   for (const name of [PUBLIC_HOST, OPERATOR_HOST]) {
     if ((await shownCertificate(name)).issuer !== THROWAWAY_ISSUER) {
@@ -537,20 +539,28 @@ async function checkNoRequestYet() {
     findings.push('Türsteher bestellte trotz Wegwerf-Zertifikat ein echtes');
   }
   const again = await temporaryCertificate('create');
-  findings.push(...scriptFindings('temporary-certificate create neben laufender Fassung', again, false));
+  findings.push(
+    ...scriptFindings('temporary-certificate create neben laufender Fassung', again, false),
+  );
   return findings;
 }
 
 async function checkAddressElsewhere() {
   await authorityRefuses(true);
   const result = await temporaryCertificate('remove', { FLOVU_DEPLOY_WAIT_SECONDS: '15' });
-  const findings = scriptFindings('temporary-certificate remove (Adresse zeigt woanders hin)', result, false);
-  if (!/Kein echtes Zertifikat/.test(result.output)) findings.push('Meldung nennt das fehlende Zertifikat nicht');
+  const findings = scriptFindings(
+    'temporary-certificate remove (Adresse zeigt woanders hin)',
+    result,
+    false,
+  );
+  if (!/Kein echtes Zertifikat/.test(result.output))
+    findings.push('Meldung nennt das fehlende Zertifikat nicht');
   if (!(await authorityLog()).includes(`abgelehnt ${PUBLIC_HOST}`)) {
     findings.push('Türsteher fragte die Zertifikatsstelle nicht an');
   }
   // Ohne passendes Zertifikat nimmt er keine Verbindung an, auch nicht mit einem eigenen.
-  if ((await shownCertificate(PUBLIC_HOST)).answered) findings.push('Türsteher antwortet ohne echtes Zertifikat');
+  if ((await shownCertificate(PUBLIC_HOST)).answered)
+    findings.push('Türsteher antwortet ohne echtes Zertifikat');
   return findings;
 }
 
@@ -565,8 +575,13 @@ async function checkSubstituteCertificate() {
   writeFileSync(routes, loose);
   const result = await temporaryCertificate('remove', { FLOVU_DEPLOY_WAIT_SECONDS: '15' });
   writeFileSync(routes, strict);
-  const findings = scriptFindings('temporary-certificate remove (Ersatz-Zertifikat)', result, false);
-  if (!/Kein echtes Zertifikat/.test(result.output)) findings.push('Meldung nennt das fehlende Zertifikat nicht');
+  const findings = scriptFindings(
+    'temporary-certificate remove (Ersatz-Zertifikat)',
+    result,
+    false,
+  );
+  if (!/Kein echtes Zertifikat/.test(result.output))
+    findings.push('Meldung nennt das fehlende Zertifikat nicht');
   if ((await shownCertificate(PUBLIC_HOST)).issuer !== SUBSTITUTE_ISSUER) {
     findings.push('Türsteher zeigt kein Ersatz-Zertifikat; der Schritt prüft so nichts');
   }
@@ -579,18 +594,28 @@ async function checkSubstituteCertificate() {
 // Kein Warten beim Restaurant-Namen: Meldet das Skript Erfolg, muss sein Zertifikat schon da sein.
 async function checkRealCertificate() {
   await authorityRefuses(false);
-  const findings = scriptFindings('temporary-certificate remove', await temporaryCertificate('remove'), true);
+  const findings = scriptFindings(
+    'temporary-certificate remove',
+    await temporaryCertificate('remove'),
+    true,
+  );
   if (!(await shownCertificate(PUBLIC_HOST)).trusted) {
     findings.push('Restaurant-Name: kein Zertifikat der Zertifikatsstelle');
   }
-  await waitFor('Betreiber-Name: kein Zertifikat der Zertifikatsstelle', async () =>
-    (await shownCertificate(OPERATOR_HOST)).trusted,
+  await waitFor(
+    'Betreiber-Name: kein Zertifikat der Zertifikatsstelle',
+    async () => (await shownCertificate(OPERATOR_HOST)).trusted,
   );
   // Hier zählt die Liste der Probe; auf einem Server die im Image. Fehlte sie dort, bemerkte es erst der Ernstfall.
-  const list = await compose('A', ['exec', '-T', 'proxy', 'grep', '-q', 'BEGIN CERTIFICATE', '/etc/ssl/cert.pem'], {
-    allowFail: true,
-  });
-  if (list.code !== 0) findings.push('Image des Türstehers ohne Liste vertrauter Zertifikatsstellen');
+  const list = await compose(
+    'A',
+    ['exec', '-T', 'proxy', 'grep', '-q', 'BEGIN CERTIFICATE', '/etc/ssl/cert.pem'],
+    {
+      allowFail: true,
+    },
+  );
+  if (list.code !== 0)
+    findings.push('Image des Türstehers ohne Liste vertrauter Zertifikatsstellen');
   findings.push(...(await runningFindings('A', 'A')));
   return findings;
 }
@@ -600,7 +625,8 @@ async function checkCertificateKept() {
   const findings = [];
   const issued = (await authorityLog()).filter((line) => line.startsWith('ausgestellt'));
   for (const name of [PUBLIC_HOST, OPERATOR_HOST]) {
-    if (!(await shownCertificate(name)).trusted) findings.push(`${name}: echtes Zertifikat verloren`);
+    if (!(await shownCertificate(name)).trusted)
+      findings.push(`${name}: echtes Zertifikat verloren`);
     const count = issued.filter((line) => line === `ausgestellt ${name}`).length;
     if (count !== 1) findings.push(`${name}: ${count} Zertifikate ausgestellt, erwartet 1`);
   }
@@ -615,10 +641,12 @@ async function checkFirstDeploy() {
     findings.push('Sicherung meldete beim ersten Deployment nicht „Datenbank noch ohne Umbau“');
   }
   if (!releaseIs('A', 'release.env')) findings.push('release.env ist nicht A');
-  if (stateFile('release.previous.env') !== undefined) findings.push('release.previous.env nach dem ersten Deployment');
+  if (stateFile('release.previous.env') !== undefined)
+    findings.push('release.previous.env nach dem ersten Deployment');
   const [line] = logLines();
   const migrations = Number(/migrations=(\d+)/.exec(line ?? '')?.[1] ?? '0');
-  if (logLines().length !== 1 || !/ deploy ok /.test(line ?? '')) findings.push('deploy.log: keine Zeile „deploy ok“');
+  if (logLines().length !== 1 || !/ deploy ok /.test(line ?? ''))
+    findings.push('deploy.log: keine Zeile „deploy ok“');
   if (migrations === 0) findings.push('erstes Deployment ohne angewandte Migration');
   findings.push(...(await runningFindings('A', 'A')));
   return findings;
@@ -636,10 +664,13 @@ async function checkSecondDeploy() {
 async function checkBrokenDeploy() {
   const result = await deploy('C');
   const findings = scriptFindings('deploy C', result, false);
-  if (!/\b\d+ Migration/.test(result.output)) findings.push('Meldung nennt keine Zahl angewandter Migrationen');
+  if (!/\b\d+ Migration/.test(result.output))
+    findings.push('Meldung nennt keine Zahl angewandter Migrationen');
   if (!releaseIs('B', 'release.env')) findings.push('release.env ist nicht mehr B');
-  if (!releaseIs('A', 'release.previous.env')) findings.push('release.previous.env ist nicht mehr A');
-  if (!/ deploy fehler /.test(logLines().at(-1) ?? '')) findings.push('deploy.log: keine Zeile „deploy fehler“');
+  if (!releaseIs('A', 'release.previous.env'))
+    findings.push('release.previous.env ist nicht mehr A');
+  if (!/ deploy fehler /.test(logLines().at(-1) ?? ''))
+    findings.push('deploy.log: keine Zeile „deploy fehler“');
   findings.push(...(await runningFindings('B', 'B')));
   return findings;
 }
@@ -655,15 +686,20 @@ async function checkRollback() {
   const findings = scriptFindings('rollback', result, true);
   const warned = /Datenbank bleibt umgebaut/.test(result.output);
   if (warned !== sinceA > 0) {
-    findings.push(`Warnung zur umgebauten Datenbank ${warned ? 'ohne' : 'trotz'} Migrationen seit A (${sinceA})`);
+    findings.push(
+      `Warnung zur umgebauten Datenbank ${warned ? 'ohne' : 'trotz'} Migrationen seit A (${sinceA})`,
+    );
   }
   if (sinceA > 0 && !new RegExp(`\\b${sinceA} Migration`).test(result.output)) {
     findings.push('Warnung nennt die Zahl der Migrationen nicht');
   }
-  console.log(`info   seit A ${sinceA} Migration(en) angewandt, Warnung ${warned ? 'erschienen' : 'nicht erschienen'}`);
+  console.log(
+    `info   seit A ${sinceA} Migration(en) angewandt, Warnung ${warned ? 'erschienen' : 'nicht erschienen'}`,
+  );
   if (!releaseIs('A', 'release.env')) findings.push('release.env ist nicht A');
   if (!releaseIs('B', 'release.previous.env')) findings.push('release.previous.env ist nicht B');
-  if (!/ rollback ok /.test(logLines().at(-1) ?? '')) findings.push('deploy.log: keine Zeile „rollback ok“');
+  if (!/ rollback ok /.test(logLines().at(-1) ?? ''))
+    findings.push('deploy.log: keine Zeile „rollback ok“');
   findings.push(...(await runningFindings('A', 'A')));
   return findings;
 }
@@ -683,10 +719,14 @@ async function checkLegacyName() {
   }
   const findings = scriptFindings('deploy mit altem Namen', result, false);
   if (!result.output.includes(legacyName)) findings.push('Meldung nennt den alten Namen nicht');
-  if (stateFile('release.env') !== before.current || stateFile('release.previous.env') !== before.previous) {
+  if (
+    stateFile('release.env') !== before.current ||
+    stateFile('release.previous.env') !== before.previous
+  ) {
     findings.push('Zustandsdateien geändert');
   }
-  if (logLines().length !== linesBefore) findings.push('deploy.log geändert, obwohl vor jedem Schritt abgebrochen');
+  if (logLines().length !== linesBefore)
+    findings.push('deploy.log geändert, obwohl vor jedem Schritt abgebrochen');
   findings.push(...(await runningFindings('A', 'A')));
   return findings;
 }
@@ -722,7 +762,8 @@ async function proxyContainer() {
 // FLOVU_OPERATOR_ALLOW in der Umgebung des laufenden Türstehers; die übrigen Einträge bleiben ungezeigt.
 async function carriedAllow(id) {
   if (id === '') return undefined;
-  const env = (await run(['inspect', '-f', '{{range .Config.Env}}{{println .}}{{end}}', id])).stdout;
+  const env = (await run(['inspect', '-f', '{{range .Config.Env}}{{println .}}{{end}}', id]))
+    .stdout;
   const line = env.split('\n').find((entry) => entry.startsWith('FLOVU_OPERATOR_ALLOW='));
   return line?.slice(line.indexOf('=') + 1).replace(/\r$/, '');
 }
@@ -752,7 +793,8 @@ async function checkAllowReadByCompose() {
     if (resolved === ALLOW_NARROW) {
       console.log(`info   ${form.label}: Compose liest die Zeile wie das Skript`);
       findings.push(...scriptFindings(label, result, true));
-      if ((await carriedAllow(after)) !== ALLOW_NARROW) findings.push(`${label}: Türsteher trägt nicht den engen Wert`);
+      if ((await carriedAllow(after)) !== ALLOW_NARROW)
+        findings.push(`${label}: Türsteher trägt nicht den engen Wert`);
       findings.push(...scriptFindings('recreate-proxy ohne Zeile', await recreateProxy(), true));
       if ((await carriedAllow(await proxyContainer())) !== ALLOW_DEFAULT) {
         findings.push('recreate-proxy ohne Zeile: Türsteher trägt nicht die Vorgabe');
@@ -767,7 +809,9 @@ async function checkAllowReadByCompose() {
       }
       if (after !== before) findings.push(`${label}: Türsteher trotz Abbruch neu erstellt`);
     } else {
-      findings.push(`${form.label}: Compose gäbe dem Türsteher weder den engen Wert noch die Vorgabe`);
+      findings.push(
+        `${form.label}: Compose gäbe dem Türsteher weder den engen Wert noch die Vorgabe`,
+      );
     }
   }
   findings.push(...(await runningFindings('A', 'A')));
@@ -776,21 +820,35 @@ async function checkAllowReadByCompose() {
 
 // Die Zeile, mit der deploy.sh und rollback.sh nach Erfolg enden: Zeit und Images wie in der letzten Zeile von deploy.log.
 function expectedStateLine(kind) {
-  const match = /^(\S+) (deploy|rollback) ok app=(\S+) ops=(\S+) backup=(\S+) /.exec(logLines().at(-1) ?? '');
+  const match = /^(\S+) (deploy|rollback) ok app=(\S+) ops=(\S+) backup=(\S+) /.exec(
+    logLines().at(-1) ?? '',
+  );
   if (match === null) return undefined;
   return `Stand: ${kind} ${match[1]} app=${match[3]} ops=${match[4]} backup=${match[5]}`;
 }
-const lastLine = (output) => output.split(/\r?\n/).filter((line) => line !== '').at(-1);
+const lastLine = (output) =>
+  output
+    .split(/\r?\n/)
+    .filter((line) => line !== '')
+    .at(-1);
 
 // Ein Image auf dem Rechner, nach Name mit Digest.
 async function imagePresent(ref) {
-  return (await run(['image', 'inspect', '--format', '{{.Id}}', ref], { allowFail: true })).code === 0;
+  return (
+    (await run(['image', 'inspect', '--format', '{{.Id}}', ref], { allowFail: true })).code === 0
+  );
 }
 
 // Fremde Images der Aufstellung (Datenbank, Türsteher), wörtlich aus compose.yml.
 function foreignImages() {
   const text = readFileSync(state.composeFile, 'utf8');
-  return [...new Set([...text.matchAll(/^\s*image: ([a-z0-9./_-]+:[^@\s]+@sha256:[0-9a-f]{64})\s*$/gm)].map((m) => m[1]))];
+  return [
+    ...new Set(
+      [...text.matchAll(/^\s*image: ([a-z0-9./_-]+:[^@\s]+@sha256:[0-9a-f]{64})\s*$/gm)].map(
+        (m) => m[1],
+      ),
+    ),
+  ];
 }
 
 // Hält das Programm von B in einem angehaltenen Container fest; deploy.sh darf es dann nicht entfernen.
@@ -798,10 +856,12 @@ const HOLDER = `${project}-haelt-b`;
 
 async function appRunsWith(name, release) {
   const findings = [];
-  if ((await throughProxy(release, '/api/health')) === undefined) findings.push('/api/health durch den Türsteher: keine Antwort 200');
+  if ((await throughProxy(release, '/api/health')) === undefined)
+    findings.push('/api/health durch den Türsteher: keine Antwort 200');
   const id = (await compose(release, ['ps', '-q', 'app'])).stdout.trim().split('\n')[0] ?? '';
   const image = id === '' ? '' : (await run(['inspect', '-f', '{{.Image}}', id])).stdout.trim();
-  if (image === '' || !state.images[name].endsWith(`@${image}`)) findings.push(`Container app läuft nicht mit dem Image von ${name}`);
+  if (image === '' || !state.images[name].endsWith(`@${image}`))
+    findings.push(`Container app läuft nicht mit dem Image von ${name}`);
   return findings;
 }
 
@@ -812,12 +872,15 @@ async function appRunsWith(name, release) {
 async function checkCleanup() {
   const findings = [];
   const foreign = foreignImages();
-  if (foreign.length !== 2) findings.push(`compose.yml: ${foreign.length} fremde Images gefunden, erwartet 2`);
+  if (foreign.length !== 2)
+    findings.push(`compose.yml: ${foreign.length} fremde Images gefunden, erwartet 2`);
 
   const d = await deploy('D');
   findings.push(...scriptFindings('deploy D', d, true));
-  if (!/Aufräumen: keine alten Fassungen/.test(d.output)) findings.push('deploy D: Aufräumen meldet nicht „keine alten Fassungen“');
-  if (lastLine(d.output) !== expectedStateLine('Auslieferung')) findings.push('deploy D: letzte Zeile ist nicht die Stand-Zeile aus deploy.log');
+  if (!/Aufräumen: keine alten Fassungen/.test(d.output))
+    findings.push('deploy D: Aufräumen meldet nicht „keine alten Fassungen“');
+  if (lastLine(d.output) !== expectedStateLine('Auslieferung'))
+    findings.push('deploy D: letzte Zeile ist nicht die Stand-Zeile aus deploy.log');
   for (const name of ['A', 'B', 'C']) {
     if (!(await imagePresent(state.images[name]))) findings.push(`nach D: Image von ${name} fehlt`);
   }
@@ -828,7 +891,8 @@ async function checkCleanup() {
   findings.push(...scriptFindings('deploy E', e, true));
   // --allow-swap warnt auf jedem Entwicklungsrechner; hier zählt nur das Aufräumen.
   if (/WARNUNG: Aufräumen/.test(e.output)) findings.push('deploy E: Warnung beim Aufräumen');
-  if (!e.output.includes(`Aufräumen: entfernt ${state.images.C}`)) findings.push('deploy E: Image von C nicht als entfernt gemeldet');
+  if (!e.output.includes(`Aufräumen: entfernt ${state.images.C}`))
+    findings.push('deploy E: Image von C nicht als entfernt gemeldet');
   if (!e.output.includes(`Aufräumen: ${state.images.B} bleibt, ein Container benutzt es.`)) {
     findings.push('deploy E: Image von B nicht als „bleibt, ein Container benutzt es“ gemeldet');
   }
@@ -837,16 +901,23 @@ async function checkCleanup() {
     if (!(await imagePresent(state.images[name]))) findings.push(`nach E: Image von ${name} fehlt`);
   }
   for (const ref of foreign) {
-    if (!(await imagePresent(ref))) findings.push(`nach E: fremdes Image ${ref.split('@')[0]} fehlt`);
+    if (!(await imagePresent(ref)))
+      findings.push(`nach E: fremdes Image ${ref.split('@')[0]} fehlt`);
   }
-  if (lastLine(e.output) !== expectedStateLine('Auslieferung')) findings.push('deploy E: letzte Zeile ist nicht die Stand-Zeile aus deploy.log');
+  if (lastLine(e.output) !== expectedStateLine('Auslieferung'))
+    findings.push('deploy E: letzte Zeile ist nicht die Stand-Zeile aus deploy.log');
   findings.push(...(await appRunsWith('E', 'E')));
 
   const shown = await status();
   findings.push(...scriptFindings('status.sh', shown, true));
-  if (lastLine(shown.output) !== lastLine(e.output)) findings.push('status.sh nennt einen anderen Stand als deploy E');
+  if (lastLine(shown.output) !== lastLine(e.output))
+    findings.push('status.sh nennt einen anderen Stand als deploy E');
   if (findings.length > 0) {
-    for (const [label, result] of [['deploy D', d], ['deploy E', e], ['status.sh', shown]]) {
+    for (const [label, result] of [
+      ['deploy D', d],
+      ['deploy E', e],
+      ['status.sh', shown],
+    ]) {
       console.error(`  Ausgabe ${label}:\n${redact(result.output).replace(/^/gm, '    ')}`);
     }
   }
@@ -860,8 +931,11 @@ async function cleanUp() {
   }
   // Vor dem Projekt: Die Attrappe hängt in dessen Netz und hielte es fest.
   if (state.caStarted) {
-    const removed = await run(['rm', '-f', CA.container], { allowFail: true }).catch(() => undefined);
-    if (removed?.code !== 0) console.error(`Hinweis: Container ${CA.container} von Hand entfernen.`);
+    const removed = await run(['rm', '-f', CA.container], { allowFail: true }).catch(
+      () => undefined,
+    );
+    if (removed?.code !== 0)
+      console.error(`Hinweis: Container ${CA.container} von Hand entfernen.`);
   }
   if (state.composeFile !== undefined) {
     // Bleibt etwas stehen, belegt es die festen Subnetze für den nächsten Lauf: melden, aber den eigentlichen
@@ -882,7 +956,9 @@ async function cleanUp() {
     try {
       rmSync(state.tmp, { recursive: true, force: true });
     } catch (error) {
-      console.error(`Hinweis: Temp-Ordner ließ sich nicht ganz entfernen (${error.code ?? 'unbekannt'}).`);
+      console.error(
+        `Hinweis: Temp-Ordner ließ sich nicht ganz entfernen (${error.code ?? 'unbekannt'}).`,
+      );
     }
   }
 }
@@ -919,15 +995,24 @@ try {
     ['deploy A: erstes Deployment, Lebenszeichen zeigt A', checkFirstDeploy],
     ['mit Wegwerf-Zertifikat: keine Anfrage an die Zertifikatsstelle', checkNoRequestYet],
     ['Adresse zeigt noch woanders hin: kein Zertifikat, klare Meldung', checkAddressElsewhere],
-    ['Türsteher antwortet mit Ersatz-Zertifikat: gilt nicht als echtes', checkSubstituteCertificate],
+    [
+      'Türsteher antwortet mit Ersatz-Zertifikat: gilt nicht als echtes',
+      checkSubstituteCertificate,
+    ],
     ['Adresse zeigt hierher: echtes Zertifikat für beide Namen', checkRealCertificate],
     ['deploy B: Lebenszeichen zeigt B, A ist die vorige Fassung', checkSecondDeploy],
     ['deploy C: wird nie gesund, scheitert, B läuft weiter', checkBrokenDeploy],
     ['rollback: A läuft, Warnung nur bei Umbau seit A', checkRollback],
     ['alter Name in der Server-Umgebungsdatei bricht vor jedem Schritt ab', checkLegacyName],
-    ['Erlaubnisliste in einer Zeilenform, die Compose anders lesen kann: Abbruch oder enger Türsteher', checkAllowReadByCompose],
+    [
+      'Erlaubnisliste in einer Zeilenform, die Compose anders lesen kann: Abbruch oder enger Türsteher',
+      checkAllowReadByCompose,
+    ],
     ['echtes Zertifikat bleibt über jedes Neuerstellen', checkCertificateKept],
-    ['deploy D und E: alte Fassungen weg, gehaltene und fremde bleiben, status.sh nennt den Stand', checkCleanup],
+    [
+      'deploy D und E: alte Fassungen weg, gehaltene und fremde bleiben, status.sh nennt den Stand',
+      checkCleanup,
+    ],
   ];
   for (const [label, check] of steps) {
     if (!(await step(label, check))) break;
@@ -939,7 +1024,9 @@ try {
     console.error(`\ncheck:deploy: ${results.length} Befund(e).`);
   }
 } catch (error) {
-  console.error(`\ncheck:deploy abgebrochen: ${redact(error instanceof Error ? error.message : 'unbekannt')}`);
+  console.error(
+    `\ncheck:deploy abgebrochen: ${redact(error instanceof Error ? error.message : 'unbekannt')}`,
+  );
 } finally {
   if (!stopping) await cleanUp();
 }

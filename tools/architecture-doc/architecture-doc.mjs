@@ -59,7 +59,12 @@ export function collectBlocks(fs) {
         .filter((name) => pathByName.has(name))
         .map((name) => /** @type {string} */ (pathByName.get(name)))
         .sort(byText);
-      return { path: dir, name: pkg.name, dependsOn, folders: fs.listDirs(`${dir}/src`).sort(byText) };
+      return {
+        path: dir,
+        name: pkg.name,
+        dependsOn,
+        folders: fs.listDirs(`${dir}/src`).sort(byText),
+      };
     })
     .sort((a, b) => byText(a.path, b.path));
 }
@@ -88,7 +93,12 @@ export function renderGenerated(blocks, rules) {
   for (const block of blocks) {
     for (const dep of block.dependsOn) lines.push(`  ${nodeId(block.path)} --> ${nodeId(dep)}`);
   }
-  lines.push('```', '', '| Baustein | Paket | hängt ab von | Ordner unter `src/` |', '|---|---|---|---|');
+  lines.push(
+    '```',
+    '',
+    '| Baustein | Paket | hängt ab von | Ordner unter `src/` |',
+    '|---|---|---|---|',
+  );
   for (const block of blocks) {
     lines.push(
       `| ${code(block.path)} | ${code(block.name)} | ${list(block.dependsOn)} | ${list(block.folders)} |`,
@@ -123,7 +133,9 @@ function generatedSpan(doc) {
 export function applyGenerated(doc, generated) {
   const text = normalize(doc);
   const span = generatedSpan(text);
-  return span === undefined ? undefined : text.slice(0, span.start) + generated + text.slice(span.end);
+  return span === undefined
+    ? undefined
+    : text.slice(0, span.start) + generated + text.slice(span.end);
 }
 
 // Bausteine, die der handgeschriebene Teil beschreibt: Tabellenzeilen, deren erste Zelle ein Pfad ist.
@@ -179,7 +191,9 @@ export function checkDoc(doc, blocks, generated, fs) {
 
   const problems = [];
   if (text.slice(span.start, span.end) !== generated) {
-    problems.push('Der erzeugte Abschnitt passt nicht mehr zum Repo — `pnpm gen:architektur` ausführen.');
+    problems.push(
+      'Der erzeugte Abschnitt passt nicht mehr zum Repo — `pnpm gen:architektur` ausführen.',
+    );
   }
 
   const handwritten = text.slice(0, span.start) + text.slice(span.end);
@@ -189,7 +203,8 @@ export function checkDoc(doc, blocks, generated, fs) {
   }
   const known = new Set(blocks.map((b) => b.path));
   for (const path of described) {
-    if (!known.has(path)) problems.push(`Beschreibung für einen Baustein, den es nicht gibt: ${path}`);
+    if (!known.has(path))
+      problems.push(`Beschreibung für einen Baustein, den es nicht gibt: ${path}`);
   }
 
   const { refs, malformed } = references(handwritten);

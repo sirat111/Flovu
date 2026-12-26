@@ -1,8 +1,21 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { clonedRepo, commit, git, removeFolders, removeTemplate, write } from '../../.claude/hooks/test/throwaway-repo.mjs';
-import { baseOf, changedContent, changedPaths, commitAdditions, uncommittedPaths } from './changes.mjs';
+import {
+  clonedRepo,
+  commit,
+  git,
+  removeFolders,
+  removeTemplate,
+  write,
+} from '../../.claude/hooks/test/throwaway-repo.mjs';
+import {
+  baseOf,
+  changedContent,
+  changedPaths,
+  commitAdditions,
+  uncommittedPaths,
+} from './changes.mjs';
 
 afterEach(removeFolders);
 afterAll(removeTemplate);
@@ -64,7 +77,12 @@ describe('Inhalt der geänderten Dateien', () => {
     write(root, 'notes.md', 'first notes\n++ looks like a header\n@@ -1 +1 @@\nlast');
     write(root, 'new.ts', 'a\r\nb\r\n');
     const files = byPath(changedContent(root, baseOf(root)));
-    expect(files['notes.md'].lines).toEqual(['first notes', '++ looks like a header', '@@ -1 +1 @@', 'last']);
+    expect(files['notes.md'].lines).toEqual([
+      'first notes',
+      '++ looks like a header',
+      '@@ -1 +1 @@',
+      'last',
+    ]);
     expect(added(files['notes.md'])).toEqual(['++ looks like a header', '@@ -1 +1 @@', 'last']);
     expect(files['notes.md'].isNew).toBe(false);
     expect(added(files['new.ts'])).toEqual(['a', 'b']);
@@ -99,7 +117,11 @@ describe('Inhalt der geänderten Dateien', () => {
     write(root, 'empty.ts', '');
     commit(root, 'committed.png', 'image', Buffer.from([0x89, 0x50, 0, 0, 1, 2, 3]));
     const files = changedContent(root, baseOf(root));
-    expect(files.map(({ path }) => path).sort()).toEqual(['committed.png', 'empty.ts', 'image.png']);
+    expect(files.map(({ path }) => path).sort()).toEqual([
+      'committed.png',
+      'empty.ts',
+      'image.png',
+    ]);
   });
 });
 
@@ -134,6 +156,8 @@ describe('neue Zeilen je Commit', () => {
     write(root, 'a.ts', 'slipped into the merge\n');
     git(root, 'add', 'a.ts');
     git(root, 'commit', '-q', '-m', 'merge side');
-    expect(commitAdditions(root, ['HEAD']).map(({ text }) => text)).toContain('slipped into the merge');
+    expect(commitAdditions(root, ['HEAD']).map(({ text }) => text)).toContain(
+      'slipped into the merge',
+    );
   });
 });

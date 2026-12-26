@@ -37,7 +37,8 @@ export function dockerfileImage(text, stage) {
     [...text.matchAll(/^FROM\s+(\S+)\s+AS\s+(\S+)\s*$/gim)].map(([, base, name]) => [name, base]),
   );
   let image = stage;
-  for (let step = 0; step < bases.size && bases.has(image); step += 1) image = /** @type {string} */ (bases.get(image));
+  for (let step = 0; step < bases.size && bases.has(image); step += 1)
+    image = /** @type {string} */ (bases.get(image));
   return pinnedOnly(image);
 }
 

@@ -50,7 +50,9 @@ describe('renameEnvText', () => {
 
   it('renames old names in comment lines as well', () => {
     const result = renameEnvText('# FLUVO_TRANSPORT: direct oder proxy\n# FLUVO_PORT=3000\n');
-    expect(result.ok && result.text).toBe('# FLOVU_TRANSPORT: direct oder proxy\n# FLOVU_PORT=3000\n');
+    expect(result.ok && result.text).toBe(
+      '# FLOVU_TRANSPORT: direct oder proxy\n# FLOVU_PORT=3000\n',
+    );
     expect(result.ok && result.renamed).toEqual([]);
   });
 

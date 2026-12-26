@@ -165,7 +165,10 @@ try {
       'deploy/proxy/dynamic/fluvo.yml': read('deploy', 'proxy', 'dynamic', 'fluvo.yml'),
     }),
   );
-  count += report('deploy/: kein fest eingetragener Rechnername', hostNameFindings(deployFiles(ROOT)));
+  count += report(
+    'deploy/: kein fest eingetragener Rechnername',
+    hostNameFindings(deployFiles(ROOT)),
+  );
   count += report(
     'Host: daemon.json',
     daemonJsonFindings(read('deploy', 'server', 'host', 'daemon.json')),
@@ -174,25 +177,19 @@ try {
     'Host: Aufbewahrung der Protokolle',
     journaldFindings(read('deploy', 'server', 'host', 'journald-fluvo.conf')),
   );
-  count += report(
-    'Host: Plattenwarnung (Units und Einrichtung)',
-    [
-      ...diskWatchUnitFindings({
-        service: read('deploy', 'server', 'host', 'flovu-disk-watch.service'),
-        timer: read('deploy', 'server', 'host', 'flovu-disk-watch.timer'),
-      }),
-      ...diskWatchSetupFindings(read('deploy', 'server', 'host', 'setup-host.sh')),
-    ],
-  );
-  count += report(
-    'Zweiter Ort: Zugang des Servers legt nur an, Lese-Zugang liest nur',
-    [
-      ...backupPolicyFindings(read('deploy', 'server', 'backup', 'ovh-backup-user-policy.json')),
-      ...restorePolicyFindings(
-        read('deploy', 'server', 'backup', 'ovh-backup-restore-user-policy.json'),
-      ),
-    ],
-  );
+  count += report('Host: Plattenwarnung (Units und Einrichtung)', [
+    ...diskWatchUnitFindings({
+      service: read('deploy', 'server', 'host', 'flovu-disk-watch.service'),
+      timer: read('deploy', 'server', 'host', 'flovu-disk-watch.timer'),
+    }),
+    ...diskWatchSetupFindings(read('deploy', 'server', 'host', 'setup-host.sh')),
+  ]);
+  count += report('Zweiter Ort: Zugang des Servers legt nur an, Lese-Zugang liest nur', [
+    ...backupPolicyFindings(read('deploy', 'server', 'backup', 'ovh-backup-user-policy.json')),
+    ...restorePolicyFindings(
+      read('deploy', 'server', 'backup', 'ovh-backup-restore-user-policy.json'),
+    ),
+  ]);
   count += report('Beispiel-Geheimnisdateien: nur Namen', secretsExampleFindings(secretExamples()));
   count += report('deploy/: keine alten Einstellungsnamen', legacyNameFindings(deployFiles(ROOT)));
   if (count === 0) {

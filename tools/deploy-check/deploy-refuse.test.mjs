@@ -2,7 +2,14 @@
 // Schnittstelle der Skripte und Nachbau des Servers: deploy-script.test-support.mjs.
 import { describe, expect } from 'vitest';
 import { it, MIGRATED, STEPS, SUITE } from './deploy-script.test-support.mjs';
-import { digest, ENV_VALUE_MARKER, envText, release, SWAPS_HEADER, withoutSbin } from './fake-server.test-support.mjs';
+import {
+  digest,
+  ENV_VALUE_MARKER,
+  envText,
+  release,
+  SWAPS_HEADER,
+  withoutSbin,
+} from './fake-server.test-support.mjs';
 
 describe('deploy.sh refuses before any step', SUITE, () => {
   const good = release('B');

@@ -45,7 +45,10 @@ describe('hook messages name the product flovu', () => {
     const result = runHook('pre-write-guard.mjs', {
       hook_event_name: 'PreToolUse',
       tool_name: 'Write',
-      tool_input: { file_path: 'C:/Users/beispiel/Business_Brain/Business_Brain/index.md', content: 'x' },
+      tool_input: {
+        file_path: 'C:/Users/beispiel/Business_Brain/Business_Brain/index.md',
+        content: 'x',
+      },
     });
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('flovu-Hook:');

@@ -37,7 +37,9 @@ export function renameEnvText(text) {
   const renamed = new Set();
   const next = parts.map((part) => {
     if (/^\s*#/.test(part)) {
-      return part.replace(OLD_NAME_IN_COMMENT, (name) => (LEGACY.has(name) ? newNameOf(name) : name));
+      return part.replace(OLD_NAME_IN_COMMENT, (name) =>
+        LEGACY.has(name) ? newNameOf(name) : name,
+      );
     }
     const match = ASSIGNMENT.exec(part);
     if (match === null || !LEGACY.has(match[2])) return part;
@@ -94,6 +96,9 @@ export function renameEnvFile(path, { out }) {
   writeFileSync(path, result.text);
   out(`${name}: ${result.renamed.length} Einstellung(en) umbenannt.`);
   for (const old of result.renamed) out(`  ${old} → ${newNameOf(old)}`);
-  if (keepsBackup) out(`Sicherungskopie: ${name}${BACKUP_SUFFIX} (enthält die alten Werte; nach dem Prüfen löschen).`);
+  if (keepsBackup)
+    out(
+      `Sicherungskopie: ${name}${BACKUP_SUFFIX} (enthält die alten Werte; nach dem Prüfen löschen).`,
+    );
   return 0;
 }

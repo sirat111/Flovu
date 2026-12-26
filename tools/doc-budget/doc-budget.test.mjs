@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { RULE_FILES, RULES_LIMIT, SKILL_LIMIT, SKILL_LIMITS, budgets, checkBudgets, countWords, nearLimit } from './doc-budget.mjs';
+import {
+  RULE_FILES,
+  RULES_LIMIT,
+  SKILL_LIMIT,
+  SKILL_LIMITS,
+  budgets,
+  checkBudgets,
+  countWords,
+  nearLimit,
+} from './doc-budget.mjs';
 
 const words = (n) => Array.from({ length: n }, () => 'wort').join(' ');
-const short = (files = {}) => ({ ...Object.fromEntries(budgets([]).flatMap((b) => b.files).map((file) => [file, 'kurz'])), ...files });
+const short = (files = {}) => ({
+  ...Object.fromEntries(
+    budgets([])
+      .flatMap((b) => b.files)
+      .map((file) => [file, 'kurz']),
+  ),
+  ...files,
+});
 const check = (texts) => checkBudgets(budgets(Object.keys(texts)), (file) => texts[file]);
 const near = (texts) => nearLimit(budgets(Object.keys(texts)), (file) => texts[file]);
 const limitOf = (name) => budgets([]).find((b) => b.name === name).limit;
@@ -25,7 +41,9 @@ describe('a single file', () => {
 
   it('is fine exactly at its limit and reported one word above', () => {
     expect(check(short({ [ROADMAP]: words(limit) }))).toEqual([]);
-    expect(check(short({ [ROADMAP]: words(limit + 1) }))).toEqual([{ name: ROADMAP, words: limit + 1, limit }]);
+    expect(check(short({ [ROADMAP]: words(limit + 1) }))).toEqual([
+      { name: ROADMAP, words: limit + 1, limit },
+    ]);
   });
 
   it('is reported when missing, so renaming it cannot switch the check off', () => {
@@ -48,13 +66,25 @@ describe('the files every session reads', () => {
   });
 
   it('include a new rule file without being listed, because every session loads it', () => {
-    const texts = short({ ...base, [rule('git')]: words(RULES_LIMIT - 300), [rule('brand-new')]: 'eins mehr' });
-    expect(together(texts)).toEqual([{ name: RULE_FILES, words: RULES_LIMIT + 2, limit: RULES_LIMIT }]);
+    const texts = short({
+      ...base,
+      [rule('git')]: words(RULES_LIMIT - 300),
+      [rule('brand-new')]: 'eins mehr',
+    });
+    expect(together(texts)).toEqual([
+      { name: RULE_FILES, words: RULES_LIMIT + 2, limit: RULES_LIMIT },
+    ]);
   });
 
   it('include rule files in subfolders, which load just the same', () => {
-    const texts = short({ ...base, [rule('git')]: words(RULES_LIMIT - 300), [rule('sub/deeper')]: 'eins mehr' });
-    expect(together(texts)).toEqual([{ name: RULE_FILES, words: RULES_LIMIT + 2, limit: RULES_LIMIT }]);
+    const texts = short({
+      ...base,
+      [rule('git')]: words(RULES_LIMIT - 300),
+      [rule('sub/deeper')]: 'eins mehr',
+    });
+    expect(together(texts)).toEqual([
+      { name: RULE_FILES, words: RULES_LIMIT + 2, limit: RULES_LIMIT },
+    ]);
   });
 
   it('are reported when no rule file is found, so moving the folder cannot switch the check off', () => {
@@ -66,18 +96,26 @@ describe('the files every session reads', () => {
   });
 
   it('do not include other agents or skills, which load only when needed', () => {
-    expect(together(short({ '.claude/agents/planner.md': words(RULES_LIMIT), [SKILL]: words(SKILL_LIMIT) }))).toEqual([]);
+    expect(
+      together(
+        short({ '.claude/agents/planner.md': words(RULES_LIMIT), [SKILL]: words(SKILL_LIMIT) }),
+      ),
+    ).toEqual([]);
   });
 });
 
 describe('a skill', () => {
   it('has the common limit without being listed', () => {
     expect(check(short({ [SKILL]: words(SKILL_LIMIT) }))).toEqual([]);
-    expect(check(short({ [SKILL]: words(SKILL_LIMIT + 1) }))).toEqual([{ name: SKILL, words: SKILL_LIMIT + 1, limit: SKILL_LIMIT }]);
+    expect(check(short({ [SKILL]: words(SKILL_LIMIT + 1) }))).toEqual([
+      { name: SKILL, words: SKILL_LIMIT + 1, limit: SKILL_LIMIT },
+    ]);
   });
 
   it('is reported when no skill is found, so moving the folder cannot switch the check off', () => {
-    const missing = checkBudgets(budgets([]), (file) => (file.includes('skills') ? undefined : 'kurz'));
+    const missing = checkBudgets(budgets([]), (file) =>
+      file.includes('skills') ? undefined : 'kurz',
+    );
     expect(missing).toEqual([{ name: '.claude/skills/', words: null, limit: SKILL_LIMIT }]);
   });
 
@@ -85,11 +123,15 @@ describe('a skill', () => {
     const [[file, limit]] = Object.entries(SKILL_LIMITS);
     expect(limit).toBeGreaterThan(SKILL_LIMIT);
     expect(check(short({ [file]: words(limit) }))).toEqual([]);
-    expect(check(short({ [file]: words(limit + 1) }))).toEqual([{ name: file, words: limit + 1, limit }]);
+    expect(check(short({ [file]: words(limit + 1) }))).toEqual([
+      { name: file, words: limit + 1, limit },
+    ]);
   });
 
   it('keeps its reference files without a limit: they are read one at a time', () => {
-    expect(check(short({ '.claude/skills/some-topic/referenz/detail.md': words(SKILL_LIMIT * 2) }))).toEqual([]);
+    expect(
+      check(short({ '.claude/skills/some-topic/referenz/detail.md': words(SKILL_LIMIT * 2) })),
+    ).toEqual([]);
   });
 });
 

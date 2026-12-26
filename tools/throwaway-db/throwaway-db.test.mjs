@@ -377,7 +377,10 @@ describe('servePortFrom', () => {
   it.each(['check', 'test:e2e', 'test:db', 'demo:voice'])(
     'ignores the port for %s, which serves no app',
     (script) => {
-      expect(servePortFrom({ FLOVU_PORT: 'erfunden' }, script)).toEqual({ ok: true, port: undefined });
+      expect(servePortFrom({ FLOVU_PORT: 'erfunden' }, script)).toEqual({
+        ok: true,
+        port: undefined,
+      });
     },
   );
 

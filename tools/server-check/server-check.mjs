@@ -350,7 +350,9 @@ function staticAddressFindings(services, networks) {
       if (entry === undefined) continue;
       const range = entry.ip_range;
       if (typeof range !== 'string') {
-        findings.push(`Netz ${net}: ohne ip_range, die feste Adresse von ${name} wird auch frei vergeben`);
+        findings.push(
+          `Netz ${net}: ohne ip_range, die feste Adresse von ${name} wird auch frei vergeben`,
+        );
       } else if (!rangeInSubnet(range, entry.subnet)) {
         findings.push(`Netz ${net}: ip_range liegt nicht im Subnetz`);
       } else if (inSubnet(address, range)) {
@@ -428,7 +430,9 @@ function hostFindings(services) {
     operator.name !== undefined &&
     normalized(pub.name) === normalized(operator.name)
   ) {
-    findings.push('proxy und app: FLOVU_OPERATOR_HOST gleich FLOVU_PUBLIC_HOST (eigener Name verlangt)');
+    findings.push(
+      'proxy und app: FLOVU_OPERATOR_HOST gleich FLOVU_PUBLIC_HOST (eigener Name verlangt)',
+    );
   }
   return findings;
 }
@@ -470,18 +474,19 @@ function cidrOk(entry) {
  */
 export function operatorAllowOk(value) {
   return (
-    typeof value === 'string' &&
-    OPERATOR_ALLOW_CHARS.test(value) &&
-    value.split(',').every(cidrOk)
+    typeof value === 'string' && OPERATOR_ALLOW_CHARS.test(value) && value.split(',').every(cidrOk)
   );
 }
 
 function operatorAllowEnvFindings(proxy) {
   const value = proxy.environment?.[OPERATOR_ALLOW_ENV];
-  if (value === undefined) return [`proxy: ${OPERATOR_ALLOW_ENV} fehlt (Erlaubnisliste des Betreiber-Namens)`];
+  if (value === undefined)
+    return [`proxy: ${OPERATOR_ALLOW_ENV} fehlt (Erlaubnisliste des Betreiber-Namens)`];
   return operatorAllowOk(value)
     ? []
-    : [`proxy: ${OPERATOR_ALLOW_ENV} ist leer oder keine Liste von CIDR-Einträgen (Wert nicht gezeigt)`];
+    : [
+        `proxy: ${OPERATOR_ALLOW_ENV} ist leer oder keine Liste von CIDR-Einträgen (Wert nicht gezeigt)`,
+      ];
 }
 
 function foreignEnvFindings(name, environment) {
@@ -603,11 +608,15 @@ function openFindings(open) {
     findings.push(`${OPEN_SERVICE}: network_mode muss none sein (Öffnen ohne Netz)`);
   }
   const volumes = listOf(open.volumes);
-  const folder = volumes.find((volume) => volume?.type === 'volume' && volume.source === BACKUP_VOLUME);
+  const folder = volumes.find(
+    (volume) => volume?.type === 'volume' && volume.source === BACKUP_VOLUME,
+  );
   if (folder === undefined) {
     findings.push(`${OPEN_SERVICE}: Sicherungsordner (Volume ${BACKUP_VOLUME}) nicht eingebunden`);
   } else if (folder.target !== open.environment?.FLOVU_BACKUP_DIR) {
-    findings.push(`${OPEN_SERVICE}: FLOVU_BACKUP_DIR zeigt nicht auf den eingebundenen Sicherungsordner`);
+    findings.push(
+      `${OPEN_SERVICE}: FLOVU_BACKUP_DIR zeigt nicht auf den eingebundenen Sicherungsordner`,
+    );
   }
   if (volumes.some((volume) => volume?.type === 'volume' && volume.read_only !== true)) {
     findings.push(`${OPEN_SERVICE}: Volume nicht nur lesend`);
@@ -666,7 +675,8 @@ export function composeFindings(config, pins) {
       findings.push(`${name}: Profil gesetzt, startet sonst nicht mit up`);
     }
   }
-  if (proxy !== undefined) findings.push(...proxyFindings(proxy), ...operatorAllowEnvFindings(proxy));
+  if (proxy !== undefined)
+    findings.push(...proxyFindings(proxy), ...operatorAllowEnvFindings(proxy));
   for (const name of SERVICES.filter((service) => service !== 'proxy')) {
     if (services[name]?.environment?.[OPERATOR_ALLOW_ENV] !== undefined) {
       findings.push(`${name}: ${OPERATOR_ALLOW_ENV} gehört nur in die Umgebung des Türstehers`);
@@ -679,7 +689,9 @@ export function composeFindings(config, pins) {
   if (services[OPEN_SERVICE] !== undefined) findings.push(...openFindings(services[OPEN_SERVICE]));
   // Daran erkennt das Programm den Dienst des Zeitplans, dessen Ausgabe ins Protokoll geht, und lehnt das Öffnen ab.
   if (services.backup !== undefined && !services.backup.environment?.FLOVU_BACKUP_DB_HOST) {
-    findings.push('backup: FLOVU_BACKUP_DB_HOST fehlt (sonst öffnet auch dieser Dienst eine Sicherung)');
+    findings.push(
+      'backup: FLOVU_BACKUP_DB_HOST fehlt (sonst öffnet auch dieser Dienst eine Sicherung)',
+    );
   }
   if (services['backup-probe'] !== undefined)
     findings.push(...probeFindings(services['backup-probe']));
@@ -712,7 +724,10 @@ export function composeSourceEnvFindings(composeText, secretFiles) {
         : [];
     for (const entry of envFiles) {
       const path = isObject(entry) ? entry.path : entry;
-      const file = String(path ?? '').split('/').at(-1) ?? '';
+      const file =
+        String(path ?? '')
+          .split('/')
+          .at(-1) ?? '';
       const text = secretFiles[file];
       if (text === undefined) {
         findings.push(`${name}: Umgebungsdatei ${file} gibt es unter secrets.example nicht`);
@@ -739,7 +754,8 @@ export function operatorAllowComposeFindings(composeText) {
   if (!isObject(services)) return ['Dienste fehlen'];
   const findings = [];
   for (const [name, service] of Object.entries(services)) {
-    const environment = isObject(service) && isObject(service.environment) ? service.environment : {};
+    const environment =
+      isObject(service) && isObject(service.environment) ? service.environment : {};
     const value = environment[OPERATOR_ALLOW_ENV];
     if (name === 'proxy') {
       if (value !== OPERATOR_ALLOW_SOURCE) {
@@ -751,7 +767,8 @@ export function operatorAllowComposeFindings(composeText) {
       findings.push(`${name}: ${OPERATOR_ALLOW_ENV} gehört nur in die Umgebung des Türstehers`);
     }
   }
-  if (!('proxy' in services)) findings.push(`proxy: Dienst fehlt, ${OPERATOR_ALLOW_ENV} nicht durchgereicht`);
+  if (!('proxy' in services))
+    findings.push(`proxy: Dienst fehlt, ${OPERATOR_ALLOW_ENV} nicht durchgereicht`);
   return findings;
 }
 
@@ -1015,7 +1032,7 @@ function parseYaml(text) {
     .filter((line) => line.trim() !== '')
     .map((line) => ({ indent: line.length - line.trimStart().length, text: line.trim() }));
   const root = {};
-  for (let i = 0; i < lines.length; ) {
+  for (let i = 0; i < lines.length;) {
     const [block, consumed] = parseBlock(lines, i, lines[i].indent);
     if (!Array.isArray(block)) Object.assign(root, block);
     i += consumed;
@@ -1096,7 +1113,9 @@ function tlsFindings(name, tls, options) {
     ];
   }
   if (!TLS_MIN_VERSIONS.has(String(option.minVersion ?? ''))) {
-    findings.push(`Weg ${name}: TLS-Einstellung ${optionName} ohne minVersion VersionTLS12 oder höher`);
+    findings.push(
+      `Weg ${name}: TLS-Einstellung ${optionName} ohne minVersion VersionTLS12 oder höher`,
+    );
   }
   if (String(option.sniStrict ?? '') !== 'true') {
     findings.push(`Weg ${name}: TLS-Einstellung ${optionName} ohne sniStrict: true`);
@@ -1114,7 +1133,10 @@ export function domainBindingFindings(files) {
     .filter(isObject)
     .flatMap((routers) => Object.entries(routers));
   if (routers.length === 0) return ['keine Wege des Türstehers gefunden'];
-  const options = Object.assign({}, ...sectionsOf(files, (doc) => doc.tls?.options).filter(isObject));
+  const options = Object.assign(
+    {},
+    ...sectionsOf(files, (doc) => doc.tls?.options).filter(isObject),
+  );
   const findings = [];
   for (const [name, router] of routers) {
     if (!isObject(router)) {
@@ -1179,7 +1201,9 @@ export function operatorRouteFindings(files) {
       restOf(router.rule, OPERATOR_BOUND_RULE) === ALL_PATHS,
   );
   if (https.length === 0) {
-    findings.push(`kein HTTPS-Weg unter FLOVU_OPERATOR_HOST zum Programm (${ALL_PATHS}, Dienst fluvo)`);
+    findings.push(
+      `kein HTTPS-Weg unter FLOVU_OPERATOR_HOST zum Programm (${ALL_PATHS}, Dienst fluvo)`,
+    );
   }
   for (const [name, router] of operatorRouters.filter(([, r]) => on(r, 'websecure'))) {
     const used = uses(router);
@@ -1204,7 +1228,9 @@ export function operatorRouteFindings(files) {
     findings.push('Klartext unter FLOVU_OPERATOR_HOST wird nicht auf HTTPS umgeleitet (to-https)');
   }
   if (!plain(API_RULE, 'reject-plaintext')) {
-    findings.push('/api ohne HTTPS unter FLOVU_OPERATOR_HOST wird nicht abgelehnt (reject-plaintext)');
+    findings.push(
+      '/api ohne HTTPS unter FLOVU_OPERATOR_HOST wird nicht abgelehnt (reject-plaintext)',
+    );
   }
 
   const limit = middlewares['limit-operator'];
@@ -1233,9 +1259,12 @@ export function operatorRouteFindings(files) {
     }
   }
   const reject = middlewares['reject-operator-path'];
-  const range = isObject(reject) && isObject(reject.ipAllowList) ? listOf(reject.ipAllowList.sourceRange) : [];
+  const range =
+    isObject(reject) && isObject(reject.ipAllowList) ? listOf(reject.ipAllowList.sourceRange) : [];
   if (range.map(String).join(',') !== NOBODY.join(',')) {
-    findings.push(`Ablehnung reject-operator-path fehlt oder lässt Absender durch (erwartet ipAllowList ${NOBODY.join(', ')})`);
+    findings.push(
+      `Ablehnung reject-operator-path fehlt oder lässt Absender durch (erwartet ipAllowList ${NOBODY.join(', ')})`,
+    );
   }
   // Ohne Angabe ordnet Traefik nach der Länge der Regel. Hinge die Sperre daran, ginge ihr ein späterer allgemeiner Weg
   // mit längerer Regel vor. Deshalb trägt die Sperre als einziger Weg unter dem Restaurant-Namen eine feste Priorität:
@@ -1245,18 +1274,24 @@ export function operatorRouteFindings(files) {
   for (const [name, router] of routers) {
     if (blockNames.has(name)) continue;
     if (restOf(router.rule, BOUND_RULE) !== undefined && router.priority !== undefined) {
-      findings.push(`Weg ${name}: ausdrückliche Priorität unter FLOVU_PUBLIC_HOST könnte die Sperre von /api/operator überstimmen`);
+      findings.push(
+        `Weg ${name}: ausdrückliche Priorität unter FLOVU_PUBLIC_HOST könnte die Sperre von /api/operator überstimmen`,
+      );
     }
   }
   const restaurantRouters = routers.filter(
     ([name, router]) =>
-      !blockNames.has(name) && on(router, 'websecure') && restOf(router.rule, BOUND_RULE) !== undefined,
+      !blockNames.has(name) &&
+      on(router, 'websecure') &&
+      restOf(router.rule, BOUND_RULE) !== undefined,
   );
   const operatorHttps = operatorRouters.filter(([, router]) => on(router, 'websecure'));
   for (const [name, router] of blocks) {
     const own = explicitPriority(router);
     if (own === undefined) {
-      findings.push(`Weg ${name}: ohne feste Priorität; die Sperre von /api/operator hinge an der Länge ihrer Regel`);
+      findings.push(
+        `Weg ${name}: ohne feste Priorität; die Sperre von /api/operator hinge an der Länge ihrer Regel`,
+      );
       continue;
     }
     for (const [other, restaurant] of restaurantRouters) {
@@ -1268,7 +1303,9 @@ export function operatorRouteFindings(files) {
     for (const [other, operator] of operatorHttps) {
       const theirs = effectivePriority(operator);
       if (!(own < theirs)) {
-        findings.push(`Weg ${name}: Priorität ${own} nicht unter Betreiber-Weg ${other} (${theirs})`);
+        findings.push(
+          `Weg ${name}: Priorität ${own} nicht unter Betreiber-Weg ${other} (${theirs})`,
+        );
       }
     }
   }
@@ -1319,20 +1356,32 @@ function operatorAllowFindings(files, routers, middlewares) {
   const uses = (router) => listOf(router.middlewares).map(String);
   // Ohne Angabe gilt ein Weg auf allen Eingängen, also auch auf HTTPS.
   const https = (router) =>
-    router.entryPoints === undefined || router.entryPoints === null || entryPointsOf(router).includes('websecure');
-  const onOperatorName = (router) => typeof router.rule === 'string' && router.rule.includes('FLOVU_OPERATOR_HOST');
+    router.entryPoints === undefined ||
+    router.entryPoints === null ||
+    entryPointsOf(router).includes('websecure');
+  const onOperatorName = (router) =>
+    typeof router.rule === 'string' && router.rule.includes('FLOVU_OPERATOR_HOST');
   const guarded = routers.filter(([, router]) => https(router) && onOperatorName(router));
 
   for (const [name, router] of routers) {
     const used = uses(router);
     if (guarded.some(([other]) => other === name)) {
       if (!used.includes(OPERATOR_ALLOW)) {
-        findings.push(`Weg ${name}: HTTPS unter FLOVU_OPERATOR_HOST ohne Erlaubnisliste ${OPERATOR_ALLOW}`);
-      } else if (used.includes('limit-operator') && used.indexOf(OPERATOR_ALLOW) > used.indexOf('limit-operator')) {
-        findings.push(`Weg ${name}: ${OPERATOR_ALLOW} erst nach limit-operator; die Liste gehört davor`);
+        findings.push(
+          `Weg ${name}: HTTPS unter FLOVU_OPERATOR_HOST ohne Erlaubnisliste ${OPERATOR_ALLOW}`,
+        );
+      } else if (
+        used.includes('limit-operator') &&
+        used.indexOf(OPERATOR_ALLOW) > used.indexOf('limit-operator')
+      ) {
+        findings.push(
+          `Weg ${name}: ${OPERATOR_ALLOW} erst nach limit-operator; die Liste gehört davor`,
+        );
       }
     } else if (used.includes(OPERATOR_ALLOW)) {
-      findings.push(`Weg ${name}: trägt ${OPERATOR_ALLOW}, die gehört nur an die HTTPS-Wege unter FLOVU_OPERATOR_HOST`);
+      findings.push(
+        `Weg ${name}: trägt ${OPERATOR_ALLOW}, die gehört nur an die HTTPS-Wege unter FLOVU_OPERATOR_HOST`,
+      );
     }
   }
 
@@ -1340,7 +1389,8 @@ function operatorAllowFindings(files, routers, middlewares) {
   // dem Betreiber-Weg und damit der Liste vor.
   const lowest = Math.min(...guarded.map(([, router]) => effectivePriority(router)));
   for (const [name, router] of routers) {
-    if (!https(router) || onOperatorName(router) || boundTo(router.rule, HOST_RULE, BOUND_RULE)) continue;
+    if (!https(router) || onOperatorName(router) || boundTo(router.rule, HOST_RULE, BOUND_RULE))
+      continue;
     if (effectivePriority(router) >= lowest) {
       findings.push(
         `Weg ${name}: ohne Host-Regel und mit Priorität ab ${lowest}; träfe den Namen aus FLOVU_OPERATOR_HOST ohne ${OPERATOR_ALLOW}`,
@@ -1357,7 +1407,9 @@ function operatorAllowFindings(files, routers, middlewares) {
   for (const block of definitions) {
     const text = block.join('\n');
     if (/\bipStrategy\b/.test(text)) {
-      findings.push(`Erlaubnisliste ${OPERATOR_ALLOW}: ipStrategy gesetzt; es zählt nur die Socket-Adresse (ADR 0061 Punkt 2)`);
+      findings.push(
+        `Erlaubnisliste ${OPERATOR_ALLOW}: ipStrategy gesetzt; es zählt nur die Socket-Adresse (ADR 0061 Punkt 2)`,
+      );
     }
     if (text !== OPERATOR_ALLOW_TEMPLATE.join('\n')) {
       findings.push(
@@ -1404,8 +1456,7 @@ const effectivePriority = (router) =>
 const RULE_HOSTS = /\bHost(?:SNI|Regexp)?\(\s*`([^`]*)`/g;
 const CERT_DOMAIN = /^\s*(?:-\s*)?(?:main|sans)\s*:\s*(.*)$/;
 const LIST_VALUE = /^\s*-\s*\S/;
-const PUBLIC_HOST_VALUE =
-  /^\s*(?:-\s*)?['"]?FLOVU_(?:PUBLIC|OPERATOR)_HOST['"]?\s*[:=]\s*(.*)$/;
+const PUBLIC_HOST_VALUE = /^\s*(?:-\s*)?['"]?FLOVU_(?:PUBLIC|OPERATOR)_HOST['"]?\s*[:=]\s*(.*)$/;
 const hasTemplate = (text) => [...HOST_TEMPLATES].some((template) => text.includes(template));
 const EXTRA_HOST =
   /^\s*-\s*['"]?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\.?[:=](?:\d{1,3}(?:\.\d{1,3}){3}|\[?[0-9a-f:]+\]?)['"]?\s*$/i;
@@ -1609,10 +1660,13 @@ export function legacyNameFindings(files) {
   const findings = [];
   for (const [path, text] of Object.entries(files)) {
     if (path === LEGACY_NAME_LIST) continue;
-    const names = new Set(findLegacyEnvNames(Object.fromEntries(
-      [...text.matchAll(/FLUVO_[A-Z0-9_]+/g)].map(([name]) => [name, '']),
-    )));
-    for (const name of names) findings.push(`${path}: alter Name ${name}, heißt jetzt ${newNameOf(name)}`);
+    const names = new Set(
+      findLegacyEnvNames(
+        Object.fromEntries([...text.matchAll(/FLUVO_[A-Z0-9_]+/g)].map(([name]) => [name, ''])),
+      ),
+    );
+    for (const name of names)
+      findings.push(`${path}: alter Name ${name}, heißt jetzt ${newNameOf(name)}`);
   }
   return findings;
 }

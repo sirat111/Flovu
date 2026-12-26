@@ -13,7 +13,7 @@ import {
 // der Eintrag, den .prettierignore dafür tragen muss.
 const PRETTIER_IGNORED = {
   'docs/**': 'docs/',
-  '.claude/**': '.claude/',
+  '.claude/**': '.claude/*',
   'retell-ai/**': 'retell-ai/',
   '**/README.md': 'README.md',
   '**/CLAUDE.md': 'CLAUDE.md',

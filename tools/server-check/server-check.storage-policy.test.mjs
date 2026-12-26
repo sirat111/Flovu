@@ -22,7 +22,11 @@ const OBJECTS = `${BUCKET}/*`;
 
 const RESTORE_ALLOW = ['s3:GetObject', 's3:ListBucket'];
 const RESTORE_DENY = OVH_ACTIONS.filter((action) => !RESTORE_ALLOW.includes(action));
-const BACKUP_ALLOW = ['s3:PutObject', 's3:PutObjectRetention', 's3:GetBucketObjectLockConfiguration'];
+const BACKUP_ALLOW = [
+  's3:PutObject',
+  's3:PutObjectRetention',
+  's3:GetBucketObjectLockConfiguration',
+];
 const BACKUP_DENY = OVH_ACTIONS.filter((action) => !BACKUP_ALLOW.includes(action));
 
 const without = (actions, action) => actions.filter((entry) => entry !== action);

@@ -39,18 +39,29 @@ afterAll(() => rmSync(project, { recursive: true, force: true }));
 
 function guard(command, { cwd = project, tool = 'Bash' } = {}) {
   return spawnSync(process.execPath, [join(HOOKS, 'pre-bash-guard.mjs')], {
-    input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, cwd, tool_input: { command } }),
+    input: JSON.stringify({
+      hook_event_name: 'PreToolUse',
+      tool_name: tool,
+      cwd,
+      tool_input: { command },
+    }),
     env: { ...process.env, CLAUDE_PROJECT_DIR: project },
     encoding: 'utf8',
   });
 }
 const dirty = () => join(project, WORKTREE);
-const gitCalls = (text, base = '/r') => parseCommand(text, base).filter((call) => call.name === 'git');
+const gitCalls = (text, base = '/r') =>
+  parseCommand(text, base).filter((call) => call.name === 'git');
 
 describe('parseCommand', () => {
   it('trennt Befehle, folgt Ordnerwechseln und liest `git -C`', () => {
-    const calls = gitCalls('cd apps && FOO=1 git -c x=y -C "../docs" status -s; git log', 'C:/repo');
-    expect(calls.map(({ dir, args }) => [dir.replaceAll('\\', '/').replace(/^.*(?=C:)/, ''), args])).toEqual([
+    const calls = gitCalls(
+      'cd apps && FOO=1 git -c x=y -C "../docs" status -s; git log',
+      'C:/repo',
+    );
+    expect(
+      calls.map(({ dir, args }) => [dir.replaceAll('\\', '/').replace(/^.*(?=C:)/, ''), args]),
+    ).toEqual([
       ['C:/repo/docs', ['status', '-s']],
       ['C:/repo/apps', ['log']],
     ]);
@@ -144,9 +155,14 @@ describe('gesperrt nur, wenn Arbeit verloren ginge', () => {
 
   it('git worktree remove --force findet den Ordner in jeder Schreibweise', () => {
     const full = join(project, WORKTREE).replaceAll('\\', '/');
-    expect(guard(`git worktree remove --force ${WORKTREE.replaceAll('/', '\\')}`, { tool: 'PowerShell' }).status).toBe(2);
+    expect(
+      guard(`git worktree remove --force ${WORKTREE.replaceAll('/', '\\')}`, { tool: 'PowerShell' })
+        .status,
+    ).toBe(2);
     // Git Bash schreibt `C:/…` als `/c/…`.
-    expect(guard(`git worktree remove --force ${full.replace(/^([a-zA-Z]):/, '/$1')}`).status).toBe(2);
+    expect(guard(`git worktree remove --force ${full.replace(/^([a-zA-Z]):/, '/$1')}`).status).toBe(
+      2,
+    );
   });
 });
 
@@ -174,10 +190,14 @@ describe('erlaubt', () => {
 });
 
 describe('Ordner löschen', () => {
-  it.each(['rm -rf .', 'rm -rf .git', 'rm -r -f ../', 'rm -rf *', 'Remove-Item -Recurse -Force .git', 'cd apps && rm -rf ..'])(
-    'sperrt %s immer',
-    (command) => expect(guard(command).status).toBe(2),
-  );
+  it.each([
+    'rm -rf .',
+    'rm -rf .git',
+    'rm -r -f ../',
+    'rm -rf *',
+    'Remove-Item -Recurse -Force .git',
+    'cd apps && rm -rf ..',
+  ])('sperrt %s immer', (command) => expect(guard(command).status).toBe(2));
 
   it.each([
     'rm -rf apps',
@@ -190,10 +210,14 @@ describe('Ordner löschen', () => {
     expect(guard(command, { cwd: dirty() }).status).toBe(2);
   });
 
-  it.each(['rm -rf apps', 'rm -rf node_modules', 'rm -f a.md', 'rm -rf "$TMP/x"', 'rm -rf dist', 'rm -rf ../gibt-es-nicht'])(
-    'erlaubt %s, wenn nichts verloren geht',
-    (command) => expect(guard(command).status).toBe(0),
-  );
+  it.each([
+    'rm -rf apps',
+    'rm -rf node_modules',
+    'rm -f a.md',
+    'rm -rf "$TMP/x"',
+    'rm -rf dist',
+    'rm -rf ../gibt-es-nicht',
+  ])('erlaubt %s, wenn nichts verloren geht', (command) => expect(guard(command).status).toBe(0));
 });
 
 describe('Datenbank', () => {
@@ -223,10 +247,18 @@ describe('Eintrag in den Einstellungen', () => {
       .flatMap((entry) => entry.matcher.split('|'));
 
   it('jede Sperre ist für ihre Werkzeuge eingetragen', () => {
-    expect(toolsFor('PreToolUse', 'pre-bash-guard.mjs')).toEqual(expect.arrayContaining(['Bash', 'PowerShell']));
-    expect(toolsFor('PreToolUse', 'pre-write-guard.mjs')).toEqual(expect.arrayContaining(['Write', 'Edit']));
-    expect(toolsFor('PreToolUse', 'pre-read-guard.mjs')).toEqual(expect.arrayContaining(['Read', 'Grep', 'Glob']));
-    expect(toolsFor('PostToolUse', 'post-edit-checks.mjs')).toEqual(expect.arrayContaining(['Write', 'Edit']));
+    expect(toolsFor('PreToolUse', 'pre-bash-guard.mjs')).toEqual(
+      expect.arrayContaining(['Bash', 'PowerShell']),
+    );
+    expect(toolsFor('PreToolUse', 'pre-write-guard.mjs')).toEqual(
+      expect.arrayContaining(['Write', 'Edit']),
+    );
+    expect(toolsFor('PreToolUse', 'pre-read-guard.mjs')).toEqual(
+      expect.arrayContaining(['Read', 'Grep', 'Glob']),
+    );
+    expect(toolsFor('PostToolUse', 'post-edit-checks.mjs')).toEqual(
+      expect.arrayContaining(['Write', 'Edit']),
+    );
   });
 });
 
@@ -270,7 +302,11 @@ describe('Umgebungsdateien', () => {
   ])('erlaubt %s', (command) => expect(guard(command).status).toBe(0));
 
   it('sperrt das Lesen auch außerhalb des Startordners', () => {
-    expect([read('.env'), read('../x/.env'), read(join(project, WORKTREE, '.env.production'))]).toEqual([2, 2, 2]);
+    expect([
+      read('.env'),
+      read('../x/.env'),
+      read(join(project, WORKTREE, '.env.production')),
+    ]).toEqual([2, 2, 2]);
     expect([read('.env.example'), read('a.md')]).toEqual([0, 0]);
   });
 });

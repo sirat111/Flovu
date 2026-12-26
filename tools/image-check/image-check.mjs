@@ -200,9 +200,7 @@ const NODE_MODULES = {
 
 /** @param {Target} target */
 const allowedFor = (target) =>
-  target === 'backup'
-    ? ALLOWED.backup
-    : [...ALLOWED.common, ...ALLOWED[target]];
+  target === 'backup' ? ALLOWED.backup : [...ALLOWED.common, ...ALLOWED[target]];
 
 // Überall verboten, auch in node_modules.
 const BACKUP_FILE = /\.(?:dump|backup|bak|pgdump)(?:\.[^/]*)?$|\.sql\.(?:gz|xz|bz2|zst)$/;
@@ -550,7 +548,9 @@ export function baseImageFromDockerfile(text, target = 'app') {
   }
   const image = dockerfileImage(text, target);
   if (image === undefined) {
-    throw new Error(`Dockerfile: Basis-Image von ${target} nicht mit Tag und Digest festgeschrieben.`);
+    throw new Error(
+      `Dockerfile: Basis-Image von ${target} nicht mit Tag und Digest festgeschrieben.`,
+    );
   }
   return image;
 }
@@ -563,8 +563,9 @@ export function baseImageFromDockerfile(text, target = 'app') {
 export function makeRedactor(values) {
   const hidden = [
     ...new Set(
-      /** @type {string[]} */ (values.filter((value) => typeof value === 'string' && value.length >= 4))
-        .flatMap((value) => [value, encodeURIComponent(value)]),
+      /** @type {string[]} */ (
+        values.filter((value) => typeof value === 'string' && value.length >= 4)
+      ).flatMap((value) => [value, encodeURIComponent(value)]),
     ),
   ].sort((a, b) => b.length - a.length);
   return (text) => hidden.reduce((out, value) => out.split(value).join('***'), text);

@@ -92,8 +92,7 @@ const optional = OPTIONAL_PASSED_THROUGH.filter((name) => (env[name] ?? '') !== 
 const READY_DEADLINE_MS = 60_000;
 const READY_RETRY_MS = 500;
 
-const run = (dockerArgs) =>
-  docker(dockerArgs, { env: dockerEnv, timeoutMs: 120_000 });
+const run = (dockerArgs) => docker(dockerArgs, { env: dockerEnv, timeoutMs: 120_000 });
 async function must(dockerArgs) {
   const result = await run(dockerArgs);
   if (result.code !== 0) {
@@ -107,10 +106,7 @@ async function must(dockerArgs) {
 async function remove(dockerArgs, label) {
   try {
     const result = await run(dockerArgs);
-    if (
-      result.code === 0 ||
-      /no such (container|network)|not found/i.test(result.stderr)
-    )
+    if (result.code === 0 || /no such (container|network)|not found/i.test(result.stderr))
       return true;
   } catch {
     // Frist überschritten oder Docker nicht startbar: unten mit Namen gemeldet.
@@ -142,10 +138,7 @@ function cleanUp() {
 }
 
 function writeDynamic() {
-  copyFileSync(
-    join(PROXY_DIR, 'dynamic', 'fluvo.yml'),
-    join(dynamicDir, 'fluvo.yml'),
-  );
+  copyFileSync(join(PROXY_DIR, 'dynamic', 'fluvo.yml'), join(dynamicDir, 'fluvo.yml'));
   chmodSync(join(dynamicDir, 'fluvo.yml'), 0o644);
   if (Object.keys(tlsSources).length !== TLS_FIELDS.length) return [];
   const file = join(dynamicDir, 'local-certificate.yml');
@@ -196,16 +189,7 @@ async function startApp() {
     ...[...PASSED_THROUGH, ...optional].flatMap((name) => ['-e', name]),
     image,
   ]);
-  await must([
-    'network',
-    'connect',
-    '--ip',
-    APP_ADDRESS,
-    '--alias',
-    'fluvo',
-    NETWORK,
-    APP,
-  ]);
+  await must(['network', 'connect', '--ip', APP_ADDRESS, '--alias', 'fluvo', NETWORK, APP]);
   await must(['start', APP]);
 }
 
@@ -265,13 +249,7 @@ async function waitUntilReady() {
   const deadline = Date.now() + READY_DEADLINE_MS;
   while (Date.now() < deadline) {
     if (await healthThroughProxy()) return;
-    const running = await run([
-      'inspect',
-      '--format',
-      '{{.State.Running}}',
-      APP,
-      PROXY,
-    ]);
+    const running = await run(['inspect', '--format', '{{.State.Running}}', APP, PROXY]);
     if (running.code !== 0 || running.stdout.includes('false')) break;
     await delay(READY_RETRY_MS);
   }
@@ -291,9 +269,7 @@ try {
   await startProxy(certMounts);
   await waitUntilReady();
 } catch (error) {
-  console.error(
-    `Abbruch: ${error instanceof Error ? error.message : 'unbekannt'}`,
-  );
+  console.error(`Abbruch: ${error instanceof Error ? error.message : 'unbekannt'}`);
   await cleanUp();
   process.exit(1);
 }
@@ -346,7 +322,9 @@ async function stop(interrupted, failed = false) {
   try {
     await cleanUp();
   } catch {
-    console.error('Hinweis: Aufräumen unvollständig — Namen fluvo-proxy-serve-* von Hand entfernen.');
+    console.error(
+      'Hinweis: Aufräumen unvollständig — Namen fluvo-proxy-serve-* von Hand entfernen.',
+    );
     code = 1;
   }
   process.exit(code);

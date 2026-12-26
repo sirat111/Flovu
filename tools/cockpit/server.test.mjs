@@ -39,7 +39,13 @@ describe('Cockpit', () => {
 
   it('nimmt nur lokale Adressen an, alles andere bleibt ohne Inhalt', async ({ signal }) => {
     const port = await start(signal);
-    const others = [`example.test:${port}`, `localhost.example.test:${port}`, `[::1]:${port}`, 'localhost', `localhost:${port + 1}`];
+    const others = [
+      `example.test:${port}`,
+      `localhost.example.test:${port}`,
+      `[::1]:${port}`,
+      'localhost',
+      `localhost:${port + 1}`,
+    ];
     for (const host of others) {
       for (const path of ['/', '/api/state', '/api/file?path=README.md', '/unknown']) {
         expect(await get(port, host, path), `${host} ${path}`).toEqual({ status: 403, body: '' });

@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,21 +52,31 @@ function stepOf(args, input) {
   ];
   for (const [sql, name] of sqlSteps) if (input === sql) return name;
   if (input === OWNERSHIP_SQL) return database === TARGET ? 'ownershipTarget' : 'ownershipSource';
-  if (input === MIGRATION_STATE_SQL) return database === TARGET ? 'migrationTarget' : 'migrationSource';
+  if (input === MIGRATION_STATE_SQL)
+    return database === TARGET ? 'migrationTarget' : 'migrationSource';
   return 'unknown';
 }
 
 const OK = { code: 0, stdout: '', stderr: '' };
-const OWNERSHIP = 'tenants|r|fluvo_migrator|{fluvo_migrator=arwdDxtm/fluvo_migrator,fluvo_app=r/fluvo_migrator}\ntenants|policies|1\n';
+const OWNERSHIP =
+  'tenants|r|fluvo_migrator|{fluvo_migrator=arwdDxtm/fluvo_migrator,fluvo_app=r/fluvo_migrator}\ntenants|policies|1\n';
 const DEFAULTS = {
   dump: { ...OK, bytes: 'PGDMP-fake' },
-  list: { ...OK, stdout: '; Archive\n1; 2615 1 SCHEMA - public\n2; 0 0 TABLE DATA public tenants fluvo_migrator\n' },
+  list: {
+    ...OK,
+    stdout:
+      '; Archive\n1; 2615 1 SCHEMA - public\n2; 0 0 TABLE DATA public tenants fluvo_migrator\n',
+  },
   readAll: OK,
   databases: { ...OK, stdout: 'postgres\nfluvo_pilot\n' },
   create: OK,
   grant: OK,
   restore: OK,
-  catalogue: { ...OK, stdout: '0|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n' },
+  catalogue: {
+    ...OK,
+    stdout:
+      '0|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
+  },
   probe: { ...OK, stderr: 'NOTICE:  tenant_context_required\n' },
   migrationSource: { ...OK, stdout: '42|1794400000000\n' },
   migrationTarget: { ...OK, stdout: '42|1794400000000\n' },
@@ -83,7 +101,8 @@ function fakeDocker(overrides = {}, before = {}) {
       for await (const chunk of input) void chunk;
     }
     if (before[step] !== undefined) await before[step](seen[step]);
-    const override = typeof overrides[step] === 'function' ? overrides[step](seen[step]) : overrides[step];
+    const override =
+      typeof overrides[step] === 'function' ? overrides[step](seen[step]) : overrides[step];
     const answer = { ...DEFAULTS[step], ...override };
     if (output !== undefined) {
       await new Promise((resolve, reject) => {
@@ -167,19 +186,31 @@ describe('restoreCheck', () => {
   });
 
   it('drops the restore database also when pg_restore fails half way', async () => {
-    const docker = fakeDocker({ restore: { code: 1, stderr: 'pg_restore: error: could not execute query\n' } });
+    const docker = fakeDocker({
+      restore: { code: 1, stderr: 'pg_restore: error: could not execute query\n' },
+    });
     await expect(restoreCheck(context(docker), [])).rejects.toThrow(/Abbruch/);
     expect(docker.steps.filter((s) => s === 'drop')).toHaveLength(1);
   });
 
   it('drops the restore database when a check fails', async () => {
-    const docker = fakeDocker({ catalogue: { stdout: '2|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|orders,tenants\n' } });
+    const docker = fakeDocker({
+      catalogue: {
+        stdout:
+          '2|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|orders,tenants\n',
+      },
+    });
     await expect(restoreCheck(context(docker), [])).rejects.toThrow(/orders, tenants/);
     expect(docker.steps).toContain('drop');
   });
 
   it('drops a failed copy even with --keep', async () => {
-    const docker = fakeDocker({ catalogue: { stdout: '2|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|orders,tenants\n' } });
+    const docker = fakeDocker({
+      catalogue: {
+        stdout:
+          '2|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|orders,tenants\n',
+      },
+    });
     await expect(restoreCheck(context(docker), ['--keep'])).rejects.toThrow(/Abbruch/);
     expect(docker.steps).toContain('drop');
   });
@@ -273,7 +304,10 @@ describe('restoreCheck', () => {
 
   it('fails when owners, privileges or policies differ from the source, and still drops', async () => {
     const docker = fakeDocker({
-      ownershipTarget: { stdout: 'tenants|r|fluvo_migrator|{fluvo_migrator=arwdDxtm/fluvo_migrator,fluvo_app=r/fluvo_migrator}\ntenants|policies|0\n' },
+      ownershipTarget: {
+        stdout:
+          'tenants|r|fluvo_migrator|{fluvo_migrator=arwdDxtm/fluvo_migrator,fluvo_app=r/fluvo_migrator}\ntenants|policies|0\n',
+      },
     });
     await expect(restoreCheck(context(docker), [])).rejects.toThrow(/tenants/);
     expect(docker.steps).toContain('drop');
@@ -286,7 +320,10 @@ describe('restoreCheck', () => {
   });
 
   it('fails when the runtime role may do more than SELECT and INSERT on order_events', async () => {
-    for (const stdout of ['0|34|f|0|0|DELETE,INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n', '0|34|f|0|0|INSERT,SELECT|UPDATE|SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n']) {
+    for (const stdout of [
+      '0|34|f|0|0|DELETE,INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
+      '0|34|f|0|0|INSERT,SELECT|UPDATE|SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
+    ]) {
       const docker = fakeDocker({ catalogue: { stdout } });
       await expect(restoreCheck(context(docker), [])).rejects.toThrow(/order_events/);
       expect(docker.steps).toContain('drop');
@@ -305,7 +342,10 @@ describe('restoreCheck', () => {
   });
 
   it('fails when a superuser or the runtime role owns objects', async () => {
-    for (const stdout of ['0|34|f|1|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n', '0|34|f|0|1|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n']) {
+    for (const stdout of [
+      '0|34|f|1|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
+      '0|34|f|0|1|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
+    ]) {
       const docker = fakeDocker({ catalogue: { stdout } });
       await expect(restoreCheck(context(docker), [])).rejects.toThrow(/Abbruch/);
       expect(docker.steps).toContain('drop');
@@ -313,7 +353,9 @@ describe('restoreCheck', () => {
   });
 
   it('never drops a database it could not create', async () => {
-    const docker = fakeDocker({ create: { code: 3, stderr: 'ERROR:  database "x" already exists\n' } });
+    const docker = fakeDocker({
+      create: { code: 3, stderr: 'ERROR:  database "x" already exists\n' },
+    });
     await expect(restoreCheck(context(docker), [])).rejects.toThrow(/Abbruch/);
     expect(docker.steps).not.toContain('drop');
   });
@@ -365,7 +407,10 @@ describe('restoreCheck', () => {
 describe('backup', () => {
   it('writes to a .partial file and gives it the final name only after reading it back completely', async () => {
     const seenDuringRead = [];
-    const docker = fakeDocker({}, { readAll: async () => seenDuringRead.push(...readdirSync(dir)) });
+    const docker = fakeDocker(
+      {},
+      { readAll: async () => seenDuringRead.push(...readdirSync(dir)) },
+    );
     await backup(context(docker));
     expect(docker.steps).toEqual(['dump', 'list', 'readAll']);
     expect(seenDuringRead).toEqual([`${FINAL}.partial`]);
@@ -375,7 +420,9 @@ describe('backup', () => {
   });
 
   it('removes its own file when the archive cannot be read back', async () => {
-    const docker = fakeDocker({ readAll: { code: 1, stderr: 'pg_restore: error: unexpected end of file\n' } });
+    const docker = fakeDocker({
+      readAll: { code: 1, stderr: 'pg_restore: error: unexpected end of file\n' },
+    });
     await expect(backup(context(docker))).rejects.toThrow(/Abbruch/);
     expect(readdirSync(dir)).toEqual([]);
   });
@@ -397,7 +444,10 @@ describe('backup', () => {
   });
 
   it('never overwrites a backup that appears while it is running', async () => {
-    const docker = fakeDocker({}, { readAll: async () => writeFileSync(join(dir, FINAL), 'parallel') });
+    const docker = fakeDocker(
+      {},
+      { readAll: async () => writeFileSync(join(dir, FINAL), 'parallel') },
+    );
     await expect(backup(context(docker))).rejects.toThrow(/schon eine Sicherung/);
     expect(readFileSync(join(dir, FINAL), 'utf8')).toBe('parallel');
     expect(existsSync(join(dir, `${FINAL}.partial`))).toBe(false);
@@ -405,7 +455,9 @@ describe('backup', () => {
 
   it('refuses to back up outside a pilot environment', async () => {
     const docker = fakeDocker();
-    await expect(backup(context(docker, { ...pilotEnv(), PGDATABASE: 'fluvo_w2_test' }))).rejects.toThrow(/Abbruch/);
+    await expect(
+      backup(context(docker, { ...pilotEnv(), PGDATABASE: 'fluvo_w2_test' })),
+    ).rejects.toThrow(/Abbruch/);
     expect(docker.steps).toEqual([]);
   });
 });

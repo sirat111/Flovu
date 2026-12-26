@@ -13,9 +13,12 @@ describe('e2eBrowserFrom', () => {
     expect(e2eBrowserFrom({ E2E_BROWSER: name })).toBe(name);
   });
 
-  it.each(['safari', 'WebKit', 'firefox', ' webkit'])('lehnt %j ab und nennt die Variable', (name) => {
-    expect(() => e2eBrowserFrom({ E2E_BROWSER: name })).toThrow(/E2E_BROWSER/);
-  });
+  it.each(['safari', 'WebKit', 'firefox', ' webkit'])(
+    'lehnt %j ab und nennt die Variable',
+    (name) => {
+      expect(() => e2eBrowserFrom({ E2E_BROWSER: name })).toThrow(/E2E_BROWSER/);
+    },
+  );
 });
 
 // Playwright meldet eine umbenannte Datei nicht: Die Auswahl schrumpfte still.

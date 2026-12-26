@@ -45,11 +45,20 @@ const it = base.extend({
   },
 });
 
-function existing(host, { serverEnv, app = appEnv([`FLOVU_OPERATOR_PASSWORD=${PASSWORD}`, `FLOVU_OPERATOR_TOTP_KEY=${KEY}`]) }) {
+function existing(
+  host,
+  {
+    serverEnv,
+    app = appEnv([`FLOVU_OPERATOR_PASSWORD=${PASSWORD}`, `FLOVU_OPERATOR_TOTP_KEY=${KEY}`]),
+  },
+) {
   host.write(OLD_APP_MARKER, 'alt\n');
   host.write('server.env', serverEnv);
   host.write('secrets/app.env', app);
-  host.write('secrets/db.env', `POSTGRES_PASSWORD=${'b'.repeat(64)}\nFLOVU_OPERATOR_PASSWORD=${PASSWORD}\n`);
+  host.write(
+    'secrets/db.env',
+    `POSTGRES_PASSWORD=${'b'.repeat(64)}\nFLOVU_OPERATOR_PASSWORD=${PASSWORD}\n`,
+  );
   host.write('secrets/ops.env', `FLOVU_MIGRATOR_PASSWORD=${'c'.repeat(64)}\n`);
   host.write('secrets/backup-probe.env', `POSTGRES_PASSWORD=${'d'.repeat(64)}\n`);
   host.write(
@@ -89,7 +98,9 @@ describe('prepare-server.sh on a new server', SUITE, () => {
     const app = envOf(host.read('secrets/app.env'));
     expect(app.FLOVU_OPERATOR_TOTP_KEY).toMatch(KEY_FORM);
     expect(app.FLOVU_OPERATOR_PASSWORD).toMatch(/^[0-9a-f]{64}$/);
-    expect(envOf(host.read('secrets/db.env')).FLOVU_OPERATOR_PASSWORD).toBe(app.FLOVU_OPERATOR_PASSWORD);
+    expect(envOf(host.read('secrets/db.env')).FLOVU_OPERATOR_PASSWORD).toBe(
+      app.FLOVU_OPERATOR_PASSWORD,
+    );
     // Nie ein Wert in der Ausgabe.
     expect(result.output).not.toContain(app.FLOVU_OPERATOR_TOTP_KEY);
     expect(result.output).not.toContain(app.FLOVU_OPERATOR_PASSWORD);
@@ -324,41 +335,60 @@ describe('prepare-server.sh and the operator allow list in server.env', SUITE, (
     expect(host.read('server.env')).toBe(before);
   });
 
-  it.for(ALLOW_INVALID)('stops before the exchange with a list $label, naming only the field', async ({ value }, { host }) => {
-    const before = serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, `${ALLOW}=${value}`]);
-    existing(host, { serverEnv: before });
-    const result = await host.run([HOST, RECIPIENT, host.bundle()]);
-    expectStoppedBeforeExchange(host, result);
-    expectAllowNamedNotShown(result.output, value);
-    expect(host.read('server.env')).toBe(before);
-  });
+  it.for(ALLOW_INVALID)(
+    'stops before the exchange with a list $label, naming only the field',
+    async ({ value }, { host }) => {
+      const before = serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, `${ALLOW}=${value}`]);
+      existing(host, { serverEnv: before });
+      const result = await host.run([HOST, RECIPIENT, host.bundle()]);
+      expectStoppedBeforeExchange(host, result);
+      expectAllowNamedNotShown(result.output, value);
+      expect(host.read('server.env')).toBe(before);
+    },
+  );
 
-  it.for(ALLOW_TOO_WIDE)('says the prefix is too wide for a list $label', async ({ value }, { host }) => {
-    existing(host, { serverEnv: serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, `${ALLOW}=${value}`]) });
-    const result = await host.run([HOST, RECIPIENT, host.bundle()]);
-    expectStoppedBeforeExchange(host, result);
-    expectTooWideNamed(result.output);
-  });
+  it.for(ALLOW_TOO_WIDE)(
+    'says the prefix is too wide for a list $label',
+    async ({ value }, { host }) => {
+      existing(host, {
+        serverEnv: serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, `${ALLOW}=${value}`]),
+      });
+      const result = await host.run([HOST, RECIPIENT, host.bundle()]);
+      expectStoppedBeforeExchange(host, result);
+      expectTooWideNamed(result.output);
+    },
+  );
 
-  it.for(ALLOW_MAPPED)('says to enter IPv4 directly for a list $label', async ({ value }, { host }) => {
-    existing(host, { serverEnv: serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, `${ALLOW}=${value}`]) });
-    const result = await host.run([HOST, RECIPIENT, host.bundle()]);
-    expectStoppedBeforeExchange(host, result);
-    expectMappedNamed(result.output);
-    expectAllowNamedNotShown(result.output, value);
-  });
+  it.for(ALLOW_MAPPED)(
+    'says to enter IPv4 directly for a list $label',
+    async ({ value }, { host }) => {
+      existing(host, {
+        serverEnv: serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, `${ALLOW}=${value}`]),
+      });
+      const result = await host.run([HOST, RECIPIENT, host.bundle()]);
+      expectStoppedBeforeExchange(host, result);
+      expectMappedNamed(result.output);
+      expectAllowNamedNotShown(result.output, value);
+    },
+  );
 
-  it.for(ALLOW_LINE_FORMS)('stops before the exchange when server.env names the list $label', async ({ lines }, { host }) => {
-    const before = serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, ...lines]);
-    existing(host, { serverEnv: before });
-    const result = await host.run([HOST, RECIPIENT, host.bundle()]);
-    expectStoppedBeforeExchange(host, result);
-    expectAllowNamedNotShown(result.output, '');
-    expect(host.read('server.env')).toBe(before);
-  });
+  it.for(ALLOW_LINE_FORMS)(
+    'stops before the exchange when server.env names the list $label',
+    async ({ lines }, { host }) => {
+      const before = serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, ...lines]);
+      existing(host, { serverEnv: before });
+      const result = await host.run([HOST, RECIPIENT, host.bundle()]);
+      expectStoppedBeforeExchange(host, result);
+      expectAllowNamedNotShown(result.output, '');
+      expect(host.read('server.env')).toBe(before);
+    },
+  );
 
   it('names the Windows line end when the allow line carries one', async ({ host }) => {
-    const before = serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, `${ALLOW}=${ALLOW_NARROW}\r`]);
+    const before = serverEnvWith([
+      `FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`,
+      `${ALLOW}=${ALLOW_NARROW}\r`,
+    ]);
     existing(host, { serverEnv: before });
     const result = await host.run([HOST, RECIPIENT, host.bundle()]);
     expectStoppedBeforeExchange(host, result);

@@ -116,7 +116,9 @@ async function removeContainer() {
 }
 
 // Gezeigt wird nur, was hier gebaut wurde: Docker lädt nichts nach.
-const present = await docker(['image', 'inspect', '--format', '{{.Id}}', image], { env: dockerEnv });
+const present = await docker(['image', 'inspect', '--format', '{{.Id}}', image], {
+  env: dockerEnv,
+});
 if (present.code !== 0) {
   fail(`Image ${image} nicht gefunden (${failureReason(present)}). Fehlt es, zuerst bauen.`);
 }
@@ -134,7 +136,9 @@ let interrupted = false;
 process.on('SIGINT', () => {
   interrupted = true;
 });
-child.on('error', (/** @type {NodeJS.ErrnoException} */ error) => fail(`docker nicht startbar (${error.code ?? error.name}).`));
+child.on('error', (/** @type {NodeJS.ErrnoException} */ error) =>
+  fail(`docker nicht startbar (${error.code ?? error.name}).`),
+);
 child.on('close', (code) => {
   const notice = exitNotice(code, { interrupted });
   if (notice !== null) console.error(notice);

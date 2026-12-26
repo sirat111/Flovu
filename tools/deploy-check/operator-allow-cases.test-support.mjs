@@ -17,9 +17,15 @@ export const ALLOW_VALID = [
   { label: 'with a full IPv6 address in upper case', value: '2001:DB8:77:0:0:0:0:1/128' },
   { label: 'with an IPv4 /24 net', value: '198.51.100.0/24' },
   { label: 'with an IPv6 /48 net', value: '2001:db8:77::/48' },
-  { label: 'with an IPv6 /64 net and an IPv4 /32', value: `2001:db8:77:1::/64,${ALLOW_ADDRESS}/32` },
+  {
+    label: 'with an IPv6 /64 net and an IPv4 /32',
+    value: `2001:db8:77:1::/64,${ALLOW_ADDRESS}/32`,
+  },
   { label: 'with one IPv6 address', value: '2001:db8::77/128' },
-  { label: 'with ffff where a mapped address has it, behind a real net', value: '2001:db8::ffff:0:0/96' },
+  {
+    label: 'with ffff where a mapped address has it, behind a real net',
+    value: '2001:db8::ffff:0:0/96',
+  },
 ];
 
 // Zu weite Bereiche: Die Meldung nennt den Grund (Präfix zu weit), nie den Wert.
@@ -62,13 +68,19 @@ export const ALLOW_MAPPED = [
   { label: 'with one mapped IPv4 address', value: '::ffff:c000:201/128' },
   { label: 'with a mapped address in dotted form', value: '::ffff:192.0.2.1/128' },
   { label: 'with a mapped net written out', value: '0:0:0:0:0:ffff:c000:200/120' },
-  { label: 'with a mapped net with leading zeros', value: '0000:0000:0000:0000:0000:ffff:c000:0200/120' },
+  {
+    label: 'with a mapped net with leading zeros',
+    value: '0000:0000:0000:0000:0000:ffff:c000:0200/120',
+  },
   { label: 'with a mapped net in upper case', value: '::FFFF:C000:200/120' },
   { label: 'with a mapped net shortened after a zero group', value: '0::ffff:c000:200/120' },
   { label: 'with a mapped net shortened before a zero group', value: '::0:ffff:c000:200/120' },
   { label: 'with a mapped net shortened between zero groups', value: '0:0::0:ffff:c000:200/120' },
   { label: 'with a mapped net with a short prefix', value: '::ffff:0:0/80' },
-  { label: 'with a mapped net after a good entry', value: `${ALLOW_ADDRESS}/32,::ffff:c000:200/120` },
+  {
+    label: 'with a mapped net after a good entry',
+    value: `${ALLOW_ADDRESS}/32,::ffff:c000:200/120`,
+  },
 ];
 
 export const ALLOW_INVALID = [...ALLOW_MALFORMED, ...ALLOW_TOO_WIDE, ...ALLOW_MAPPED];

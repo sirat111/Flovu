@@ -53,14 +53,17 @@ describe('deploy.sh output', SUITE, () => {
     expect(result.output).toMatch(ALLOW_STATUS[0].status);
   });
 
-  it.for(['pull', 'backup', 'migrate'])('shows none of it when %s fails', async (failing, { server, w }) => {
-    leaking(server);
-    server.control(`exit-${failing}`, '1');
-    const result = await server.deploy([server.releaseFile('A')]);
-    expect(result.code).not.toBe(0);
-    w.expectLeakFree(result.output);
-    w.expectLeakFree(w.stateText());
-  });
+  it.for(['pull', 'backup', 'migrate'])(
+    'shows none of it when %s fails',
+    async (failing, { server, w }) => {
+      leaking(server);
+      server.control(`exit-${failing}`, '1');
+      const result = await server.deploy([server.releaseFile('A')]);
+      expect(result.code).not.toBe(0);
+      w.expectLeakFree(result.output);
+      w.expectLeakFree(w.stateText());
+    },
+  );
 
   it('shows none of it when it falls back to the previous release', async ({ server, w }) => {
     await w.deployOk('A');
@@ -130,7 +133,10 @@ describe('deploy.sh reads the start probe of the operator database', SUITE, () =
     expect(server.runningApp()).toBe(release('A').FLOVU_APP_IMAGE);
   });
 
-  it('goes by the last probe line when the program started more than once', async ({ server, w }) => {
+  it('goes by the last probe line when the program started more than once', async ({
+    server,
+    w,
+  }) => {
     server.control(
       'out-logs',
       `${operatorDbUnreachable('28P01')}{"level":30,"event":"server.operator_db_reachable"}\n`,

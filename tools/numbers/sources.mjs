@@ -16,7 +16,8 @@ const FETCH_TIMEOUT_MS = 30_000;
 function git(cwd, args, options = {}) {
   const result = spawnSync('git', args, { cwd, maxBuffer: 256 * 1024 * 1024, ...options });
   if (result.error !== undefined) throw result.error;
-  if (result.status !== 0) throw new Error(`git ${args[0]}: ${result.stderr.toString('utf8').trim()}`);
+  if (result.status !== 0)
+    throw new Error(`git ${args[0]}: ${result.stderr.toString('utf8').trim()}`);
   return result.stdout;
 }
 
@@ -48,7 +49,7 @@ export function fetchRemotes(cwd) {
  */
 function entryNames(tree, idBytes) {
   const names = [];
-  for (let at = 0; at < tree.length; ) {
+  for (let at = 0; at < tree.length;) {
     const end = tree.indexOf(0, at);
     names.push(tree.toString('utf8', tree.indexOf(0x20, at) + 1, end));
     at = end + 1 + idBytes;
@@ -63,8 +64,16 @@ function entryNames(tree, idBytes) {
  */
 function branchPaths(cwd, dirs) {
   const refs = lines(
-    git(cwd, ['for-each-ref', '--format=%(objectname) %(refname:short)', 'refs/heads', 'refs/remotes']),
-  ).map((line) => ({ commit: line.slice(0, line.indexOf(' ')), place: line.slice(line.indexOf(' ') + 1) }));
+    git(cwd, [
+      'for-each-ref',
+      '--format=%(objectname) %(refname:short)',
+      'refs/heads',
+      'refs/remotes',
+    ]),
+  ).map((line) => ({
+    commit: line.slice(0, line.indexOf(' ')),
+    place: line.slice(line.indexOf(' ') + 1),
+  }));
   const wanted = refs.flatMap(({ commit, place }) => dirs.map((dir) => ({ commit, place, dir })));
   if (wanted.length === 0) return [];
 
@@ -83,7 +92,8 @@ function branchPaths(cwd, dirs) {
     // Auch hinter einer Datei dieses Namens weitergehen, sonst gälte ihr Inhalt als nächste Antwort.
     at += Number(size) + 1;
     if (type !== 'tree') continue;
-    for (const name of entryNames(content, id.length / 2)) found.push({ path: `${dir}/${name}`, place });
+    for (const name of entryNames(content, id.length / 2))
+      found.push({ path: `${dir}/${name}`, place });
   }
   return found;
 }
@@ -100,7 +110,10 @@ function worktreePaths(cwd, dirs) {
     dirs
       .filter((dir) => existsSync(join(root, dir)))
       .flatMap((dir) =>
-        readdirSync(join(root, dir)).map((name) => ({ path: `${dir}/${name}`, place: `Ordner ${basename(root)}` })),
+        readdirSync(join(root, dir)).map((name) => ({
+          path: `${dir}/${name}`,
+          place: `Ordner ${basename(root)}`,
+        })),
       ),
   );
 }

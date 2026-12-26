@@ -43,7 +43,12 @@ async function loadErrors(root, files) {
     });
     return JSON.parse(stdout);
   } catch (error) {
-    const detail = /** @type {string} */ (String(error.stderr || error.message).trim().split(/\r?\n/).at(-1));
+    const detail = /** @type {string} */ (
+      String(error.stderr || error.message)
+        .trim()
+        .split(/\r?\n/)
+        .at(-1)
+    );
     throw new Error(`Ladeprüfung gescheitert (${detail.slice(0, 200)})`, { cause: error });
   }
 }
@@ -54,19 +59,32 @@ export async function report({ root }) {
   try {
     commands = registeredCommands(root);
   } catch (error) {
-    return ['## ACHTUNG: Hooks ausgefallen', `- ${SETTINGS} ist nicht lesbar: ${error.message}`, 'Sirat melden.'];
+    return [
+      '## ACHTUNG: Hooks ausgefallen',
+      `- ${SETTINGS} ist nicht lesbar: ${error.message}`,
+      'Sirat melden.',
+    ];
   }
   const scripts = commands.map((command) => OWN_SCRIPT.exec(command)?.[1]);
   const files = scripts.filter((file) => file !== undefined);
   const missing = files.filter((file) => !existsSync(join(root, file)));
-  const errors = await loadErrors(root, files.filter((file) => !missing.includes(file)));
+  const errors = await loadErrors(
+    root,
+    files.filter((file) => !missing.includes(file)),
+  );
 
   const broken = [
     ...missing.map((file) => `- ${file}: Datei fehlt`),
     ...Object.entries(errors).map(([file, reason]) => `- ${file}: ${reason}`),
   ];
-  const unknown = commands.filter((_, index) => scripts[index] === undefined).map((command) => `Hook nicht geprüft: ${command.slice(0, 120)}`);
-  if (broken.length === 0) return [...unknown, ...(unknown.length === 0 ? ['Hooks: alle eingetragenen lassen sich laden.'] : [])];
+  const unknown = commands
+    .filter((_, index) => scripts[index] === undefined)
+    .map((command) => `Hook nicht geprüft: ${command.slice(0, 120)}`);
+  if (broken.length === 0)
+    return [
+      ...unknown,
+      ...(unknown.length === 0 ? ['Hooks: alle eingetragenen lassen sich laden.'] : []),
+    ];
   return [
     '## ACHTUNG: Hooks ausgefallen',
     ...broken,

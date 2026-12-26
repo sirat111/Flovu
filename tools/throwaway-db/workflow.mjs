@@ -249,16 +249,27 @@ export async function runThrowawayCheck(ctx) {
       '--format',
       '{{.Names}}',
     ]);
-    if (listed.code !== 0 || listed.stdout.includes(/** @type {string} */ (container))) await removeOwn();
+    if (listed.code !== 0 || listed.stdout.includes(/** @type {string} */ (container)))
+      await removeOwn();
   }
 
   async function isRunning() {
-    const state = await docker(['inspect', '--format', '{{.State.Running}}', /** @type {string} */ (container)]);
+    const state = await docker([
+      'inspect',
+      '--format',
+      '{{.State.Running}}',
+      /** @type {string} */ (container),
+    ]);
     return state.code === 0 && state.stdout.trim() === 'true';
   }
 
   async function setupFailure() {
-    const logs = await docker(['logs', '--tail', String(LOG_LINES), /** @type {string} */ (container)]);
+    const logs = await docker([
+      'logs',
+      '--tail',
+      String(LOG_LINES),
+      /** @type {string} */ (container),
+    ]);
     const text = tail(`${logs.stdout}\n${logs.stderr}`, LOG_LINES);
     const detail = text.trim() === '' ? '' : `\n${redact(text)}`;
     return new Abort(

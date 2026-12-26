@@ -231,9 +231,7 @@ async function setUp(postgis) {
   const secrets = throwawaySecrets(randomBytes);
   const totpKey = throwawayTotpKey(randomBytes);
   secretValues = { ...secrets, totpKey };
-  for (const [file, text] of Object.entries(
-    secretFiles(secrets, await ageRecipient(), totpKey),
-  )) {
+  for (const [file, text] of Object.entries(secretFiles(secrets, await ageRecipient(), totpKey))) {
     writeFileSync(join(secretsDir, file), text, { mode: 0o600 });
   }
 
@@ -250,7 +248,9 @@ async function setUp(postgis) {
     FLOVU_OPERATOR_HOST: OPERATOR_HOST,
   });
 
-  const base = JSON.parse((await compose(['--profile', 'ops', 'config', '--format', 'json'])).stdout);
+  const base = JSON.parse(
+    (await compose(['--profile', 'ops', 'config', '--format', 'json'])).stdout,
+  );
   const persist = {};
   if (RESTART_DOCKER) {
     // Vorgemerkt vor dem Anlegen: auch ein halb angelegter Ordner wird wieder entfernt.
@@ -393,9 +393,11 @@ async function checkDomainBinding(httpsPort) {
     hostHeader: 'other.fluvo-check.localhost',
     servername: HOST,
   });
-  if (foreignHost !== 404) findings.push(`fremder Rechnername: Status ${foreignHost}, erwartet 404`);
+  if (foreignHost !== 404)
+    findings.push(`fremder Rechnername: Status ${foreignHost}, erwartet 404`);
   const noSni = await httpsGet('127.0.0.1', httpsPort, { servername: '' });
-  if (noSni !== 0) findings.push(`ohne SNI: Status ${noSni}, erwartet Abbruch beim Verbindungsaufbau`);
+  if (noSni !== 0)
+    findings.push(`ohne SNI: Status ${noSni}, erwartet Abbruch beim Verbindungsaufbau`);
   const foreignSni = await httpsGet('127.0.0.1', httpsPort, {
     servername: 'other.fluvo-check.localhost',
   });
@@ -449,9 +451,14 @@ const OPERATOR_ALLOW_CASES = [
     expected: CLOSED,
   },
   { label: 'nur fremde Adressen', value: '198.51.100.7/32,2001:db8::/32', expected: 403 },
-  { label: 'mehrere Einträge, einer passt', value: '198.51.100.7/32,0.0.0.0/0,::/0', expected: 200 },
+  {
+    label: 'mehrere Einträge, einer passt',
+    value: '198.51.100.7/32,0.0.0.0/0,::/0',
+    expected: 200,
+  },
 ];
-const matches = (status, expected) => (expected === CLOSED ? status === 403 || status === 404 : status === expected);
+const matches = (status, expected) =>
+  expected === CLOSED ? status === 403 || status === 404 : status === expected;
 const RESTAURANT_WAIT_MS = 60_000;
 
 async function recreateProxy(value) {
@@ -459,7 +466,16 @@ async function recreateProxy(value) {
   if (value === undefined) delete env.FLOVU_OPERATOR_ALLOW;
   else env.FLOVU_OPERATOR_ALLOW = value;
   await compose(
-    ['up', '-d', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', String(UP_TIMEOUT_S), 'proxy'],
+    [
+      'up',
+      '-d',
+      '--no-deps',
+      '--force-recreate',
+      '--wait',
+      '--wait-timeout',
+      String(UP_TIMEOUT_S),
+      'proxy',
+    ],
     { env, timeoutMs: (UP_TIMEOUT_S + 30) * 1000 },
   );
 }
@@ -478,7 +494,11 @@ async function restaurantStatus(httpsPort) {
 }
 
 const operatorPageStatus = (httpsPort) =>
-  httpsGet('127.0.0.1', httpsPort, { hostHeader: OPERATOR_HOST, servername: OPERATOR_HOST, path: '/' });
+  httpsGet('127.0.0.1', httpsPort, {
+    hostHeader: OPERATOR_HOST,
+    servername: OPERATOR_HOST,
+    path: '/',
+  });
 
 async function checkOperatorAllowList(httpsPort) {
   const findings = [];
@@ -495,7 +515,8 @@ async function checkOperatorAllowList(httpsPort) {
       const operator = await operatorPageStatus(httpsPort);
       const wanted = expected === CLOSED ? '403 oder 404 (zu)' : String(expected);
       if (!matches(operator, expected)) {
-        const open = operator === 200 && expected !== 200 ? ' — der Betreiber-Name bleibt offen' : '';
+        const open =
+          operator === 200 && expected !== 200 ? ' — der Betreiber-Name bleibt offen' : '';
         findings.push(`${label}: Betreiber-Name / Status ${operator}, erwartet ${wanted}${open}`);
       } else {
         console.log(`…      ${label}: Betreiber-Name / Status ${operator}, Restaurant-Adresse 200`);
@@ -765,7 +786,8 @@ function setUpOutside() {
   ];
   for (const step of steps) {
     const result = sudo(step);
-    if (result.status !== 0) return `Absender von außen nicht einrichtbar (${step.slice(0, 3).join(' ')})`;
+    if (result.status !== 0)
+      return `Absender von außen nicht einrichtbar (${step.slice(0, 3).join(' ')})`;
   }
   return undefined;
 }
@@ -895,7 +917,17 @@ async function outsideStatus(httpsPort) {
 
 // Nur Name, Zustand und Neustart-Zähler: genug zur Fehlersuche, ohne Umgebung oder Protokoll-Inhalte.
 async function stackStates() {
-  const out = await run(['ps', '-a', '--filter', `label=com.docker.compose.project=${project}`, '--format', '{{.Names}} {{.Status}}'], { allowFail: true });
+  const out = await run(
+    [
+      'ps',
+      '-a',
+      '--filter',
+      `label=com.docker.compose.project=${project}`,
+      '--format',
+      '{{.Names}} {{.Status}}',
+    ],
+    { allowFail: true },
+  );
   return out.stdout.trim().split('\n').filter(Boolean);
 }
 
@@ -921,7 +953,8 @@ async function checkDockerRestart(httpsPort) {
           await delay(POLL_MS);
           status = await outsideStatus(httpsPort);
         }
-        if (status !== 200) findings.push(`/api/health von außen durch den Türsteher: Status ${status}`);
+        if (status !== 200)
+          findings.push(`/api/health von außen durch den Türsteher: Status ${status}`);
       } finally {
         removeOutside();
       }
@@ -939,7 +972,8 @@ async function checkDockerRestart(httpsPort) {
   }
   const backup = await inspectState(await containerId('backup'));
   if (!backup.Running) findings.push('Sicherung läuft nach Neustart des Docker-Dienstes nicht');
-  if (findings.length > 0) for (const line of await stackStates()) console.error(`  Zustand: ${line}`);
+  if (findings.length > 0)
+    for (const line of await stackStates()) console.error(`  Zustand: ${line}`);
   return findings;
 }
 
@@ -953,9 +987,12 @@ async function cleanUp() {
     if (removed?.code !== 0) console.error(`Hinweis: Container ${name} von Hand entfernen.`);
   }
   if (state.composeEnv !== undefined) {
-    const down = await compose(['--profile', 'ops', 'down', '--remove-orphans', '--timeout', '10'], {
-      allowFail: true,
-    }).catch(() => undefined);
+    const down = await compose(
+      ['--profile', 'ops', 'down', '--remove-orphans', '--timeout', '10'],
+      {
+        allowFail: true,
+      },
+    ).catch(() => undefined);
     if (down?.code !== 0) {
       console.error(
         `Hinweis: Abräumen des Projekts ${project} scheiterte; docker ps -a, docker network ls prüfen.`,
@@ -973,7 +1010,9 @@ async function cleanUp() {
     try {
       rmSync(state.tmp, { recursive: true, force: true });
     } catch (error) {
-      console.error(`Hinweis: Temp-Ordner ließ sich nicht ganz entfernen (${error.code ?? 'unbekannt'}).`);
+      console.error(
+        `Hinweis: Temp-Ordner ließ sich nicht ganz entfernen (${error.code ?? 'unbekannt'}).`,
+      );
     }
   }
 }
@@ -1050,7 +1089,9 @@ try {
     checkClientAddresses(),
   );
   if (HOST_ADDRESSES)
-    await step('Absender von außerhalb von Docker (IPv4 und IPv6)', () => checkHostAddresses(httpsPort));
+    await step('Absender von außerhalb von Docker (IPv4 und IPv6)', () =>
+      checkHostAddresses(httpsPort),
+    );
   await step('Neustart nach Ende des Programm-Prozesses', () => checkRestartAfterExit(httpsPort));
   await step('Protokolle von app und proxy ohne Adressen und Geheimnisse', () =>
     checkLogs(secrets),

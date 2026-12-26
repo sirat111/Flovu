@@ -3,7 +3,12 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 /** Englische Meldungen zum Auswerten; nie nach Zugangsdaten fragen, auch nicht in einem Fenster. */
-export const GIT_ENV = { LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_ASKPASS: '' };
+export const GIT_ENV = {
+  LC_ALL: 'C',
+  GIT_TERMINAL_PROMPT: '0',
+  GCM_INTERACTIVE: 'never',
+  GIT_ASKPASS: '',
+};
 
 /**
  * Ausgabe eines lesenden Git-Befehls oder null, wenn er scheitert. Nimmt keine Sperre: Unter Windows endet Git mit dem

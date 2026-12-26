@@ -38,7 +38,8 @@ export function logEvent(input, event) {
     const dir = join(projectDir(input), '.claude', 'state');
     mkdirSync(dir, { recursive: true });
     const file = join(dir, 'events.jsonl');
-    if (existsSync(file) && statSync(file).size > 5 * 1024 * 1024) renameSync(file, join(dir, 'events.1.jsonl'));
+    if (existsSync(file) && statSync(file).size > 5 * 1024 * 1024)
+      renameSync(file, join(dir, 'events.1.jsonl'));
     const base = {
       ts: new Date().toISOString(),
       session: String(input.session_id || '').slice(0, 8),
@@ -84,10 +85,15 @@ export function checkoutFile(input, filePath) {
 /** @param {string | undefined} path */
 export function isEnvFile(path) {
   // Windows unterscheidet Groß- und Kleinschreibung nicht: .ENV ist dieselbe Datei.
-  const name = /** @type {string} */ (String(path || '').split(/[\\/]/).at(-1)).toLowerCase();
+  const name = /** @type {string} */ (
+    String(path || '')
+      .split(/[\\/]/)
+      .at(-1)
+  ).toLowerCase();
   return /^\.env(?:\*|(?:\.[\w*-]+)+)?$/.test(name) && name !== '.env.example';
 }
-export const ENV_ONLY_SIRAT = '.env-Dateien enthalten Zugangsdaten und gehören Sirat; was ein Agent liest, geht an den KI-Anbieter. Namen stehen in .env.example, laden darf sie nur das Programm selbst (node --env-file).';
+export const ENV_ONLY_SIRAT =
+  '.env-Dateien enthalten Zugangsdaten und gehören Sirat; was ein Agent liest, geht an den KI-Anbieter. Namen stehen in .env.example, laden darf sie nur das Programm selbst (node --env-file).';
 
 // Der Text, der durch Write/Edit/MultiEdit neu in die Datei kommt.
 /** @param {HookInput} input */
@@ -117,7 +123,9 @@ export function reject(title, findings) {
     title,
     findings: findings.map((f) => String(f).split('\n')[0].slice(0, 200)),
   });
-  process.stderr.write(`flovu-Hook: ${title}\n` + findings.map((f) => `  - ${f}`).join('\n') + '\n');
+  process.stderr.write(
+    `flovu-Hook: ${title}\n` + findings.map((f) => `  - ${f}`).join('\n') + '\n',
+  );
   process.exit(2);
 }
 
@@ -131,7 +139,8 @@ export const BACKUP_DIR_NAME = /fluvo-sicherung/i;
 // `.dump` als Dateiendung, nicht als Methode (`json.dump(`) oder Namensteil (`x.dump.ts`).
 // Verschlüsselte Sicherungen tragen zusätzlich `.age` (ADR 0062).
 export const DUMP_FILE = /\.dump(?:\.age)?(?:\.partial)?(?![\w(.-])/i;
-export const PILOT_ONLY_SIRAT = 'Echte Pilot-Daten (Pilot-Kopie, Sicherungen): Zugriff nur durch Sirat selbst im Terminal. Agenten lesen, schreiben und löschen dort nichts — was ein Agent liest, geht an den KI-Anbieter.';
+export const PILOT_ONLY_SIRAT =
+  'Echte Pilot-Daten (Pilot-Kopie, Sicherungen): Zugriff nur durch Sirat selbst im Terminal. Agenten lesen, schreiben und löschen dort nichts — was ein Agent liest, geht an den KI-Anbieter.';
 
 // Pfade unter Windows ohne Rücksicht auf Groß/Klein und mit `/` wie `\`.
 /** @param {string | undefined} path */
@@ -143,7 +152,9 @@ export function isPilotDataPath(path) {
 // Läuft die Sitzung selbst in der Pilot-Kopie, ist jeder Zugriff einer auf echte Daten.
 /** @param {HookInput} input */
 export function sessionInPilotCopy(input) {
-  return [input.cwd, projectDir(input)].some((dir) => typeof dir === 'string' && PILOT_NAME.test(dir));
+  return [input.cwd, projectDir(input)].some(
+    (dir) => typeof dir === 'string' && PILOT_NAME.test(dir),
+  );
 }
 
 /**
@@ -172,8 +183,14 @@ export const SECRET_PATTERNS = [
   [/\bsk-[A-Za-z0-9]{32,}\b/, 'API-Schlüssel (sk-…)'],
   [/\bgh[pousr]_[A-Za-z0-9]{30,}/, 'GitHub-Token'],
   [/\bAKIA[0-9A-Z]{16}\b/, 'AWS-Schlüssel'],
-  [/postgres(?:ql)?:\/\/[^:\s/]+:[^@\s${}<>]{6,}@(?!localhost|127\.0\.0\.1|db[:/]|postgres[:/])/i, 'Datenbank-URL mit Passwort'],
-  [/\b(?:api[_-]?key|secret|token|password|passwd)\b\s*[:=]\s*['"][A-Za-z0-9+/_\-]{24,}['"]/i, 'fest eingetragenes Geheimnis'],
+  [
+    /postgres(?:ql)?:\/\/[^:\s/]+:[^@\s${}<>]{6,}@(?!localhost|127\.0\.0\.1|db[:/]|postgres[:/])/i,
+    'Datenbank-URL mit Passwort',
+  ],
+  [
+    /\b(?:api[_-]?key|secret|token|password|passwd)\b\s*[:=]\s*['"][A-Za-z0-9+/_\-]{24,}['"]/i,
+    'fest eingetragenes Geheimnis',
+  ],
 ];
 
 /** @param {string} text */

@@ -11,18 +11,30 @@ vi.mock('node:child_process', { spy: true });
 let root;
 beforeAll(() => {
   root = newFolder('flovu-quick-check-');
-  writeFileSync(join(root, 'run.mjs'), 'const [code, text] = process.argv.slice(2); console.log(text); process.exitCode = Number(code);\n');
+  writeFileSync(
+    join(root, 'run.mjs'),
+    'const [code, text] = process.argv.slice(2); console.log(text); process.exitCode = Number(code);\n',
+  );
   writeFileSync(join(root, 'hang.mjs'), 'console.log("started"); setInterval(() => {}, 1000);\n');
   writeFileSync(join(root, 'die.mjs'), 'process.kill(process.pid, "SIGKILL");\n');
 });
 afterAll(removeFolders);
 
-const job = (name, script, ...args) => ({ name, entry: script, args: [script, ...args], repair: 'Reparieren' });
+const job = (name, script, ...args) => ({
+  name,
+  entry: script,
+  args: [script, ...args],
+  repair: 'Reparieren',
+});
 const run = (jobs, limitMs = 20_000) => runJobs(jobs, { root, limitMs });
 
 describe('runJobs', () => {
   it('lässt alle laufen, auch wenn der erste rot ist', async () => {
-    const results = await run([job('a', 'run.mjs', '1', 'first'), job('b', 'run.mjs', '0', 'second'), job('c', 'run.mjs', '2', 'third')]);
+    const results = await run([
+      job('a', 'run.mjs', '1', 'first'),
+      job('b', 'run.mjs', '0', 'second'),
+      job('c', 'run.mjs', '2', 'third'),
+    ]);
     expect(results.map(({ name, state, output }) => [name, state, output.trim()])).toEqual([
       ['a', 'red', 'first'],
       ['b', 'green', 'second'],
@@ -53,7 +65,10 @@ describe('runJobs', () => {
   });
 
   it('hält ein abgestürztes Werkzeug nicht für grün und nicht für einen Fund', async () => {
-    const [killed, aborted] = await run([job('killed', 'die.mjs'), job('aborted', 'run.mjs', '134', 'heap out of memory')]);
+    const [killed, aborted] = await run([
+      job('killed', 'die.mjs'),
+      job('aborted', 'run.mjs', '134', 'heap out of memory'),
+    ]);
     // Windows kennt keine Signale; dort endet der Prozess mit Code 1.
     if (process.platform !== 'win32') expect(killed.state).toBe('incomplete');
     expect(killed.state).not.toBe('green');

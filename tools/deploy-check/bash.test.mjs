@@ -31,7 +31,12 @@ describe('scriptSearchPath', () => {
   });
 
   it('leaves no empty entry when the inherited search path is empty', () => {
-    const path = scriptSearchPath({ platform: 'linux', bash: 'bash', first: ['/tmp/bin'], base: '' });
+    const path = scriptSearchPath({
+      platform: 'linux',
+      bash: 'bash',
+      first: ['/tmp/bin'],
+      base: '',
+    });
     expect(path).toBe('/tmp/bin');
   });
 

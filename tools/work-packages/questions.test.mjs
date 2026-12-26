@@ -5,7 +5,9 @@ const isOpen = (title) => readQuestions(`# Fragen\n\n### ${title}\nText\n`)[0].o
 
 describe('readQuestions', () => {
   it('lists every question by its heading, with either line ending', () => {
-    expect(readQuestions('# Fragen\r\n\r\n### Q1 · Eins\r\nText\r\n### Q2 · Zwei ✅ beantwortet\r\n')).toEqual([
+    expect(
+      readQuestions('# Fragen\r\n\r\n### Q1 · Eins\r\nText\r\n### Q2 · Zwei ✅ beantwortet\r\n'),
+    ).toEqual([
       { title: 'Q1 · Eins', open: true },
       { title: 'Q2 · Zwei ✅ beantwortet', open: false },
     ]);
@@ -21,7 +23,10 @@ describe('readQuestions', () => {
   });
 
   it('does not take the next line for the title of an empty heading', () => {
-    expect(readQuestions('### \nText\n### Q1 · Eins\n').map(({ title }) => title)).toEqual(['', 'Q1 · Eins']);
+    expect(readQuestions('### \nText\n### Q1 · Eins\n').map(({ title }) => title)).toEqual([
+      '',
+      'Q1 · Eins',
+    ]);
   });
 
   it('takes the tick anywhere in the heading as the answer', () => {

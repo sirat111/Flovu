@@ -17,7 +17,9 @@ describe('run', () => {
         for (let i = 0; i < 2000; i += 1) yield Buffer.alloc(64 * 1024, 120);
       })(),
     );
-    const result = await run(node("process.stderr.write('kaputt'); process.exit(3)"), { input: big });
+    const result = await run(node("process.stderr.write('kaputt'); process.exit(3)"), {
+      input: big,
+    });
     expect(result.code).toBe(3);
     expect(result.stderr).toContain('kaputt');
   });

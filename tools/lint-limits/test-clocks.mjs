@@ -18,7 +18,8 @@ const PROCESS_CLOCK = [
   "CallExpression[callee.name='setTimeout'] > :function CallExpression[callee.property.name='kill']",
 ];
 
-const CLOCK = (name) => `CallExpression.left[callee.object.name='${name}'][callee.property.name='now']`;
+const CLOCK = (name) =>
+  `CallExpression.left[callee.object.name='${name}'][callee.property.name='now']`;
 // `Date.now() - DAY_MS` ist ein Zeitpunkt, keine Dauer: Abgezogen wird dort eine Konstante.
 const SINCE = "BinaryExpression[operator='-'][right.name=/[a-z]/]";
 const STOPWATCH = [

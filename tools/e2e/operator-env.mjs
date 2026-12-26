@@ -18,7 +18,10 @@ export function checkOperatorE2eEnv(env) {
   if (!problems.includes('FLOVU_OPERATOR_USER') && env.FLOVU_OPERATOR_USER !== OPERATOR_ROLE) {
     problems.push('FLOVU_OPERATOR_USER');
   }
-  if (!problems.includes('FLOVU_OPERATOR_TOTP_KEY') && !TOTP_KEY.test(/** @type {string} */ (env.FLOVU_OPERATOR_TOTP_KEY))) {
+  if (
+    !problems.includes('FLOVU_OPERATOR_TOTP_KEY') &&
+    !TOTP_KEY.test(/** @type {string} */ (env.FLOVU_OPERATOR_TOTP_KEY))
+  ) {
     problems.push('FLOVU_OPERATOR_TOTP_KEY');
   }
   if (problems.length === 0) return { ok: true };

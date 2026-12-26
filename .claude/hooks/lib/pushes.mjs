@@ -3,17 +3,29 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 
 // Danach liegt im Ordner ein anderer Stand, oder es gibt einen Commit oder Tag, den vorher niemand sehen konnte.
-const CHANGES_STATE = new Set(
-  ['commit', 'tag', 'merge', 'rebase', 'cherry-pick', 'revert', 'am', 'pull', 'reset', 'switch', 'checkout'],
-);
+const CHANGES_STATE = new Set([
+  'commit',
+  'tag',
+  'merge',
+  'rebase',
+  'cherry-pick',
+  'revert',
+  'am',
+  'pull',
+  'reset',
+  'switch',
+  'checkout',
+]);
 const VALUE_OPTIONS = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
 const ALL_BRANCHES = ['--all', '--branches', '--mirror'];
 const ALL_TAGS = ['--tags', '--follow-tags', '--mirror'];
 
-const UNKNOWN_FOLDER = 'Der Ordner, aus dem hochgeladen wird, ist nicht erkennbar. Den Pfad ausschreiben statt eine Variable zu nehmen.';
+const UNKNOWN_FOLDER =
+  'Der Ordner, aus dem hochgeladen wird, ist nicht erkennbar. Den Pfad ausschreiben statt eine Variable zu nehmen.';
 const NO_REPO =
   'Im Ordner des Push liegt kein lesbares Git-Repo. Entsteht es erst in diesem Befehl, das Hochladen in einen eigenen Befehl setzen.';
-const NO_PROJECT = 'Der Hauptordner ist kein lesbares Git-Repo, also ist nicht erkennbar, ob dieser Push dazugehört.';
+const NO_PROJECT =
+  'Der Hauptordner ist kein lesbares Git-Repo, also ist nicht erkennbar, ob dieser Push dazugehört.';
 const SPLIT_COMMAND =
   'Hochladen in einen eigenen Befehl setzen. Die Kurzprüfung läuft vor der ganzen Befehlszeile und sähe sonst nur den Stand davor.';
 
@@ -22,7 +34,11 @@ const SPLIT_COMMAND =
  * @param {...string} args
  */
 function git(dir, ...args) {
-  const result = spawnSync('git', ['--no-optional-locks', ...args], { cwd: dir, encoding: 'utf8', windowsHide: true });
+  const result = spawnSync('git', ['--no-optional-locks', ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+    windowsHide: true,
+  });
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
@@ -31,7 +47,13 @@ function git(dir, ...args) {
  * @param {string} dir
  */
 function checkoutAt(dir) {
-  const answer = git(dir, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir');
+  const answer = git(
+    dir,
+    'rev-parse',
+    '--path-format=absolute',
+    '--show-toplevel',
+    '--git-common-dir',
+  );
   if (answer === null) return null;
   const [root, commonDir] = answer.split(/\r?\n/);
   return { root, commonDir: realpathSync.native(commonDir) };
@@ -40,20 +62,29 @@ function checkoutAt(dir) {
 /** @param {string[]} args */
 function parsePush(args) {
   // Hinter einer Umleitung steht ihr Ziel.
-  const words = args.filter((arg, i) => !/^[<>]{1,2}$/.test(arg) && !/^[<>]{1,2}$/.test(args[i - 1] ?? ''));
+  const words = args.filter(
+    (arg, i) => !/^[<>]{1,2}$/.test(arg) && !/^[<>]{1,2}$/.test(args[i - 1] ?? ''),
+  );
   const options = words.filter((word) => word.startsWith('-'));
-  const values = words.filter((word, i) => !word.startsWith('-') && !VALUE_OPTIONS.has(words[i - 1]));
+  const values = words.filter(
+    (word, i) => !word.startsWith('-') && !VALUE_OPTIONS.has(words[i - 1]),
+  );
   /**
    * @param {string} letter
    * @param {...string} names
    */
-  const has = (letter, ...names) => options.some((option) => names.includes(option) || new RegExp(`^-(?!-)[a-zA-Z]*${letter}`).test(option));
+  const has = (letter, ...names) =>
+    options.some(
+      (option) => names.includes(option) || new RegExp(`^-(?!-)[a-zA-Z]*${letter}`).test(option),
+    );
   return {
     uploadsNothing: has('d', '--delete') || has('n', '--dry-run'),
     allBranches: options.some((option) => ALL_BRANCHES.includes(option)),
     allTags: options.some((option) => ALL_TAGS.includes(option)),
     // Ohne Angabe lädt Git den ausgecheckten Zweig hoch, mit `--tags` nur Tags.
-    withHead: values.length < 2 && !options.some((option) => ALL_BRANCHES.includes(option) || option === '--tags'),
+    withHead:
+      values.length < 2 &&
+      !options.some((option) => ALL_BRANCHES.includes(option) || option === '--tags'),
     // Der erste Wert ist das Ziel (`origin`). `:zweig` löscht nur.
     sources: values.slice(1).map((ref) => ref.replace(/^\+/, '').split(':')[0]),
   };
@@ -66,11 +97,16 @@ function parsePush(args) {
  */
 function tipsOf(dir, { allBranches, allTags, withHead, sources }) {
   const patterns = [...(allBranches ? ['refs/heads'] : []), ...(allTags ? ['refs/tags'] : [])];
-  const listed = patterns.length > 0 ? (git(dir, 'for-each-ref', '--format=%(objectname)', ...patterns) ?? '').split(/\r?\n/) : [];
+  const listed =
+    patterns.length > 0
+      ? (git(dir, 'for-each-ref', '--format=%(objectname)', ...patterns) ?? '').split(/\r?\n/)
+      : [];
   const named = withHead ? ['HEAD'] : sources.filter((source) => source !== '');
   /** @param {string} name */
   const resolve = (name) => git(dir, 'rev-parse', '--verify', '--quiet', '--end-of-options', name);
-  const tips = [...listed.filter(Boolean), ...named].map((name) => (resolve(`${name}^{commit}`) === null ? resolve('HEAD') : resolve(name)));
+  const tips = [...listed.filter(Boolean), ...named].map((name) =>
+    resolve(`${name}^{commit}`) === null ? resolve('HEAD') : resolve(name),
+  );
   return [...new Set(tips)].filter((tip) => tip !== null);
 }
 
@@ -120,7 +156,11 @@ export function plannedPushes(calls, projectDir) {
       continue;
     }
     const tips = tipsOf(dir, push).filter((tip) => isNew(dir, tip));
-    if (tips.length > 0) folders.set(checkout.root, new Set([...(folders.get(checkout.root) ?? []), ...tips]));
+    if (tips.length > 0)
+      folders.set(checkout.root, new Set([...(folders.get(checkout.root) ?? []), ...tips]));
   }
-  return { errors: [...errors], pushes: [...folders].map(([root, tips]) => ({ root, tips: [...tips] })) };
+  return {
+    errors: [...errors],
+    pushes: [...folders].map(([root, tips]) => ({ root, tips: [...tips] })),
+  };
 }

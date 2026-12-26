@@ -8,7 +8,9 @@ import { forbiddenContent, forbiddenFile } from '../../.claude/hooks/lib/forbidd
 // Tests arbeiten mit erfundenen Personen: An 60 früheren Änderungen waren diese Treffer durchweg Fehlalarm.
 /** @param {string} path */
 const isShipped = (path) =>
-  /^(?:apps|packages)\//.test(path) && isCodeFile(path) && !/(?:^|\/)(?:test|e2e|__fixtures__)\/|\.(?:test|spec)\.[^/]+$/.test(path);
+  /^(?:apps|packages)\//.test(path) &&
+  isCodeFile(path) &&
+  !/(?:^|\/)(?:test|e2e|__fixtures__)\/|\.(?:test|spec)\.[^/]+$/.test(path);
 
 /** @param {import('./changes.mjs').ChangedText} file */
 function patternsIn({ path, lines, added }) {
@@ -30,7 +32,12 @@ function patternsIn({ path, lines, added }) {
 export function contentFindings(files) {
   return files.flatMap((file) => {
     const fresh = file.lines.filter((_, i) => file.added.has(i + 1)).join('\n');
-    const reasons = [forbiddenFile(file.path) ?? [], forbiddenContent(file.path, fresh, { wholeFile: file.isNew && !file.path.includes('/__fixtures__/') })].flat();
+    const reasons = [
+      forbiddenFile(file.path) ?? [],
+      forbiddenContent(file.path, fresh, {
+        wholeFile: file.isNew && !file.path.includes('/__fixtures__/'),
+      }),
+    ].flat();
     return [...reasons.map((reason) => `${file.path} — ${reason}`), ...patternsIn(file)];
   });
 }
@@ -38,7 +45,8 @@ export function contentFindings(files) {
 /** @param {string} text */
 const secretsIn = (text) =>
   findSecrets(text).map(
-    (name) => `${name} erkannt. Beim Anbieter erneuern. Den Commit neu anlegen: Ein weiterer Commit, der ihn entfernt, reicht nicht.`,
+    (name) =>
+      `${name} erkannt. Beim Anbieter erneuern. Den Commit neu anlegen: Ein weiterer Commit, der ihn entfernt, reicht nicht.`,
   );
 
 /**
@@ -46,7 +54,9 @@ const secretsIn = (text) =>
  * @param {{ source: string, text: string }[]} messages
  */
 export const messageFindings = (messages) =>
-  messages.flatMap(({ source, text }) => secretsIn(text).map((reason) => `Nachricht von ${source} — ${reason}`));
+  messages.flatMap(({ source, text }) =>
+    secretsIn(text).map((reason) => `Nachricht von ${source} — ${reason}`),
+  );
 
 /**
  * Schlüssel und verbotene Dateien in einzelnen Commits (aus `commitAdditions`).
@@ -54,6 +64,8 @@ export const messageFindings = (messages) =>
  */
 export function commitFindings(additions) {
   return additions.flatMap(({ commit, path, text }) =>
-    [forbiddenFile(path) ?? [], secretsIn(text)].flat().map((reason) => `${path} im Commit ${commit} — ${reason}`),
+    [forbiddenFile(path) ?? [], secretsIn(text)]
+      .flat()
+      .map((reason) => `${path} im Commit ${commit} — ${reason}`),
   );
 }

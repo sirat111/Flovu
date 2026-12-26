@@ -6,7 +6,9 @@ import { describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const { config } = ts.readConfigFile(join(root, 'tsconfig.tools.json'), ts.sys.readFile);
-const checked = ts.parseJsonConfigFileContent(config, ts.sys, root).fileNames.map((file) => relative(root, file).split(sep).join('/'));
+const checked = ts
+  .parseJsonConfigFileContent(config, ts.sys, root)
+  .fileNames.map((file) => relative(root, file).split(sep).join('/'));
 
 // Noch ohne Typprüfung. Neue Einträge gibt es nicht: Wer einen Ordner typisiert, streicht ihn hier und in der Einstellung.
 const OPEN = [
@@ -25,7 +27,12 @@ const OPEN = [
   'tools/server-check/**',
   'tools/work-packages/**',
 ];
-const NEVER_CHECKED = ['**/node_modules/**', '**/*.test.mjs', '**/*.test-support.mjs', '.claude/hooks/test/**'];
+const NEVER_CHECKED = [
+  '**/node_modules/**',
+  '**/*.test.mjs',
+  '**/*.test-support.mjs',
+  '.claude/hooks/test/**',
+];
 
 describe('Typprüfung der Werkzeuge und Hooks', () => {
   it('nimmt nur die bekannten Ordner aus', () => {
@@ -35,10 +42,20 @@ describe('Typprüfung der Werkzeuge und Hooks', () => {
 
   it('erfasst alle übrigen, auch neue Ordner', () => {
     expect(config.include).toEqual(['tools/**/*.mjs', '.claude/hooks/**/*.mjs']);
-    expect(checked).toEqual(expect.arrayContaining(['.claude/hooks/pr-merge-guard.mjs', '.claude/hooks/lib/git.mjs', 'tools/merge-gate/cli.mjs']));
+    expect(checked).toEqual(
+      expect.arrayContaining([
+        '.claude/hooks/pr-merge-guard.mjs',
+        '.claude/hooks/lib/git.mjs',
+        'tools/merge-gate/cli.mjs',
+      ]),
+    );
   });
 
   it('keine erfasste Datei schaltet ihre Prüfung selbst ab', () => {
-    expect(checked.filter((file) => /@ts-(?:nocheck|ignore|expect-error)/.test(readFileSync(join(root, file), 'utf8')))).toEqual([]);
+    expect(
+      checked.filter((file) =>
+        /@ts-(?:nocheck|ignore|expect-error)/.test(readFileSync(join(root, file), 'utf8')),
+      ),
+    ).toEqual([]);
   });
 });

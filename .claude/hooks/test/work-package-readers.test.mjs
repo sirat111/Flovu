@@ -21,7 +21,8 @@ const PACKAGES = [
   ['AP-006', 'vorgeschlagen', '2.5'],
 ];
 const OLD_TABLE = `| Rang | AP | Titel | Status |\n|---|---|---|---|\n${PACKAGES.map(
-  ([id, status, rank]) => `| ${rank} | [${id}](${id}-x.md) | Titel | ${status} | 3 | nein | alt | 2026-12-02 |`,
+  ([id, status, rank]) =>
+    `| ${rank} | [${id}](${id}-x.md) | Titel | ${status} | 3 | nein | alt | 2026-12-02 |`,
 ).join('\n')}\n`;
 
 function project(readme) {

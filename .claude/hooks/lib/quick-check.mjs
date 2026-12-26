@@ -28,7 +28,10 @@ const OUTCOMES = new Map([
 /** @param {import('node:child_process').ChildProcess} child */
 function killTree(child) {
   if (process.platform === 'win32') {
-    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => child.kill());
+    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    }).on('error', () => child.kill());
     return;
   }
   try {

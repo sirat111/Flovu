@@ -23,7 +23,8 @@ const LASTING = [
     cause: `Ursache: Die Registry kennt diese Angabe nicht. ${NO_FINDING} Tag und Digest im Dockerfile prüfen.`,
   },
   {
-    pattern: /no space left on device|cannot connect to the docker daemon|failed to connect to the docker api|error during connect/i,
+    pattern:
+      /no space left on device|cannot connect to the docker daemon|failed to connect to the docker api|error during connect/i,
     cause: `Ursache: Docker auf diesem Rechner (Speicherplatz oder Dienst). ${NO_FINDING} Docker starten oder Platz schaffen, dann den Lauf wiederholen.`,
   },
 ];
@@ -43,7 +44,8 @@ function lastLine({ code, stderr }) {
 }
 
 /** @param {string} reason */
-const shorten = (reason) => (reason.length > MAX_REASON ? `${reason.slice(0, MAX_REASON)}…` : reason);
+const shorten = (reason) =>
+  reason.length > MAX_REASON ? `${reason.slice(0, MAX_REASON)}…` : reason;
 
 /**
  * Der Grund von Docker für die Ausgabe, ohne Zugangsdaten und in begrenzter Länge.

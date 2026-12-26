@@ -10,8 +10,6 @@ const manifest = JSON.parse(
 
 describe('packageManager in package.json', () => {
   it('pins pnpm by version and sha512 checksum', () => {
-    expect(manifest.packageManager).toMatch(
-      /^pnpm@[0-9]+\.[0-9]+\.[0-9]+\+sha512\.[0-9a-f]{128}$/,
-    );
+    expect(manifest.packageManager).toMatch(/^pnpm@[0-9]+\.[0-9]+\.[0-9]+\+sha512\.[0-9a-f]{128}$/);
   });
 });

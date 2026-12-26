@@ -30,7 +30,10 @@ const COUNTRY = [
   // Eine einzelne 0 mit Abstand nur, wenn danach eine Vorwahl steht: `0 1700000000` ist eine Zahl neben einer Uhrzeit.
   String.raw`0(?:\)|[\s()/-]{1,3}(?=1\d\d\D))?`,
 ].join('|');
-const MOBILE = new RegExp(String.raw`(?<![\w.-])(?:${COUNTRY})(1(?:5\d|6[023]|7\d)(?:${GAP}\d){7,})`, 'gi');
+const MOBILE = new RegExp(
+  String.raw`(?<![\w.-])(?:${COUNTRY})(1(?:5\d|6[023]|7\d)(?:${GAP}\d){7,})`,
+  'gi',
+);
 // Kennungen dürfen wie eine Nummer beginnen.
 const UUID = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi;
 
@@ -40,9 +43,11 @@ const UUID = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi;
  * @returns {import('./process-traces.mjs').Trace[]}
  */
 export function findUnreservedMobiles(text) {
-  return text.split(/\r?\n/).flatMap((content, index) =>
-    [...content.replace(UUID, '#').matchAll(MOBILE)]
-      .filter(([, national]) => !RESERVED.test(national.replace(/\D/g, '')))
-      .map(([match]) => ({ line: index + 1, match, content: content.trim() })),
-  );
+  return text
+    .split(/\r?\n/)
+    .flatMap((content, index) =>
+      [...content.replace(UUID, '#').matchAll(MOBILE)]
+        .filter(([, national]) => !RESERVED.test(national.replace(/\D/g, '')))
+        .map(([match]) => ({ line: index + 1, match, content: content.trim() })),
+    );
 }

@@ -16,8 +16,13 @@ describe('Namensliste des Hooks und Bereinigung im Logger', () => {
 
   // Rechnungsdaten eines Kunden (ADR 0069, Nachtrag 2026-12-16).
   it.each([
-    'company_name', 'tax_number', 'vat_id',
-    'contact_city', 'billing_city', 'contact_country', 'billing_country',
+    'company_name',
+    'tax_number',
+    'vat_id',
+    'contact_city',
+    'billing_city',
+    'contact_country',
+    'billing_country',
   ])('enthält %s', (name) => {
     expect(PII_NAMES).toContain(name);
   });

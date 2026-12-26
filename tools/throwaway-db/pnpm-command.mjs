@@ -9,5 +9,7 @@ export function pnpmCommand(env, args) {
   if (typeof execPath !== 'string' || execPath === '') {
     throw new Error('npm_execpath fehlt, nur über pnpm starten.');
   }
-  return /\.[cm]?js$/i.test(execPath) ? { command: process.execPath, args: [execPath, ...args] } : { command: execPath, args };
+  return /\.[cm]?js$/i.test(execPath)
+    ? { command: process.execPath, args: [execPath, ...args] }
+    : { command: execPath, args };
 }

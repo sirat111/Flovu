@@ -15,10 +15,22 @@ async function rulesHit(filePath, text) {
 }
 
 describe('Werkzeuge und Hooks haben keine Typprüfung, ESLint fängt dort die groben Fehler', () => {
-  it.each(['tools/x/cli.mjs', '.claude/hooks/x.mjs', '.claude/hooks/lib/x.mjs', '.claude/skills/x/y.mjs'])('%s', async (filePath) => {
+  it.each([
+    'tools/x/cli.mjs',
+    '.claude/hooks/x.mjs',
+    '.claude/hooks/lib/x.mjs',
+    '.claude/skills/x/y.mjs',
+  ])('%s', async (filePath) => {
     expect(await rulesHit(filePath, 'missing();\n')).toEqual(['no-undef']);
-    expect(await rulesHit(filePath, 'export const a = { b: 1, b: 2 };\n')).toEqual(['no-dupe-keys']);
-    expect(await rulesHit(filePath, "import { join } from 'node:path';\nprocess.stdout.write(join('a', 'b'));\n")).toEqual([]);
+    expect(await rulesHit(filePath, 'export const a = { b: 1, b: 2 };\n')).toEqual([
+      'no-dupe-keys',
+    ]);
+    expect(
+      await rulesHit(
+        filePath,
+        "import { join } from 'node:path';\nprocess.stdout.write(join('a', 'b'));\n",
+      ),
+    ).toEqual([]);
   });
 
   it('andere Arbeitsordner unter .claude/worktrees bleiben draußen', async () => {

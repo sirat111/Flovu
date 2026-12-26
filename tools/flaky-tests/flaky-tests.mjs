@@ -39,7 +39,8 @@ export function days(now, count) {
  */
 export const ownRuns = (runs) =>
   runs.filter(
-    ({ path, repository, head_repository: source }) => path.startsWith('.github/') && source?.id === repository.id,
+    ({ path, repository, head_repository: source }) =>
+      path.startsWith('.github/') && source?.id === repository.id,
   );
 
 // `gh` schreibt Steuerzeichen als `^[[31m` aus, ältere Fassungen geben sie roh weiter.
@@ -55,7 +56,9 @@ const LINE_LIMIT = 2_000;
 const plainLines = (log) =>
   log
     .split(/\r?\n/)
-    .map((text) => text.slice(0, LINE_LIMIT).replace(PREFIX, '').replace(COLOURS, '').replace(INVISIBLE, ''));
+    .map((text) =>
+      text.slice(0, LINE_LIMIT).replace(PREFIX, '').replace(COLOURS, '').replace(INVISIBLE, ''),
+    );
 
 /**
  * Die Namen der roten Tests in einem Protokoll, jeder einmal.
@@ -66,7 +69,8 @@ export function failedTests(log) {
   const names = new Set();
   for (const text of plainLines(log)) {
     // Vitest: ` FAIL   unit  pfad/datei.test.ts > Gruppe > Fall`, für eine ganze Datei ` FAIL   unit  pfad [ pfad ]`
-    const vitest = /^\s*FAIL\s+(?:\|?[\w-]+\|?\s+)?(\S.*?\.test\.\w+(?: > .*)?)(?: \[ \S.* \])?\s*$/.exec(text);
+    const vitest =
+      /^\s*FAIL\s+(?:\|?[\w-]+\|?\s+)?(\S.*?\.test\.\w+(?: > .*)?)(?: \[ \S.* \])?\s*$/.exec(text);
     if (vitest) names.add(vitest[1].trim());
     // Playwright: `  1) [chromium] › e2e/datei.spec.ts:9:3 › Gruppe › Fall ────`
     const playwright = /^\s*\d+\) \[[^\]]+\] › (\S+\.spec\.ts):\d+:\d+ › (.+?)[\s─]*$/.exec(text);
@@ -107,7 +111,8 @@ export async function attemptsByCommit(runs, conclusionOf) {
       /** @type {Attempt[]} */ (groups.get(key)).push({
         id: run.id,
         attempt,
-        conclusion: attempt === run.run_attempt ? run.conclusion : await conclusionOf(run.id, attempt),
+        conclusion:
+          attempt === run.run_attempt ? run.conclusion : await conclusionOf(run.id, attempt),
         name: run.name,
         at: run.created_at,
         sha: run.head_sha,
@@ -158,7 +163,8 @@ export async function flakyTests(groups, logOf) {
       const failed = failedTests(log);
       if (log.trim() === '') unread.push(one);
       else if (neverGreen) undecided.push({ ...one, failed });
-      else if (failed.length === 0) other.push({ ...one, reason: firstError(log) ?? 'kein Fehlertext' });
+      else if (failed.length === 0)
+        other.push({ ...one, reason: firstError(log) ?? 'kein Fehlertext' });
       else for (const name of failed) tests.set(name, [...(tests.get(name) ?? []), one]);
     }
   }
@@ -179,7 +185,8 @@ export async function flakyTests(groups, logOf) {
 }
 
 /** @param {Attempt} one */
-const place = ({ at, name, attempt, url }) => `${at.slice(0, 10)} · ${name}, Versuch ${attempt} · ${url}`;
+const place = ({ at, name, attempt, url }) =>
+  `${at.slice(0, 10)} · ${name}, Versuch ${attempt} · ${url}`;
 
 /**
  * Die Liste als Text.
@@ -193,7 +200,8 @@ export function summary({ tests, other, undecided, unread, repeated }, { from, t
   ];
   if (runs === 0) lines.push('Nichts geprüft: In diesem Zeitraum gibt es keine Läufe.');
   else if (tests.length > 0) lines.push('Erst rot, dann grün:');
-  else if (unread.length === 0) lines.push('Kein Test war auf demselben Commit erst rot und dann grün.');
+  else if (unread.length === 0)
+    lines.push('Kein Test war auf demselben Commit erst rot und dann grün.');
   for (const { name, seen } of tests) {
     lines.push(`  ${seen.length}× ${name}`, ...seen.map((one) => `     ${place(one)}`));
   }
@@ -202,8 +210,12 @@ export function summary({ tests, other, undecided, unread, repeated }, { from, t
     for (const one of other) lines.push(`  ${place(one)}`, `     ${one.reason}`);
   }
   if (undecided.length > 0) {
-    lines.push('', 'Wiederholt, aber auf diesem Commit nie grün; ob Wackler oder Fehler, ist offen:');
-    for (const one of undecided) lines.push(`  ${place(one)}`, ...one.failed.map((name) => `     ${name}`));
+    lines.push(
+      '',
+      'Wiederholt, aber auf diesem Commit nie grün; ob Wackler oder Fehler, ist offen:',
+    );
+    for (const one of undecided)
+      lines.push(`  ${place(one)}`, ...one.failed.map((name) => `     ${name}`));
   }
   if (unread.length > 0) {
     lines.push('', `Die Liste ist unvollständig, ${unread.length} Protokolle waren nicht lesbar:`);

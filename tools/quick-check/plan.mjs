@@ -24,7 +24,8 @@ const MAX_PATH_CHARS = 24_000;
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TYPED = /\.(?:[cm]?[jt]s|[jt]sx|json)$/;
 /** Ändern die Typen überall: Pakete, Fassungen, gemeinsame Einstellungen. */
-const TYPES_EVERYWHERE = /(?:^|\/)package\.json$|^pnpm-(?:lock|workspace)\.yaml$|(?:^|\/)tsconfig[^/]*\.json$/;
+const TYPES_EVERYWHERE =
+  /(?:^|\/)package\.json$|^pnpm-(?:lock|workspace)\.yaml$|(?:^|\/)tsconfig[^/]*\.json$/;
 const GRAPH = /^(?:apps|packages|tools)\/|^\.dependency-cruiser\.cjs$/;
 const NO_TYPES = /^(?:docs|retell-ai|\.claude(?!\/hooks\/)|\.github)\//;
 const OWN_PROGRAM = /^(?:apps\/(?:web-staff|web-operator|backup)|\.claude\/hooks)\//;
@@ -36,7 +37,10 @@ const READS = new Map([
   ['tsconfig.typecheck.json', (path) => !OWN_PROGRAM.test(path) && !path.startsWith('e2e/')],
   ['e2e/tsconfig.json', (path) => !OWN_PROGRAM.test(path)],
   ['apps/web-staff/tsconfig.json', (path) => /^(?:apps\/web-staff|packages\/schemas)\//.test(path)],
-  ['apps/web-operator/tsconfig.json', (path) => /^(?:apps\/web-operator|packages\/schemas)\//.test(path)],
+  [
+    'apps/web-operator/tsconfig.json',
+    (path) => /^(?:apps\/web-operator|packages\/schemas)\//.test(path),
+  ],
   ['apps/backup/tsconfig.json', (path) => path.startsWith('apps/backup/')],
   ['tsconfig.tools.json', (path) => /^(?:tools|\.claude\/hooks)\//.test(path)],
 ]);
@@ -70,7 +74,10 @@ export const typeProjects = (scripts) => callsOf(scripts, 'typecheck').map(confi
 function needsTypes(config, paths) {
   const reads = READS.get(config);
   if (reads === undefined) return true;
-  return paths.some((path) => TYPES_EVERYWHERE.test(path) || (TYPED.test(path) && !NO_TYPES.test(path) && reads(path)));
+  return paths.some(
+    (path) =>
+      TYPES_EVERYWHERE.test(path) || (TYPED.test(path) && !NO_TYPES.test(path) && reads(path)),
+  );
 }
 
 /** @param {string[]} paths */
@@ -116,7 +123,10 @@ function overFiles(name, script, tool, args, paths, repair) {
  */
 function lintArgs(scripts) {
   const [words] = callsOf(scripts, 'lint');
-  return [...words.filter((word) => word !== '.' && !word.startsWith('--concurrency')), '--no-warn-ignored'];
+  return [
+    ...words.filter((word) => word !== '.' && !word.startsWith('--concurrency')),
+    '--no-warn-ignored',
+  ];
 }
 
 /**

@@ -1,26 +1,29 @@
 // Baut eine einzelne HTML-Datei, die die Konzept-Artefakte (Markdown + Mermaid) lesbar darstellt.
 // Aufruf: node tools/konzept-html/build.mjs  → tools/konzept-html/konzept.html
 // Rendering passiert im Browser (marked + mermaid von jsdelivr). Keine Daten verlassen den Rechner.
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
-import { resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const docs = [
-  ["Architekturbild", "docs/konzept/modelle/architektur.md"],
-  ["K3 · Zustandsmodell", "docs/konzept/modelle/zustand-bestellung.md"],
-  ["K5 · ER-Diagramm", "docs/konzept/modelle/er-durchstich.md"],
-  ["K5 · Datenwörterbuch", "docs/konzept/vertraege/datenwoerterbuch.md"],
-  ["FA-01 (abgenommen)", "docs/konzept/anwendungsfaelle/FA-01-ki-nimmt-bestellung-auf.md"],
-  ["FA-24 (neu)", "docs/konzept/anwendungsfaelle/FA-24-bekannte-lieferorte.md"],
-  ["ADR 0014 · Vorgehen", "docs/decisions/0014-vorgehen-durchstich-spur.md"],
+  ['Architekturbild', 'docs/konzept/modelle/architektur.md'],
+  ['K3 · Zustandsmodell', 'docs/konzept/modelle/zustand-bestellung.md'],
+  ['K5 · ER-Diagramm', 'docs/konzept/modelle/er-durchstich.md'],
+  ['K5 · Datenwörterbuch', 'docs/konzept/vertraege/datenwoerterbuch.md'],
+  ['FA-01 (abgenommen)', 'docs/konzept/anwendungsfaelle/FA-01-ki-nimmt-bestellung-auf.md'],
+  ['FA-24 (neu)', 'docs/konzept/anwendungsfaelle/FA-24-bekannte-lieferorte.md'],
+  ['ADR 0014 · Vorgehen', 'docs/decisions/0014-vorgehen-durchstich-spur.md'],
 ].filter(([, p]) => existsSync(resolve(root, p)));
 
 /** @param {string} s */
-const esc = (s) => s.replace(/<\/script/gi, "<\/script");
+const esc = (s) => s.replace(/<\/script/gi, '<\/script');
 const sections = docs
-  .map(([title, p], i) => `<script type="text/markdown" id="md${i}" data-title="${title}" data-path="${p}">\n${esc(readFileSync(resolve(root, p), "utf8"))}\n</script>`)
-  .join("\n");
+  .map(
+    ([title, p], i) =>
+      `<script type="text/markdown" id="md${i}" data-title="${title}" data-path="${p}">\n${esc(readFileSync(resolve(root, p), 'utf8'))}\n</script>`,
+  )
+  .join('\n');
 
 const html = `<!doctype html>
 <html lang="de">
@@ -60,7 +63,7 @@ a{color:var(--accent)}
 </head>
 <body>
 <header>
-  <h1>flovu · Konzept-Artefakte <small>Stand ${new Date().toISOString().slice(0,10)} · nur lokal</small></h1>
+  <h1>flovu · Konzept-Artefakte <small>Stand ${new Date().toISOString().slice(0, 10)} · nur lokal</small></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -92,6 +95,6 @@ show(start);
 </script>
 </body>
 </html>`;
-const out = resolve(root, "tools/konzept-html/konzept.html");
+const out = resolve(root, 'tools/konzept-html/konzept.html');
 writeFileSync(out, html);
 console.log(`geschrieben: ${out} (${docs.length} Artefakte)`);

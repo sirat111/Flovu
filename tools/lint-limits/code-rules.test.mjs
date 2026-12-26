@@ -23,7 +23,9 @@ beforeAll(async () => {
     cwd: root,
     ruleFilter: ({ ruleId }) => RULES.includes(ruleId),
     // Die Probe-Dateien gehören zu keinem tsconfig; die Regeln brauchen keine Typen.
-    overrideConfig: [{ files: ['**/*.{ts,tsx}'], languageOptions: { parserOptions: { projectService: false } } }],
+    overrideConfig: [
+      { files: ['**/*.{ts,tsx}'], languageOptions: { parserOptions: { projectService: false } } },
+    ],
   });
   await eslint.calculateConfigForFile(join(root, SRC));
 }, LINT_TIMEOUT_MS);
@@ -46,7 +48,9 @@ describe('silenced type checks', () => {
   });
 
   it('are allowed as an expected error with its reason', async () => {
-    expect(await findings('// @ts-expect-error -- absichtlich falsche Form\nexport const a = 1;')).toEqual([]);
+    expect(
+      await findings('// @ts-expect-error -- absichtlich falsche Form\nexport const a = 1;'),
+    ).toEqual([]);
   });
 
   it.each([SRC, TEST, 'e2e/probe.spec.ts', 'apps/web-staff/src/probe.tsx'])(
@@ -65,7 +69,11 @@ describe('an empty catch block', () => {
   });
 
   it('is allowed with its reason inside', async () => {
-    expect(await findings('try { run(); } catch {\n  // Das Protokoll versagt; ein anderes Ziel gibt es nicht.\n}')).toEqual([]);
+    expect(
+      await findings(
+        'try { run(); } catch {\n  // Das Protokoll versagt; ein anderes Ziel gibt es nicht.\n}',
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -80,9 +88,15 @@ describe('a swallowed rejection', () => {
     ['the same with await', 'await run().catch(() => undefined);'],
     ['the same with void', 'void run().catch(() => null);'],
     ['the same after an optional call', 'await body?.cancel().catch(() => void 0);'],
-    ['a reason that belongs to the statement before', '// Aufräumen.\nstop();\nrun().catch(() => {});'],
+    [
+      'a reason that belongs to the statement before',
+      '// Aufräumen.\nstop();\nrun().catch(() => {});',
+    ],
     ['a remark at the end of the line before', 'stop(); // Aufräumen.\nrun().catch(() => {});'],
-    ['void as the value of a function', 'export const onClick = () => void save().catch(() => undefined);'],
+    [
+      'void as the value of a function',
+      'export const onClick = () => void save().catch(() => undefined);',
+    ],
     ['a handler that only returns', 'run().catch(() => { return; });'],
     ['undefined before a finally', 'run().catch(() => undefined).finally(close);'],
   ])('is reported: %s', async (_label, text) => {
@@ -92,17 +106,25 @@ describe('a swallowed rejection', () => {
   it.each(['apps/web-staff/src/probe.tsx', 'tools/x/cli.mjs', 'apps/api/demo/probe.ts'])(
     'is reported in %s',
     async (file) => {
-      expect(await findings('run().catch(() => {});', file)).toEqual(['fluvo/no-swallowed-rejection']);
+      expect(await findings('run().catch(() => {});', file)).toEqual([
+        'fluvo/no-swallowed-rejection',
+      ]);
     },
   );
 
   it.each([
-    ['its reason above the statement', '// Schon beendet: nichts mehr zu tun.\nawait run().catch(() => undefined);'],
+    [
+      'its reason above the statement',
+      '// Schon beendet: nichts mehr zu tun.\nawait run().catch(() => undefined);',
+    ],
     [
       'its reason above an exported function',
       '// Schon beendet: nichts mehr zu tun.\nexport const close = () => handle.close().catch(() => {});',
     ],
-    ['its reason inside the handler', 'run().catch(() => {\n  // Schon beendet: nichts mehr zu tun.\n});'],
+    [
+      'its reason inside the handler',
+      'run().catch(() => {\n  // Schon beendet: nichts mehr zu tun.\n});',
+    ],
     ['a handler that does something', 'run().catch((error) => { report(error); });'],
     ['a handler passed by name', 'run().catch(report);'],
     ['a stand-in value that is read', 'const answer = await run().catch(() => undefined);'],

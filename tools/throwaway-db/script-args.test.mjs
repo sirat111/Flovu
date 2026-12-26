@@ -146,7 +146,11 @@ describe('invocationFromArgs for database test files', () => {
 
   it('skips a leading -- and turns Windows separators into slashes', () => {
     expect(
-      invocationFromArgs(['test:db', '--', 'apps\\api\\test\\printing-cloudprnt-throttle.db.test.ts']),
+      invocationFromArgs([
+        'test:db',
+        '--',
+        'apps\\api\\test\\printing-cloudprnt-throttle.db.test.ts',
+      ]),
     ).toEqual({
       script: 'test:db',
       extra: ['apps/api/test/printing-cloudprnt-throttle.db.test.ts'],

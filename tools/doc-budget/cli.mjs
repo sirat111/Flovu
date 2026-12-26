@@ -17,7 +17,9 @@ const root = process.argv[2] ?? fileURLToPath(new URL('../..', import.meta.url))
 
 function readText(file) {
   const path = join(root, file);
-  return statSync(path, { throwIfNoEntry: false })?.isFile() ? readFileSync(path, 'utf8') : undefined;
+  return statSync(path, { throwIfNoEntry: false })?.isFile()
+    ? readFileSync(path, 'utf8')
+    : undefined;
 }
 
 function filesBelow(dir) {
@@ -48,7 +50,9 @@ fail(
   'Kürzen statt die Grenze anheben: Verlauf gehört in Git, Einzelheiten in `referenz/` des Skills oder nach docs/entwicklung.md.',
 );
 fail(
-  duplicateNumbers(NUMBERED_DIRS.flatMap(filesBelow)).map((d) => `${d.number} doppelt vergeben: ${d.files.join(' und ')}`),
+  duplicateNumbers(NUMBERED_DIRS.flatMap(filesBelow)).map(
+    (d) => `${d.number} doppelt vergeben: ${d.files.join(' und ')}`,
+  ),
   'Die Datei, die noch nicht in main ist, bekommt eine neue Nummer: `pnpm number ap|adr|migration`. Verweise mitziehen.',
 );
 fail(
@@ -63,13 +67,20 @@ fail(
 );
 const rows = tableRows(readText(`${PACKAGES_DIR}/README.md`) ?? '');
 fail(
-  rows.length === 0 ? [] : [`${PACKAGES_DIR}/README.md: enthält wieder eine Paket-Tabelle (${rows.length} Zeilen)`],
+  rows.length === 0
+    ? []
+    : [`${PACKAGES_DIR}/README.md: enthält wieder eine Paket-Tabelle (${rows.length} Zeilen)`],
   'Die Übersicht entsteht aus den AP-Dateien (`pnpm backlog`). Fassung von main übernehmen oder ' +
     '`node tools/work-packages/convert-table.mjs` ausführen.',
 );
 
 for (const { name, words, limit } of nearLimit(limits, readText)) {
-  console.warn(`Warnung: ${name} hat ${words} von ${limit} Wörtern (${Math.floor((words / limit) * 100)} %), bald kürzen.`);
+  console.warn(
+    `Warnung: ${name} hat ${words} von ${limit} Wörtern (${Math.floor((words / limit) * 100)} %), bald kürzen.`,
+  );
 }
 if (failed) process.exitCode = 1;
-else process.stdout.write('Doku innerhalb der Wortgrenzen, Nummern eindeutig, Arbeitspakete lesbar.\n');
+else
+  process.stdout.write(
+    'Doku innerhalb der Wortgrenzen, Nummern eindeutig, Arbeitspakete lesbar.\n',
+  );

@@ -18,6 +18,8 @@ describe('local database in docker-compose.yml', () => {
   });
 
   it('requires the operator password from the environment file instead of a default', () => {
-    expect(compose).toMatch(/^\s*FLOVU_OPERATOR_PASSWORD: \$\{FLOVU_OPERATOR_PASSWORD:\?[^}]*\}\s*$/m);
+    expect(compose).toMatch(
+      /^\s*FLOVU_OPERATOR_PASSWORD: \$\{FLOVU_OPERATOR_PASSWORD:\?[^}]*\}\s*$/m,
+    );
   });
 });

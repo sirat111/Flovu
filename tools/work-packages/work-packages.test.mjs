@@ -20,7 +20,13 @@ const header = {
   Epic: '—',
 };
 
-function file({ id = 'AP-101', title = 'Beispiel', code = 'ja — Sirat 2026-12-01', body = '', ...fields } = {}) {
+function file({
+  id = 'AP-101',
+  title = 'Beispiel',
+  code = 'ja — Sirat 2026-12-01',
+  body = '',
+  ...fields
+} = {}) {
   const lines = Object.entries({ ...header, ...fields })
     .filter(([, value]) => value !== null)
     .map(([name, value]) => `- **${name}:** ${value}`);
@@ -28,7 +34,8 @@ function file({ id = 'AP-101', title = 'Beispiel', code = 'ja — Sirat 2026-12-
   return `# ${id} · ${title}\n\n${lines.join('\n')}\n\n## Ziel\n\n${body}\n`;
 }
 
-const parse = (options = {}) => parseWorkPackage(`${options.id ?? 'AP-101'}-beispiel.md`, file(options));
+const parse = (options = {}) =>
+  parseWorkPackage(`${options.id ?? 'AP-101'}-beispiel.md`, file(options));
 
 describe('parseWorkPackage', () => {
   it('reads the header fields the overview shows', () => {
@@ -83,13 +90,28 @@ describe('byRank', () => {
   const ranked = (id, rank) => ({ id, rank });
 
   it('sorts by the value of the rank, not by its text', () => {
-    const packages = [ranked('AP-1', '10'), ranked('AP-2', '9'), ranked('AP-3', '2.9541'), ranked('AP-4', '2.954')];
+    const packages = [
+      ranked('AP-1', '10'),
+      ranked('AP-2', '9'),
+      ranked('AP-3', '2.9541'),
+      ranked('AP-4', '2.954'),
+    ];
     expect(packages.toSorted(byRank).map((p) => p.id)).toEqual(['AP-4', 'AP-3', 'AP-2', 'AP-1']);
   });
 
   it('puts equal ranks in order of their number and packages without a rank last', () => {
-    const packages = [ranked('AP-7', '—'), ranked('AP-8', ''), ranked('AP-1001', '3'), ranked('AP-999', '3')];
-    expect(packages.toSorted(byRank).map((p) => p.id)).toEqual(['AP-999', 'AP-1001', 'AP-7', 'AP-8']);
+    const packages = [
+      ranked('AP-7', '—'),
+      ranked('AP-8', ''),
+      ranked('AP-1001', '3'),
+      ranked('AP-999', '3'),
+    ];
+    expect(packages.toSorted(byRank).map((p) => p.id)).toEqual([
+      'AP-999',
+      'AP-1001',
+      'AP-7',
+      'AP-8',
+    ]);
   });
 });
 
@@ -125,19 +147,36 @@ describe('table', () => {
 
 describe('tableRows', () => {
   it('finds rows with and without a rank column, and no prose', () => {
-    const readme = '# Arbeitspakete\n\nSiehe [AP-001](x.md).\n\n| Rang | AP |\n|---|---|\n| 1 | [AP-001](x.md) |\n| AP-002 | y |\n| — | [AP-003](x.md) |\n';
-    expect(tableRows(readme)).toEqual(['| 1 | [AP-001](x.md) |', '| AP-002 | y |', '| — | [AP-003](x.md) |']);
+    const readme =
+      '# Arbeitspakete\n\nSiehe [AP-001](x.md).\n\n| Rang | AP |\n|---|---|\n| 1 | [AP-001](x.md) |\n| AP-002 | y |\n| — | [AP-003](x.md) |\n';
+    expect(tableRows(readme)).toEqual([
+      '| 1 | [AP-001](x.md) |',
+      '| AP-002 | y |',
+      '| — | [AP-003](x.md) |',
+    ]);
   });
 });
 
 describe('misnamedFiles', () => {
   it('names every document the overview would silently leave out', () => {
-    const wrong = ['AP-900.md', 'AP-901_titel.md', 'ap-902-klein.md', 'AP-903a-titel.md', '904-titel.md'];
+    const wrong = [
+      'AP-900.md',
+      'AP-901_titel.md',
+      'ap-902-klein.md',
+      'AP-903a-titel.md',
+      '904-titel.md',
+    ];
     expect(misnamedFiles(['AP-001-titel.md', ...wrong])).toEqual(wrong);
   });
 
   it('accepts the readme, the template, companions of a package and other file types', () => {
-    const fine = ['README.md', '_vorlage.md', 'entwurf-AP-133-drossel.md', 'testprotokoll-AP-001-x.md', 'bild.png'];
+    const fine = [
+      'README.md',
+      '_vorlage.md',
+      'entwurf-AP-133-drossel.md',
+      'testprotokoll-AP-001-x.md',
+      'bild.png',
+    ];
     expect(misnamedFiles(fine)).toEqual([]);
   });
 });

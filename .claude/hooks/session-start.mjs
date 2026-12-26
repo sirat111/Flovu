@@ -57,7 +57,9 @@ async function linesOf([name, file, seconds]) {
   try {
     return [...(await Promise.race([reportOf(file, seconds), tooLate(seconds)])), ''];
   } catch (error) {
-    const reason = String(error?.message ?? error).split(/\r?\n/)[0].slice(0, 300);
+    const reason = String(error?.message ?? error)
+      .split(/\r?\n/)[0]
+      .slice(0, 300);
     return [`## ACHTUNG: ${name} fehlt`, `${file} ist gescheitert: ${reason}. Sirat melden.`, ''];
   }
 }
@@ -66,6 +68,8 @@ const out = ['# flovu — Stand zu Sitzungsbeginn', ''];
 // Zuerst allein: Die anderen beiden sollen schon den nachgezogenen Ordner sehen.
 out.push(...(await linesOf(MAIN_FOLDER)));
 out.push(...(await Promise.all([linesOf(HOOKS), linesOf(STATE)])).flat());
-out.push('Quelle der Wahrheit: docs/briefing.md. [FEST] nicht neu diskutieren. Sitzung mit /handoff abschließen.');
+out.push(
+  'Quelle der Wahrheit: docs/briefing.md. [FEST] nicht neu diskutieren. Sitzung mit /handoff abschließen.',
+);
 // Ein Teil, der seine Frist überschritten hat, hielte den Hook sonst weiter am Leben. Git läuft auch danach zu Ende.
 process.stdout.write(out.join('\n') + '\n', () => process.exit(0));

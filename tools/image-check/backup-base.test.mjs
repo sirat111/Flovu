@@ -80,7 +80,9 @@ const afterInstall = (pairs) =>
   pairs
     .filter(([path]) => path !== '/etc/apt/sources.list.d/pgdg.list')
     .map(([path, meta]) =>
-      path.startsWith('/var/') ? [path, meta.replace(/ \d+ [\d.]+$/, ' 999 1800000000.0')] : [path, meta],
+      path.startsWith('/var/')
+        ? [path, meta.replace(/ \d+ [\d.]+$/, ' 999 1800000000.0')]
+        : [path, meta],
     );
 const IMAGE = [...afterInstall(BASE), ...ADDED];
 

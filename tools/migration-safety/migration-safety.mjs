@@ -94,10 +94,7 @@ export const RULES = {
   'drop-constraint': {
     title: 'Regel entfernt',
     why: 'Ein entfernter UNIQUE- oder Primärschlüssel bricht jedes ON CONFLICT und jeden Fremdschlüssel darauf; fehlt eine Regel, auf die sie sich verlässt, schreibt sie unbemerkt falsche Daten.',
-    safe: TWO_STEPS(
-      'das Programm verlässt sich nicht mehr auf die Regel.',
-      'die Regel entfernen.',
-    ),
+    safe: TWO_STEPS('das Programm verlässt sich nicht mehr auf die Regel.', 'die Regel entfernen.'),
   },
   revoke: {
     title: 'Recht entzogen',
@@ -362,7 +359,11 @@ class Cursor {
     if (parts.length === 0) return undefined;
     const name = parts[parts.length - 1];
     const schema = parts.length > 1 ? parts[parts.length - 2] : null;
-    return { name, schema, key: schema !== null && schema !== 'public' ? `${schema}.${name}` : name };
+    return {
+      name,
+      schema,
+      key: schema !== null && schema !== 'public' ? `${schema}.${name}` : name,
+    };
   }
   // Die Stücke einer Klammer ab der aktuellen Stelle, ohne die äußeren Klammern.
   group() {
@@ -473,7 +474,14 @@ const HARMLESS_STATEMENTS = new Set([
   'savepoint',
   'release',
 ]);
-const SERIAL_TYPES = new Set(['serial', 'serial4', 'bigserial', 'serial8', 'smallserial', 'serial2']);
+const SERIAL_TYPES = new Set([
+  'serial',
+  'serial4',
+  'bigserial',
+  'serial8',
+  'smallserial',
+  'serial2',
+]);
 // Arten, deren Namen sich in PostgreSQL einen Namensraum teilen.
 /** @type {Record<string, string>} */
 const NAMESPACE = {
@@ -492,7 +500,17 @@ const NAMESPACE = {
 
 // Wörter, die in einem CHECK nichts daran ändern, dass ein leerer Wert ein unbestimmtes Ergebnis gibt:
 // Verknüpfungen, Vergleiche, Typnamen für Umwandlungen und Funktionen, die bei leerer Eingabe leer liefern.
-const NULL_KEEPING_WORDS = new Set(['and', 'or', 'not', 'in', 'between', 'like', 'ilike', 'similar', 'to']);
+const NULL_KEEPING_WORDS = new Set([
+  'and',
+  'or',
+  'not',
+  'in',
+  'between',
+  'like',
+  'ilike',
+  'similar',
+  'to',
+]);
 const NULL_KEEPING_TYPES = new Set(['text', 'integer', 'int', 'bigint', 'smallint', 'numeric']);
 const NULL_KEEPING_FUNCTIONS = new Set([
   'length',
@@ -586,7 +604,14 @@ class Scan {
     for (;;) {
       if (c.eat('unique')) unique = true;
       else if (c.eat('temp') || c.eat('temporary')) temp = true;
-      else if (!(c.eat('global') || c.eat('local') || c.eat('unlogged') || c.eat('recursive') || c.eat('materialized') || c.eat('constraint')))
+      else if (!(
+        c.eat('global') ||
+        c.eat('local') ||
+        c.eat('unlogged') ||
+        c.eat('recursive') ||
+        c.eat('materialized') ||
+        c.eat('constraint')
+      ))
         break;
     }
     const kind = c.word();
@@ -607,7 +632,8 @@ class Scan {
       const policy = c.name();
       c.eat('on');
       const table = c.name();
-      if (policy === undefined || table === undefined) return this.report('unknown', 'create policy');
+      if (policy === undefined || table === undefined)
+        return this.report('unknown', 'create policy');
       if (!this.isNewTable(table) && topLevelWords(c.rest()).includes(' as restrictive '))
         this.report('rls-stricter', `${table.key}.${policy.name}`);
       return;
@@ -620,7 +646,8 @@ class Scan {
       else if (!this.newObjects.has(id)) this.report('replace', ref.key);
       // Ein Umbau im Rumpf läuft, sobald jemand die Funktion aufruft, auch diese Migration selbst.
       for (const token of c.rest()) {
-        if (token.t === 'dollar' || token.t === 'string') this.embedded(tokenize(token.v, token.line));
+        if (token.t === 'dollar' || token.t === 'string')
+          this.embedded(tokenize(token.v, token.line));
       }
       return;
     }
@@ -629,7 +656,8 @@ class Scan {
       while (!c.done && !c.isWord('on')) c.i += 1;
       c.eat('on');
       const table = c.name();
-      if (trigger === undefined || table === undefined) return this.report('unknown', 'create trigger');
+      if (trigger === undefined || table === undefined)
+        return this.report('unknown', 'create trigger');
       if (!this.isNewTable(table)) this.report('new-trigger', `${table.key}.${trigger.name}`);
       return;
     }
@@ -656,7 +684,8 @@ class Scan {
     const table = c.name();
     if (table === undefined) return this.report('unknown', 'create index');
     if (index !== undefined && !guarded) this.newObjects.set(`relation:${index.key}`, '');
-    if (index !== undefined) this.constraints.set(`index:${index.key}`, { kind: 'index', unique, expr: [] });
+    if (index !== undefined)
+      this.constraints.set(`index:${index.key}`, { kind: 'index', unique, expr: [] });
     if (!unique || this.isNewTable(table)) return;
     if (c.eat('using')) c.word();
     const columns = simpleColumns(c.group() ?? []);
@@ -733,7 +762,8 @@ class Scan {
         const before = expr[index - 1];
         if (before !== undefined && before.t === 'op' && before.v === ':') continue;
       }
-      if (token.t === 'word' && NULL_KEEPING_WORDS.has(token.v) && (!called || token.v === 'in')) continue;
+      if (token.t === 'word' && NULL_KEEPING_WORDS.has(token.v) && (!called || token.v === 'in'))
+        continue;
       if (called || this.newColumns.get(`${table.key}.${token.v}`) !== true) return false;
       columns += 1;
     }
@@ -748,12 +778,14 @@ class Scan {
       const policy = c.name();
       c.eat('on');
       const table = c.name();
-      if (policy === undefined || table === undefined) return this.report('unknown', 'alter policy');
+      if (policy === undefined || table === undefined)
+        return this.report('unknown', 'alter policy');
       if (!this.isNewTable(table)) this.report('rls-stricter', `${table.key}.${policy.name}`);
       return;
     }
     if (kind === 'default' && c.eat('privileges')) {
-      if (topLevelWords(c.rest()).includes(' revoke ')) this.report('revoke', '(default privileges)');
+      if (topLevelWords(c.rest()).includes(' revoke '))
+        this.report('revoke', '(default privileges)');
       return;
     }
     c.eat('view'); // ALTER MATERIALIZED VIEW
@@ -762,7 +794,8 @@ class Scan {
     const words = topLevelWords(c.rest());
     if (ref !== undefined && (words.includes(' rename ') || words.includes(' set schema ')))
       return this.report('rename', ref.key);
-    if (kind === 'type' && (words.startsWith(' add value ') || words.startsWith(' add attribute '))) return;
+    if (kind === 'type' && (words.startsWith(' add value ') || words.startsWith(' add attribute ')))
+      return;
     this.report('unknown', `alter ${kind ?? '?'}`);
   }
 
@@ -795,7 +828,8 @@ class Scan {
       if (!isNew) this.report('rename', table.key);
       return;
     }
-    for (const action of splitTopLevel(c.rest())) this.tableAction(table, isNew, new Cursor(action));
+    for (const action of splitTopLevel(c.rest()))
+      this.tableAction(table, isNew, new Cursor(action));
   }
 
   /**
@@ -811,7 +845,10 @@ class Scan {
       if (!isNew) this.report('unknown', `alter table ${t} ${what}`);
     };
     if (a.eat('add')) {
-      if (a.isWord('constraint') || ['check', 'unique', 'primary', 'foreign', 'exclude', 'not'].some((w) => a.isWord(w)))
+      if (
+        a.isWord('constraint') ||
+        ['check', 'unique', 'primary', 'foreign', 'exclude', 'not'].some((w) => a.isWord(w))
+      )
         return this.addConstraint(table, isNew, a);
       return this.addColumn(table, isNew, a);
     }
@@ -823,7 +860,8 @@ class Scan {
         this.constraints.delete(id);
         // Ohne einen CHECK oder Fremdschlüssel wird nur mehr zugelassen. Ein UNIQUE- oder Primärschlüssel
         // dagegen trägt ON CONFLICT und Fremdschlüssel; eine Regel unbekannter Art gilt als ein solcher.
-        if (old !== undefined && (old.kind === 'check' || old.kind === 'foreign')) this.dropped.set(id, old);
+        if (old !== undefined && (old.kind === 'check' || old.kind === 'foreign'))
+          this.dropped.set(id, old);
         else if (!isNew) this.report('drop-constraint', id);
         return;
       }
@@ -850,7 +888,8 @@ class Scan {
       }
       if (a.isWord('drop') && a.isWord('default', 1)) this.newDefaults.delete(id);
       if (a.eat('drop', 'not', 'null')) return;
-      if (a.eat('set', 'statistics') || a.eat('set', 'storage') || a.eat('set', 'compression')) return;
+      if (a.eat('set', 'statistics') || a.eat('set', 'storage') || a.eat('set', 'compression'))
+        return;
       if (isNew) return;
       if (a.eat('set', 'not', 'null')) return this.report('set-not-null', id);
       if (a.eat('drop', 'default')) return this.report('drop-default', id);
@@ -904,12 +943,18 @@ class Scan {
     }
     if (isNew) return;
     const ownChecks = rest.flatMap((token, index) =>
-      token.t === 'word' && token.v === 'check' ? [new Cursor(rest.slice(index + 1)).group() ?? []] : [],
+      token.t === 'word' && token.v === 'check'
+        ? [new Cursor(rest.slice(index + 1)).group() ?? []]
+        : [],
     );
     if (required && !filled) this.report('required-column', id);
-    else if ((key || words.includes(' unique ')) && (hasDefault || words.includes(' nulls not distinct ')))
+    else if (
+      (key || words.includes(' unique ')) &&
+      (hasDefault || words.includes(' nulls not distinct '))
+    )
       this.report('new-constraint', id);
-    else if (ownChecks.some((expr) => !this.readsOnlyOptionalNewColumns(table, expr))) this.report('new-constraint', id);
+    else if (ownChecks.some((expr) => !this.readsOnlyOptionalNewColumns(table, expr)))
+      this.report('new-constraint', id);
   }
 
   /**
@@ -932,7 +977,11 @@ class Scan {
         this.readsOnlyOptionalNewColumns(table, expr) ||
         this.allowsNewDefault(table, expr) ||
         widensValueList(this.dropped.get(target), expr);
-    } else if (kind === 'unique' && !words.includes(' nulls not distinct ') && !words.includes(' using index ')) {
+    } else if (
+      kind === 'unique' &&
+      !words.includes(' nulls not distinct ') &&
+      !words.includes(' using index ')
+    ) {
       harmless = this.hasOptionalNewColumn(table, simpleColumns(a.group() ?? []));
     } else if (kind === 'foreign' && a.eat('key') && !words.includes(' match full ')) {
       harmless = this.hasOptionalNewColumn(table, simpleColumns(a.group() ?? []));
@@ -953,7 +1002,10 @@ class Scan {
       const table = c.name();
       if (label === undefined || table === undefined) return this.report('unknown', `drop ${kind}`);
       if (!this.isNewTable(table))
-        this.report(kind === 'policy' ? 'rls-stricter' : 'drop-object', `${table.key}.${label.name}`);
+        this.report(
+          kind === 'policy' ? 'rls-stricter' : 'drop-object',
+          `${table.key}.${label.name}`,
+        );
       return;
     }
     const namespace = NAMESPACE[kind];
@@ -964,9 +1016,11 @@ class Scan {
       any = true;
       const args = c.isOp('(') ? signature(c.group()) : undefined;
       // Ein Index ohne UNIQUE aus einer früheren Migration macht nur schneller; ohne ihn bricht nichts.
-      const plainIndex = kind === 'index' && this.constraints.get(`index:${ref.key}`)?.unique === false;
+      const plainIndex =
+        kind === 'index' && this.constraints.get(`index:${ref.key}`)?.unique === false;
       if (kind === 'index') this.constraints.delete(`index:${ref.key}`);
-      if (!this.dropsOwn(kind, namespace, ref, args) && !plainIndex) this.report('drop-object', ref.key);
+      if (!this.dropsOwn(kind, namespace, ref, args) && !plainIndex)
+        this.report('drop-object', ref.key);
       if (!c.eatOp(',')) break;
     }
     if (!any) this.report('unknown', `drop ${kind}`);
@@ -1008,11 +1062,26 @@ class Scan {
       return this.report('revoke', `(schema ${c.name()?.name ?? '?'})`);
     }
     const kindToken = c.peek();
-    const known = ['table', 'schema', 'function', 'procedure', 'routine', 'sequence', 'database', 'type', 'domain', 'language'];
+    const known = [
+      'table',
+      'schema',
+      'function',
+      'procedure',
+      'routine',
+      'sequence',
+      'database',
+      'type',
+      'domain',
+      'language',
+    ];
     // Ein Art-Wort ist es nur, wenn danach noch ein Name folgt; sonst heißt die Tabelle so.
     const next = c.peek(1);
     const hasKind =
-      kindToken?.t === 'word' && known.includes(kindToken.v) && next !== undefined && (next.t === 'word' || next.t === 'name') && !c.isWord('from', 1);
+      kindToken?.t === 'word' &&
+      known.includes(kindToken.v) &&
+      next !== undefined &&
+      (next.t === 'word' || next.t === 'name') &&
+      !c.isWord('from', 1);
     const kind = hasKind ? c.word() : 'table';
     while (!c.done && !c.isWord('from')) {
       const ref = c.name();
@@ -1022,7 +1091,8 @@ class Scan {
         if (!this.isNewTable(ref)) this.report('revoke', ref.key);
       } else if (NAMESPACE[/** @type {string} */ (kind)] === 'routine') {
         const created = this.newObjects.get(`routine:${ref.key}`);
-        if (created === undefined || (args !== undefined && args !== created)) this.report('revoke', ref.key);
+        if (created === undefined || (args !== undefined && args !== created))
+          this.report('revoke', ref.key);
       } else this.report('revoke', `(${kind} ${ref.key})`);
       if (!c.eatOp(',')) break;
     }
@@ -1040,7 +1110,11 @@ class Scan {
   embedded(tokens) {
     for (const { tokens: fragment } of splitStatements(tokens)) {
       fragment.forEach((token, index) => {
-        if (token.t !== 'word' || !['alter', 'create', 'drop', 'revoke', 'execute', 'do'].includes(token.v)) return;
+        if (
+          token.t !== 'word' ||
+          !['alter', 'create', 'drop', 'revoke', 'execute', 'do'].includes(token.v)
+        )
+          return;
         const before = fragment[index - 1];
         const atStart =
           before === undefined ||
@@ -1058,7 +1132,10 @@ class Scan {
     const sql = c.peek();
     const after = c.peek(1);
     const fixed = sql?.t === 'string' || sql?.t === 'dollar';
-    if (!fixed || !(after === undefined || (after.t === 'word' && (after.v === 'using' || after.v === 'into'))))
+    if (
+      !fixed ||
+      !(after === undefined || (after.t === 'word' && (after.v === 'using' || after.v === 'into')))
+    )
       return this.report('dynamic-sql', '(execute)');
     const line = this.line;
     for (const { tokens } of splitStatements(tokenize(sql.v, sql.line))) {
@@ -1086,7 +1163,8 @@ function valueList(expr) {
     c.i = c.tokens.length - 1;
   } else return undefined;
   c.i += 1;
-  if (!c.done || values.length === 0 || values.some((token) => token.t !== 'string')) return undefined;
+  if (!c.done || values.length === 0 || values.some((token) => token.t !== 'string'))
+    return undefined;
   return { column: column.name, values: new Set(values.map((token) => token.v)) };
 }
 
@@ -1103,8 +1181,20 @@ function widensValueList(old, expr) {
   return [...before.values].every((value) => after.values.has(value));
 }
 
-const NEVER_EMPTY_CALLS = new Set(['now', 'gen_random_uuid', 'clock_timestamp', 'transaction_timestamp', 'statement_timestamp']);
-const NEVER_EMPTY_WORDS = new Set(['true', 'false', 'current_timestamp', 'current_date', 'current_time']);
+const NEVER_EMPTY_CALLS = new Set([
+  'now',
+  'gen_random_uuid',
+  'clock_timestamp',
+  'transaction_timestamp',
+  'statement_timestamp',
+]);
+const NEVER_EMPTY_WORDS = new Set([
+  'true',
+  'false',
+  'current_timestamp',
+  'current_date',
+  'current_time',
+]);
 
 // Der Vorgabewert einer neuen Spalte, wenn er sicher nie leer ist: eine Zeichenkette (ihr Text), sonst `true` für
 // Zahl, Wahrheitswert oder eine der Zeit- und Zufallsfunktionen. `undefined` bei jedem anderen Ausdruck: Der könnte
@@ -1122,12 +1212,15 @@ function fixedDefault(tokens) {
   let [value, next, after] = tokens.slice(at + 1, at + 4);
   if (value?.t === 'op' && value.v === '-' && next?.t === 'num') [value, next] = [next, after];
   if (value === undefined) return undefined;
-  if (value.t === 'word' && NEVER_EMPTY_CALLS.has(value.v) && next?.t === 'op' && next.v === '(') return true;
+  if (value.t === 'word' && NEVER_EMPTY_CALLS.has(value.v) && next?.t === 'op' && next.v === '(')
+    return true;
   // Danach darf nur eine Typ-Umwandlung, ein Wort der Spalten-Beschreibung oder nichts mehr kommen.
   const ends = next === undefined || next.t === 'word' || (next.t === 'op' && next.v === ':');
   if (!ends) return undefined;
   if (value.t === 'string') return value.v;
-  return value.t === 'num' || (value.t === 'word' && NEVER_EMPTY_WORDS.has(value.v)) ? true : undefined;
+  return value.t === 'num' || (value.t === 'word' && NEVER_EMPTY_WORDS.has(value.v))
+    ? true
+    : undefined;
 }
 
 /** @param {Token[] | undefined} group */
@@ -1141,7 +1234,8 @@ function simpleColumns(group) {
   return splitTopLevel(group)
     .filter(
       (part) =>
-        (part[0].t === 'word' || part[0].t === 'name') && part.slice(1).every((token) => token.t === 'word'),
+        (part[0].t === 'word' || part[0].t === 'name') &&
+        part.slice(1).every((token) => token.t === 'word'),
     )
     .map((part) => part[0].v);
 }
@@ -1159,7 +1253,12 @@ function markersOf(lead) {
   for (const comment of lead) {
     comment.v.split('\n').forEach((text, offset) => {
       const match = MARKER_LINE.exec(text.trimEnd());
-      if (match !== null) markers.push({ line: comment.line + offset, rule: match[1].toLowerCase(), reason: match[2] });
+      if (match !== null)
+        markers.push({
+          line: comment.line + offset,
+          rule: match[1].toLowerCase(),
+          reason: match[2],
+        });
     });
   }
   return markers;
@@ -1195,7 +1294,11 @@ function scan(text, constraints) {
     for (const marker of markers) {
       if (!own.some((finding) => finding.rule === marker.rule)) unusedMarkers.push(marker);
     }
-    findings.push(...unusedMarkers.splice(0).map((marker) => ({ unused: /** @type {const} */ (true), ...marker })));
+    findings.push(
+      ...unusedMarkers
+        .splice(0)
+        .map((marker) => ({ unused: /** @type {const} */ (true), ...marker })),
+    );
   }
   return findings;
 }
@@ -1234,19 +1337,35 @@ export function checkMigrations(files, legacy) {
       }
       const { line, rule, target, marker } = entry;
       const listed = legacy.find(
-        (e) => e.file === file && e.rule === rule && e.target === target && numberOf(file) <= LAST_LEGACY_MIGRATION,
+        (e) =>
+          e.file === file &&
+          e.rule === rule &&
+          e.target === target &&
+          numberOf(file) <= LAST_LEGACY_MIGRATION,
       );
       if (listed !== undefined) used.add(listed);
       const reason = marker?.reason ?? listed?.reason;
-      if (marker === undefined && listed === undefined) violations.push({ kind: 'risk', file, line, rule, target });
-      else if (!isReason(reason)) violations.push({ kind: 'weak-reason', file, line, rule, target });
+      if (marker === undefined && listed === undefined)
+        violations.push({ kind: 'risk', file, line, rule, target });
+      else if (!isReason(reason))
+        violations.push({ kind: 'weak-reason', file, line, rule, target });
     }
   }
   for (const entry of legacy) {
     if (!(numberOf(entry.file) <= LAST_LEGACY_MIGRATION))
-      violations.push({ kind: 'late-exception', file: entry.file, rule: entry.rule, target: entry.target });
+      violations.push({
+        kind: 'late-exception',
+        file: entry.file,
+        rule: entry.rule,
+        target: entry.target,
+      });
     else if (!used.has(entry))
-      violations.push({ kind: 'stale-exception', file: entry.file, rule: entry.rule, target: entry.target });
+      violations.push({
+        kind: 'stale-exception',
+        file: entry.file,
+        rule: entry.rule,
+        target: entry.target,
+      });
   }
   return violations;
 }

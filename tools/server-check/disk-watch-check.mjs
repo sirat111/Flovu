@@ -34,7 +34,8 @@ function commonFindings(unit, text) {
   const findings = [];
   if (text.includes('\r')) findings.push(`${unit}: Zeilenenden mit \\r`);
   // Auch in Kommentaren: Was hier steht, landet im Repo und in /etc/systemd/system.
-  if (/https?:\/\//i.test(text)) findings.push(`${unit}: Adresse in der Unit (gehört in disk-watch.env)`);
+  if (/https?:\/\//i.test(text))
+    findings.push(`${unit}: Adresse in der Unit (gehört in disk-watch.env)`);
   return findings;
 }
 
@@ -42,7 +43,8 @@ function serviceFindings(text) {
   const findings = commonFindings('service', text);
   const service = unitSections(text).Service;
   if (lastOf(service, 'User') !== 'flovu') findings.push('service: User muss flovu sein');
-  if (lastOf(service, 'ExecStart') !== SCRIPT) findings.push(`service: ExecStart muss ${SCRIPT} sein`);
+  if (lastOf(service, 'ExecStart') !== SCRIPT)
+    findings.push(`service: ExecStart muss ${SCRIPT} sein`);
   if (!TRUE.has(lastOf(service, 'NoNewPrivileges') ?? '')) {
     findings.push('service: NoNewPrivileges fehlt');
   }
@@ -62,7 +64,11 @@ function timerFindings(text) {
   if (!TRUE.has(lastOf(sections.Timer, 'Persistent') ?? '')) {
     findings.push('timer: Persistent fehlt (verpasster Lauf nach dem Hochfahren)');
   }
-  if (!(sections.Install?.WantedBy ?? []).some((value) => value.split(/\s+/).includes('timers.target'))) {
+  if (
+    !(sections.Install?.WantedBy ?? []).some((value) =>
+      value.split(/\s+/).includes('timers.target'),
+    )
+  ) {
     findings.push('timer: WantedBy muss timers.target sein');
   }
   return findings;
@@ -91,14 +97,19 @@ const SETUP_STEPS = [
     `flovu-disk-watch.timer nicht ohne \\r nach ${UNIT_DIR} kopiert`,
   ],
   [/^systemctl\s+daemon-reload$/, 'systemctl daemon-reload fehlt'],
-  [/^systemctl\s+enable\s+--now\s+flovu-disk-watch\.timer$/, 'systemctl enable --now flovu-disk-watch.timer fehlt'],
+  [
+    /^systemctl\s+enable\s+--now\s+flovu-disk-watch\.timer$/,
+    'systemctl enable --now flovu-disk-watch.timer fehlt',
+  ],
 ];
 
 /** setup-host.sh: richtet die Plattenwarnung ein, bevor es HOST-FERTIG meldet. */
 export function diskWatchSetupFindings(text) {
   const lines = text.split(/\r?\n/).map((line) => line.trim());
   const done = lines.findIndex((line) => line.includes('HOST-FERTIG'));
-  const steps = (done === -1 ? lines : lines.slice(0, done)).filter((line) => !line.startsWith('#'));
+  const steps = (done === -1 ? lines : lines.slice(0, done)).filter(
+    (line) => !line.startsWith('#'),
+  );
   return SETUP_STEPS.filter(([pattern]) => !steps.some((line) => pattern.test(line))).map(
     ([, message]) => `setup-host.sh, Plattenwarnung: ${message}`,
   );

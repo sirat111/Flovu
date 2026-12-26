@@ -79,7 +79,9 @@ const READ_BY_TESTS = new Set([
 
 /** @param {string} file */
 const isDocsOnly = (file) =>
-  file.endsWith('.md') && !READ_BY_TESTS.has(file) && DOCS_ONLY_MATCHERS.some((matcher) => matcher.test(file));
+  file.endsWith('.md') &&
+  !READ_BY_TESTS.has(file) &&
+  DOCS_ONLY_MATCHERS.some((matcher) => matcher.test(file));
 
 /**
  * Welche Prüfung muss laufen? `files` sind die geänderten Dateien des geprüften Merge-Commits, bei

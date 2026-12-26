@@ -109,7 +109,8 @@ export function restorePipeline(name) {
 /** Die Zeile für die Anleitung, mit `<name>` an der Stelle des Sicherungsnamens. */
 export function restoreShellLine() {
   const { decrypt, restore } = pipelineArgs('<name>');
-  const shell = (args) => args.map((arg) => (arg === QUIET_SERVER_LOG ? `'${arg}'` : arg)).join(' ');
+  const shell = (args) =>
+    args.map((arg) => (arg === QUIET_SERVER_LOG ? `'${arg}'` : arg)).join(' ');
   return `docker compose ${shell(decrypt)} | docker compose ${shell(restore)}`;
 }
 
@@ -126,7 +127,8 @@ export function openServiceFindings(container) {
   }
   if (container?.HostConfig?.NetworkMode !== 'none') findings.push('backup-open: hat ein Netz');
   const folder = (container?.Mounts ?? []).find((mount) => mount?.Destination === '/backups');
-  if (folder?.RW !== false) findings.push('backup-open: Sicherungsordner nicht nur lesbar eingebunden');
+  if (folder?.RW !== false)
+    findings.push('backup-open: Sicherungsordner nicht nur lesbar eingebunden');
   return findings;
 }
 
@@ -140,7 +142,9 @@ export function ageIdentityFrom(output) {
 
 /** Schwärzt die genannten Werte und jeden privaten age-Schlüssel. */
 export function redactor(values) {
-  const secrets = Object.values(values).filter((value) => typeof value === 'string' && value !== '');
+  const secrets = Object.values(values).filter(
+    (value) => typeof value === 'string' && value !== '',
+  );
   return (text) => {
     let out = String(text).replace(ANY_SECRET_KEY, '•••');
     for (const value of secrets) out = out.replaceAll(value, '•••');
@@ -317,9 +321,10 @@ export function ownershipFindings(before, after) {
   if (before.length === 0 || after.length === 0) return ['Besitz-Abfrage lieferte nichts'];
   const differing = [
     ...new Set(
-      [...before.filter((l) => !after.includes(l)), ...after.filter((l) => !before.includes(l))].map(
-        (line) => line.split('|')[0],
-      ),
+      [
+        ...before.filter((l) => !after.includes(l)),
+        ...after.filter((l) => !before.includes(l)),
+      ].map((line) => line.split('|')[0]),
     ),
   ];
   return differing.length === 0

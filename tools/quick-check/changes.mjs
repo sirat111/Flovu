@@ -34,7 +34,8 @@ export const rootOf = (dir) => git(dir, 'rev-parse', '--show-toplevel').trim();
  * @param {string} root
  * @param {string} name
  */
-export const commitOf = (root, name) => git(root, 'rev-parse', '--verify', '--end-of-options', `${name}^{commit}`).trim();
+export const commitOf = (root, name) =>
+  git(root, 'rev-parse', '--verify', '--end-of-options', `${name}^{commit}`).trim();
 
 /**
  * Der Stand von `main`, von dem `tip` abzweigt.
@@ -45,7 +46,10 @@ export function baseOf(root, tip = 'HEAD') {
   try {
     return git(root, 'merge-base', BASE, tip).trim();
   } catch (error) {
-    throw new Error(`Vergleichsstand ${BASE} nicht gefunden, zuerst: git fetch origin main (${error.message})`, { cause: error });
+    throw new Error(
+      `Vergleichsstand ${BASE} nicht gefunden, zuerst: git fetch origin main (${error.message})`,
+      { cause: error },
+    );
   }
 }
 
@@ -68,13 +72,21 @@ function isFile(root, path) {
  * @param {string} base
  */
 export function changedPaths(root, base) {
-  const paths = [...list(git(root, 'diff', '--name-only', '--no-renames', '-z', base)), ...untracked(root)];
+  const paths = [
+    ...list(git(root, 'diff', '--name-only', '--no-renames', '-z', base)),
+    ...untracked(root),
+  ];
   return [...new Set(paths)].sort().map((path) => ({ path, exists: isFile(root, path) }));
 }
 
 /** @param {string} root */
 export function uncommittedPaths(root) {
-  return [...new Set([...list(git(root, 'diff', '--name-only', '--no-renames', '-z', 'HEAD')), ...untracked(root)])];
+  return [
+    ...new Set([
+      ...list(git(root, 'diff', '--name-only', '--no-renames', '-z', 'HEAD')),
+      ...untracked(root),
+    ]),
+  ];
 }
 
 /** @param {string} line */
@@ -101,7 +113,9 @@ function parseDiff(text) {
       file.lines.push(withoutReturn(line.slice(1)));
       if (kind === '+') file.added.add(file.lines.length);
     } else if (line.startsWith('@@ ')) {
-      const [, oldCount, newCount] = /** @type {RegExpExecArray} */ (/^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line));
+      const [, oldCount, newCount] = /** @type {RegExpExecArray} */ (
+        /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line)
+      );
       oldLeft = Number(oldCount ?? 1);
       newLeft = Number(newCount ?? 1);
     } else if (line.startsWith('diff --git ')) {
@@ -122,7 +136,10 @@ function parseDiff(text) {
 function readWhole(root, path) {
   const text = isFile(root, path) ? readFileSync(join(root, path), 'utf8') : '';
   // Ein Nullbyte heißt für Git: keine Textdatei.
-  const lines = text === '' || text.includes('\0') ? [] : text.replace(/\n$/, '').split('\n').map(withoutReturn);
+  const lines =
+    text === '' || text.includes('\0')
+      ? []
+      : text.replace(/\n$/, '').split('\n').map(withoutReturn);
   return { path, lines, added: new Set(lines.map((_, i) => i + 1)), isNew: true };
 }
 
@@ -135,7 +152,14 @@ function readWhole(root, path) {
  * @returns {ChangedText[]}
  */
 export function changedContent(root, base, tip) {
-  const range = [...DIFF, '--find-renames', '--diff-filter=d', base, ...(tip === undefined ? [] : [tip]), '--'];
+  const range = [
+    ...DIFF,
+    '--find-renames',
+    '--diff-filter=d',
+    base,
+    ...(tip === undefined ? [] : [tip]),
+    '--',
+  ];
   // Die Pfade kommen aus der Liste ohne Maskierung, in derselben Reihenfolge wie im Diff.
   const fields = list(git(root, 'diff', '--name-status', '-z', ...range));
   /** @type {string[]} */
@@ -146,9 +170,12 @@ export function changedContent(root, base, tip) {
     paths.push(/** @type {string} */ (fields.shift()));
   }
   const files = parseDiff(git(root, 'diff', WHOLE_FILE, ...range));
-  if (files.length !== paths.length) throw new Error(`Diff nicht lesbar: ${files.length} Dateien statt ${paths.length}.`);
+  if (files.length !== paths.length)
+    throw new Error(`Diff nicht lesbar: ${files.length} Dateien statt ${paths.length}.`);
   const known = files.map((file, i) => ({ path: paths[i], ...file }));
-  return tip === undefined ? [...known, ...untracked(root).map((path) => readWhole(root, path))] : known;
+  return tip === undefined
+    ? [...known, ...untracked(root).map((path) => readWhole(root, path))]
+    : known;
 }
 
 /**
@@ -179,7 +206,20 @@ export function pushedMessages(root, names) {
  * @param {string[]} tips
  */
 export function commitAdditions(root, tips) {
-  const log = git(root, 'log', '--format=%x00%h', '--patch', '--cc', '-U0', ...DIFF, '--no-renames', ...tips, '--not', '--remotes=origin', '--');
+  const log = git(
+    root,
+    'log',
+    '--format=%x00%h',
+    '--patch',
+    '--cc',
+    '-U0',
+    ...DIFF,
+    '--no-renames',
+    ...tips,
+    '--not',
+    '--remotes=origin',
+    '--',
+  );
   /** @type {{ commit: string, path: string, added: string[] }[]} */
   const additions = [];
   for (const part of log.split('\0').slice(1)) {

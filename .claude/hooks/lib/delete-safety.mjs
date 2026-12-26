@@ -20,7 +20,10 @@ const contains = (parent, child) => {
 
 /** @param {string} root */
 function worktrees(root) {
-  const list = spawnSync('git', ['worktree', 'list', '--porcelain'], { cwd: root, encoding: 'utf8' });
+  const list = spawnSync('git', ['worktree', 'list', '--porcelain'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
   const lines = (list.stdout ?? '').split(/\r?\n/).filter((line) => line.startsWith('worktree '));
   return lines.map((line) => resolve(line.slice('worktree '.length)));
 }
@@ -33,10 +36,17 @@ function findingFor(path, root) {
   if (path === null || !existsSync(path)) return null;
   if (contains(path, root)) return 'Das löscht den ganzen Projektordner. Nur durch Sirat.';
   if (!contains(root, path)) return null;
-  if (relative(root, path).split(sep).includes('.git')) return 'Das löscht die Git-Historie. Nur durch Sirat.';
+  if (relative(root, path).split(sep).includes('.git'))
+    return 'Das löscht die Git-Historie. Nur durch Sirat.';
   const folder = statSync(path).isDirectory() ? path : dirname(path);
-  const inside = worktrees(root).filter((worktree) => contains(path, worktree) && existsSync(worktree));
-  if (!hasUnsavedWork(folder, { untracked: 'normal', path }) && !inside.some((worktree) => hasUnsavedWork(worktree, { untracked: 'normal' }))) return null;
+  const inside = worktrees(root).filter(
+    (worktree) => contains(path, worktree) && existsSync(worktree),
+  );
+  if (
+    !hasUnsavedWork(folder, { untracked: 'normal', path }) &&
+    !inside.some((worktree) => hasUnsavedWork(worktree, { untracked: 'normal' }))
+  )
+    return null;
   return `In ${relative(root, path)} liegen ungesicherte Änderungen. Erst sichern oder Sirat fragen.`;
 }
 
@@ -48,7 +58,11 @@ function findingFor(path, root) {
 export function deleteFindings(calls, root) {
   return calls
     .filter(({ name, args }) => DELETES.has(name) && args.some((arg) => RECURSIVE.test(arg)))
-    .flatMap(({ args, dir }) => args.filter((arg) => !arg.startsWith('-')).map((arg) => ({ arg, dir })))
-    .map(({ arg, dir }) => findingFor(resolvePath(dir, arg.replace(/(^|[\\/])\*$/, '$1.')), resolve(root)))
+    .flatMap(({ args, dir }) =>
+      args.filter((arg) => !arg.startsWith('-')).map((arg) => ({ arg, dir })),
+    )
+    .map(({ arg, dir }) =>
+      findingFor(resolvePath(dir, arg.replace(/(^|[\\/])\*$/, '$1.')), resolve(root)),
+    )
     .filter((finding) => finding !== null);
 }

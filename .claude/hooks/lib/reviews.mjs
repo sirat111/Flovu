@@ -18,7 +18,9 @@ import { globPattern } from './high-risk.mjs';
  */
 export const REVIEWERS_PATH = '.claude/hooks/lib/reviewers.json';
 /** @type {Reviewers} */
-export const LOCAL_REVIEWERS = JSON.parse(readFileSync(new URL('./reviewers.json', import.meta.url), 'utf8'));
+export const LOCAL_REVIEWERS = JSON.parse(
+  readFileSync(new URL('./reviewers.json', import.meta.url), 'utf8'),
+);
 
 /** @type {Map<string, RegExp>} */
 const PATTERNS = new Map();
@@ -39,7 +41,11 @@ function matches(globs, path) {
  * @param {Change} change
  * @param {Rules} areas
  */
-function applies({ paths = [], areas: names = [], except = [], lines }, { path, added, removed }, areas) {
+function applies(
+  { paths = [], areas: names = [], except = [], lines },
+  { path, added, removed },
+  areas,
+) {
   const globs = [...paths, ...names.flatMap((name) => areas[name] ?? [])];
   if (!matches(globs, path) || matches(except, path)) return false;
   return lines === undefined || [...added, ...removed].some((line) => new RegExp(lines).test(line));
@@ -52,7 +58,9 @@ function applies({ paths = [], areas: names = [], except = [], lines }, { path, 
  */
 export function requiredReviews({ changes, reviewers, areas }) {
   return Object.entries(reviewers).flatMap(([reviewer, conditions]) => {
-    const own = changes.filter((change) => conditions.some((condition) => applies(condition, change, areas)));
+    const own = changes.filter((change) =>
+      conditions.some((condition) => applies(condition, change, areas)),
+    );
     return own.length === 0 ? [] : [{ reviewer, files: [...new Set(own.map(({ path }) => path))] }];
   });
 }
@@ -67,7 +75,10 @@ const ROW = /^\| ([a-z0-9-]+) \| (keine Blocker|Blocker offen) \| ([0-9a-f]{40})
  * @param {ProofEntry[]} entries
  */
 export function formatProof(entries) {
-  const rows = entries.map(({ reviewer, ok, commit }) => `| ${reviewer} | ${RESULTS[/** @type {keyof typeof RESULTS} */ (/** @type {unknown} */ (ok))]} | ${commit} |`);
+  const rows = entries.map(
+    ({ reviewer, ok, commit }) =>
+      `| ${reviewer} | ${RESULTS[/** @type {keyof typeof RESULTS} */ (/** @type {unknown} */ (ok))]} | ${commit} |`,
+  );
   return [...HEADER, ...rows].join('\n');
 }
 
@@ -77,10 +88,17 @@ export function formatProof(entries) {
  * @returns {ProofEntry[]}
  */
 export function readProofs(comments) {
-  const proofs = comments.map((comment) => (comment ?? '').trimEnd().split(/\r?\n/)).filter(([title]) => title === TITLE);
+  const proofs = comments
+    .map((comment) => (comment ?? '').trimEnd().split(/\r?\n/))
+    .filter(([title]) => title === TITLE);
   return proofs.flatMap((lines) => {
-    const unreadable = lines.find((line, index) => (index < HEADER.length ? line !== HEADER[index] : !ROW.test(line)));
-    if (unreadable !== undefined) throw new Error(`Zeile im Prüf-Nachweis unlesbar, Kommentar am Pull Request berichtigen: „${unreadable}“`);
+    const unreadable = lines.find((line, index) =>
+      index < HEADER.length ? line !== HEADER[index] : !ROW.test(line),
+    );
+    if (unreadable !== undefined)
+      throw new Error(
+        `Zeile im Prüf-Nachweis unlesbar, Kommentar am Pull Request berichtigen: „${unreadable}“`,
+      );
     return lines.slice(HEADER.length).map((line) => {
       const [, reviewer, result, commit] = /** @type {RegExpExecArray} */ (ROW.exec(line));
       return { reviewer, ok: result === RESULTS.true, commit };
@@ -100,7 +118,11 @@ async function hasOpenBlocker(branch, head, history) {
     if (ok) continue;
     let solved = false;
     const rewritten = !(await branch.contains(head, commit));
-    for (const later of history.slice(index + 1)) solved ||= later.ok && later.commit !== commit && (rewritten || (await branch.contains(later.commit, commit)));
+    for (const later of history.slice(index + 1))
+      solved ||=
+        later.ok &&
+        later.commit !== commit &&
+        (rewritten || (await branch.contains(later.commit, commit)));
     if (!solved) return true;
   }
   return false;
@@ -115,7 +137,8 @@ async function hasOpenBlocker(branch, head, history) {
 export async function openReviews({ branch, base, head, entries, trusted = [], reviewers, areas }) {
   /** @type {ProofEntry[]} */
   const own = [];
-  for (const entry of entries) if (!entry.ok || (await branch.contains(head, entry.commit))) own.push(entry);
+  for (const entry of entries)
+    if (!entry.ok || (await branch.contains(head, entry.commit))) own.push(entry);
 
   /** @type {Map<string, Change[]>} */
   const unseen = new Map();
@@ -125,13 +148,17 @@ export async function openReviews({ branch, base, head, entries, trusted = [], r
    */
   const unseenSince = async (commits) => {
     const key = commits.join();
-    if (!unseen.has(key)) unseen.set(key, await branch.changes(await branch.expected(base, commits), head));
+    if (!unseen.has(key))
+      unseen.set(key, await branch.changes(await branch.expected(base, commits), head));
     return /** @type {Change[]} */ (unseen.get(key));
   };
 
   /** @type {OpenReview[]} */
   const open = [];
-  for (const reviewer of new Set([...Object.keys(reviewers), ...own.map((entry) => entry.reviewer)])) {
+  for (const reviewer of new Set([
+    ...Object.keys(reviewers),
+    ...own.map((entry) => entry.reviewer),
+  ])) {
     const history = own.filter((entry) => entry.reviewer === reviewer);
     if (await hasOpenBlocker(branch, head, history)) {
       open.push({ reviewer, problem: 'blocker' });
@@ -139,7 +166,11 @@ export async function openReviews({ branch, base, head, entries, trusted = [], r
     }
     const reviewed = history.filter(({ ok }) => ok).map(({ commit }) => commit);
     const only = { [reviewer]: reviewers[reviewer] ?? [] };
-    const [found] = requiredReviews({ changes: await unseenSince([...trusted, ...reviewed]), reviewers: only, areas });
+    const [found] = requiredReviews({
+      changes: await unseenSince([...trusted, ...reviewed]),
+      reviewers: only,
+      areas,
+    });
     if (found) open.push({ ...found, problem: reviewed.length === 0 ? 'missing' : 'outdated' });
   }
   return open;
@@ -161,4 +192,10 @@ const PROBLEMS = {
   blocker: () => 'Blocker offen (beheben, einchecken, erneut prüfen)',
 };
 /** @param {OpenReview[]} open */
-export const reviewText = (open) => open.map((entry) => `${entry.reviewer}: ${PROBLEMS[entry.problem](/** @type {RequiredReview} */ (entry))}`).join('; ');
+export const reviewText = (open) =>
+  open
+    .map(
+      (entry) =>
+        `${entry.reviewer}: ${PROBLEMS[entry.problem](/** @type {RequiredReview} */ (entry))}`,
+    )
+    .join('; ');

@@ -23,9 +23,9 @@ describe('Einstellungen des Türstehers im Repo', () => {
 
   it('Transport zu fluvo schließt ruhende Verbindungen vor fluvo (Keep-alive 72 s)', () => {
     expect(transportFindings(read('deploy', 'proxy', 'dynamic', 'fluvo.yml'))).toEqual([]);
-    expect(transportFindings('        idleConnTimeout: 90s\n        serversTransport: fluvo\n')).toEqual([
-      'ruhende Verbindungen zu fluvo nicht vor fluvo geschlossen',
-    ]);
+    expect(
+      transportFindings('        idleConnTimeout: 90s\n        serversTransport: fluvo\n'),
+    ).toEqual(['ruhende Verbindungen zu fluvo nicht vor fluvo geschlossen']);
     expect(transportFindings('        idleConnTimeout: 60s\n')).toEqual([
       'Dienst fluvo ohne eigenen Transport',
     ]);
@@ -33,8 +33,13 @@ describe('Einstellungen des Türstehers im Repo', () => {
 
   // Der Türsteher lädt den ganzen Ordner; geprüft wird nur diese eine Datei.
   it('dynamische Einstellungen: im Ordner liegt nur die geprüfte Datei', () => {
-    for (const folder of [['deploy', 'proxy'], ['deploy', 'server', 'proxy']]) {
-      expect(readdirSync(join(ROOT, ...folder, 'dynamic')), folder.join('/')).toEqual(['fluvo.yml']);
+    for (const folder of [
+      ['deploy', 'proxy'],
+      ['deploy', 'server', 'proxy'],
+    ]) {
+      expect(readdirSync(join(ROOT, ...folder, 'dynamic')), folder.join('/')).toEqual([
+        'fluvo.yml',
+      ]);
     }
   });
 
@@ -44,7 +49,8 @@ describe('Einstellungen des Türstehers im Repo', () => {
 });
 
 describe('staticConfigFindings', () => {
-  const base = 'global:\n  checkNewVersion: false\n  sendAnonymousUsage: false\nlog:\n  level: ERROR\n';
+  const base =
+    'global:\n  checkNewVersion: false\n  sendAnonymousUsage: false\nlog:\n  level: ERROR\n';
 
   it('meldet Docker-Anbieter, Dashboard/API, Zugriffsprotokoll und Vertrauen in Absender-Angaben', () => {
     const text = `${base}providers:\n  docker: {}\napi:\n  dashboard: true\naccessLog: {}\nentryPoints:\n  web:\n    forwardedHeaders:\n      insecure: true\n`;
@@ -88,9 +94,9 @@ describe('dynamicConfigFindings', () => {
     router('plaintext-pages', 'PathPrefix(`/`)', 'to-https', 'noop@internal');
 
   it('meldet eine Bremse ohne /64', () => {
-    expect(dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}${limit(128)}${hsts}`)).toEqual([
-      'nicht jede Bremse kürzt IPv6 auf /64',
-    ]);
+    expect(
+      dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}${limit(128)}${hsts}`),
+    ).toEqual(['nicht jede Bremse kürzt IPv6 auf /64']);
   });
 
   // Drei Töpfe je Absender: Drucker, übriger Verkehr der Restaurants und der Betreiber-Bereich (ADR 0071 Punkt 1).
@@ -101,14 +107,18 @@ describe('dynamicConfigFindings', () => {
   });
 
   it('meldet eine Bremse, die die Absender-Angabe liest', () => {
-    expect(dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}${limit(64)}            depth: 1\n${hsts}`)).toEqual([
-      'Bremse liest die Absender-Angabe statt der Socket-Adresse',
-    ]);
+    expect(
+      dynamicConfigFindings(
+        `${plaintext}${limit(64)}${limit(64)}${limit(64)}            depth: 1\n${hsts}`,
+      ),
+    ).toEqual(['Bremse liest die Absender-Angabe statt der Socket-Adresse']);
   });
 
   it('meldet eine Bremse mit ausgenommenen Adressen', () => {
     expect(
-      dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}${limit(64)}            excludedIPs: [x]\n${hsts}`),
+      dynamicConfigFindings(
+        `${plaintext}${limit(64)}${limit(64)}${limit(64)}            excludedIPs: [x]\n${hsts}`,
+      ),
     ).toEqual(['Bremse liest die Absender-Angabe statt der Socket-Adresse']);
   });
 
@@ -124,7 +134,9 @@ describe('dynamicConfigFindings', () => {
     for (const kind of ['compress', 'buffering', 'Compress']) {
       const middleware = `    kleiner:\n      ${kind}:\n        minResponseBodyBytes: 1024\n`;
       expect(
-        dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}${limit(64)}${middleware}${hsts}`),
+        dynamicConfigFindings(
+          `${plaintext}${limit(64)}${limit(64)}${limit(64)}${middleware}${hsts}`,
+        ),
         kind,
       ).toEqual(['Türsteher verdichtet oder puffert Antworten']);
     }
@@ -143,20 +155,27 @@ describe('dynamicConfigFindings', () => {
 
   // Nur eine Schreibweise ist erlaubt; alles andere ist ein Befund, auch wenn es harmlos wäre.
   it.each([
-    ['Eintrag in Anführungszeichen', '    other:\n      entryPoints:\n        - "web"\n      service: fluvo\n'],
-    ['Liste in der nächsten Zeile', '    other:\n      entryPoints:\n        [web]\n      service: fluvo\n'],
+    [
+      'Eintrag in Anführungszeichen',
+      '    other:\n      entryPoints:\n        - "web"\n      service: fluvo\n',
+    ],
+    [
+      'Liste in der nächsten Zeile',
+      '    other:\n      entryPoints:\n        [web]\n      service: fluvo\n',
+    ],
     ['zwei Eingänge', '    other:\n      entryPoints: [web, websecure]\n      service: fluvo\n'],
   ])('weist entryPoints in anderer Schreibweise ab: %s', (_label, extra) => {
-    expect(dynamicConfigFindings(`${plaintext}${extra}${limit(64)}${limit(64)}${limit(64)}${hsts}`)).toContain(
-      'entryPoints nur als [web] oder [websecure]',
-    );
+    expect(
+      dynamicConfigFindings(`${plaintext}${extra}${limit(64)}${limit(64)}${limit(64)}${hsts}`),
+    ).toContain('entryPoints nur als [web] oder [websecure]');
   });
 
   it('ein Router mit Punkt im Namen versteckt sich nicht im Block des vorigen', () => {
-    const sneaky = '    sneaky.v2:\n      entryPoints: [web]\n      rule: x\n      service: fluvo\n';
-    expect(dynamicConfigFindings(`${plaintext}${sneaky}${limit(64)}${limit(64)}${limit(64)}${hsts}`)).toContain(
-      'ein Klartext-Weg kann fluvo erreichen',
-    );
+    const sneaky =
+      '    sneaky.v2:\n      entryPoints: [web]\n      rule: x\n      service: fluvo\n';
+    expect(
+      dynamicConfigFindings(`${plaintext}${sneaky}${limit(64)}${limit(64)}${limit(64)}${hsts}`),
+    ).toContain('ein Klartext-Weg kann fluvo erreichen');
   });
 
   it('erkennt Klartext-Wege in jeder Listen-Schreibweise', () => {
@@ -165,9 +184,9 @@ describe('dynamicConfigFindings', () => {
     const blockList =
       '    other:\n      entryPoints:\n        - websecure\n        - web\n      service: fluvo\n';
     for (const extra of [twoEntries, blockList]) {
-      expect(dynamicConfigFindings(`${plaintext}${extra}${limit(64)}${limit(64)}${limit(64)}${hsts}`)).toContain(
-        'entryPoints nur als [web] oder [websecure]',
-      );
+      expect(
+        dynamicConfigFindings(`${plaintext}${extra}${limit(64)}${limit(64)}${limit(64)}${hsts}`),
+      ).toContain('entryPoints nur als [web] oder [websecure]');
     }
     expect(
       dynamicConfigFindings(`${plaintext}${twoEntries}${limit(64)}${limit(64)}${limit(64)}${hsts}`),
@@ -310,7 +329,10 @@ describe('operatorPathFindings', () => {
         {
           operator: reached(HOST),
           elsewhere: blocked,
-          variants: { '/API/operator/session': blocked, '/api/operator%2Fsession': rejectedAsMalformed },
+          variants: {
+            '/API/operator/session': blocked,
+            '/api/operator%2Fsession': rejectedAsMalformed,
+          },
           restaurant: { '/api/orders': restaurant('/api/orders') },
         },
         { operatorHost: HOST },
@@ -327,7 +349,11 @@ describe('operatorPathFindings', () => {
           variants: {
             '/API/operator/session': blocked,
             '/api//operator/session': reached('app.fluvo-check.test'),
-            '/api/operator;x': { status: 404, headers: {}, body: JSON.stringify({ host: 'x', path: '/' }) },
+            '/api/operator;x': {
+              status: 404,
+              headers: {},
+              body: JSON.stringify({ host: 'x', path: '/' }),
+            },
           },
         },
         { operatorHost: HOST },

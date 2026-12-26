@@ -10,7 +10,8 @@ import { resolvePath } from './shell-command.mjs';
  * @param {string} dir
  * @param {...string} args
  */
-const git = (dir, ...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+const git = (dir, ...args) =>
+  spawnSync('git', args, { cwd: dir, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 
 const SAVE_FIRST = 'Erst sichern (Zwischen-Commit auf dem Zweig) oder einzelne Dateien nennen.';
 // Größere neue Dateien sind keine Texte, in denen ein Geheimnis steckt (Bilder, Archive).
@@ -25,7 +26,8 @@ const has = (args, ...names) => args.some((arg) => names.includes(arg));
  * @param {string[]} args
  * @param {string} letter
  */
-const shortFlag = (args, letter) => args.some((arg) => new RegExp(`^-(?!-)[a-zA-Z]*${letter}`).test(arg));
+const shortFlag = (args, letter) =>
+  args.some((arg) => new RegExp(`^-(?!-)[a-zA-Z]*${letter}`).test(arg));
 /** @param {string[]} args */
 const values = (args) => args.filter((arg) => !arg.startsWith('-'));
 
@@ -36,7 +38,14 @@ const values = (args) => args.filter((arg) => !arg.startsWith('-'));
  */
 export function hasUnsavedWork(dir, { untracked = 'no', path = '.' } = {}) {
   if (dir === null) return true;
-  const result = git(dir, 'status', '--porcelain', `--untracked-files=${untracked}`, '--', path === '.' ? ':/' : path);
+  const result = git(
+    dir,
+    'status',
+    '--porcelain',
+    `--untracked-files=${untracked}`,
+    '--',
+    path === '.' ? ':/' : path,
+  );
   return result.status !== 0 || result.stdout.trim() !== '';
 }
 
@@ -45,7 +54,8 @@ export function hasUnsavedWork(dir, { untracked = 'no', path = '.' } = {}) {
  * @param {string[]} args
  */
 function discardsWholeTree(command, args) {
-  if (command === 'switch') return has(args, '--discard-changes', '--force') || shortFlag(args, 'f');
+  if (command === 'switch')
+    return has(args, '--discard-changes', '--force') || shortFlag(args, 'f');
   if (command === 'checkout' && (has(args, '--force') || shortFlag(args, 'f'))) return true;
   const onlyIndex = command === 'restore' && (has(args, '--staged') || shortFlag(args, 'S'));
   if (onlyIndex && !has(args, '--worktree') && !shortFlag(args, 'W')) return false;
@@ -63,8 +73,18 @@ function unsavedBranches(dir, names) {
   return names.filter((name) => {
     const own = `refs/heads/${name}`;
     if (git(dir, 'rev-parse', '--verify', '--quiet', own).status !== 0) return false;
-    const refs = git(dir, 'for-each-ref', '--contains', own, '--format=%(refname)', 'refs/heads', 'refs/remotes');
-    return refs.status !== 0 || refs.stdout.split(/\r?\n/).every((ref) => ref === '' || doomed.has(ref));
+    const refs = git(
+      dir,
+      'for-each-ref',
+      '--contains',
+      own,
+      '--format=%(refname)',
+      'refs/heads',
+      'refs/remotes',
+    );
+    return (
+      refs.status !== 0 || refs.stdout.split(/\r?\n/).every((ref) => ref === '' || doomed.has(ref))
+    );
   });
 }
 
@@ -75,7 +95,9 @@ function pushFinding(args) {
     return 'git push --force ist gesperrt. Wenn es wirklich nötig ist, macht Sirat das selbst.';
   }
   const targets = refs.map((ref) => (ref.split(':').at(-1) ?? '').replace(/^refs\/heads\//, ''));
-  return targets.includes('main') ? 'Nie direkt auf main hochladen: Zweig hochladen und Pull Request öffnen (rules/git.md).' : null;
+  return targets.includes('main')
+    ? 'Nie direkt auf main hochladen: Zweig hochladen und Pull Request öffnen (rules/git.md).'
+    : null;
 }
 
 /** @param {string[]} args */
@@ -91,10 +113,13 @@ function stashFinding(args) {
  */
 function branchFinding(args, dir) {
   const deletes = has(args, '--delete') || shortFlag(args, 'd');
-  const forced = shortFlag(args, 'D') || (deletes && (has(args, '--force') || shortFlag(args, 'f')));
+  const forced =
+    shortFlag(args, 'D') || (deletes && (has(args, '--force') || shortFlag(args, 'f')));
   if (!forced || shortFlag(args, 'r')) return null;
   const lost = unsavedBranches(dir, values(args));
-  return lost.length > 0 ? `Zweig ${lost.join(', ')} hat Commits, die sonst nirgends stehen. Erst hochladen oder Sirat fragen.` : null;
+  return lost.length > 0
+    ? `Zweig ${lost.join(', ')} hat Commits, die sonst nirgends stehen. Erst hochladen oder Sirat fragen.`
+    : null;
 }
 
 /**
@@ -105,7 +130,9 @@ function worktreeFinding(args, dir) {
   if (args[0] !== 'remove' || !(has(args, '--force') || shortFlag(args, 'f'))) return null;
   const target = resolvePath(dir, values(args)[1]);
   if (target !== null && !existsSync(target)) return null;
-  return hasUnsavedWork(target, { untracked: 'normal' }) ? `Im Arbeitsordner liegen ungesicherte Änderungen. ${SAVE_FIRST}` : null;
+  return hasUnsavedWork(target, { untracked: 'normal' })
+    ? `Im Arbeitsordner liegen ungesicherte Änderungen. ${SAVE_FIRST}`
+    : null;
 }
 
 /**
@@ -118,19 +145,27 @@ function findingFor([command, ...args], dir) {
   }
   switch (command) {
     case 'commit':
-      return args.some((arg) => /^-[aeipqsv]*n/.test(arg)) ? '-n umgeht die Prüfungen wie --no-verify (rules/git.md).' : null;
+      return args.some((arg) => /^-[aeipqsv]*n/.test(arg))
+        ? '-n umgeht die Prüfungen wie --no-verify (rules/git.md).'
+        : null;
     case 'push':
       return pushFinding(args);
     case 'reset':
-      return has(args, '--hard') ? 'Dieser Befehl verwirft Arbeit unwiederbringlich. Erst Sirat fragen.' : null;
+      return has(args, '--hard')
+        ? 'Dieser Befehl verwirft Arbeit unwiederbringlich. Erst Sirat fragen.'
+        : null;
     case 'clean':
-      return (has(args, '--force') || shortFlag(args, 'f')) && !has(args, '--dry-run') && !shortFlag(args, 'n')
+      return (has(args, '--force') || shortFlag(args, 'f')) &&
+        !has(args, '--dry-run') &&
+        !shortFlag(args, 'n')
         ? 'Dieser Befehl löscht Dateien, die in keinem Commit stehen. Erst Sirat fragen.'
         : null;
     case 'restore':
     case 'checkout':
     case 'switch':
-      return discardsWholeTree(command, args) && hasUnsavedWork(dir) ? `Im Ordner liegen ungesicherte Änderungen, der Befehl verwirft sie alle. ${SAVE_FIRST}` : null;
+      return discardsWholeTree(command, args) && hasUnsavedWork(dir)
+        ? `Im Ordner liegen ungesicherte Änderungen, der Befehl verwirft sie alle. ${SAVE_FIRST}`
+        : null;
     case 'stash':
       return stashFinding(args);
     case 'branch':
@@ -166,10 +201,14 @@ export function pendingCommits(calls) {
   const added = new Map();
   for (const { name, args, dir } of calls) {
     if (name !== 'git') continue;
-    if (args[0] === 'add') added.set(dir, [...(added.get(dir) ?? []), ...addedPaths(args.slice(1))]);
+    if (args[0] === 'add')
+      added.set(dir, [...(added.get(dir) ?? []), ...addedPaths(args.slice(1))]);
     if (args[0] !== 'commit') continue;
     if (dir === null) {
-      commits.push({ error: 'Der Ordner des Commits ist nicht erkennbar. Den Pfad ausschreiben statt eine Variable zu nehmen.' });
+      commits.push({
+        error:
+          'Der Ordner des Commits ist nicht erkennbar. Den Pfad ausschreiben statt eine Variable zu nehmen.',
+      });
       continue;
     }
     const all = args.some((arg) => arg === '--all' || /^-(?!-)[a-zA-Z]*a/.test(arg));
@@ -184,7 +223,8 @@ export function pendingCommits(calls) {
  */
 function addedPaths(args) {
   const paths = values(args);
-  const whole = paths.length === 0 || has(args, '-A', '--all') || paths.some((path) => /[$`]/.test(path));
+  const whole =
+    paths.length === 0 || has(args, '-A', '--all') || paths.some((path) => /[$`]/.test(path));
   return whole ? [':/'] : paths;
 }
 
@@ -206,10 +246,16 @@ function changesIn(dir, { all, added }) {
     // Ohne lesbaren Diff kein Urteil — lieber blockieren als ungeprüft durchlassen.
     if (names.status !== 0 || diff.status !== 0) {
       const reason = diff.error?.message ?? `Exit ${diff.status ?? names.status}`;
-      return { error: `Die Änderungen ließen sich nicht auf Geheimnisse prüfen (git diff ${args.join(' ')}: ${reason}).` };
+      return {
+        error: `Die Änderungen ließen sich nicht auf Geheimnisse prüfen (git diff ${args.join(' ')}: ${reason}).`,
+      };
     }
     files.push(...names.stdout.split(/\r?\n/).filter(Boolean));
-    lines.push(...diff.stdout.split(/\r?\n/).filter((line) => line.startsWith('+') && !line.startsWith('+++')));
+    lines.push(
+      ...diff.stdout
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith('+') && !line.startsWith('+++')),
+    );
   }
   if (added.length > 0) {
     const list = git(dir, 'ls-files', '--others', '--exclude-standard', '-z', '--', ...added);

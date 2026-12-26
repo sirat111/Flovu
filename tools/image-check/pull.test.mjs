@@ -163,9 +163,18 @@ describe('failureReason', () => {
   });
 
   it.each([
-    ['proxyconnect: "http://name:wert@proxy.invalid:3128": EOF', 'proxyconnect: "http://proxy.invalid:3128": EOF'],
-    ['Get "https://name:we@rt@registry.invalid/v2/?a=b": EOF', 'Get "https://registry.invalid/v2/": EOF'],
-    ['Get "https://wert@registry.invalid/v2/node@sha256:0": EOF', 'Get "https://registry.invalid/v2/node@sha256:0": EOF'],
+    [
+      'proxyconnect: "http://name:wert@proxy.invalid:3128": EOF',
+      'proxyconnect: "http://proxy.invalid:3128": EOF',
+    ],
+    [
+      'Get "https://name:we@rt@registry.invalid/v2/?a=b": EOF',
+      'Get "https://registry.invalid/v2/": EOF',
+    ],
+    [
+      'Get "https://wert@registry.invalid/v2/node@sha256:0": EOF',
+      'Get "https://registry.invalid/v2/node@sha256:0": EOF',
+    ],
   ])('drops the login part of an address: %s', (stderr, expected) => {
     expect(failureReason({ code: 1, stderr })).toBe(expected);
   });

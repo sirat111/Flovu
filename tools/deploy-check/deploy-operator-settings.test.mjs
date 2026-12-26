@@ -101,21 +101,28 @@ describe('deploy.sh checks the operator settings before any step', SUITE, () => 
     },
     { label: 'no key', field: KEY, values: (v) => withoutKey(v, KEY) },
     { label: 'an empty key', field: KEY, values: (v) => ({ ...v, [KEY]: '' }) },
-    { label: 'a key one character short', field: KEY, values: (v) => ({ ...v, [KEY]: v[KEY].slice(1) }) },
+    {
+      label: 'a key one character short',
+      field: KEY,
+      values: (v) => ({ ...v, [KEY]: v[KEY].slice(1) }),
+    },
     {
       label: 'a key in plain base64',
       field: KEY,
       values: (v) => ({ ...v, [KEY]: `${v[KEY].slice(0, 41)}+/` }),
     },
     { label: 'a key with padding', field: KEY, values: (v) => ({ ...v, [KEY]: `${v[KEY]}=` }) },
-  ])('refuses app.env with $label and names only the field', async ({ field, values }, { server, w }) => {
-    const before = await running(server, w);
-    server.setSecretFile('app', envText(values(APP_ENV_VALUES)));
-    const result = await server.deploy([server.releaseFile('B')]);
-    expectRefusedBeforeWork(w, result, before);
-    expect(result.output).toContain(field);
-    expect(result.output).toContain('app.env');
-  });
+  ])(
+    'refuses app.env with $label and names only the field',
+    async ({ field, values }, { server, w }) => {
+      const before = await running(server, w);
+      server.setSecretFile('app', envText(values(APP_ENV_VALUES)));
+      const result = await server.deploy([server.releaseFile('B')]);
+      expectRefusedBeforeWork(w, result, before);
+      expect(result.output).toContain(field);
+      expect(result.output).toContain('app.env');
+    },
+  );
 
   it('refuses a field that app.env names twice', async ({ server, w }) => {
     const before = await running(server, w);
@@ -131,13 +138,16 @@ describe('deploy.sh checks the operator settings before any step', SUITE, () => 
     expect(result.output).not.toContain(value);
   });
 
-  it.for(ALLOW_LINE_FORMS)('refuses an operator allow list that server.env names $label', async ({ lines }, { server, w }) => {
-    const before = await running(server, w);
-    server.setServerEnv(`${envText(server.serverEnvValues)}${lines.join('\n')}\n`);
-    const result = await server.deploy([server.releaseFile('B')]);
-    expectRefusedBeforeWork(w, result, before);
-    expectAllowNamedNotShown(result.output, '');
-  });
+  it.for(ALLOW_LINE_FORMS)(
+    'refuses an operator allow list that server.env names $label',
+    async ({ lines }, { server, w }) => {
+      const before = await running(server, w);
+      server.setServerEnv(`${envText(server.serverEnvValues)}${lines.join('\n')}\n`);
+      const result = await server.deploy([server.releaseFile('B')]);
+      expectRefusedBeforeWork(w, result, before);
+      expectAllowNamedNotShown(result.output, '');
+    },
+  );
 
   it.for(ALLOW_PRESENCE)(
     'asks compose for the value of the proxy with the files of the start, before the pull, $label',
@@ -149,7 +159,9 @@ describe('deploy.sh checks the operator settings before any step', SUITE, () => 
       expect(queries[0].args.match(/--env-file /g)).toHaveLength(2);
       expect(queries[0].app).toBe(release('A').FLOVU_APP_IMAGE);
       const order = server.dockerCalls();
-      expect(order.findIndex(isProxyQuery)).toBeLessThan(order.findIndex((call) => call.step === 'pull'));
+      expect(order.findIndex(isProxyQuery)).toBeLessThan(
+        order.findIndex((call) => call.step === 'pull'),
+      );
     },
   );
 

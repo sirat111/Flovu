@@ -24,7 +24,13 @@ function runOne({ name, entry, args }, root, signal, limitMs) {
    * @param {string} [output]
    * @returns {Result}
    */
-  const result = (state, reason, output = '') => ({ name, state, reason, output, ms: Math.round(performance.now() - begin) });
+  const result = (state, reason, output = '') => ({
+    name,
+    state,
+    reason,
+    output,
+    ms: Math.round(performance.now() - begin),
+  });
   const timedOut = `Zeitgrenze von ${Math.round(limitMs / 1000)} s erreicht`;
   if (signal.aborted) return Promise.resolve(result('incomplete', timedOut));
   if (!existsSync(join(root, entry))) {
@@ -44,12 +50,14 @@ function runOne({ name, entry, args }, root, signal, limitMs) {
     child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
     child.stderr.setEncoding('utf8').on('data', (chunk) => (output += chunk));
     child.on('error', (error) => {
-      if (error.name !== 'AbortError') resolve(result('incomplete', `nicht gestartet (${error.message})`, output));
+      if (error.name !== 'AbortError')
+        resolve(result('incomplete', `nicht gestartet (${error.message})`, output));
     });
     child.on('close', (code, killedBy) => {
       if (code === 0) resolve(result('green', '', output));
       else if (signal.aborted) resolve(result('incomplete', timedOut, output));
-      else if (killedBy !== null || /** @type {number} */ (code) >= CRASH_CODE) resolve(result('incomplete', `abgestürzt (${killedBy ?? `Code ${code}`})`, output));
+      else if (killedBy !== null || /** @type {number} */ (code) >= CRASH_CODE)
+        resolve(result('incomplete', `abgestürzt (${killedBy ?? `Code ${code}`})`, output));
       else resolve(result('red', '', output));
     });
   });

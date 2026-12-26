@@ -81,7 +81,10 @@ export function frozenOverrides(frozen) {
         `${file}: Eintrag liegt nicht über der allgemeinen Grenze (${stale.join(', ') || 'leer'}) — entfernen`,
       );
     }
-    return { files: [file], rules: isScript(file) ? fileLengthRule(limits) : sizeLimitRules(limits) };
+    return {
+      files: [file],
+      rules: isScript(file) ? fileLengthRule(limits) : sizeLimitRules(limits),
+    };
   });
 }
 

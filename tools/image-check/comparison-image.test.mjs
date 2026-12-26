@@ -12,7 +12,8 @@ const BASE = baseImageFromDockerfile(
   'ops',
 );
 const IMAGE = 'fluvo-ops:erfunden';
-const HICCUP = 'Error response from daemon: Get "https://registry.invalid/v2/": TLS handshake timeout';
+const HICCUP =
+  'Error response from daemon: Get "https://registry.invalid/v2/": TLS handshake timeout';
 const file = (name) => fileURLToPath(new URL(name, import.meta.url));
 
 function checkImage(signal, env, target = 'ops') {
@@ -58,10 +59,16 @@ function checkImage(signal, env, target = 'ops') {
 }
 
 describe('a container Docker does not start', () => {
-  it('ends the check with the reason and the next step instead of a finding', async ({ signal }) => {
-    const { code, text } = await checkImage(signal, { FAKE_NOT_STARTED: 'apps/api/ops/migrate.ts' });
+  it('ends the check with the reason and the next step instead of a finding', async ({
+    signal,
+  }) => {
+    const { code, text } = await checkImage(signal, {
+      FAKE_NOT_STARTED: 'apps/api/ops/migrate.ts',
+    });
     expect(code).toBe(1);
-    expect(text).toContain('Docker hat den Container nicht gestartet: docker: Error response from daemon: erfunden.');
+    expect(text).toContain(
+      'Docker hat den Container nicht gestartet: docker: Error response from daemon: erfunden.',
+    );
     expect(text).toContain('kein Befund am geprüften Image');
     expect(text).toContain('wiederholen');
     expect(text).not.toContain('Umbau-Läufer endet mit Exit-Code');
@@ -81,7 +88,9 @@ describe('comparison image of the image check', () => {
     expect(text).toMatch(/ok +Außerhalb von \/app/);
   });
 
-  it('ends with the reason when the network stays down, and compares nothing', async ({ signal }) => {
+  it('ends with the reason when the network stays down, and compares nothing', async ({
+    signal,
+  }) => {
     const { code, calls, text } = await checkImage(signal, {
       FAKE_PULLS: JSON.stringify([HICCUP, HICCUP, HICCUP]),
     });
@@ -93,7 +102,9 @@ describe('comparison image of the image check', () => {
     expect(text).not.toContain('Exit-Code 125');
   });
 
-  it('reports a finding from the first comparison, also after a repeated load', async ({ signal }) => {
+  it('reports a finding from the first comparison, also after a repeated load', async ({
+    signal,
+  }) => {
     const { code, calls, text } = await checkImage(signal, {
       FAKE_PULLS: JSON.stringify([HICCUP, '']),
       FAKE_NODE_SIZE: '11',
@@ -109,11 +120,14 @@ describe('comparison image of the image check', () => {
   it.for([
     ['ops', 'apps/api/ops/migrate.ts'],
     ['app', '-d'],
-  ])('never lets docker load an image while a check container starts: %s', async ([target, last], { signal }) => {
-    const { calls } = await checkImage(signal, { FAKE_PULLS: JSON.stringify(['']) }, target);
-    const runs = calls.filter((args) => args[0] === 'run');
-    // Der letzte Container dieses Ziels ist dabei, der Ablauf brach also nicht vorher ab.
-    expect(runs.some((args) => args.includes(last))).toBe(true);
-    for (const args of runs) expect(args.join(' ')).toContain('--pull never');
-  });
+  ])(
+    'never lets docker load an image while a check container starts: %s',
+    async ([target, last], { signal }) => {
+      const { calls } = await checkImage(signal, { FAKE_PULLS: JSON.stringify(['']) }, target);
+      const runs = calls.filter((args) => args[0] === 'run');
+      // Der letzte Container dieses Ziels ist dabei, der Ablauf brach also nicht vorher ab.
+      expect(runs.some((args) => args.includes(last))).toBe(true);
+      for (const args of runs) expect(args.join(' ')).toContain('--pull never');
+    },
+  );
 });

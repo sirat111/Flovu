@@ -8,7 +8,14 @@ import { fileURLToPath } from 'node:url';
 import { readInput } from './lib.mjs';
 import { createBranch } from './lib/branch.mjs';
 import { gh } from './lib/gh.mjs';
-import { REPO, againText, createGitHub, heldText, pullRequestFromHook, watchPullRequest } from './lib/pr-merge.mjs';
+import {
+  REPO,
+  againText,
+  createGitHub,
+  heldText,
+  pullRequestFromHook,
+  watchPullRequest,
+} from './lib/pr-merge.mjs';
 
 const github = createGitHub(gh);
 const branch = createBranch(fileURLToPath(new URL('../..', import.meta.url)));
@@ -21,7 +28,8 @@ const TEXT = {
   merged: (r) =>
     (r.byGuard ? 'CI grün, gemergt.' : 'Bereits gemergt, nicht durch den Wächter.') +
     ' Sirat kurz melden; Aufräumen nach rules/git.md.',
-  red: (r) => `NICHT gemergt, rot: ${r.failed.join(', ')}. Ursache beheben und pushen. ${againText(r.number)}`,
+  red: (r) =>
+    `NICHT gemergt, rot: ${r.failed.join(', ')}. Ursache beheben und pushen. ${againText(r.number)}`,
   conflict: (r) => `NICHT gemergt: Konflikt mit main. Auflösen und pushen. ${againText(r.number)}`,
   protected: heldText,
   unreviewed: heldText,
@@ -29,12 +37,17 @@ const TEXT = {
   closed: () => 'Ohne Merge geschlossen, Wächter beendet.',
   fork: () => 'Kommt aus einem fremden Repo, wird nie automatisch gemergt.',
   'other-base': () => 'Zielt nicht auf main, wird nicht automatisch gemergt.',
-  'not-new': (r) => `Nicht gerade erst erstellt, deshalb nicht angefasst. Wenn gewollt: node .claude/hooks/pr-merge-guard.mjs ${r.number}`,
-  'always-behind': (r) => `NICHT gemergt: main war nach ${r.updates} Aktualisierungen wieder neuer. ${againText(r.number)}`,
+  'not-new': (r) =>
+    `Nicht gerade erst erstellt, deshalb nicht angefasst. Wenn gewollt: node .claude/hooks/pr-merge-guard.mjs ${r.number}`,
+  'always-behind': (r) =>
+    `NICHT gemergt: main war nach ${r.updates} Aktualisierungen wieder neuer. ${againText(r.number)}`,
   'merge-refused': (r) => `NICHT gemergt, GitHub lehnt ab: ${r.detail}`,
-  stuck: (r) => `NICHT gemergt: alles grün, GitHub gibt den Merge aber nicht frei (${r.detail}). Seite des Pull Requests ansehen.`,
-  'github-error': (r) => `NICHT gemergt, der Wächter kommt nicht weiter: ${r.detail}. ${againText(r.number)} Kommt es wieder, Sirat melden.`,
-  timeout: (r) => `NICHT gemergt: Die CI wurde in knapp drei Stunden nicht fertig. ${againText(r.number)}`,
+  stuck: (r) =>
+    `NICHT gemergt: alles grün, GitHub gibt den Merge aber nicht frei (${r.detail}). Seite des Pull Requests ansehen.`,
+  'github-error': (r) =>
+    `NICHT gemergt, der Wächter kommt nicht weiter: ${r.detail}. ${againText(r.number)} Kommt es wieder, Sirat melden.`,
+  timeout: (r) =>
+    `NICHT gemergt: Die CI wurde in knapp drei Stunden nicht fertig. ${againText(r.number)}`,
 };
 
 /**
@@ -52,9 +65,20 @@ function finish(text, code) {
  * @param {number} mergedCode
  */
 async function watch(number, justCreated, mergedCode) {
-  const result = await watchPullRequest({ number, github, branch, sleep, now: Date.now, justCreated });
-  const updated = result.updates > 0 ? ' main wurde in den Zweig geholt; lokal erst `git pull`.' : '';
-  finish(`${REPO}#${number} — ${/** @type {(result: WatchResult) => string} */ (TEXT[result.outcome])(result)}${updated}`, result.outcome === 'merged' ? mergedCode : 2);
+  const result = await watchPullRequest({
+    number,
+    github,
+    branch,
+    sleep,
+    now: Date.now,
+    justCreated,
+  });
+  const updated =
+    result.updates > 0 ? ' main wurde in den Zweig geholt; lokal erst `git pull`.' : '';
+  finish(
+    `${REPO}#${number} — ${/** @type {(result: WatchResult) => string} */ (TEXT[result.outcome])(result)}${updated}`,
+    result.outcome === 'merged' ? mergedCode : 2,
+  );
 }
 
 /** @param {string[]} args */
@@ -66,7 +90,10 @@ async function main([manual]) {
   }
   const target = pullRequestFromHook(readInput());
   if (target?.unclear) {
-    finish('Nummer des Pull Requests nicht erkannt, es läuft kein Wächter. Starten: node .claude/hooks/pr-merge-guard.mjs <Nummer>', 2);
+    finish(
+      'Nummer des Pull Requests nicht erkannt, es läuft kein Wächter. Starten: node .claude/hooks/pr-merge-guard.mjs <Nummer>',
+      2,
+    );
   } else if (target) {
     await watch(target.number, target.created, 2);
   }

@@ -93,17 +93,22 @@ describe('set-secret.sh, setting a value', SUITE, () => {
     const value = `${MARKER}+/abc=`;
     const result = await host.run(['backup', 'FLOVU_BACKUP_S3_SECRET_ACCESS_KEY'], `${value}\n`);
     expect(result.code, result.output).toBe(0);
-    expect(result.output.trim()).toBe(`FLOVU_BACKUP_S3_SECRET_ACCESS_KEY gesetzt (${value.length} Zeichen)`);
+    expect(result.output.trim()).toBe(
+      `FLOVU_BACKUP_S3_SECRET_ACCESS_KEY gesetzt (${value.length} Zeichen)`,
+    );
     expect(linesOf(host.read('backup.env'), 'FLOVU_BACKUP_S3_SECRET_ACCESS_KEY')).toEqual([
       `FLOVU_BACKUP_S3_SECRET_ACCESS_KEY=${value}`,
     ]);
     expectNoLeak(host, result.output);
   });
 
-  it.skipIf(process.platform === 'win32')('leaves the file readable only for its owner', async ({ host }) => {
-    await host.run(['app', 'FLOVU_ERROR_REPORT_MODE'], 'watcher\n');
-    expect(statSync(join(host.secrets, 'app.env')).mode & 0o777).toBe(0o600);
-  });
+  it.skipIf(process.platform === 'win32')(
+    'leaves the file readable only for its owner',
+    async ({ host }) => {
+      await host.run(['app', 'FLOVU_ERROR_REPORT_MODE'], 'watcher\n');
+      expect(statSync(join(host.secrets, 'app.env')).mode & 0o777).toBe(0o600);
+    },
+  );
 
   // Docker Compose lässt diese Zeichen in einer env_file unverändert (gemessen mit `docker compose config`).
   it.for([
@@ -117,7 +122,9 @@ describe('set-secret.sh, setting a value', SUITE, () => {
   ])('writes the allowed value %s verbatim', async (value, { host }) => {
     const result = await host.run(['backup', 'FLOVU_BACKUP_S3_PREFIX'], `${value}\n`);
     expect(result.code, result.output).toBe(0);
-    expect(linesOf(host.read('backup.env'), 'FLOVU_BACKUP_S3_PREFIX')).toEqual([`FLOVU_BACKUP_S3_PREFIX=${value}`]);
+    expect(linesOf(host.read('backup.env'), 'FLOVU_BACKUP_S3_PREFIX')).toEqual([
+      `FLOVU_BACKUP_S3_PREFIX=${value}`,
+    ]);
   });
 
   it.for([
@@ -128,7 +135,9 @@ describe('set-secret.sh, setting a value', SUITE, () => {
   ])('accepts %s', async ([, stdin], { host }) => {
     const result = await host.run(['backup', 'FLOVU_BACKUP_STORAGE'], stdin);
     expect(result.code, result.output).toBe(0);
-    expect(linesOf(host.read('backup.env'), 'FLOVU_BACKUP_STORAGE')).toEqual(['FLOVU_BACKUP_STORAGE=s3']);
+    expect(linesOf(host.read('backup.env'), 'FLOVU_BACKUP_STORAGE')).toEqual([
+      'FLOVU_BACKUP_STORAGE=s3',
+    ]);
   });
 
   it.for([
@@ -151,7 +160,9 @@ describe('set-secret.sh, setting a value', SUITE, () => {
     expect(result.code, result.output).toBe(0);
     const bytes = host.readBytes('backup.env');
     expect(bytes.includes(odd)).toBe(true);
-    expect(linesOf(bytes.toString('latin1'), 'FLOVU_BACKUP_STORAGE')).toEqual(['FLOVU_BACKUP_STORAGE=s3']);
+    expect(linesOf(bytes.toString('latin1'), 'FLOVU_BACKUP_STORAGE')).toEqual([
+      'FLOVU_BACKUP_STORAGE=s3',
+    ]);
   });
 
   it('takes the lock in the secrets folder before writing', async ({ host }) => {
@@ -163,14 +174,13 @@ describe('set-secret.sh, setting a value', SUITE, () => {
 });
 
 describe('set-secret.sh, names', SUITE, () => {
-  it.for(BACKUP_NAMES.map((name) => ['backup', name]).concat(APP_NAMES.map((name) => ['app', name])))(
-    'accepts %s %s',
-    async ([file, name], { host }) => {
-      const result = await host.run([file, name], 'x\n');
-      expect(result.code, result.output).toBe(0);
-      expect(linesOf(host.read(`${file}.env`), name)).toEqual([`${name}=x`]);
-    },
-  );
+  it.for(
+    BACKUP_NAMES.map((name) => ['backup', name]).concat(APP_NAMES.map((name) => ['app', name])),
+  )('accepts %s %s', async ([file, name], { host }) => {
+    const result = await host.run([file, name], 'x\n');
+    expect(result.code, result.output).toBe(0);
+    expect(linesOf(host.read(`${file}.env`), name)).toEqual([`${name}=x`]);
+  });
 
   it.for([
     // Von prepare-server.sh erzeugt; ein Überschreiben trennte das Programm von der Datenbank.
@@ -219,12 +229,33 @@ describe('set-secret.sh, values', SUITE, () => {
   });
 
   // Compose deutet `$…` und Anführungszeichen in einer env_file um; der Rest ist auf dem Weg riskant.
-  it.for(['$HOME', '"q"', "'q'", '`q`', '\\', '#', ' ', '\t', ';', '|', '<', '>', '*', '!', '(', '[', '{', 'ä', ' '])(
-    'refuses a value with %j',
-    async (character, { host }) => {
-      await expectRefused(host, ['backup', 'FLOVU_BACKUP_S3_SECRET_ACCESS_KEY'], `${MARKER}${character}x\n`);
-    },
-  );
+  it.for([
+    '$HOME',
+    '"q"',
+    "'q'",
+    '`q`',
+    '\\',
+    '#',
+    ' ',
+    '\t',
+    ';',
+    '|',
+    '<',
+    '>',
+    '*',
+    '!',
+    '(',
+    '[',
+    '{',
+    'ä',
+    ' ',
+  ])('refuses a value with %j', async (character, { host }) => {
+    await expectRefused(
+      host,
+      ['backup', 'FLOVU_BACKUP_S3_SECRET_ACCESS_KEY'],
+      `${MARKER}${character}x\n`,
+    );
+  });
 });
 
 describe('set-secret.sh, guards', SUITE, () => {

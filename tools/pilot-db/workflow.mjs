@@ -39,7 +39,8 @@ import {
 } from './pilot-db.mjs';
 
 const CLOUD_ROOT_VARIABLES = ['OneDrive', 'OneDriveConsumer', 'OneDriveCommercial'];
-const SAME_SECOND = 'Abbruch: Für diese Sekunde gibt es schon eine Sicherung — in einer Sekunde noch einmal starten.';
+const SAME_SECOND =
+  'Abbruch: Für diese Sekunde gibt es schon eine Sicherung — in einer Sekunde noch einmal starten.';
 const LEFTOVER_NAME = /^fluvo_pilot_restore_[a-z0-9_]+$/;
 
 function kind(p) {
@@ -97,7 +98,8 @@ function failWith(ctx, step, result) {
 }
 
 const describeError = (error) => error?.code ?? error?.name ?? 'unbekannt';
-const onInterrupt = (ctx, handler) => (ctx.onInterrupt === undefined ? () => {} : ctx.onInterrupt(handler));
+const onInterrupt = (ctx, handler) =>
+  ctx.onInterrupt === undefined ? () => {} : ctx.onInterrupt(handler);
 
 export async function backup(ctx) {
   requirePilot(ctx.env);
@@ -123,12 +125,16 @@ export async function backup(ctx) {
   output.on('error', (error) => {
     writeError = error;
   });
-  const closed = new Promise((resolve) => (output.closed ? resolve() : output.once('close', resolve)));
+  const closed = new Promise((resolve) =>
+    output.closed ? resolve() : output.once('close', resolve),
+  );
   const removePartial = async () => {
     if (!output.closed) output.destroy();
     await closed;
     await rm(partial, { force: true }).catch((error) => {
-      ctx.printError(`Hinweis: ${partial} ließ sich nicht löschen (${describeError(error)}) — bitte von Hand löschen.`);
+      ctx.printError(
+        `Hinweis: ${partial} ließ sich nicht löschen (${describeError(error)}) — bitte von Hand löschen.`,
+      );
     });
   };
   let interrupted = false;
@@ -138,7 +144,8 @@ export async function backup(ctx) {
   });
   // Vor jedem Schritt — und bevor ein Lese-Stream die Zwischendatei öffnet — prüfen, ob abgebrochen wurde.
   const stillRunning = () => {
-    if (interrupted) throw new Abort('Abbruch: unterbrochen — die unfertige Sicherung ist gelöscht.');
+    if (interrupted)
+      throw new Abort('Abbruch: unterbrochen — die unfertige Sicherung ist gelöscht.');
   };
   const readPartial = () => {
     stillRunning();
@@ -151,7 +158,9 @@ export async function backup(ctx) {
     const dump = await ctx.run(pgDumpCommand(database), { output });
     await closed;
     if (writeError !== undefined) {
-      throw new Abort(`Abbruch: Die Sicherungsdatei ließ sich nicht sicher schreiben (${describeError(writeError)}).`);
+      throw new Abort(
+        `Abbruch: Die Sicherungsdatei ließ sich nicht sicher schreiben (${describeError(writeError)}).`,
+      );
     }
     if (dump.code !== 0) throw failWith(ctx, 'pg_dump', dump);
 
@@ -177,7 +186,9 @@ export async function backup(ctx) {
     }
     complete = true;
     await unlink(partial).catch((error) => {
-      ctx.printError(`Hinweis: ${partial} ließ sich nicht löschen (${describeError(error)}) — bitte von Hand löschen.`);
+      ctx.printError(
+        `Hinweis: ${partial} ließ sich nicht löschen (${describeError(error)}) — bitte von Hand löschen.`,
+      );
     });
     ctx.print(`Gesichert: ${file}`);
     ctx.print(
@@ -193,7 +204,9 @@ export async function backup(ctx) {
 
 // Datenbanken im Container; `undefined`, wenn die Liste nicht zu bekommen war.
 async function listDatabases(ctx) {
-  const result = await ctx.run(psqlCommand({ user: 'postgres', database: 'postgres' }), { input: LIST_DATABASES_SQL });
+  const result = await ctx.run(psqlCommand({ user: 'postgres', database: 'postgres' }), {
+    input: LIST_DATABASES_SQL,
+  });
   if (result.code !== 0) {
     ctx.printError('Hinweis: Die Liste der Datenbanken ließ sich nicht abfragen.');
     return undefined;
@@ -211,11 +224,15 @@ function reportLeftovers(ctx, names, { ownTarget, source }) {
   for (const name of names ?? []) {
     if (!name.startsWith(RESTORE_PREFIX) || name === ownTarget) continue;
     if (name === source) {
-      ctx.printError(`Hinweis: ${name} ist in Betrieb (PGDATABASE) — keine liegen gebliebene Kopie, nicht löschen.`);
+      ctx.printError(
+        `Hinweis: ${name} ist in Betrieb (PGDATABASE) — keine liegen gebliebene Kopie, nicht löschen.`,
+      );
       continue;
     }
     if (!LEFTOVER_NAME.test(name)) {
-      ctx.printError(`ACHTUNG: Liegen gebliebene Kopie mit echten Daten (ungewöhnlicher Name): ${name}`);
+      ctx.printError(
+        `ACHTUNG: Liegen gebliebene Kopie mit echten Daten (ungewöhnlicher Name): ${name}`,
+      );
       continue;
     }
     ctx.printError(`ACHTUNG: Liegen gebliebene Kopie ${name} mit echten Daten. Von Hand löschen:`);
@@ -229,7 +246,9 @@ async function dropDatabase(ctx, target) {
     `Abbruch: Die Kopie ${target} ließ sich nicht verwerfen — sie enthält echte Daten, bitte von Hand löschen: ${manualDropInstruction(target)}`,
   );
   try {
-    const dropped = await ctx.run(dropRestoreDatabaseCommand(target), { input: DROP_RESTORE_DATABASE_SQL });
+    const dropped = await ctx.run(dropRestoreDatabaseCommand(target), {
+      input: DROP_RESTORE_DATABASE_SQL,
+    });
     if (dropped.code === 0) return undefined;
     const summary = summarizeToolError(dropped.stderr);
     if (summary !== '') ctx.printError(summary);
@@ -242,39 +261,52 @@ async function dropDatabase(ctx, target) {
 
 async function compareWithSource(ctx, { source, target, sourceExists }) {
   const skip = (reason) => {
-    ctx.printError(`Hinweis: Vergleich mit ${source} übersprungen — ${reason}. Die übrigen Prüfungen gelten.`);
+    ctx.printError(
+      `Hinweis: Vergleich mit ${source} übersprungen — ${reason}. Die übrigen Prüfungen gelten.`,
+    );
   };
   if (sourceExists === false) return skip(`${source} gibt es nicht`);
   const stateOf = async (database) => {
-    const result = await ctx.run(psqlCommand({ user: 'postgres', database }), { input: MIGRATION_STATE_SQL });
+    const result = await ctx.run(psqlCommand({ user: 'postgres', database }), {
+      input: MIGRATION_STATE_SQL,
+    });
     return { result, state: result.code === 0 ? result.stdout.trim() : undefined };
   };
   const sourceState = await stateOf(source);
-  if (sourceState.state === undefined) return skip(`der Migrationsstand von ${source} ist nicht lesbar`);
+  if (sourceState.state === undefined)
+    return skip(`der Migrationsstand von ${source} ist nicht lesbar`);
   const targetState = await stateOf(target);
-  if (targetState.state === undefined) throw failWith(ctx, 'Migrationsstand der Kopie', targetState.result);
-  if (sourceState.state !== targetState.state) return skip(`${source} hat einen anderen Migrationsstand als die Sicherung`);
+  if (targetState.state === undefined)
+    throw failWith(ctx, 'Migrationsstand der Kopie', targetState.result);
+  if (sourceState.state !== targetState.state)
+    return skip(`${source} hat einen anderen Migrationsstand als die Sicherung`);
 
   const ownership = async (database) => {
-    const result = await ctx.run(psqlCommand({ user: 'postgres', database }), { input: OWNERSHIP_SQL });
+    const result = await ctx.run(psqlCommand({ user: 'postgres', database }), {
+      input: OWNERSHIP_SQL,
+    });
     if (result.code !== 0) throw failWith(ctx, `Besitz-Abfrage in ${database}`, result);
     const lines = result.stdout.split(/\r?\n/).filter((line) => line !== '');
-    if (lines.length === 0) throw new Abort(`Abbruch: Die Besitz-Abfrage in ${database} lieferte nichts.`);
+    if (lines.length === 0)
+      throw new Abort(`Abbruch: Die Besitz-Abfrage in ${database} lieferte nichts.`);
     return lines;
   };
   const before = await ownership(source);
   const after = await ownership(target);
   const differing = [
     ...new Set(
-      [...before.filter((l) => !after.includes(l)), ...after.filter((l) => !before.includes(l))].map(
-        (line) => line.split('|')[0],
-      ),
+      [
+        ...before.filter((l) => !after.includes(l)),
+        ...after.filter((l) => !before.includes(l)),
+      ].map((line) => line.split('|')[0]),
     ),
   ];
   if (differing.length > 0) {
     throw new Abort(`Abbruch: Besitzer, Rechte oder Policies weichen ab: ${differing.join(', ')}.`);
   }
-  ctx.print(`  Besitzer, Rechte und Policies aller Objekte gleich wie in ${source} (${after.length} Einträge).`);
+  ctx.print(
+    `  Besitzer, Rechte und Policies aller Objekte gleich wie in ${source} (${after.length} Einträge).`,
+  );
   return undefined;
 }
 
@@ -293,16 +325,22 @@ async function restoreAndCheck(ctx, { file, source, target, appUser, migratorUse
   if (restored.code !== 0) throw failWith(ctx, 'pg_restore', restored);
   ctx.print('  Zurückgespielt.');
 
-  const catalogue = await ctx.run(psqlCommand({ user: appUser, database: target }), { input: SECURITY_CATALOGUE_SQL });
+  const catalogue = await ctx.run(psqlCommand({ user: appUser, database: target }), {
+    input: SECURITY_CATALOGUE_SQL,
+  });
   if (catalogue.code !== 0) throw failWith(ctx, 'Prüfung der Zeilen-Sicherheit', catalogue);
   const found = parseSecurityCatalogue(catalogue.stdout);
-  if (found.total === 0) throw new Abort('Abbruch: Die zurückgespielte Datenbank enthält keine fluvo-Tabellen.');
+  if (found.total === 0)
+    throw new Abort('Abbruch: Die zurückgespielte Datenbank enthält keine fluvo-Tabellen.');
   if (found.unsealed > 0) {
     throw new Abort(`Abbruch: Ohne FORCE ROW LEVEL SECURITY: ${found.unsealedNames.join(', ')}.`);
   }
-  if (found.privileged) throw new Abort(`Abbruch: ${appUser} hat Sonderrechte (Superuser oder BYPASSRLS).`);
+  if (found.privileged)
+    throw new Abort(`Abbruch: ${appUser} hat Sonderrechte (Superuser oder BYPASSRLS).`);
   if (found.superuserOwned > 0) {
-    throw new Abort(`Abbruch: ${found.superuserOwned} Objekte gehören einem Superuser statt dem Eigentümer.`);
+    throw new Abort(
+      `Abbruch: ${found.superuserOwned} Objekte gehören einem Superuser statt dem Eigentümer.`,
+    );
   }
   if (found.appOwned > 0) throw new Abort(`Abbruch: ${appUser} besitzt ${found.appOwned} Objekte.`);
   if (found.orderEventsPrivileges !== ORDER_EVENTS_PRIVILEGES) {
@@ -327,9 +365,15 @@ async function restoreAndCheck(ctx, { file, source, target, appUser, migratorUse
     `  Zeilen-Sicherheit an allen ${found.total} Tabellen erzwungen, ${appUser} ohne Sonderrechte und ohne Besitz, order_events nur lesen und anfügen.`,
   );
 
-  const probe = await ctx.run(psqlCommand({ user: appUser, database: target }), { input: TENANT_CONTEXT_PROBE_SQL });
+  const probe = await ctx.run(psqlCommand({ user: appUser, database: target }), {
+    input: TENANT_CONTEXT_PROBE_SQL,
+  });
   if (probe.code !== 0 || !probe.stderr.includes('tenant_context_required')) {
-    throw failWith(ctx, `Lesen ohne Restaurant-Kontext als ${appUser} (erwartet: Fehler 42704)`, probe);
+    throw failWith(
+      ctx,
+      `Lesen ohne Restaurant-Kontext als ${appUser} (erwartet: Fehler 42704)`,
+      probe,
+    );
   }
   ctx.print(`  Lesen ohne Restaurant-Kontext als ${appUser} scheitert wie erwartet (42704).`);
 
@@ -352,14 +396,20 @@ export async function restoreCheck(ctx, args) {
   const appUser = requiredName(ctx.env, 'FLOVU_APP_USER');
   const migratorUser = requiredName(ctx.env, 'FLOVU_MIGRATOR_USER');
   const dir = backupDir(ctx);
-  const chosen = resolveRestoreFile(rest[0], { database: source, entries: backupEntries(dir), now: ctx.now() });
+  const chosen = resolveRestoreFile(rest[0], {
+    database: source,
+    entries: backupEntries(dir),
+    now: ctx.now(),
+  });
   if (!chosen.ok) throw new Abort(chosen.reason);
   const file = join(dir, chosen.name);
   const target = restoreTargetName(ctx.now());
   if (target === source) throw new Abort('Abbruch: Die laufende Datenbank wird nie überschrieben.');
 
   ctx.print(`Sicherung: ${file}`);
-  ctx.print(`Ziel:      neue Datenbank ${target} (die laufende Datenbank ${source} bleibt unberührt)`);
+  ctx.print(
+    `Ziel:      neue Datenbank ${target} (die laufende Datenbank ${source} bleibt unberührt)`,
+  );
 
   let dropping;
   const dropOwn = () => {
@@ -377,13 +427,16 @@ export async function restoreCheck(ctx, args) {
       return;
     }
     const failure = await dropOwn();
-    ctx.printError(failure === undefined ? `Unterbrochen — die Kopie ${target} ist verworfen.` : failure.message);
+    ctx.printError(
+      failure === undefined ? `Unterbrochen — die Kopie ${target} ist verworfen.` : failure.message,
+    );
   });
   // Nach einer Unterbrechung fasst der Ablauf die (verworfene) Kopie nicht mehr an.
   const guarded = {
     ...ctx,
     run: (command, options) => {
-      if (interrupted) throw new Abort(`Abbruch: unterbrochen — die Kopie ${target} ist verworfen.`);
+      if (interrupted)
+        throw new Abort(`Abbruch: unterbrochen — die Kopie ${target} ist verworfen.`);
       return ctx.run(command, options);
     },
   };
@@ -403,7 +456,11 @@ export async function restoreCheck(ctx, args) {
     let created;
     try {
       created = await guarded.run(
-        psqlCommand({ user: 'postgres', database: 'postgres', variables: { target, migrator_user: migratorUser } }),
+        psqlCommand({
+          user: 'postgres',
+          database: 'postgres',
+          variables: { target, migrator_user: migratorUser },
+        }),
         { input: CREATE_RESTORE_DATABASE_SQL },
       );
     } finally {
@@ -438,7 +495,9 @@ export async function restoreCheck(ctx, args) {
   if (dropFailure !== undefined) throw dropFailure;
   if (kept) {
     ctx.print(`Prüfung bestanden. Die Kopie ${target} bleibt bestehen (--keep).`);
-    ctx.printError(`ACHTUNG: Die Kopie ${target} enthält echte Daten. Sobald sie nicht mehr gebraucht wird, von Hand löschen:`);
+    ctx.printError(
+      `ACHTUNG: Die Kopie ${target} enthält echte Daten. Sobald sie nicht mehr gebraucht wird, von Hand löschen:`,
+    );
     ctx.printError(`  ${manualDropInstruction(target)}`);
     return;
   }

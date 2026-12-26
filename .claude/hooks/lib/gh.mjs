@@ -13,7 +13,12 @@ export async function gh(...args) {
     });
     return stdout;
   } catch (error) {
-    const reason = error.killed ? 'gh: Zeitüberschreitung' : String(error.stderr || error.message).trim().split('\n')[0].slice(0, 300);
+    const reason = error.killed
+      ? 'gh: Zeitüberschreitung'
+      : String(error.stderr || error.message)
+          .trim()
+          .split('\n')[0]
+          .slice(0, 300);
     throw new Error(reason, { cause: error });
   }
 }

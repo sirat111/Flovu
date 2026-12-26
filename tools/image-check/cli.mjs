@@ -175,7 +175,11 @@ function parseArgs(argv) {
   else if (rest.length !== 0) throw new Abort('Unbekannte Option. Erlaubt: --network <netz>.');
   if (target === 'backup' && network !== undefined)
     throw new Abort('--network gilt nicht für das Ziel backup: Seine Container laufen ohne Netz.');
-  return { image: assertReference(image, 'image'), target: /** @type {Target} */ (target), network };
+  return {
+    image: assertReference(image, 'image'),
+    target: /** @type {Target} */ (target),
+    network,
+  };
 }
 
 /**
@@ -237,7 +241,9 @@ async function runOnce(options, image, command, { timeoutMs = 120_000 } = {}) {
       { timeoutMs },
     );
     if (result.code === CONTAINER_NOT_STARTED) {
-      throw new Abort(`Docker hat den Container nicht gestartet: ${failureReason(result)}\n${NOT_STARTED_NEXT}`);
+      throw new Abort(
+        `Docker hat den Container nicht gestartet: ${failureReason(result)}\n${NOT_STARTED_NEXT}`,
+      );
     }
     return result;
   } finally {
@@ -474,7 +480,16 @@ function anchoredWritable(entries, anchor) {
 // schreiben; sonst könnte er etwa seinen eigenen Interpreter ersetzen. /app prüft checkFiles.
 // /run/lock (und /var/lock, der darauf zeigt) ist im Debian-Basis-Image wie /tmp für alle beschreibbar
 // (Sticky-Bit) — ein Ort für Sperrdateien, kein Programm.
-const WRITABLE_OUTSIDE_APP = ['/tmp', '/var/tmp', '/run/lock', '/var/lock', '/proc', '/sys', '/dev', '/app'];
+const WRITABLE_OUTSIDE_APP = [
+  '/tmp',
+  '/var/tmp',
+  '/run/lock',
+  '/var/lock',
+  '/proc',
+  '/sys',
+  '/dev',
+  '/app',
+];
 // Dazu je Ziel das Zuhause des Nutzers; im Sicherungs-Image der Sicherungsordner und die Ordner, die das
 // PostGIS-Basis-Image dem Nutzer postgres gibt (Zuhause samt Datenverzeichnis, Sockets, Einstellungen
 // und Protokoll eines Postgres, das hier nie läuft). Keiner liegt im Suchpfad für Programme.

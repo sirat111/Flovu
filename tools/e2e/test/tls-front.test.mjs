@@ -22,11 +22,14 @@ async function listening(server) {
 
 function answer(port, options = {}) {
   return new Promise((done, fail) => {
-    const call = request({ host: '127.0.0.1', port, rejectUnauthorized: false, agent: false, ...options }, (response) => {
-      let body = '';
-      response.on('data', (part) => (body += part));
-      response.on('end', () => done({ headers: response.headers, body }));
-    });
+    const call = request(
+      { host: '127.0.0.1', port, rejectUnauthorized: false, agent: false, ...options },
+      (response) => {
+        let body = '';
+        response.on('data', (part) => (body += part));
+        response.on('end', () => done({ headers: response.headers, body }));
+      },
+    );
     call.on('error', fail);
     call.end('{"a":1}');
   });
@@ -40,7 +43,9 @@ describe.skipIf(!hasOpenssl && !process.env.CI)('tlsFront', () => {
       incoming.on('data', (part) => (body += part));
       incoming.on('end', () => {
         response.setHeader('set-cookie', '__Host-x=1; Path=/; Secure');
-        response.end(JSON.stringify({ host: incoming.headers.host, method: incoming.method, body }));
+        response.end(
+          JSON.stringify({ host: incoming.headers.host, method: incoming.method, body }),
+        );
       });
     });
     const port = await listening(tlsFront(throwawayCertificate(), await listening(app)));
@@ -48,7 +53,11 @@ describe.skipIf(!hasOpenssl && !process.env.CI)('tlsFront', () => {
     const { headers, body } = await answer(port, { method: 'POST' });
 
     expect(headers['set-cookie']).toEqual(['__Host-x=1; Path=/; Secure']);
-    expect(JSON.parse(body)).toEqual({ host: `127.0.0.1:${port}`, method: 'POST', body: '{"a":1}' });
+    expect(JSON.parse(body)).toEqual({
+      host: `127.0.0.1:${port}`,
+      method: 'POST',
+      body: '{"a":1}',
+    });
   });
 
   it('ends the call when the server behind it breaks off, instead of hanging', async () => {
@@ -77,7 +86,9 @@ describe.skipIf(!hasOpenssl && !process.env.CI)('tlsFront', () => {
 
   it('speaks no plain text', async () => {
     const port = await listening(tlsFront(throwawayCertificate(), 1));
-    const plain = new Promise((done, fail) => httpGet({ host: '127.0.0.1', port, agent: false }, done).on('error', fail));
+    const plain = new Promise((done, fail) =>
+      httpGet({ host: '127.0.0.1', port, agent: false }, done).on('error', fail),
+    );
     await expect(plain).rejects.toThrow();
   });
 

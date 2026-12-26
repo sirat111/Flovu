@@ -25,8 +25,13 @@ function parse(line) {
  * @returns {Run[]}
  */
 export function readRuns(mainFolder) {
-  const files = FILES.map((name) => join(mainFolder, '.claude/state', name)).filter((file) => existsSync(file));
-  if (files.length === 0) throw new Error(`Kein Protokoll unter ${join(mainFolder, '.claude/state')}: Welche Prüfer liefen, ist nicht belegbar.`);
+  const files = FILES.map((name) => join(mainFolder, '.claude/state', name)).filter((file) =>
+    existsSync(file),
+  );
+  if (files.length === 0)
+    throw new Error(
+      `Kein Protokoll unter ${join(mainFolder, '.claude/state')}: Welche Prüfer liefen, ist nicht belegbar.`,
+    );
   /** @type {Run[]} */
   const runs = [];
   /** @type {Map<string | undefined, Run>} */

@@ -1,16 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { attemptsByCommit, days, failedTests, firstError, flakyTests, ownRuns, summary } from './flaky-tests.mjs';
+import {
+  attemptsByCommit,
+  days,
+  failedTests,
+  firstError,
+  flakyTests,
+  ownRuns,
+  summary,
+} from './flaky-tests.mjs';
 
 // Zeilen wie aus `gh run view --log-failed`: Job, Schritt und Zeitstempel davor, Farbcodes als `^[[31m` oder roh.
 const line = (text, job = 'check') => `${job}\tpnpm check\t2026-12-22T14:16:40.2617237Z ${text}`;
 
 const VITEST = [
-  line('^[[41m^[[1m FAIL ^[[22m^[[49m ^[[30m^[[44m web-operator ^[[49m^[[39m apps/web-operator/src/x.test.tsx^[[2m > ^[[22ma ticket^[[2m > ^[[22mgoes out once'),
+  line(
+    '^[[41m^[[1m FAIL ^[[22m^[[49m ^[[30m^[[44m web-operator ^[[49m^[[39m apps/web-operator/src/x.test.tsx^[[2m > ^[[22ma ticket^[[2m > ^[[22mgoes out once',
+  ),
   line('AssertionError: expected 1 to be 2'),
   line('\u001b[41m FAIL \u001b[49m  unit  tools/a b/y.test.mjs > number > prints it'),
   line(' FAIL   unit  tools/a b/y.test.mjs > number > prints it'),
   // So meldet Vitest eine Datei, die als Ganzes scheitert: am Import oder an der Vorbereitung für alle Fälle.
-  line('^[[41m^[[1m FAIL ^[[22m^[[49m ^[[30m^[[45m db ^[[49m^[[39m packages/db/test/z.db.test.ts^[[2m [ packages/db/test/z.db.test.ts ]^[[22m'),
+  line(
+    '^[[41m^[[1m FAIL ^[[22m^[[49m ^[[30m^[[45m db ^[[49m^[[39m packages/db/test/z.db.test.ts^[[2m [ packages/db/test/z.db.test.ts ]^[[22m',
+  ),
   line(' Test Files  3 failed | 933 passed (936)'),
 ].join('\n');
 
@@ -86,7 +98,11 @@ const run = (id, patch = {}) => ({
 });
 
 describe('ownRuns', () => {
-  const home = { path: '.github/workflows/ci.yml', repository: { id: 7 }, head_repository: { id: 7 } };
+  const home = {
+    path: '.github/workflows/ci.yml',
+    repository: { id: 7 },
+    head_repository: { id: 7 },
+  };
 
   it('leaves out what others wrote: forks, deleted forks and the workflows GitHub runs itself', () => {
     const runs = [
@@ -134,7 +150,15 @@ describe('attemptsByCommit', () => {
 });
 
 describe('flakyTests', () => {
-  const red = { id: 1, attempt: 1, conclusion: 'failure', name: 'CI', at: '2026-12-21T10:00:00Z', sha: 'a', url: 'u/1' };
+  const red = {
+    id: 1,
+    attempt: 1,
+    conclusion: 'failure',
+    name: 'CI',
+    at: '2026-12-21T10:00:00Z',
+    sha: 'a',
+    url: 'u/1',
+  };
   const green = { ...red, attempt: 2, conclusion: 'success' };
 
   it('lists a test that was red and then green on the same commit', async () => {
@@ -173,7 +197,9 @@ describe('flakyTests', () => {
   // Zwei Versuche mit verschiedenen roten Tests sprechen für Zufall, zweimal derselbe für einen Fehler.
   it('names the failed tests of every attempt when a repeated commit never turned green', async () => {
     const again = { ...red, attempt: 2 };
-    const result = await flakyTests([[red, again]], async ({ attempt }) => (attempt === 1 ? VITEST : PLAYWRIGHT));
+    const result = await flakyTests([[red, again]], async ({ attempt }) =>
+      attempt === 1 ? VITEST : PLAYWRIGHT,
+    );
     expect(result.tests).toEqual([]);
     expect(result.undecided).toEqual([
       { ...red, failed: failedTests(VITEST) },
@@ -182,37 +208,61 @@ describe('flakyTests', () => {
   });
 
   it('does not take green before red for a flaky test', async () => {
-    const result = await flakyTests([[{ ...green, attempt: 1 }, { ...red, attempt: 2 }]], async () => VITEST);
+    const result = await flakyTests(
+      [
+        [
+          { ...green, attempt: 1 },
+          { ...red, attempt: 2 },
+        ],
+      ],
+      async () => VITEST,
+    );
     expect(result.tests).toEqual([]);
   });
 
   it('keeps repeats without a failed test apart and names their first error', async () => {
-    const result = await flakyTests([[red, green]], async () => line('##[error]fatal: no route to host'));
+    const result = await flakyTests([[red, green]], async () =>
+      line('##[error]fatal: no route to host'),
+    );
     expect(result.tests).toEqual([]);
     expect(result.other).toEqual([{ ...red, reason: 'fatal: no route to host' }]);
   });
 
-  it.each([undefined, '', '\n'])('keeps a run apart whose log is gone or empty (%j)', async (log) => {
-    const again = { ...red, id: 2, attempt: 2 };
-    const result = await flakyTests([[red, green], [{ ...red, id: 2 }, again]], async () => log);
-    expect(result.other).toEqual([]);
-    expect(result.undecided).toEqual([]);
-    expect(result.unread.map(({ id, attempt }) => [id, attempt])).toEqual([
-      [1, 1],
-      [2, 1],
-      [2, 2],
-    ]);
-  });
+  it.each([undefined, '', '\n'])(
+    'keeps a run apart whose log is gone or empty (%j)',
+    async (log) => {
+      const again = { ...red, id: 2, attempt: 2 };
+      const result = await flakyTests(
+        [
+          [red, green],
+          [{ ...red, id: 2 }, again],
+        ],
+        async () => log,
+      );
+      expect(result.other).toEqual([]);
+      expect(result.undecided).toEqual([]);
+      expect(result.unread.map(({ id, attempt }) => [id, attempt])).toEqual([
+        [1, 1],
+        [2, 1],
+        [2, 2],
+      ]);
+    },
+  );
 
   // Ein hängender Test endet nicht rot, sondern mit der Zeitgrenze des Ablaufs.
-  it.each(['cancelled', 'timed_out'])('names an attempt that ended as %s before the same commit was green', async (conclusion) => {
-    const stopped = { ...red, conclusion };
-    const result = await flakyTests([[stopped, green], [{ ...stopped, sha: 'b' }]], async () => {
-      throw new Error('not needed');
-    });
-    expect(result.other).toEqual([{ ...stopped, reason: 'abgebrochen: Zeitgrenze, neuer Commit oder von Hand' }]);
-    expect(result.repeated).toBe(1);
-  });
+  it.each(['cancelled', 'timed_out'])(
+    'names an attempt that ended as %s before the same commit was green',
+    async (conclusion) => {
+      const stopped = { ...red, conclusion };
+      const result = await flakyTests([[stopped, green], [{ ...stopped, sha: 'b' }]], async () => {
+        throw new Error('not needed');
+      });
+      expect(result.other).toEqual([
+        { ...stopped, reason: 'abgebrochen: Zeitgrenze, neuer Commit oder von Hand' },
+      ]);
+      expect(result.repeated).toBe(1);
+    },
+  );
 });
 
 describe('summary', () => {
@@ -229,7 +279,10 @@ describe('summary', () => {
     const unread = summary({ tests: [], other: [], undecided: [], unread: [red], repeated: 1 }, at);
     expect(unread).not.toContain('Kein Test');
     expect(unread).toMatch(/unvollständig[\s\S]*https:\/\/x\/1/);
-    const none = summary({ tests: [], other: [], undecided: [], unread: [], repeated: 0 }, { ...at, runs: 0 });
+    const none = summary(
+      { tests: [], other: [], undecided: [], unread: [], repeated: 0 },
+      { ...at, runs: 0 },
+    );
     expect(none).not.toContain('Kein Test');
     expect(none).toContain('0 Läufe');
   });

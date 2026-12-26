@@ -21,7 +21,9 @@ const required = ['PGDATABASE', 'FLOVU_OPERATOR_USER', 'FLOVU_OPERATOR_PASSWORD'
 const missing = required.filter((name) => (process.env[name] ?? '') === '');
 
 if (missing.length > 0) {
-  console.error(`Abbruch: in der Umgebungsdatei fehlt ${missing.join(', ')} (Vorlage .env.example).`);
+  console.error(
+    `Abbruch: in der Umgebungsdatei fehlt ${missing.join(', ')} (Vorlage .env.example).`,
+  );
   process.exitCode = 1;
 } else {
   process.env.FLOVU_DB_NAME = process.env.PGDATABASE;

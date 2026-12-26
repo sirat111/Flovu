@@ -6,5 +6,8 @@
  * offene Frage verschwände still aus der Liste.
  */
 export function readQuestions(text) {
-  return [...text.matchAll(/^###[ \t]+(.*)$/gm)].map(([, title]) => ({ title, open: !title.includes('✅') }));
+  return [...text.matchAll(/^###[ \t]+(.*)$/gm)].map(([, title]) => ({
+    title,
+    open: !title.includes('✅'),
+  }));
 }

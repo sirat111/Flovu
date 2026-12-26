@@ -6,7 +6,14 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const PACKAGES_DIR = 'docs/arbeitspakete';
-export const STATUSES = ['vorgeschlagen', 'freigegeben', 'in Arbeit', 'blockiert', 'fertig (geprüft)', 'verworfen'];
+export const STATUSES = [
+  'vorgeschlagen',
+  'freigegeben',
+  'in Arbeit',
+  'blockiert',
+  'fertig (geprüft)',
+  'verworfen',
+];
 
 const FILE_NAME = /^(AP-\d+)-.*\.md$/;
 // Was neben den Paketen im Ordner liegen darf: README, Vorlage und Begleitdateien, die ihr Paket im Namen tragen.
@@ -31,9 +38,12 @@ export function parseWorkPackage(file, text) {
   const [head] = text.split(/^## /m);
   // `[^\S\n]` statt `\s`: Ein leeres Feld darf nicht den Anfang der nächsten Zeile verschlucken.
   /** @param {string} pattern */
-  const field = (pattern) => (new RegExp(`\\*\\*${pattern}\\*\\*[^\\S\\n]*(.*)$`, 'm').exec(head)?.[1] ?? '').trim();
-  const [, titleId = '', title = ''] = /^#[^\S\n]+(?:(AP-\d+)[^\S\n]*[·:-][^\S\n]*)?(.*)$/m.exec(head) ?? [];
-  const [, rank = '', reason = ''] = /^(\d+(?:\.\d+)?|—)(?:\s+—)?(?:\s+(.*))?$/.exec(field('Rang:')) ?? [];
+  const field = (pattern) =>
+    (new RegExp(`\\*\\*${pattern}\\*\\*[^\\S\\n]*(.*)$`, 'm').exec(head)?.[1] ?? '').trim();
+  const [, titleId = '', title = ''] =
+    /^#[^\S\n]+(?:(AP-\d+)[^\S\n]*[·:-][^\S\n]*)?(.*)$/m.exec(head) ?? [];
+  const [, rank = '', reason = ''] =
+    /^(\d+(?:\.\d+)?|—)(?:\s+—)?(?:\s+(.*))?$/.exec(field('Rang:')) ?? [];
   return {
     id: FILE_NAME.exec(file)?.[1] ?? file,
     file,
@@ -75,7 +85,10 @@ export const isOpen = ({ status }) => !/^(fertig|verworfen)/i.test(status);
 export function headerProblems(p) {
   /** @type {[boolean, string][]} */
   const problems = [
-    [p.title !== '' && p.titleId === p.id, `Überschrift nennt nicht „${p.id} · Titel“, sondern „${p.titleId} · ${p.title}“`],
+    [
+      p.title !== '' && p.titleId === p.id,
+      `Überschrift nennt nicht „${p.id} · Titel“, sondern „${p.titleId} · ${p.title}“`,
+    ],
     [baseStatus(p.status) !== undefined, `Status fehlt oder ist unbekannt: „${p.status}“`],
     [p.rank !== '', 'Rang fehlt oder ist keine Zahl (`Rang: 2.5 — Nutzen: …` oder `—`)'],
     [p.roadmap !== '', 'Roadmap-Schritt fehlt (`—`, wenn keiner)'],
@@ -90,7 +103,16 @@ const cell = (text) => (text === '' ? '—' : text.replaceAll('|', '\\|'));
 
 /** @param {WorkPackage} p */
 export function tableRow(p) {
-  const cells = [p.rank, `[${p.id}](${p.file})`, p.title, p.status, p.roadmap, p.code, p.reason, p.changed];
+  const cells = [
+    p.rank,
+    `[${p.id}](${p.file})`,
+    p.title,
+    p.status,
+    p.roadmap,
+    p.code,
+    p.reason,
+    p.changed,
+  ];
   return `| ${cells.map(cell).join(' | ')} |`;
 }
 
@@ -105,7 +127,8 @@ export function renderTable(packages) {
 
 // Zeilen einer Paket-Tabelle in einem Text, auch der früher von Hand gepflegten in der README.
 /** @param {string} text */
-export const tableRows = (text) => text.split(/\r?\n/).filter((line) => /^\|\s*(?:(?:[\d.]+|—)\s*\|\s*)?\[?AP-\d+/.test(line));
+export const tableRows = (text) =>
+  text.split(/\r?\n/).filter((line) => /^\|\s*(?:(?:[\d.]+|—)\s*\|\s*)?\[?AP-\d+/.test(line));
 
 // `root` ist der Projektordner. Fehlt der Ordner der Pakete, gibt es keine.
 /** @param {string} root */

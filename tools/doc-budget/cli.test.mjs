@@ -23,7 +23,11 @@ function checkDocs(files = {}, removed = []) {
   const root = mkdtempSync(join(tmpdir(), 'flovu-check-docs-'));
   created.push(root);
   const all = {
-    ...Object.fromEntries(budgets(['.claude/rules/kurz.md', '.claude/skills/kurz/SKILL.md']).flatMap((b) => b.files).map((file) => [file, 'kurz'])),
+    ...Object.fromEntries(
+      budgets(['.claude/rules/kurz.md', '.claude/skills/kurz/SKILL.md'])
+        .flatMap((b) => b.files)
+        .map((file) => [file, 'kurz']),
+    ),
     'docs/arbeitspakete/README.md': '# Arbeitspakete',
     'docs/arbeitspakete/AP-001-eins.md': packageFile('AP-001'),
     'docs/decisions/0001-eins.md': 'x',
@@ -57,7 +61,9 @@ describe('check:docs', () => {
   });
 
   it('is red for a package the overview cannot read', () => {
-    const { status, output } = checkDocs({ 'docs/arbeitspakete/AP-002-zwei.md': '# AP-002 · Titel\n' });
+    const { status, output } = checkDocs({
+      'docs/arbeitspakete/AP-002-zwei.md': '# AP-002 · Titel\n',
+    });
     expect(status).toBe(1);
     expect(output).toContain('AP-002-zwei.md');
   });
@@ -70,14 +76,18 @@ describe('check:docs', () => {
 
   it('is red when the table comes back into the readme, and names the way out', () => {
     const { status, output } = checkDocs({
-      'docs/arbeitspakete/README.md': '# Arbeitspakete\n\n| 2 | [AP-001](AP-001-eins.md) | Titel |\n',
+      'docs/arbeitspakete/README.md':
+        '# Arbeitspakete\n\n| 2 | [AP-001](AP-001-eins.md) | Titel |\n',
     });
     expect(status).toBe(1);
     expect(output).toContain('convert-table');
   });
 
   it('is red with a plain message when a folder is there but holds none of its files', () => {
-    const { status, output } = checkDocs({}, ['.claude/rules/kurz.md', '.claude/skills/kurz/SKILL.md']);
+    const { status, output } = checkDocs({}, [
+      '.claude/rules/kurz.md',
+      '.claude/skills/kurz/SKILL.md',
+    ]);
     expect(status).toBe(1);
     expect(output).toContain(`${RULE_FILES}: fehlt`);
     expect(output).toContain('.claude/skills/: fehlt');

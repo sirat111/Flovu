@@ -34,7 +34,9 @@ describe('check:traces', () => {
 
   it('stops at a mobile number that can belong to somebody and names a range to use instead', () => {
     const phone = ['0171', '2345678'].join(' ');
-    const { code, output } = check({ 'packages/core/test/x.test.ts': `\nconst phone = '${phone}';\n` });
+    const { code, output } = check({
+      'packages/core/test/x.test.ts': `\nconst phone = '${phone}';\n`,
+    });
     expect(code).toBe(1);
     expect(output).toContain('packages/core/test/x.test.ts:2');
     expect(output).toContain('0171 39200');

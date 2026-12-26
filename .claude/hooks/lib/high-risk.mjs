@@ -9,7 +9,9 @@ import { readFileSync } from 'node:fs';
  */
 export const RULES_PATH = '.claude/hooks/lib/high-risk-paths.json';
 /** @type {Rules} */
-export const LOCAL_RULES = JSON.parse(readFileSync(new URL('./high-risk-paths.json', import.meta.url), 'utf8'));
+export const LOCAL_RULES = JSON.parse(
+  readFileSync(new URL('./high-risk-paths.json', import.meta.url), 'utf8'),
+);
 
 // So viele Dateien listet GitHub je Pull Request höchstens auf; darüber fehlt der Rest ohne Hinweis.
 const MAX_LISTED_FILES = 3000;
@@ -35,7 +37,10 @@ export const globPattern = (glob) =>
 export function combineRules(first, second) {
   const reasons = new Set([...Object.keys(first), ...Object.keys(second)]);
   return Object.fromEntries(
-    [...reasons].map((reason) => [reason, [...new Set([...(first[reason] ?? []), ...(second[reason] ?? [])])]]),
+    [...reasons].map((reason) => [
+      reason,
+      [...new Set([...(first[reason] ?? []), ...(second[reason] ?? [])])],
+    ]),
   );
 }
 
@@ -43,7 +48,9 @@ export function combineRules(first, second) {
 /** @param {string | null} path */
 const isTest = (path) =>
   path !== null &&
-  /^(?:apps|packages|tools|e2e|\.claude)\/(?:.*\/)?[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path) &&
+  /^(?:apps|packages|tools|e2e|\.claude)\/(?:.*\/)?[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$/.test(
+    path,
+  ) &&
   !/\/(?:__fixtures__|dist|node_modules)\//.test(path);
 const SKIP_MARK = new RegExp(
   [
@@ -117,8 +124,13 @@ function weakenedChecks(files) {
   const patches = [];
   for (const { path, previous, status, changes, patch } of files) {
     const deleted = isTest(path) ? status === 'removed' : status === 'renamed' && isTest(previous);
-    if (patch !== null && netCount(patch, switchedOff) > 0) found.push({ reason: 'Prüfung im Code abgeschaltet', path });
-    if (deleted) found.push({ reason: 'Test gelöscht', path: isTest(path) ? path : /** @type {string} */ (previous) });
+    if (patch !== null && netCount(patch, switchedOff) > 0)
+      found.push({ reason: 'Prüfung im Code abgeschaltet', path });
+    if (deleted)
+      found.push({
+        reason: 'Test gelöscht',
+        path: isTest(path) ? path : /** @type {string} */ (previous),
+      });
     else if (!isTest(path)) continue;
     else if (patch === null && changes > 0) found.push({ reason: 'Test nicht lesbar', path });
     else if (patch !== null) {
@@ -151,6 +163,7 @@ export function highRiskReasons({ files, rules, changedManifests }) {
     }
   }
   for (const path of changedManifests) found.push({ reason: 'Skripte oder neue Pakete', path });
-  if (files.length >= MAX_LISTED_FILES) found.push({ reason: 'Zu viele Dateien', path: `${files.length} Dateien` });
+  if (files.length >= MAX_LISTED_FILES)
+    found.push({ reason: 'Zu viele Dateien', path: `${files.length} Dateien` });
   return [...found, ...weakenedChecks(files)];
 }

@@ -2,7 +2,12 @@
 // rollback-operator-allow.test.mjs.
 // Schnittstelle der Skripte und Nachbau des Servers: deploy-script.test-support.mjs.
 import { describe } from 'vitest';
-import { expectAllowRefusalSaysWhatToDo, it, rollbackRefused, SUITE } from './deploy-script.test-support.mjs';
+import {
+  expectAllowRefusalSaysWhatToDo,
+  it,
+  rollbackRefused,
+  SUITE,
+} from './deploy-script.test-support.mjs';
 import { envText } from './fake-server.test-support.mjs';
 import {
   ALLOW,
