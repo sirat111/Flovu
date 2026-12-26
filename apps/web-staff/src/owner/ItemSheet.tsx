@@ -223,13 +223,12 @@ export function ItemSheet(props: ItemSheetProps) {
 // niemand angefasst, gibt es nichts zu verlieren, auch wenn ein anderes Gerät das Gericht inzwischen geändert hat.
 // `others`: was das Blatt schon selbst berechnet hat.
 function isUnsaved(
-  saving: boolean,
   opened: { readonly draft: ItemDraft; readonly untouched: boolean },
   draft: ItemDraft,
   item: ItemSheetProps['item'],
   others: readonly boolean[],
 ): boolean {
-  if (saving || (opened.untouched && draft === opened.draft)) return false;
+  if (opened.untouched && draft === opened.draft) return false;
   const numberChanged = draft.number !== (item.item_number ?? '');
   return draft.name !== item.name || numberChanged || others.includes(true);
 }
@@ -1004,7 +1003,8 @@ function ItemSheetBody({
     <IngredientsSheet
       {...sheet}
       onDraftChange={setIngredientOpen}
-      dirty={isUnsaved(saving, opened, draft, item, [moving, pricesDirty, legalChanged])}
+      dirty={isUnsaved(opened, draft, item, [moving, pricesDirty, legalChanged])}
+      saving={saving}
       otherFormWhy={extraFormOpen ? EXTRA_FORM_WHY : choiceFormOpen ? CHOICE_FORM_WHY : null}
       guard={guard}
       before={

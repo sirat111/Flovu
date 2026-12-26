@@ -4,6 +4,7 @@ import {
   OperatorPriceListOnDateResponseSchema,
   OperatorPriceListResponseSchema,
   type CreatePriceListVersionBody,
+  type CreatePriceListVersionError,
   type OperatorPriceListOnDateResponse,
   type OperatorPriceListResponse,
   type PriceListVersion,
@@ -45,10 +46,11 @@ export async function loadVersionOn(on: string, signal: AbortSignal): Promise<Ve
   return { kind: 'ok', ...parsed.data };
 }
 
-// `rejected`: Der Server hat die Anfrage abgelehnt, es gibt keine neue Fassung. `unclear`: Niemand hat gesagt, ob sie
-// entstanden ist.
+// `conflict`: Inzwischen gibt es eine neuere Fassung. `rejected`: Der Server hat die Anfrage abgelehnt, es gibt keine
+// neue Fassung. `unclear`: Niemand hat gesagt, ob sie entstanden ist.
 export type CreateResult =
   | { readonly kind: 'created'; readonly version: PriceListVersion }
+  | { readonly kind: 'conflict' }
   | { readonly kind: 'valid-from-in-past' }
   | { readonly kind: 'rejected' }
   | { readonly kind: 'signed-out' }
@@ -56,6 +58,13 @@ export type CreateResult =
 
 // Ablehnungen des Betreiber-Teils, bevor er etwas schreibt: Eingabe, Herkunft und Art des Inhalts.
 const REFUSALS: readonly number[] = [400, 403, 415];
+
+type Refusal = Extract<CreateResult['kind'], 'conflict' | 'valid-from-in-past' | 'rejected'>;
+const REASONS: Readonly<Record<CreatePriceListVersionError['error'], Refusal>> = {
+  bad_request: 'rejected',
+  valid_from_in_past: 'valid-from-in-past',
+  version_conflict: 'conflict',
+};
 
 export async function createVersion(body: CreatePriceListVersionBody): Promise<CreateResult> {
   const reply = await send(LIST_PATH, {
@@ -69,9 +78,9 @@ export async function createVersion(body: CreatePriceListVersionBody): Promise<C
     const parsed = readReply(CreatePriceListVersionResponseSchema, reply.body);
     return parsed.success ? { kind: 'created', version: parsed.data.version } : { kind: 'unclear' };
   }
-  if (!REFUSALS.includes(reply.status)) return { kind: 'unclear' };
   const refusal = readReply(CreatePriceListVersionErrorSchema, reply.body);
-  return refusal.success && refusal.data.error === 'valid_from_in_past'
-    ? { kind: 'valid-from-in-past' }
-    : { kind: 'rejected' };
+  // 409 heißt nur mit dem bekannten Grund, dass nichts angelegt ist.
+  if (reply.status === 409 && refusal.success) return { kind: REASONS[refusal.data.error] };
+  if (!REFUSALS.includes(reply.status)) return { kind: 'unclear' };
+  return { kind: refusal.success ? REASONS[refusal.data.error] : 'rejected' };
 }

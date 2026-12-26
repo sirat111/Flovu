@@ -140,10 +140,16 @@ describe('versions and answers', () => {
     expect(PriceListVersionSchema.safeParse(value).success).toBe(false);
   });
 
-  it('the list carries today and the versions', () => {
-    const list = { today: '2026-12-16', versions: [VERSION] };
+  it('the list carries today, the version created last and the versions', () => {
+    const list = { today: '2026-12-16', latest_version_id: VERSION.id, versions: [VERSION] };
     expect(OperatorPriceListResponseSchema.parse(list)).toEqual(list);
-    expect(OperatorPriceListResponseSchema.safeParse({ versions: [VERSION] }).success).toBe(false);
+    const empty = { today: '2026-12-16', latest_version_id: null, versions: [] };
+    expect(OperatorPriceListResponseSchema.parse(empty)).toEqual(empty);
+    for (const { today: _today, ...rest } of [list, empty]) {
+      expect(OperatorPriceListResponseSchema.safeParse(rest).success).toBe(false);
+    }
+    const { latest_version_id: _latest, ...withoutLatest } = list;
+    expect(OperatorPriceListResponseSchema.safeParse(withoutLatest).success).toBe(false);
   });
 
   // Der Zustand gilt für heute, nicht für den gefragten Tag; hier steht er deshalb nicht.
@@ -163,16 +169,27 @@ describe('versions and answers', () => {
     });
   });
 
-  it('a refused version names one of two reasons', () => {
-    for (const error of ['bad_request', 'valid_from_in_past']) {
+  it('a refused version names one of three reasons', () => {
+    for (const error of ['bad_request', 'valid_from_in_past', 'version_conflict']) {
       expect(CreatePriceListVersionErrorSchema.parse({ error })).toEqual({ error });
     }
     expect(CreatePriceListVersionErrorSchema.safeParse({ error: 'other' }).success).toBe(false);
   });
 
-  it('the body of a new version is exactly its terms', () => {
-    expect(CreatePriceListVersionBodySchema.parse(TERMS)).toEqual(TERMS);
-    expect(CreatePriceListVersionBodySchema.safeParse(STORED).success).toBe(false);
+  it('the body of a new version is its terms and the version seen last, or null', () => {
+    const body = { expected_version_id: STORED.id, terms: TERMS };
+    expect(CreatePriceListVersionBodySchema.parse(body)).toEqual(body);
+    const first = { expected_version_id: null, terms: TERMS };
+    expect(CreatePriceListVersionBodySchema.parse(first)).toEqual(first);
+    for (const refused of [
+      TERMS,
+      { terms: TERMS },
+      { ...body, expected_version_id: '1' },
+      { ...body, terms: STORED },
+      { ...body, account_id: STORED.id },
+    ]) {
+      expect(CreatePriceListVersionBodySchema.safeParse(refused).success).toBe(false);
+    }
   });
 });
 

@@ -14,8 +14,9 @@ import {
 } from '@fluvo/schemas/operator-price-list';
 import { DATE_INVALID, MONEY_INVALID, RATE_INVALID } from '../../price-list/form-values';
 import { formatDay, inputText, MODULE_NAMES } from '../../price-list/words';
-import { firstVersion, nextAfter, versionOn } from './rules';
+import { firstVersion, livingAfter, nextAfter, versionOn } from './rules';
 import {
+  laterCancelHint,
   LIST_NOT_LOADED,
   refillSentence,
   STATUS_WORDS,
@@ -490,17 +491,23 @@ export function readContractForm(
 }
 
 // Hinweise am Datum: rückwirkend, ob an diesem Tag schon eine Fassung beginnt, die die neue ersetzt, und bis wann die
-// neue gilt, weil danach eine weitere beginnt.
+// neue gilt, weil danach eine weitere beginnt. Eine Kündigung gilt für immer: Dort steht, was mit gekündigt werden muss.
 export function dateHints(
   day: string,
   today: string,
   versions: readonly ContractVersion[],
+  status: ContractStatus,
 ): string[] {
   if (!ContractDateSchema.safeParse(day).success) return [];
   const hints: string[] = [];
   if (day < today) hints.push(PAST_DAY);
   if (versions.some((version) => version.terms.valid_from === day)) {
     hints.push(`Ab ${formatDay(day)} gibt es schon eine Fassung. Die neue ersetzt sie.`);
+  }
+  if (status === 'cancelled') {
+    const later = livingAfter(versions, day);
+    if (later.length > 0) hints.push(laterCancelHint(later));
+    return hints;
   }
   const next = nextAfter(versions, day);
   if (next !== null) {

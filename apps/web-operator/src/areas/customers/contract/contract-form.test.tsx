@@ -861,6 +861,143 @@ describe('sending', () => {
   });
 });
 
+// Preisänderung ab März geplant, Kündigung zum Januar: Ohne Rückfrage wäre der Kunde im März wieder aktiv.
+describe('a cancellation before a planned version', () => {
+  const PLANNED = [version(3, 'upcoming', { valid_from: '2027-03-01' }), ...LATER];
+  const QUESTION = 'Auch die spätere Fassung kündigen?';
+  const WHY =
+    'Nach der Kündigung gilt noch die Fassung ab 01.03.2027 (aktiv). Bliebe sie, gälte der Vertrag ab dann wieder.';
+  const NEW_DAY = '2027-01-01';
+
+  async function cancelForm(setup: Setup = {}): Promise<OperatorServerDouble> {
+    const server = await openForm({
+      versions: PLANNED,
+      gets: { [effectivePath(NEW_DAY)]: listOn(NEW_DAY, LIST) },
+      ...setup,
+    });
+    type('Gültig ab', NEW_DAY);
+    fireEvent.change(statusSelect(), { target: { value: 'cancelled' } });
+    return server;
+  }
+
+  it('asks before sending, names the version and sends the consent', async () => {
+    const server = await cancelForm({ post: created(ALPHA, 5) });
+    await screen.findByText(/^Vorausgefüllt mit der am 01.01.2027 geltenden Fassung/);
+    submit();
+
+    const dialog = await screen.findByRole('dialog', { name: QUESTION });
+    expect(within(dialog).getByText(WHY)).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByRole('heading', { name: QUESTION }));
+    expect(server.to('POST', contractPath(ALPHA))).toHaveLength(0);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Mit kündigen' }));
+    await waitFor(() => expect(window.location.pathname).toBe(`/kunden/${ALPHA}`));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sentBodies(server)).toEqual([
+      expect.objectContaining({
+        expected_version_no: 3,
+        cancel_later: true,
+        terms: expect.objectContaining({ valid_from: NEW_DAY, status: 'cancelled' }),
+      }),
+    ]);
+  });
+
+  it.each<[string, () => void]>([
+    [
+      'the button',
+      () => fireEvent.click(screen.getByRole('button', { name: 'Zurück zum Formular' })),
+    ],
+    ['escape', () => fireEvent.keyDown(document, { key: 'Escape' })],
+  ])('sends nothing and keeps the input when leaving the question by %s', async (_way, back) => {
+    const server = await cancelForm();
+    await screen.findByText(/^Vorausgefüllt mit der am 01.01.2027 geltenden Fassung/);
+    submitButton().focus();
+    submit();
+    await screen.findByRole('dialog', { name: QUESTION });
+    act(back);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(statusSelect().value).toBe('cancelled');
+    expect(document.activeElement).toBe(submitButton());
+    expect(server.to('POST', contractPath(ALPHA))).toHaveLength(0);
+  });
+
+  it('does not ask when nothing living begins later', async () => {
+    const server = await cancelForm({
+      versions: [
+        version(4, 'upcoming', { valid_from: '2027-03-01', status: 'cancelled' }),
+        version(3, 'superseded', { valid_from: '2027-03-01' }),
+        ...LATER,
+      ],
+      post: created(ALPHA, 5),
+    });
+    await screen.findByText(/^Vorausgefüllt mit der am 01.01.2027 geltenden Fassung/);
+    submit();
+    await waitFor(() => expect(server.to('POST', contractPath(ALPHA))).toHaveLength(1));
+    expect(sentBodies(server)[0]).not.toHaveProperty('cancel_later');
+  });
+
+  it('does not ask for any other status', async () => {
+    const server = await cancelForm({ post: created(ALPHA, 4) });
+    await screen.findByText(/^Vorausgefüllt mit der am 01.01.2027 geltenden Fassung/);
+    fireEvent.change(statusSelect(), { target: { value: 'paused' } });
+    submit();
+    await waitFor(() => expect(server.to('POST', contractPath(ALPHA))).toHaveLength(1));
+  });
+
+  it('says that nothing was created when the server still refuses', async () => {
+    await cancelForm({ post: refusal(409, 'later_versions') });
+    await screen.findByText(/^Vorausgefüllt mit der am 01.01.2027 geltenden Fassung/);
+    submit();
+    fireEvent.click(await screen.findByRole('button', { name: 'Mit kündigen' }));
+    expect(await screen.findByText(REJECTED)).toBeTruthy();
+  });
+});
+
+// Nach einem unklaren Ausgang ist die Ablehnung meist die Folge der eigenen, schon angelegten Fassung.
+describe('a refusal after an unclear outcome', () => {
+  const PROBABLY = 'Vermutlich schon angelegt.';
+  const PROBABLY_TEXT =
+    'Beim vorigen Versuch blieb offen, ob es geklappt hat. Inzwischen gibt es eine neuere Fassung. Bitte im Verlauf nachsehen, bevor du sie noch einmal anlegst.';
+
+  it('says that the version was probably created, not that it was not', async () => {
+    const server = await openForm({ post: 'network-error' });
+    const said = recordLiveEntries();
+    submit();
+    await screen.findByText(UNCLEAR);
+    server.posts.set(contractPath(ALPHA), refusal(409, 'version_conflict'));
+    submit();
+    expect(await screen.findByText(PROBABLY)).toBeTruthy();
+    expect(screen.getByText(PROBABLY_TEXT)).toBeTruthy();
+    expect(screen.queryByText(CONFLICT)).toBeNull();
+    expect(screen.queryByText(CONFLICT_TEXT)).toBeNull();
+    expect(said()).toContainEqual({ text: `${PROBABLY} ${PROBABLY_TEXT}`, alert: true });
+  });
+
+  it('stays unclear when the server refuses the input itself', async () => {
+    const server = await openForm({ post: 'network-error' });
+    submit();
+    await screen.findByText(UNCLEAR);
+    server.posts.set(contractPath(ALPHA), refusal(400, 'bad_request'));
+    submit();
+    await waitFor(() => expect(server.to('POST', contractPath(ALPHA))).toHaveLength(2));
+    await waitFor(() => expect(submitButton().getAttribute('aria-disabled')).toBeNull());
+    expect(screen.getByText(UNCLEAR)).toBeTruthy();
+    expect(screen.queryByText(REJECTED)).toBeNull();
+  });
+
+  it('says the same when the answer comes after leaving the form', async () => {
+    const open = deferred();
+    const server = await openForm({ post: 'network-error' });
+    submit();
+    await screen.findByText(UNCLEAR);
+    server.posts.set(contractPath(ALPHA), open);
+    submit();
+    act(() => navigate('/kunden'));
+    await act(async () => open.resolve(refusal(409, 'version_conflict')));
+    expect(await screen.findByText(`Vertrag: ${PROBABLY}`)).toBeTruthy();
+  });
+});
+
 describe('two customers', () => {
   it('never fills the form with the values of the customer before', async () => {
     const later = deferred();

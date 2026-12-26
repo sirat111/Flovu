@@ -286,14 +286,11 @@ function NameListSheet<T extends NameListEntry>(props: NameListSheetProps<T>) {
   );
 }
 
-// Zwei Stellen für Getipptes: das Umbenennen einer Zeile (`renamed`) und der neue Name darunter (`added`). Während
-// gespeichert wird, zählt beides nicht als ungespeichert.
+// Zwei Stellen für Getipptes: das Umbenennen einer Zeile (`renamed`) und der neue Name darunter (`added`).
 function changedNames(
   rename: Rename | null,
   newName: string,
-  saving: boolean,
 ): { readonly renamed: boolean; readonly added: boolean } {
-  if (saving) return { renamed: false, added: false };
   return { renamed: rename !== null && rename.name !== rename.was, added: newName !== '' };
 }
 
@@ -390,11 +387,12 @@ function NameListSheetBody<T extends NameListEntry>({
       focusSoon(`cat-remove-${ask}`);
     }
   };
-  const changed = changedNames(rename, newName, saving);
+  const changed = changedNames(rename, newName);
   const unsaved = useUnsavedGuard({
     dirty: changed.added,
+    saving,
     onClose,
-    step: { open: (rename ?? ask) !== null, dirty: changed.renamed, cancel: cancelForm },
+    step: { open: (rename ?? ask) !== null, dirty: changed.renamed, saving, cancel: cancelForm },
   });
 
   const locked = why ?? (saving ? BUSY_WHY : null);
@@ -691,7 +689,7 @@ function NameListSheetBody<T extends NameListEntry>({
                 focusKey="cat-rename-cancel"
                 counts={guard.counts}
                 onBlocked={onBlocked}
-                onPress={() => unsaved.leave(changed.renamed, cancelForm)}
+                onPress={() => unsaved.leave(changed.renamed && !saving, cancelForm)}
               />
             </div>
           </div>
@@ -796,7 +794,7 @@ function NameListSheetBody<T extends NameListEntry>({
             entry,
             rename !== null || ask !== null ? text.formOpenWhy : null,
             guard.counts,
-            (run) => unsaved.leave(changed.added, run),
+            (run) => unsaved.leave(changed.added && !saving, run),
           )}
         </div>
       </li>

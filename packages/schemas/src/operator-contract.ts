@@ -108,17 +108,20 @@ export const OperatorContractResponseSchema = z
 export type OperatorContractResponse = z.infer<typeof OperatorContractResponseSchema>;
 
 // `POST`: `tenant_id` ist der geladene Kunde und muss zum Pfad passen, `expected_version_no` die zuletzt gesehene
-// Nummer, `null` vor der ersten Fassung.
+// Nummer, `null` vor der ersten Fassung. `cancel_later` gibt es nur bei einer Kündigung: Fassungen, die danach beginnen,
+// werden mit gekündigt. Ohne diese Angabe lehnt der Server die Kündigung ab, solange es solche gibt.
 export const OperatorAppendContractBodySchema = z
   .object({
     tenant_id: z.uuid(),
     expected_version_no: ContractVersionNoSchema.nullable(),
     terms: ContractTermsSchema,
+    cancel_later: z.literal(true).optional(),
   })
-  .strict();
+  .strict()
+  .refine((body) => body.cancel_later === undefined || body.terms.status === 'cancelled');
 export type OperatorAppendContractBody = z.infer<typeof OperatorAppendContractBodySchema>;
 
-// Antwort auf das Anfügen: die neue Nummer, nie ein Inhalt.
+// Antwort auf das Anfügen: die neue Nummer, nie ein Inhalt. Wurden spätere Fassungen mit gekündigt, die letzte der neuen.
 export const OperatorContractAppendedResponseSchema = z
   .object({ tenant_id: z.uuid(), version_no: ContractVersionNoSchema })
   .strict();
@@ -127,11 +130,13 @@ export type OperatorContractAppendedResponse = z.infer<
 >;
 
 // Gründe, aus denen der Server eine neue Fassung ablehnt: ungültige Anfrage, ein anderer als der geladene Kunde, eine
-// veraltete Nummer. Ein unbekannter Kunde ist 404 wie jeder unbekannte Weg. Kein Grund nennt ein Feld oder einen Betrag.
+// veraltete Nummer, eine Kündigung, nach der noch eine nicht gekündigte Fassung beginnt. Ein unbekannter Kunde ist 404
+// wie jeder unbekannte Weg. Kein Grund nennt ein Feld oder einen Betrag.
 export const OPERATOR_CONTRACT_ERRORS = [
   'bad_request',
   'customer_mismatch',
   'version_conflict',
+  'later_versions',
 ] as const;
 export const OperatorContractErrorSchema = z
   .object({ error: z.enum(OPERATOR_CONTRACT_ERRORS) })

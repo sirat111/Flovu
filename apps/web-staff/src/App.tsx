@@ -93,7 +93,7 @@ import {
   writeDocumentCookie,
   type CookieWriter,
   type LeaveTo,
-  type OperatorAccessPorts,
+  type OuterAccessPorts,
   type AccessEndTimer,
 } from './operator/use-operator-access';
 import type { AccessEnding } from './operator/AccessBanner';
@@ -254,7 +254,13 @@ function reducer(state: State, action: Action): State {
     case 'operator_start':
       return { screen: 'operator', session: action.session, area: action.area, ending: 'idle' };
     case 'show_access_page':
-      return { screen: 'access_page', page: action.page, returnTo: action.returnTo ?? null };
+      return {
+        screen: 'access_page',
+        page: action.page,
+        returnTo: action.returnTo ?? null,
+        returning: action.returning ?? false,
+        inputDiscarded: action.inputDiscarded ?? false,
+      };
     default:
       break;
   }
@@ -649,7 +655,7 @@ const defaultInvitationsApi = createInvitationsApi(fetch, DEFAULT_TIMEOUT_MS, de
 const defaultStaffAccessApi = createStaffAccessApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 
 // Was der Betreiber-Zugriff außerhalb der Anzeige braucht; ohne Angabe die Standard-Wege.
-function accessPortsOf(props: AppProps): OperatorAccessPorts {
+function accessPortsOf(props: AppProps): OuterAccessPorts {
   return {
     staffAccess: props.staffAccessApi ?? defaultStaffAccessApi,
     auth: props.api ?? defaultApi,
@@ -805,7 +811,7 @@ function AppScreens({
   snapshotNotDeleted,
   ...ownerApis
 }: AppProps & {
-  readonly accessPorts: OperatorAccessPorts;
+  readonly accessPorts: OuterAccessPorts;
   readonly drafts: DraftsStore;
   readonly connection: ConnectionStatus;
   readonly outageMarks: OutageMarks;
@@ -1527,6 +1533,7 @@ function AppScreens({
           session={state.session}
           area={state.area}
           ending={state.ending}
+          endsSoon={access.endsSoon}
           returnsAfterEnd={access.returnsAfterEnd && !hasPendingSubmission(drafts.state)}
           onEnd={access.endAccess}
           onToOwner={access.toOwner}

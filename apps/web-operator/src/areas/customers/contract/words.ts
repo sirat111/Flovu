@@ -1,5 +1,6 @@
 import type { ContractStatus, ContractVersion } from '@fluvo/schemas/operator-contract';
 import type { OperatorCustomer } from '@fluvo/schemas/operator-customers';
+import type { Question } from '../../../leave-question';
 import { formatDay, NET } from '../../price-list/words';
 
 // Wortlaut des Vertrags je Kunde, aus dem bestätigten Entwurf `prototyp/betreiber-vertrag`. Status und Zustand stehen
@@ -21,6 +22,38 @@ export const STATUS_HINTS: Readonly<Record<ContractStatus, string>> = {
   paused: 'Der Vertrag ruht ab diesem Tag.',
   cancelled: 'Ab diesem Tag besteht kein Vertrag mehr.',
 };
+
+// „ab 01.02.2027 (pausiert) und ab 01.03.2027 (aktiv)“
+function daysWithStatus(versions: readonly ContractVersion[]): string {
+  const days = versions.map(
+    ({ terms }) => `ab ${formatDay(terms.valid_from)} (${STATUS_WORDS[terms.status]})`,
+  );
+  const last = days.pop() ?? '';
+  return days.length === 0 ? last : `${days.join(', ')} und ${last}`;
+}
+
+// Hinweis am Datum einer Kündigung, nach der noch nicht gekündigte Fassungen beginnen (`later`, mindestens eine).
+export function laterCancelHint(later: readonly ContractVersion[]): string {
+  return later.length === 1
+    ? `Danach gilt noch die Fassung ${daysWithStatus(later)}. Sie muss mit gekündigt werden; das wird vor dem Anlegen gefragt.`
+    : `Danach gelten noch die Fassungen ${daysWithStatus(later)}. Sie müssen mit gekündigt werden; das wird vor dem Anlegen gefragt.`;
+}
+
+// Die Frage dazu vor dem Anlegen.
+export function cancelLaterQuestion(later: readonly ContractVersion[]): Question {
+  const one = later.length === 1;
+  return {
+    title: one
+      ? 'Auch die spätere Fassung kündigen?'
+      : `Auch die ${later.length} späteren Fassungen kündigen?`,
+    text: one
+      ? `Nach der Kündigung gilt noch die Fassung ${daysWithStatus(later)}. Bliebe sie, gälte der Vertrag ab dann wieder.`
+      : `Nach der Kündigung gelten noch die Fassungen ${daysWithStatus(later)}. Blieben sie, gälte der Vertrag dann wieder.`,
+    go: 'Mit kündigen',
+    back: 'Zurück zum Formular',
+    primary: 'go',
+  };
+}
 
 // Überschrift einer einzelnen Fassung nach ihrem Zustand am heutigen Tag.
 export const STATE_TITLES: Readonly<Record<ContractVersion['state'], string>> = {

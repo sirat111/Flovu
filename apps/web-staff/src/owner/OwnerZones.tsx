@@ -530,7 +530,8 @@ function OwnerZonesPage({
 
   const unsaved = useUnsavedGuard({
     open: sheetOpen,
-    dirty: !busy && sheet !== null && isChanged(sheet),
+    dirty: sheet !== null && isChanged(sheet),
+    saving: busy,
     onClose: closeSheet,
     // „Zone entfernen?“ führt zurück ins Formular; die Eingaben bleiben.
     step: {

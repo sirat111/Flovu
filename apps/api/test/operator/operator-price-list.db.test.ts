@@ -6,6 +6,7 @@ import { totpCodeAt, totpStepAt } from '@fluvo/core/operator-auth';
 import {
   appendPriceListVersion,
   findPriceListVersionOn,
+  latestPriceListVersionId,
   listPriceListVersions,
   type OperatorTx,
   sql,
@@ -14,6 +15,7 @@ import {
 import {
   CreatePriceListVersionResponseSchema,
   OperatorPriceListOnDateResponseSchema,
+  type OperatorPriceListResponse,
   OperatorPriceListResponseSchema,
   type PriceListTerms,
   type PriceListVersion,
@@ -137,13 +139,26 @@ function post(
   });
 }
 
+async function latestId(h: Harness): Promise<string | null> {
+  return (await listed(h)).latest_version_id;
+}
+
+// Eine neue Fassung auf dem gerade geltenden Stand; `terms` darf für die Ablehnungen auch Unsinn sein.
+async function create(
+  h: Harness,
+  wanted: unknown,
+  options: Parameters<typeof post>[2] = {},
+): Promise<LightMyRequestResponse> {
+  return post(h, { expected_version_id: await latestId(h), terms: wanted }, options);
+}
+
 async function created(h: Harness, wanted: PriceListTerms): Promise<PriceListVersion> {
-  const res = await post(h, wanted);
+  const res = await create(h, wanted);
   expect(res.statusCode).toBe(201);
   return CreatePriceListVersionResponseSchema.parse(res.json()).version;
 }
 
-async function listed(h: Harness): Promise<{ today: string; versions: PriceListVersion[] }> {
+async function listed(h: Harness): Promise<OperatorPriceListResponse> {
   const res = await get(h, '');
   expect(res.statusCode).toBe(200);
   return OperatorPriceListResponseSchema.parse(res.json());
@@ -194,7 +209,7 @@ describe('operator price list ways', () => {
         await get(h, '', { cookie }),
         await get(h, `/effective?on=${TODAY}`, { cookie }),
         await get(h, '/effective?on=unsinn', { cookie }),
-        await post(h, terms(TODAY), { cookie }),
+        await create(h, terms(TODAY), { cookie }),
         await post(h, { unsinn: true }, { cookie }),
       ];
       for (const res of answers) {
@@ -209,7 +224,7 @@ describe('operator price list ways', () => {
       ['no origin', null],
     ])('by the origin: 403 for a new version with %s, even with a session', async (_l, origin) => {
       const before = await rowCounts();
-      const res = await post(h, terms(TODAY), { origin });
+      const res = await create(h, terms(TODAY), { origin });
       expect(res.statusCode).toBe(403);
       expect(res.json()).toEqual({ error: 'forbidden_origin' });
       expect(await rowCounts()).toEqual(before);
@@ -221,7 +236,7 @@ describe('operator price list ways', () => {
       for (const res of [
         await get(h, '', { host }),
         await get(h, `/effective?on=${TODAY}`, { host }),
-        await post(h, terms(TODAY), { host }),
+        await create(h, terms(TODAY), { host }),
       ]) {
         expect(res.statusCode).toBe(404);
       }
@@ -250,7 +265,7 @@ describe('operator price list ways', () => {
   describe('a new version', () => {
     it('is answered with 201 and everything the operator entered', async () => {
       const wanted = terms(TOMORROW);
-      const res = await post(h, wanted);
+      const res = await create(h, wanted);
       expect(res.statusCode).toBe(201);
       expect(res.headers['cache-control']).toBe('no-store');
       const { version } = CreatePriceListVersionResponseSchema.parse(res.json());
@@ -316,14 +331,60 @@ describe('operator price list ways', () => {
       ['a date as number', changed({ valid_from: 20991231 })],
       ['an invalid date in the past', changed({ valid_from: '0000-01-01' })],
       ['a list', [terms(TODAY)]],
-      ['an empty body', ''],
-      ['null', 'null'],
+      ['null', null],
     ])('with %s is refused without the input and without a trace', async (_label, body) => {
       const before = await rowCounts();
-      const res = await post(h, body);
+      const res = await create(h, body);
       expect(res.statusCode).toBe(400);
       expect(res.json()).toEqual(BAD_REQUEST);
       expect(await rowCounts()).toEqual(before);
+    });
+
+    // Ohne den gesehenen Stand weiß der Server nicht, ob die Eingabe eine fremde Änderung zurücknimmt.
+    it.each<[string, (latest: string | null) => unknown]>([
+      ['the terms alone', () => terms(TODAY)],
+      ['no expected version', () => ({ terms: terms(TODAY) })],
+      [
+        'an expected version that is no id',
+        () => ({ expected_version_id: '1', terms: terms(TODAY) }),
+      ],
+      [
+        'an additional field',
+        (latest) => ({
+          expected_version_id: latest,
+          terms: terms(TODAY),
+          account_id: randomUUID(),
+        }),
+      ],
+      ['a list', (latest) => [{ expected_version_id: latest, terms: terms(TODAY) }]],
+      ['an empty body', () => ''],
+      ['null', () => 'null'],
+    ])('with %s as the body is refused without a trace', async (_label, body) => {
+      const payload = body(await latestId(h));
+      const before = await rowCounts();
+      const res = await post(h, payload);
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toEqual(BAD_REQUEST);
+      expect(await rowCounts()).toEqual(before);
+    });
+
+    // Zwei Fenster, beide auf demselben Stand geöffnet.
+    it('answers 409 to the second window, which would take back the change of the first', async () => {
+      const seen = await latestId(h);
+      const cheaper = terms(TOMORROW, { setup_fee_cents: 1010 });
+      const first = await post(h, { expected_version_id: seen, terms: cheaper });
+      expect(first.statusCode).toBe(201);
+      const { version } = CreatePriceListVersionResponseSchema.parse(first.json());
+      const before = await rowCounts();
+      for (const expected of [seen, null, randomUUID()]) {
+        const second = await post(h, { expected_version_id: expected, terms: terms(TOMORROW) });
+        expect(second.statusCode).toBe(409);
+        expect(second.json()).toEqual({ error: 'version_conflict' });
+      }
+      expect(await rowCounts()).toEqual(before);
+      const list = await listed(h);
+      expect(list.latest_version_id).toBe(version.id);
+      expect(list.versions.find((v) => v.valid_from === TOMORROW)).toEqual(version);
     });
 
     it('in broken JSON is refused without the input', async () => {
@@ -337,7 +398,7 @@ describe('operator price list ways', () => {
 
     it('cannot start yesterday', async () => {
       const before = await rowCounts();
-      const res = await post(h, terms(YESTERDAY));
+      const res = await create(h, terms(YESTERDAY));
       expect(res.statusCode).toBe(400);
       expect(res.json()).toEqual({ error: 'valid_from_in_past' });
       expect(await rowCounts()).toEqual(before);
@@ -404,8 +465,8 @@ describe('operator price list ways', () => {
     const before = h.logLines.length;
     const marked = terms(TODAY, { setup_fee_cents: 7654321, commission_rate_bp: 9753 });
     await created(h, marked);
-    await post(h, { ...marked, setup_fee_cents: 76543210 });
-    await post(h, { ...marked, valid_from: YESTERDAY });
+    await create(h, { ...marked, setup_fee_cents: 76543210 });
+    await create(h, { ...marked, valid_from: YESTERDAY });
     await get(h, '');
     await get(h, `/effective?on=${TODAY}`);
     const lines = h.logLines.slice(before);
@@ -421,7 +482,9 @@ describe('operator price list ways', () => {
   it('marks as current exactly the version the date query finds', async () => {
     await rolledBack(async (tx) => {
       for (const day of ['0050-03-01', '0050-01-01', '0050-01-01', '0050-06-01', '0050-03-01']) {
-        await appendPriceListVersion(tx, { terms: terms(day), accountId: h.accountId });
+        const expectedVersionId = await latestPriceListVersionId(tx);
+        const appended = { terms: terms(day), accountId: h.accountId, expectedVersionId };
+        expect(await appendPriceListVersion(tx, appended)).toMatchObject({ ok: true });
       }
       const versions = await listPriceListVersions(tx);
       for (const day of [
@@ -452,7 +515,7 @@ describe('the day changes at midnight in Berlin', () => {
     try {
       expect((await listed(h)).today).toBe(today);
       const dayBefore = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
-      const refused = await post(h, terms(dayBefore));
+      const refused = await create(h, terms(dayBefore));
       expect(refused.statusCode).toBe(400);
       expect(refused.json()).toEqual({ error: 'valid_from_in_past' });
       expect((await created(h, terms(today))).status).toBe('current');

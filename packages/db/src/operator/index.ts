@@ -21,7 +21,9 @@ export {
 export {
   appendPriceListVersion,
   findPriceListVersionOn,
+  latestPriceListVersionId,
   listPriceListVersions,
+  type AppendPriceListVersionResult,
   type NewPriceListVersion,
 } from './price-list.js';
 export { listTenantDirectory, type TenantDirectoryListing } from './tenant-directory.js';

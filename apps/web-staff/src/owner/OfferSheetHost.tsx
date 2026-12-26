@@ -69,8 +69,8 @@ export function OfferSheetHost(props: SheetHostProps) {
       title={titleOf(sheets)}
       describedBy={asking ? consequencesId : null}
       said={props.said}
-      // Solange gesendet wird, bleibt das Blatt offen und sagt warum.
-      changed={busyWhy === null && sheet.kind === 'form' && isChanged(sheet)}
+      changed={sheet.kind === 'form' && isChanged(sheet)}
+      saving={busyWhy !== null}
       asks={asking}
       onBack={sheets.back}
     >

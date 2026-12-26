@@ -304,9 +304,8 @@ function enteredIn(f: FormBody): string {
   }
 }
 
-// Solange gesendet wird, zählt nichts als geändert.
-function isChanged(form: Form | null, sending: boolean): boolean {
-  return form !== null && !sending && enteredIn(form) !== form.atFirst;
+function isChanged(form: Form | null): boolean {
+  return form !== null && enteredIn(form) !== form.atFirst;
 }
 
 // Das offene Formular gehört noch zu dem, mit dem gesendet wurde.
@@ -591,7 +590,8 @@ export function ChoicesSection({
 
   const cancel = useInnerForm({
     open: formOpen,
-    dirty: isChanged(form, sending),
+    dirty: isChanged(form),
+    saving: sending,
     cancel: () => {
       if (form === null) return;
       if (sending) {

@@ -101,11 +101,14 @@ export function hasPendingSubmission(state: DraftsState): boolean {
   );
 }
 
+// Eingetippt und noch nicht abgeschickt.
+export function hasOpenInput(state: DraftsState): boolean {
+  return state.drafts.some((draft) => draft.submission.kind === 'editing' && hasContent(draft));
+}
+
 function signalOf(state: DraftsState): SubmissionSignal {
   if (hasPendingSubmission(state)) return 'pending';
-  return state.drafts.some((draft) => draft.submission.kind === 'editing' && hasContent(draft))
-    ? 'open'
-    : 'none';
+  return hasOpenInput(state) ? 'open' : 'none';
 }
 
 // Zettel → Eingabe, nur Kennungen. Gilt, solange die Eingabe offen ist und etwas enthält: Eine geleerte gehört dem

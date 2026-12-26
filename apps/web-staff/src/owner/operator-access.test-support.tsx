@@ -42,7 +42,13 @@ export function LockedAccess({
 }) {
   return (
     <WriteLockProvider locked permissions={permissions} reasonOnPage>
-      <AccessBanner session={SESSION} ending="idle" returnsAfterEnd={false} onEnd={NO_END} />
+      <AccessBanner
+        session={SESSION}
+        ending="idle"
+        endsSoon={false}
+        returnsAfterEnd={false}
+        onEnd={NO_END}
+      />
       {children}
     </WriteLockProvider>
   );

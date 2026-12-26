@@ -75,7 +75,9 @@ export const PAST = version(
 export const ALL: readonly PriceListVersion[] = [UPCOMING, CURRENT, REPLACED, PAST];
 
 export function listReply(versions: readonly PriceListVersion[], today = TODAY): RawReply {
-  return rawReply(200, JSON.stringify(OperatorPriceListResponseSchema.parse({ today, versions })));
+  const latest = [...versions].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const body = { today, latest_version_id: latest?.id ?? null, versions };
+  return rawReply(200, JSON.stringify(OperatorPriceListResponseSchema.parse(body)));
 }
 
 export function effectiveReply(on: string, found: PriceListVersion | null): RawReply {

@@ -565,17 +565,17 @@ describe('hints at the day', () => {
   const versions = [v(2, 'current', TODAY, 'active'), v(1, 'past', '2026-11-03', 'setup')];
 
   it('says that a day in the past applies backwards', () => {
-    expect(dateHints('2026-10-01', TODAY, versions)).toEqual([
+    expect(dateHints('2026-10-01', TODAY, versions, 'active')).toEqual([
       'Liegt in der Vergangenheit: Die Fassung gilt rückwirkend.',
       'Gilt nur, bis die Fassung ab 03.11.2026 beginnt. Diese bleibt unverändert.',
     ]);
   });
 
   it('says that a version of the same day will be replaced', () => {
-    expect(dateHints(TODAY, TODAY, versions)).toEqual([
+    expect(dateHints(TODAY, TODAY, versions, 'active')).toEqual([
       'Ab 16.12.2026 gibt es schon eine Fassung. Die neue ersetzt sie.',
     ]);
-    expect(dateHints('2026-11-03', TODAY, versions)).toEqual([
+    expect(dateHints('2026-11-03', TODAY, versions, 'active')).toEqual([
       'Liegt in der Vergangenheit: Die Fassung gilt rückwirkend.',
       'Ab 03.11.2026 gibt es schon eine Fassung. Die neue ersetzt sie.',
       'Gilt nur, bis die Fassung ab 16.12.2026 beginnt. Diese bleibt unverändert.',
@@ -584,19 +584,39 @@ describe('hints at the day', () => {
 
   it('names the next version after the day, never a replaced one', () => {
     const ahead = [PAUSE, ...versions, v(3, 'superseded', '2027-03-01', 'active')];
-    expect(dateHints(TODAY, TODAY, ahead)).toEqual([
+    expect(dateHints(TODAY, TODAY, ahead, 'active')).toEqual([
       'Ab 16.12.2026 gibt es schon eine Fassung. Die neue ersetzt sie.',
       'Gilt nur, bis die Fassung ab 01.02.2027 beginnt. Diese bleibt unverändert.',
     ]);
-    expect(dateHints('2027-02-01', TODAY, ahead)).toEqual([
+    expect(dateHints('2027-02-01', TODAY, ahead, 'active')).toEqual([
       'Ab 01.02.2027 gibt es schon eine Fassung. Die neue ersetzt sie.',
     ]);
-    expect(dateHints('2027-02-02', TODAY, ahead)).toEqual([]);
+    expect(dateHints('2027-02-02', TODAY, ahead, 'active')).toEqual([]);
+  });
+
+  // Eine Kündigung nimmt die spätere Fassung mit; „bleibt unverändert“ widerspräche dem Hinweis am Status.
+  it('says for a cancellation that a later version has to be cancelled as well', () => {
+    expect(dateHints('2027-01-01', TODAY, [PAUSE, ...versions], 'cancelled')).toEqual([
+      'Danach gilt noch die Fassung ab 01.02.2027 (pausiert). Sie muss mit gekündigt werden; das wird vor dem Anlegen gefragt.',
+    ]);
+    const two = [v(4, 'upcoming', '2027-03-01', 'active'), PAUSE, ...versions];
+    expect(dateHints('2027-01-01', TODAY, two, 'cancelled')).toEqual([
+      'Danach gelten noch die Fassungen ab 01.02.2027 (pausiert) und ab 01.03.2027 (aktiv). Sie müssen mit gekündigt werden; das wird vor dem Anlegen gefragt.',
+    ]);
+  });
+
+  it('says nothing for a cancellation about later versions that are cancelled or replaced', () => {
+    const over = [
+      v(5, 'upcoming', '2027-02-01', 'cancelled'),
+      v(4, 'superseded', '2027-02-01', 'active'),
+      ...versions,
+    ];
+    expect(dateHints('2027-01-01', TODAY, over, 'cancelled')).toEqual([]);
   });
 
   it('says nothing about a later day without a version or a day that is none', () => {
-    expect(dateHints('2027-01-01', TODAY, versions)).toEqual([]);
-    expect(dateHints('', TODAY, versions)).toEqual([]);
+    expect(dateHints('2027-01-01', TODAY, versions, 'active')).toEqual([]);
+    expect(dateHints('', TODAY, versions, 'active')).toEqual([]);
   });
 });
 

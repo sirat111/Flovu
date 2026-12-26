@@ -179,7 +179,7 @@ export function Shell({
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const toHeading = useCallback((): void => headingRef.current?.focus(), []);
-  const { leave, asking, question } = useLeaveQuestion(toHeading);
+  const { leave, ask, asking, question } = useLeaveQuestion(toHeading);
   const { say, shout } = useVoice(speakPolitely, speakUrgently, asking);
   const { busy, failed, end } = useSignOut(onSignedOut, shout);
   const late = useLateNotes(shout, toHeading);
@@ -214,6 +214,7 @@ export function Shell({
   const hooks = useMemo<PageHooks>(
     () => ({
       leave,
+      ask,
       say,
       shout,
       sessionLost: onSessionLost ?? (() => undefined),
@@ -221,7 +222,7 @@ export function Shell({
       newAttempt: late.newAttempt,
       focusHeading: toHeading,
     }),
-    [leave, say, shout, onSessionLost, late.add, late.newAttempt, toHeading],
+    [leave, ask, say, shout, onSessionLost, late.add, late.newAttempt, toHeading],
   );
 
   // Die Hauptüberschrift ist die der Seite; nur der Leerzustand der Startseite hat keine eigene, dann trägt der

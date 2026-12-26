@@ -60,8 +60,13 @@ export const PriceListVersionSchema = StoredPriceListVersionSchema.extend({
 export type PriceListVersion = z.infer<typeof PriceListVersionSchema>;
 
 // `GET /api/operator/price-list`: spätestes „gültig ab“ zuerst, bei gleichem Datum die zuletzt angelegte zuerst.
+// `latest_version_id` ist die zuletzt angelegte, gleich ab wann sie gilt: der Stand, den ein Anfügen erwartet.
 export const OperatorPriceListResponseSchema = z
-  .object({ today: PriceListDateSchema, versions: z.array(PriceListVersionSchema) })
+  .object({
+    today: PriceListDateSchema,
+    latest_version_id: z.uuid().nullable(),
+    versions: z.array(PriceListVersionSchema),
+  })
   .strict();
 export type OperatorPriceListResponse = z.infer<typeof OperatorPriceListResponseSchema>;
 
@@ -72,8 +77,12 @@ export const OperatorPriceListOnDateResponseSchema = z
   .strict();
 export type OperatorPriceListOnDateResponse = z.infer<typeof OperatorPriceListOnDateResponseSchema>;
 
-// `POST /api/operator/price-list`. Dass „gültig ab“ nicht vor heute liegt, prüft der Server mit seiner Uhr.
-export const CreatePriceListVersionBodySchema = PriceListTermsSchema;
+// `POST /api/operator/price-list`. `expected_version_id` ist die zuletzt gesehene Fassung, `null` vor der ersten: Ein
+// zweites Fenster nähme die Änderung des ersten sonst ohne Meldung zurück. Dass „gültig ab“ nicht vor heute liegt, prüft
+// der Server mit seiner Uhr.
+export const CreatePriceListVersionBodySchema = z
+  .object({ expected_version_id: z.uuid().nullable(), terms: PriceListTermsSchema })
+  .strict();
 export type CreatePriceListVersionBody = z.infer<typeof CreatePriceListVersionBodySchema>;
 
 export const CreatePriceListVersionResponseSchema = z
@@ -81,9 +90,9 @@ export const CreatePriceListVersionResponseSchema = z
   .strict();
 export type CreatePriceListVersionResponse = z.infer<typeof CreatePriceListVersionResponseSchema>;
 
-// Die beiden Gründe einer Antwort 400.
+// Gründe einer Ablehnung: 400 für die ersten beiden, 409 für einen veralteten Stand.
 export const CreatePriceListVersionErrorSchema = z
-  .object({ error: z.enum(['bad_request', 'valid_from_in_past']) })
+  .object({ error: z.enum(['bad_request', 'valid_from_in_past', 'version_conflict']) })
   .strict();
 export type CreatePriceListVersionError = z.infer<typeof CreatePriceListVersionErrorSchema>;
 

@@ -13,23 +13,39 @@ import { flushSync } from 'react-dom';
 import { guardLeaving } from './router';
 import { hasUnsavedInput } from './unsaved-input';
 
-// Rückfrage, bevor Getipptes verschwindet. Sie gehört der Hülle: Jeder Seitenwechsel, die Zurück-Taste, „Abmelden“ und
-// „Abbrechen“ in einem Formular kommen hier vorbei. „Weiter bearbeiten“ ist die Haupthandlung; Escape, ein Klick daneben
-// und ein zweites Zurück heißen dasselbe. Die Seite bleibt darunter stehen, wie sie ist, und ist so lange `inert`.
+// Rückfrage der Hülle. Vor allem, bevor Getipptes verschwindet: Jeder Seitenwechsel, die Zurück-Taste, „Abmelden“ und
+// „Abbrechen“ in einem Formular kommen hier vorbei; dann ist „Weiter bearbeiten“ die Haupthandlung. Eine Seite kann auch
+// selbst fragen (`ask`), bevor sie etwas sendet. Escape, ein Klick daneben und ein zweites Zurück heißen immer: nichts
+// tun. Die Seite bleibt darunter stehen, wie sie ist, und ist so lange `inert`.
+
+export interface Question {
+  readonly title: string;
+  readonly text: string;
+  // Führt aus, wonach gefragt wird.
+  readonly go: string;
+  readonly back: string;
+  readonly primary: 'go' | 'back';
+}
 
 // Abmelden ist mehr als ein Seitenwechsel: Wer nach dem Klick weggeht, muss lesen, dass er noch angemeldet ist.
 type Goal = 'page' | 'sign-out';
-const WORDS = {
-  page: { text: 'Was du hier eingetragen hast, geht verloren.', discard: 'Verwerfen' },
-  'sign-out': {
-    text: 'Du bist noch angemeldet. Beim Abmelden geht verloren, was du hier eingetragen hast.',
-    discard: 'Verwerfen und abmelden',
-  },
+const DISCARD = {
+  title: 'Eingabe verwerfen?',
+  back: 'Weiter bearbeiten',
+  primary: 'back',
 } as const;
+const QUESTIONS: Readonly<Record<Goal, Question>> = {
+  page: { ...DISCARD, text: 'Was du hier eingetragen hast, geht verloren.', go: 'Verwerfen' },
+  'sign-out': {
+    ...DISCARD,
+    text: 'Du bist noch angemeldet. Beim Abmelden geht verloren, was du hier eingetragen hast.',
+    go: 'Verwerfen und abmelden',
+  },
+};
 
 interface Pending {
   readonly run: () => void;
-  readonly goal: Goal;
+  readonly question: Question;
   // Wo der Fokus stand; dorthin kehrt er zurück.
   readonly focused: HTMLElement | null;
 }
@@ -37,6 +53,8 @@ interface Pending {
 export interface LeaveQuestion {
   // Führt aus, was Getipptes verwirft; ist etwas geändert, erst nach „Verwerfen“.
   readonly leave: (changed: boolean, run: () => void, goal?: Goal) => void;
+  // Führt aus, wonach gefragt wird, sobald es bestätigt ist.
+  readonly ask: (question: Question, run: () => void) => void;
   readonly asking: boolean;
   // Neben der gesperrten Seite gezeichnet, nicht darin.
   readonly question: ReactNode;
@@ -65,10 +83,16 @@ export function useLeaveQuestion(focusHeading: () => void): LeaveQuestion {
     else focusHeading();
   }, [focusHeading]);
 
-  const leave = useCallback((changed: boolean, run: () => void, goal: Goal = 'page'): void => {
-    if (changed) setPending({ run, goal, focused: focusedElement() });
-    else run();
+  const ask = useCallback((question: Question, run: () => void): void => {
+    setPending({ run, question, focused: focusedElement() });
   }, []);
+  const leave = useCallback(
+    (changed: boolean, run: () => void, goal: Goal = 'page'): void => {
+      if (changed) ask(QUESTIONS[goal], run);
+      else run();
+    },
+    [ask],
+  );
 
   useLayoutEffect(
     () =>
@@ -82,34 +106,38 @@ export function useLeaveQuestion(focusHeading: () => void): LeaveQuestion {
     [close, leave],
   );
 
-  const discard = (): void => {
+  const confirm = (): void => {
     close();
     pending?.run();
   };
 
   return {
     leave,
+    ask,
     asking: pending !== null,
     question:
       pending === null ? null : (
-        <DiscardQuestion goal={pending.goal} onDiscard={discard} onBack={close} />
+        <QuestionSheet question={pending.question} onGo={confirm} onBack={close} />
       ),
   };
 }
 
-function DiscardQuestion({
-  goal,
-  onDiscard,
+function QuestionSheet({
+  question: { title, text, go, back, primary },
+  onGo,
   onBack,
 }: {
-  readonly goal: Goal;
-  readonly onDiscard: () => void;
+  readonly question: Question;
+  readonly onGo: () => void;
   readonly onBack: () => void;
 }) {
   const id = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const keepRef = useRef<HTMLButtonElement>(null);
-  const discardRef = useRef<HTMLButtonElement>(null);
+  const firstRef = useRef<HTMLButtonElement>(null);
+  const secondRef = useRef<HTMLButtonElement>(null);
+  const goes = { label: go, run: onGo };
+  const stays = { label: back, run: onBack };
+  const [first, second] = primary === 'go' ? [goes, stays] : [stays, goes];
 
   // Auf der Überschrift: Der Vorleser sagt die Frage an, und ein wiederholtes Enter löst nichts aus.
   useEffect(() => {
@@ -127,10 +155,10 @@ function DiscardQuestion({
   // Tab kreist zwischen den beiden Knöpfen, sonst fiele der Fokus aus der Seite.
   const keepFocusInside = (event: KeyboardEvent): void => {
     if (event.key !== 'Tab') return;
-    const onLast = document.activeElement === discardRef.current;
+    const onLast = document.activeElement === secondRef.current;
     if (event.shiftKey === onLast) return;
     event.preventDefault();
-    (event.shiftKey ? discardRef : keepRef).current?.focus();
+    (event.shiftKey ? secondRef : firstRef).current?.focus();
   };
 
   // Der zweite Klick eines Doppelklicks trifft die Frage, bevor jemand sie gelesen hat.
@@ -154,24 +182,24 @@ function DiscardQuestion({
       >
         <div className="sheet__head">
           <h2 id={`${id}-title`} ref={headingRef} tabIndex={-1}>
-            Eingabe verwerfen?
+            {title}
           </h2>
         </div>
         <p className="op-quiet" id={`${id}-text`}>
-          {WORDS[goal].text}
+          {text}
         </p>
         <div className="sheet__actions">
           <button
             type="button"
-            ref={keepRef}
+            ref={firstRef}
             className="btn btn--primary btn--big"
-            onClick={once(onBack)}
+            onClick={once(first.run)}
           >
-            Weiter bearbeiten
+            {first.label}
           </button>
           <div className="secondary">
-            <button type="button" ref={discardRef} className="btn" onClick={once(onDiscard)}>
-              {WORDS[goal].discard}
+            <button type="button" ref={secondRef} className="btn" onClick={once(second.run)}>
+              {second.label}
             </button>
           </div>
         </div>

@@ -21,6 +21,7 @@ import { keepFocusInside } from '../focus-trap';
 import { unavailableText, useOutageCause, type OutageCause } from '../connectivity/outage-cause';
 import { CloseIcon, InfoIcon, PlusIcon, TickIcon, TrashIcon } from '../icons';
 import { formatCents } from '../orders/format';
+import { SheetAccessEnd } from '../operator/SheetAccessEnd';
 import { SheetLiveNote } from '../live/SheetLiveNote';
 import { ExtrasSection, GONE_EXTRA_TEXT, surchargeFor } from './ExtrasSection';
 import { itemLabel, UNAVAILABLE_TEXT, unavailableHint } from './MenuPanel';
@@ -570,6 +571,7 @@ export function PositionSheet({
           </h2>
         </div>
         <SheetLiveNote headingRef={headingRef} />
+        <SheetAccessEnd />
         <ComboPartNote combo={combo} id={comboNoteId} />
         {/* Pflicht-Auswahl oben (ADR 0055): genau eine je Gruppe; der Aufpreis steht nur da, die Summe nennt der Server. */}
         {item.choice_groups.map((choiceGroup) => (

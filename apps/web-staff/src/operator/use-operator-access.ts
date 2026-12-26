@@ -16,10 +16,13 @@ import { pathForAccessPage, type AccessPage } from './access-path';
 import { sessionCheckOf, type SessionCheck } from './session';
 
 // Handgriffe des Betreiber-Zugriffs (ADR 0075) für die App-Hülle: Seiten zum Zugriff, „Zugriff beenden“, Wechsel
-// zwischen Annahme und Inhaber-Bereich ohne PIN, das Ergebnis der Sitzungsprüfung und das späteste Ende.
+// zwischen Annahme und Inhaber-Bereich ohne PIN, das Ergebnis der Sitzungsprüfung, das späteste Ende und die Ansage davor.
 
-// Ruft `onEnd` nach `delayMs`, liefert ein Abbrechen. Hereingereicht, damit Tests das Ende auslösen.
+// Ruft `onEnd` nach `delayMs`, liefert ein Abbrechen. Hereingereicht, damit Tests Ansage und Ende auslösen.
 export type AccessEndTimer = (delayMs: number, onEnd: () => void) => () => void;
+
+// So lange vor dem spätesten Ende sagt die App es an: genug, um eine offene Eingabe abzuschließen.
+const SOON_MS = 5 * 60_000;
 
 // Größte Wartezeit, die `setTimeout` hält; darüber riefe es sofort.
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -43,14 +46,19 @@ export const assignLocation: LeaveTo = (url) => {
   window.location.assign(url);
 };
 
-// Was der Zugriff außerhalb der Anzeige braucht: Beenden, Sitzungsabfrage, Uhr zum Ende, das Cookie des Merkers und
+// Was der Zugriff von außerhalb der App braucht: Beenden, Sitzungsabfrage, Uhr zum Ende, das Cookie des Merkers und
 // den Rückweg in den Betreiber-Bereich.
-export interface OperatorAccessPorts {
+export interface OuterAccessPorts {
   readonly staffAccess: StaffAccessApi;
   readonly auth: Pick<AuthApi, 'getSession'>;
   readonly endTimer: AccessEndTimer;
   readonly writeCookie: CookieWriter;
   readonly leaveTo: LeaveTo;
+}
+
+export interface OperatorAccessPorts extends OuterAccessPorts {
+  // Steht gerade etwas Getipptes da, das mit dem Zugriff verloren geht?
+  readonly hasOpenInput: () => boolean;
 }
 
 // Rückweg zur Seite des eigenen Restaurants im Betreiber-Bereich (ADR 0075 Punkt 2), allein aus der Sitzungsabfrage.
@@ -71,14 +79,26 @@ function returnUrlOf(url: string | undefined, tenantId: string | null): string |
 // Seite dazu steht (beendet, abgelaufen oder in diesem Fenster nicht mehr gültig), und dabei bleibt es.
 type EndPhase = 'idle' | 'ending' | 'expired_while_ending' | 'over';
 
+// Geprüfter Rückweg in den Betreiber-Bereich. `returning`: Die App geht von selbst dorthin (nach „Zugriff beenden“), und
+// die Seite sagt es; sonst steht dort nur ein Link.
+interface WayBack {
+  readonly returnTo: string | null;
+  readonly returning: boolean;
+}
+
+const NO_WAY_BACK: WayBack = { returnTo: null, returning: false };
+
+const returningTo = (url: string | null): WayBack => ({ returnTo: url, returning: url !== null });
+
 export interface OperatorAccess {
-  // `returnTo`: geprüfter Rückweg nach „Zugriff beenden“; die Seite sagt dann, dass es zurückgeht.
-  readonly showAccessPage: (page: AccessPage, returnTo?: string | null) => void;
+  readonly showAccessPage: (page: AccessPage, wayBack?: WayBack) => void;
   // Der Zugriff ist ohne „Zugriff beenden“ vorbei: Der Server kennt ihn nicht mehr (401).
   readonly accessExpired: () => void;
   readonly endAccess: () => void;
   // „Zugriff beenden“ führte jetzt zur Seite des Restaurants im Betreiber-Bereich zurück.
   readonly returnsAfterEnd: boolean;
+  // Der angezeigte Zugriff endet in höchstens fünf Minuten.
+  readonly endsSoon: boolean;
   readonly toOwner: () => void;
   readonly toAnnahme: () => void;
   readonly onAccessCheck: (session: SessionCheck) => void;
@@ -94,17 +114,33 @@ function endsInMs(state: State): number | null {
 // Stellt der Browser die Seite „Zugriff beendet“ bei „Zurück“ aus dem Betreiber-Bereich aus seinem Zwischenspeicher
 // wieder her, folgt kein Rückweg mehr: Sie steht dann wie nach einem Neuladen, ohne „Es geht zurück“ und ohne Link.
 function useNoReturnAfterRestore(state: State, dispatch: Dispatch<Action>): void {
-  const returningPage =
-    state.screen === 'access_page' && state.returnTo !== null ? state.page : null;
+  const linkedPage = state.screen === 'access_page' && state.returnTo !== null ? state.page : null;
+  const inputDiscarded = state.screen === 'access_page' && state.inputDiscarded;
   useEffect(() => {
-    if (returningPage === null) return;
+    if (linkedPage === null) return;
     const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted)
-        dispatch({ type: 'show_access_page', page: returningPage, returnTo: null });
+      if (event.persisted) dispatch({ type: 'show_access_page', page: linkedPage, inputDiscarded });
     };
     window.addEventListener('pageshow', onPageShow);
     return () => window.removeEventListener('pageshow', onPageShow);
-  }, [returningPage, dispatch]);
+  }, [linkedPage, inputDiscarded, dispatch]);
+}
+
+// Fünf Minuten vor dem spätesten Ende, je Zugriff einmal; gemessen wie das Ende, ohne den Server zu fragen: Eine Anfrage
+// zählte dort als Handlung und verlängerte den Leerlauf.
+function useEndsSoon(
+  shownKey: string | null,
+  endsIn: number | null,
+  endTimer: AccessEndTimer,
+): boolean {
+  const [reachedBy, setReachedBy] = useState<string | null>(null);
+  const waits = endsIn === null || endsIn <= SOON_MS ? null : endsIn - SOON_MS;
+  useEffect(() => {
+    if (waits === null) return;
+    return endTimer(waits, () => setReachedBy(shownKey));
+  }, [waits, shownKey, endTimer]);
+  if (shownKey === null || endsIn === null) return false;
+  return endsIn <= SOON_MS || reachedBy === shownKey;
 }
 
 // Hinein mit eigenem Eintrag samt Marke des Zugriffs, damit Zurück zwischen den Seiten des Bereichs wechselt; hinaus
@@ -152,7 +188,7 @@ export function useOperatorAccess(
   state: State,
   dispatch: Dispatch<Action>,
 ): OperatorAccess {
-  const { staffAccess, auth, endTimer, writeCookie, leaveTo } = ports;
+  const { staffAccess, auth, endTimer, writeCookie, leaveTo, hasOpenInput } = ports;
   // Beginn und Restaurant des laufenden Zugriffs; `null`, solange keiner angezeigt wird.
   const accessStartedAt = state.screen === 'operator' ? state.session.access_started_at : null;
   const accessTenant = state.screen === 'operator' ? state.session.tenant_id : null;
@@ -172,42 +208,49 @@ export function useOperatorAccess(
   const shownKey = accessStartedAt === null ? null : `${accessTenant}:${accessStartedAt}`;
   const shownRef = useRef(shownKey);
   const endPhaseRef = useRef<EndPhase>('idle');
+  // Für ein Ende, das eine späte Antwort meldet, ohne dass die Sitzungsprüfung mit jeder neuen Adresse neu entsteht.
+  const returnUrlRef = useRef(returnUrl);
   useLayoutEffect(() => {
     if (shownKey !== null && shownKey !== shownRef.current) endPhaseRef.current = 'idle';
     shownRef.current = shownKey;
+    returnUrlRef.current = returnUrl;
   });
   useAccessOfThisWindow(state);
   // Endet der Zugriff, steht seine eigene Seite da, nie die Anmeldung des Restaurants; gelöscht wird nichts, denn der
   // Zugriff hat nichts abgelegt. Die Adresse trägt die Seite, damit ein Neuladen sie wieder zeigt; den Rückweg trägt sie
-  // nicht, der bleibt im Arbeitsspeicher.
+  // nicht, der bleibt im Arbeitsspeicher. Was dabei offen war, ist mit der Seite weg; sie sagt es. Im Fenster einer Person
+  // nicht: Dort bleiben die Eingaben stehen, bis sie die Seite verlässt.
   const showAccessPage = useCallback(
-    (page: AccessPage, returnTo: string | null = null) => {
+    (page: AccessPage, wayBack: WayBack = NO_WAY_BACK) => {
+      const inputDiscarded = shownRef.current !== null && hasOpenInput();
       window.history.replaceState(null, '', pathForAccessPage(page));
-      dispatch({ type: 'show_access_page', page, returnTo });
+      dispatch({ type: 'show_access_page', page, ...wayBack, inputDiscarded });
     },
-    [dispatch],
+    [dispatch, hasOpenInput],
   );
-  // Der Zugriff ist abgelaufen: Seite zeigen und einmal aufräumen lassen (siehe unten). Mit Rückweg (nach eigenem
-  // „Zugriff beenden“) sagt die Seite schon, dass es zurückgeht; dann wartet die App nicht auf das Aufräumen, das bis
-  // zum Zeitlimit hängen kann. Sie löscht den Merker selbst (er ist kein Geheimnis), schickt das Aufräumen mit
-  // `keepalive`, damit weder der Wechsel noch ein Tipp auf den Link es abbricht, und geht sofort. Dessen Ergebnis zählt
-  // nicht: Der Server kennt den Zugriff schon nicht mehr (401), ein liegengebliebenes Zugriffs-Cookie öffnet nichts.
+  // Der Zugriff ist abgelaufen: Seite zeigen und einmal aufräumen lassen (siehe unten). Von selbst zurück geht es nur
+  // nach eigenem „Zugriff beenden“ (`destination`); sonst steht der Rückweg als Link da. Das Aufräumen geht mit
+  // `keepalive` hinaus, damit weder der Wechsel noch ein Tipp auf den Link es abbricht. Geht es von selbst zurück, wartet
+  // die App nicht darauf, denn es kann bis zum Zeitlimit hängen: Sie löscht den Merker selbst (er ist kein Geheimnis) und
+  // geht sofort. Dessen Ergebnis zählt dann nicht: Der Server kennt den Zugriff schon nicht mehr (401), ein liegengebliebenes Zugriffs-Cookie öffnet nichts.
   const expire = useCallback(
-    (returnTo: string | null) => {
+    (destination: string | null) => {
       endPhaseRef.current = 'over';
-      showAccessPage('expired', returnTo);
-      if (returnTo !== null) {
+      if (destination === null)
+        showAccessPage('expired', { returnTo: returnUrlRef.current, returning: false });
+      else {
+        showAccessPage('expired', returningTo(destination));
         clearStaffAccessMark(writeCookie);
         // Die API wirft vertragsgemäß nicht; tut sie es doch, bleibt es beim Rückweg.
         void staffAccess.endAccess({ keepalive: true }).catch(() => undefined);
-        leaveTo(returnTo);
+        leaveTo(destination);
         return;
       }
       // Läuft im Browser schon ein anderer Zugriff, gehört der Merker ihm.
       const settle = (result?: EndAccessResult) => {
         if (result?.status !== 'other_access') clearStaffAccessMark(writeCookie);
       };
-      void staffAccess.endAccess().then(settle, () => settle());
+      void staffAccess.endAccess({ keepalive: true }).then(settle, () => settle());
     },
     [staffAccess, writeCookie, showAccessPage, leaveTo],
   );
@@ -279,6 +322,7 @@ export function useOperatorAccess(
   useNoReturnAfterRestore(state, dispatch);
 
   const endsIn = endsInMs(state);
+  const endsSoon = useEndsSoon(shownKey, endsIn, endTimer);
   useEffect(() => {
     if (endsIn === null) return;
     return endTimer(endsIn, checkAtEnd);
@@ -313,7 +357,7 @@ export function useOperatorAccess(
       // Beendet oder schon vorbei: Der Server hat dabei aufgeräumt.
       if (result.status === 'ended' || result.status === 'not_active') {
         endPhaseRef.current = 'over';
-        showAccessPage(result.status === 'ended' ? 'ended' : 'expired', destination);
+        showAccessPage(result.status === 'ended' ? 'ended' : 'expired', returningTo(destination));
         if (destination !== null) leaveTo(destination);
         return;
       }
@@ -333,6 +377,7 @@ export function useOperatorAccess(
     accessExpired,
     endAccess,
     returnsAfterEnd: returnUrl !== null,
+    endsSoon,
     toOwner,
     toAnnahme,
     onAccessCheck,

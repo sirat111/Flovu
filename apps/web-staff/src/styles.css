@@ -17,6 +17,14 @@
 .access-bar {
   padding-top: var(--space-3);
 }
+/* Meldung kurz vor dem Ende des Zugriffs: oben beim Balken, der sie weiterträgt; unten steht die Leiste der Ansichten. */
+.access-end .toast {
+  top: var(--space-5);
+  bottom: auto;
+  width: max-content;
+  border-radius: var(--radius-lg);
+  pointer-events: none;
+}
 /* Läuft „Zugriff beenden“, zählt kein weiterer Tipp: im Kontrastdesign in der Systemfarbe für Gesperrtes. */
 @media (forced-colors: active) {
   .access-bar .btn[aria-busy='true'] {
@@ -491,6 +499,7 @@ body:has(.activation) {
 }
 @media (forced-colors: active) {
   .toast--undo,
+  .access-end .toast,
   .calls__done li {
     border: 1px solid CanvasText;
   }
