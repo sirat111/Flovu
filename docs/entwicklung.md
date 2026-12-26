@@ -100,12 +100,14 @@ Was sich nicht aus dem Namen ergibt:
 
 - **`pnpm lint`** enthält die Größenbremse: höchstens 20 Verzweigungen und 150 Zeilen je Funktion im Quellcode. Ältere Überschreitungen sind in `tools/lint-limits/frozen-limits.mjs` eingefroren und dürfen nur sinken; nach einer Zerlegung schreibt `node tools/lint-limits/measure.mjs` die Liste neu.
 - **`pnpm lint`** hält außerdem Tests von der Auslastung des Rechners frei (`tools/lint-limits/test-clocks.mjs`), siehe „Rot, obwohl nichts kaputt ist“.
+- **`pnpm lint`** meldet im Code auch verschluckte Fehler (`.catch(() => {})` ohne Grund als Kommentar) und Geld mit Kommazahl (`tools/lint-limits/code-rules.mjs`).
 - Werkzeuge und Hooks (`tools/`, `.claude/`, JavaScript) haben keine Typ- und keine Formatprüfung; ESLint fängt dort nur grobe Fehler wie unbekannte Namen.
+- **Neue Spalte in einer Restaurant-Tabelle:** `packages/core/test/personal-data-columns.db.test.ts` bleibt rot, bis sie in `helpers/personal-data-columns.ts` eingeordnet ist (wessen Daten, welcher Weg in Auskunft und Löschung).
 - **`pnpm check:traces`** verbietet in Code und Tests Spuren der Arbeitsweise (AP-Nummern, Fragenummern wie `F12`, Prüfrunden, Phasen, Namen). Erlaubt bleiben ADR, Qn, FA-/TU-Nummern und Migrationen. Umfang: `tools/process-traces/process-traces.mjs`.
 - **`pnpm check:migrations`** hält Umbauten der Datenbank hinzufügend (siehe „Migrationen“).
 - **`pnpm check:docs`** schlägt an, wenn eine Datei aus `tools/doc-budget/doc-budget.mjs` über ihre Wortgrenze wächst (dann kürzen, nicht die Grenze anheben), eine Nummer doppelt vergeben ist, eine AP-Datei falsch heißt oder ihr Kopf unvollständig ist oder wieder eine Paket-Tabelle in `docs/arbeitspakete/README.md` steht. Ab 90 % einer Wortgrenze warnt es nur.
 - **`pnpm check:architektur`** schlägt an, wenn `docs/architektur/ist.md` nicht mehr zum Repo passt (neuer Baustein, neue Paket-Abhängigkeit, verschobene Datei, umbenannte Funktion). `pnpm gen:architektur` schreibt den erzeugten Abschnitt neu, auch nach einem Merge-Konflikt darin; den Rest zieht der Agent `architektur-chronist` nach.
-- **`pnpm depcruise`** prüft Regel 2 aus `CLAUDE.md` (Modulgrenze).
+- **`pnpm depcruise`** hält die Grenzen zwischen den Paketen (`.dependency-cruiser.cjs`): Modulgrenze (Regel 2), Anbieter nur über ihre Anschlussstelle, `packages/schemas` ohne alles andere, Werkzeuge nicht per Pfad in Pakete. Ein neues Fremdpaket ist erst erlaubt, wenn es dort in `EXTERNAL_PACKAGES` bei seinem Paket steht.
 
 **`pnpm check:quick`** prüft in unter zwei Minuten nur, was sich gegenüber `origin/main` geändert hat, auch Uneingechecktes und gleich womit geschrieben: Typen der betroffenen Teile, Lint und Format der geänderten Dateien, die Prüfungen über das ganze Repo außer den Tests und verbotene Inhalte (Schlüssel und Schlüsselspeicher, `.env`- und Tondateien, abgeschalteter Zeilen-Schutz, fremdes Modul; in `apps/` und `packages/` auch Personendaten in Logs). Alle Funde kommen auf einmal. Er ersetzt `pnpm check` nicht.
 

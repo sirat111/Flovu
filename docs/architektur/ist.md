@@ -1,6 +1,6 @@
 # Ist-Architektur flovu
 
-Wie flovu heute gebaut ist; `pnpm check:architektur` prüft die Datei gegen das Repo. Das Ziel steht in [ziel.md](ziel.md).
+Der heutige Aufbau, geprüft von `pnpm check:architektur`. Ziel: [ziel.md](ziel.md).
 
 ## Bausteine
 
@@ -67,9 +67,16 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 - `operator-account-admin-only-from-commands`
 - `operator-client-stays-out-of-test-helpers`
 - `no-relative-import-into-other-package`
+- `external-packages-unlisted-place`
+- `external-packages-tests`
+- `provider-only-through-connection-point`
+- `providers-do-not-know-each-other`
+- `schemas-allowed-deps`
+- `tools-no-path-into-packages`
 - `no-circular`
 - `no-direct-pg`
 - `no-testing-helpers-in-src`
+- `no-test-doubles-in-src`
 
 <!-- END:erzeugt -->
 
@@ -131,7 +138,7 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 1. Inhaber-Bereich: `apps/web-staff/src/api/owner-closing.ts:createOwnerClosingApi` → `POST /api/business-days/close`.
 2. `apps/api/src/routes/business-days.ts:businessDayRoutes` lässt nur die Rolle `owner` durch und ruft in `withTenant` `packages/core/src/close-business-day.ts:closeBusinessDay`.
 3. Er lehnt einen künftigen Tag ab, nimmt den Advisory-Lock je Tenant und Geschäftstag (`packages/core/src/closing-lock.ts:closingLockKey`).
-4. Ist der Tag geschlossen, kommt der vorhandene Abschluss zurück.
+4. Ist der Tag geschlossen, kommt sein Abschluss zurück.
 5. Offene Bestellungen ergeben `day_not_closable`.
 6. Sonst schreibt er `business_day_closings` und das Ereignis `business_day.closed`.
 
@@ -142,7 +149,7 @@ Routen für Schichten und Abrechnung (`apps/api/src/routes/shifts.ts`, `apps/api
 1. Die Eingänge gibt es nur mit Retell-Schlüsseln in der Umgebung (`apps/api/src/voice-env.ts:parseVoiceEnv`, `apps/api/src/routes/voice-retell.ts:voiceRetellRoutes`).
 2. Jede Anfrage: Signatur über den rohen Body (`apps/api/src/routes/voice-retell-common.ts:readSignedBody`), dann Agent → Tenant und Rolle (`packages/db/src/voice-agent-resolver.ts:resolveVoiceAgent`).
 3. Anrufbeginn: `apps/api/src/routes/voice-retell-events.ts:receiveCallEvent` → `packages/modules/voice/src/call-log.ts:recordCallStarted`.
-4. Funktionsaufruf: `apps/api/src/routes/voice-retell-functions.ts:receiveFunctionCall` nur für die Rolle `order`, mit harter Frist, sonst übergibt die KI an einen Menschen.
+4. Funktionsaufruf: `apps/api/src/routes/voice-retell-functions.ts:receiveFunctionCall` nur für die Rolle `order`, mit Frist, sonst übergibt die KI an Menschen.
 5. `packages/modules/voice/src/handle-check-call.ts:handleFunctionCall` prüft Artikel, Adresse, Öffnung und bekannte Kunden, legt Angebot (`packages/core/src/saved-quotes.ts:saveOrderQuote`) und Bestellung an, über `packages/modules/voice/src/check-port.ts:tenantCheckPort` im Kern.
 6. Anrufende: `recordCallEndedDiscardingQuotes` verwirft die Angebote; hob der Notfall-Agent ab, ohne dass der Server ihn wählte, meldet `apps/api/src/routes/voice-retell-events.ts:reportWebhookFallback` `server.voice_webhook_fallback`.
 

@@ -39,8 +39,8 @@ export function useWakeLock(device: WakeLockDevice | null | undefined): void {
       clearTimeout(retry);
       if (active) retry = setTimeout(() => void ask(), WAKE_LOCK_RETRY_MS);
     };
-    // Schon freigegeben oder nicht mehr freizugeben: Dann ist nichts mehr zu tun.
     const letGo = (sentinel: WakeLockSentinelLike) => {
+      // Schon freigegeben oder nicht mehr freizugeben: Dann ist nichts mehr zu tun.
       sentinel.release().catch(() => undefined);
     };
     const ask = async () => {

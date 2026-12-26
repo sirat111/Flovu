@@ -8,13 +8,13 @@ import tseslint from 'typescript-eslint';
 import reactPlugin from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 import jsxA11y from 'eslint-plugin-jsx-a11y';
+import { codeRulesConfig } from './tools/lint-limits/code-rules.mjs';
 import { FROZEN_LIMITS } from './tools/lint-limits/frozen-limits.mjs';
 import { frozenOverrides, sizeLimitConfig } from './tools/lint-limits/lint-limits.mjs';
 import { testClockConfig } from './tools/lint-limits/test-clocks.mjs';
 
-// Die Oberflaechen-App apps/web-staff bringt ihre eigenen Regeln mit: React-Hooks (richtiger Umgang
-// mit Hooks) und jsx-a11y (Barrierefreiheit). Diese laufen nur auf apps/web-staff, der Rest des Repos
-// bleibt bei der gezielten TypeScript-Liste. Hinweis: eslint-plugin-react und -jsx-a11y nennen
+// Die Oberflaechen-Apps apps/web-staff und apps/web-operator bringen ihre eigenen Regeln mit: React-Hooks (richtiger
+// Umgang mit Hooks) und jsx-a11y (Barrierefreiheit). Der Rest des Repos bleibt bei der gezielten TypeScript-Liste. Hinweis: eslint-plugin-react und -jsx-a11y nennen
 // ESLint 10 noch nicht in ihrem peer-Bereich (nur bis ^9); sie laufen aber gegen das installierte
 // ESLint 10.12.0 (eine einzige ESLint-Fassung) — bei Unstimmigkeiten anhalten und berichten.
 const APP_FILES = ['apps/web-staff/**/*.{ts,tsx}', 'apps/web-operator/**/*.{ts,tsx}'];
@@ -54,6 +54,14 @@ export default defineConfig(
         'error',
         { assertionStyle: 'as', objectLiteralTypeAssertions: 'never' },
       ],
+      // Erlaubt bleibt allein `@ts-expect-error` mit Grund: Der meldet sich, sobald der Fehler weg ist.
+      '@typescript-eslint/ban-ts-comment': [
+        'error',
+        { 'ts-ignore': true, 'ts-nocheck': true, 'ts-expect-error': 'allow-with-description' },
+      ],
+      '@typescript-eslint/no-non-null-assertion': 'error',
+      // Ein leerer Block bleibt erlaubt, wenn sein Grund als Kommentar darin steht.
+      'no-empty': 'error',
     },
   },
   // Werkzeuge und Hooks sind JavaScript ohne Typpruefung: Einen vertippten Namen faende sonst niemand vor dem Lauf.
@@ -95,6 +103,8 @@ export default defineConfig(
     // Version wird dieser Pfad uebersprungen.
     settings: { react: { version: '19.3' } },
   },
+  // Verschluckte Ablehnungen und Geld mit Kommazahl, nur im Code (tools/lint-limits/code-rules.mjs).
+  codeRulesConfig(),
   // Eine Uhr je Test: keine Frist am Kindprozess, keine gemessene Dauer (tools/lint-limits/test-clocks.mjs).
   testClockConfig(),
   // Größenbremse: Verzweigung und Länge je Funktion im Quellcode, Tests ausgenommen. Dateien, die

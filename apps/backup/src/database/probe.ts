@@ -108,6 +108,7 @@ export function probeClientConfig(cfg: BackupConfig['probe'], database: string):
 
 function newClient(cfg: BackupConfig['probe'], database: string): pg.Client {
   const client = new pg.Client(probeClientConfig(cfg, database));
+  // Ohne Zuhörer beendet ein Verbindungsfehler im Leerlauf den Prozess; der nächste Aufruf scheitert dann ohnehin.
   client.on('error', () => {});
   return client;
 }
@@ -150,6 +151,7 @@ export async function connectProbe(cfg: BackupConfig['probe']): Promise<ProbeDat
   const closeCopy = async (): Promise<void> => {
     const client = copy;
     copy = undefined;
+    // Eine offen gebliebene Verbindung trennt das Entfernen der Datenbank selbst (`with (force)`), sonst das Prozessende.
     await client?.end().catch(() => {});
   };
   const dropDatabase = async (): Promise<void> => {
