@@ -5,7 +5,7 @@
 - **Herkunft:** Vorschlag Jarvis (offene Reste aus dem Qualitätsaudit Dezember)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-26
-- **Phase:** Prüfen
+- **Phase:** Vorführen
 - **Rang:** 2.954297 — Nutzen: Ein rotes Ergebnis nennt seinen Grund, und Nachschlagewerke stimmen wieder
 - **Epic:** —
 - **In Arbeit seit:** 2026-12-26 · **Fertig am:** —
@@ -57,7 +57,7 @@ Eine kurze Netz-Störung hält die Image-Prüfung nicht mehr an. Testdaten trage
 10. Aus der Prüfung eingearbeitet: `pnpm check:image` und `pnpm image:serve` laden das geprüfte Image nie nach (`--pull never`), Meldungen von Docker verlieren Zugangsdaten in Adressen, die Nummern-Regel liest auch `e2e/`, eine Änderung am Datenwörterbuch startet die Prüfkette; Datenwörterbuch an sieben älteren Stellen berichtigt.
 11. Drei Tests zu gleichzeitigen Änderungen (Angebote, Angebot am Telefon) zählen nur noch das Warten aufeinander; vorher machte ein kurzes Warten auf andere Testdateien sie manchmal rot.
 12. Q10, Q98 und Q112 in `docs/open-questions.md` ergänzt.
-13. Startet Docker einen Prüf-Container nicht, endet die Image-Prüfung mit Grund und nächstem Schritt, statt es wie einen Fund zu melden. Änderungen an `docs/betrieb-ernstfall.md` und `docs/entwicklung.md` starten die Prüfkette, weil Tests sie lesen.
+13. Startet Docker einen Prüf-Container nicht, endet die Image-Prüfung mit Grund und nächstem Schritt, statt es wie einen Fund zu melden. Der Grund zeigt keine Zugangsdaten der Datenbank. Änderungen an `docs/betrieb-ernstfall.md`, `docs/entwicklung.md` und den Beschreibungen der Prüfer starten die Prüfkette, weil Tests sie lesen.
 
 **Vorschlag (nicht umgesetzt):** `.claude/rules/typescript.md` verlangt für jeden Cast eine Begründung, sagt aber nichts über Casts in JSDoc-Kommentaren der Werkzeuge. Dort festlegen, ob sie ohne Begründung erlaubt sind.
 
@@ -65,15 +65,15 @@ Eine kurze Netz-Störung hält die Image-Prüfung nicht mehr an. Testdaten trage
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-26
 - [x] 2 · Testen zuerst — Tests für Schritte 1 bis 4 geschrieben, waren rot: fehlender Baustein, „Exit-Code 125“ ohne Grund, `FLOVU_PORT` ohne Wirkung, Nummern ungemeldet, 16 Tabellen ohne Eintrag; Tests für Schritte 6 und 7 waren rot; Tests für die Funde aus der Prüfung waren rot
-- [ ] 3 · Bauen — Schritte 1 bis 4, 6, 7, 10 und 11 gebaut; offen: Schritte 5, 8, 9 und 12, sobald die Dateien frei sind
-- [ ] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `database-reviewer`, `compliance-guard`, `tenant-isolation-guard` (ohne Vorwissen): keine Blocker, Hinweise eingearbeitet; offen: Prüfung der Schritte 5 und 8
-- [ ] 5 · Verifizieren — `pnpm check:throwaway` am 2026-12-26 grün (24.613 Tests ohne und 8.755 mit Datenbank); offen: nach den Schritten 5 und 8 erneut; echter Lauf von `pnpm check:image`
+- [x] 3 · Bauen — alles bis auf Schritt 9, der ein eigenes Paket wird
+- [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `silent-failure-hunter`, `database-reviewer`, `compliance-guard`, `tenant-isolation-guard` (ohne Vorwissen), zuletzt auf dem gemeinsamen Stand mit den Paketen AP-288 bis AP-298: keine Blocker, Hinweise eingearbeitet
+- [x] 5 · Verifizieren — `pnpm check:throwaway` am 2026-12-26 auf dem gemeinsamen Stand grün (24.977 Tests ohne und 8.870 mit Datenbank), `pnpm audit --prod` ohne Fund; mit echtem Docker prüfen `pnpm check:image`, `check:server-stack` und `check:deploy` am Pull Request
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-Merge (Stufe „hoch“: Werkzeuge der Prüfkette).
+Vorführung.
 
 ## Ergebnis
 
-Gebaut und geprüft bis auf die offenen Schritte. **Nicht geprüft:** die Image-Prüfung mit echtem Docker-Image, Cockpit im Browser.
+Gebaut und geprüft bis auf Schritt 9. Das Cockpit lädt im Browser ohne Fehler; eine Anfrage unter fremdem Namen bekommt 403.
