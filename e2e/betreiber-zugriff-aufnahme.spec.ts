@@ -130,7 +130,8 @@ const dish = (number: string, name: string, size?: string): RegExp =>
 
 async function toCustomerStep(page: Page): Promise<void> {
   const next = ticket(page).getByRole('button', { name: /^Weiter: Kunde/ });
-  if ((await next.count()) > 0) await next.click();
+  // Taste statt Tipp: „Bestellung anlegen“ folgt sofort (Tipp-Schutz).
+  if ((await next.count()) > 0) await next.press('Enter');
   await expect(page.getByRole('textbox', { name: /^Name/ })).toBeVisible();
 }
 

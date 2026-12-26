@@ -109,7 +109,8 @@ async function addFunghiAndWaitForSum(page: Page): Promise<void> {
 
 async function toCustomerStep(page: Page): Promise<void> {
   const next = page.getByRole('button', { name: /^Weiter: Kunde$/ });
-  if ((await next.count()) > 0) await next.click();
+  // Taste statt Tipp: „Bestellung anlegen“ folgt sofort (Tipp-Schutz).
+  if ((await next.count()) > 0) await next.press('Enter');
   await expect(page.getByRole('heading', { name: 'Kunde' })).toBeVisible();
 }
 
@@ -411,7 +412,8 @@ test.describe('Annahme · mehrere offene Eingaben · Fokus und Darstellung', () 
     await expect(page.getByRole('banner').getByText('3/3')).toBeVisible();
 
     for (const label of [/^Abholung · ungeklärt/, /^Mitnehmen · 1 Artikel/]) {
-      await draftButton(page, label).click();
+      // Als Bedienhilfe: Zwei Tipps so kurz nacheinander gälten als Doppeltipp, sobald die Leiste nachscrollt.
+      await draftButton(page, label).dispatchEvent('click');
       // Der Umschalter scrollt (je nach Einstellung weich) nach: warten, bis der gedrückte ganz drin ist.
       await expect.poll(() => pressedInsideScroller(page)).toBe(true);
     }

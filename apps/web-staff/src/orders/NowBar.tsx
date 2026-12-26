@@ -231,6 +231,7 @@ function AcknowledgeButton({
     <button
       type="button"
       className={lit ? 'btn btn--big btn--attention btn--ringing' : 'btn btn--big btn--attention'}
+      data-tap-moves=""
       aria-busy={busy || undefined}
       aria-disabled={lock.locked || undefined}
       aria-describedby={blockedReasonIdOf(lock)}

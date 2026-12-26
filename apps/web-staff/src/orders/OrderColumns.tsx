@@ -441,6 +441,7 @@ function OrderRow({
             type="button"
             className="btn btn--attention"
             data-ack-id={order.id}
+            data-tap-moves=""
             aria-busy={busy || undefined}
             aria-disabled={disabled}
             aria-describedby={describedBy}

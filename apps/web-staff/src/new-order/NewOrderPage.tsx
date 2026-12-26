@@ -23,6 +23,7 @@ import type { PrintingStatusApi } from '../api/printing';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { OutageCauseProvider } from '../connectivity/outage-cause';
 import { INVISIBLE_CHAR_TEXT } from '../orders/format';
+import { useTapPause } from '../use-tap-pause';
 import type { MenuState } from './MenuPanel';
 import { LIMIT_TEXT } from './limit-text';
 import { usePositionSheet } from './use-position-sheet';
@@ -347,6 +348,8 @@ export function NewOrderPage({ headingRef, now = Date.now, ...props }: NewOrderP
     if (menuRef.current.state.kind === 'failed') menuRef.current.retryQuietly();
     if (placesRef.current.state.kind === 'failed') placesRef.current.retry();
   }, [offline]);
+  // Hier und nicht in der Eingabe: Die hängt beim Wechsel neu ein und kennt den Tipp davor nicht.
+  useTapPause(props.draft.id);
   return (
     <>
       <h1 ref={headingRef ?? ownHeadingRef} tabIndex={-1} className="visually-hidden">
@@ -713,6 +716,8 @@ function DraftPage({
   const choiceBlock = choiceBlockText(draft.lines, (line) => entries.get(line.variantId)?.item);
   // Ein abgeschickter Entwurf steht immer im Schritt „Kunde“: dort stehen Hinweis und „Erneut versuchen“.
   const step: DraftStep = submission.kind === 'editing' ? draft.step : 'customer';
+  // Unter „Weiter“ und unter den Knöpfen der Blätter liegt je nach Breite „Bestellung anlegen“.
+  useTapPause([step, sheetOpen, submission.kind].join());
   // Bei Lieferung umfasst Schritt 2 auch Adresse und Ort.
   const delivery = draft.orderType === 'delivery';
 

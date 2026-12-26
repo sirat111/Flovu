@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fingerTap, holdPageClock } from '../../test/finger-tap';
 import { historySettled } from '../../test/history-settle';
 import { heldOrderPages } from '../../test/late-pages-double';
 import {
@@ -58,6 +59,7 @@ const NOTHING_CHANGED = 'Noch nichts geändert.';
 // Der Abbau nimmt den Verlaufseintrag der Ansicht zurück; das wird hier abgewartet, und die Adresse trägt
 // danach keine Bestellung mehr, die der nächste Test sonst gleich öffnete.
 afterEach(async () => {
+  vi.restoreAllMocks();
   cleanup();
   await historySettled();
   window.history.replaceState(null, '', '/');
@@ -483,6 +485,24 @@ function renderView(apis: Apis, props: Partial<OrdersViewProps> = {}) {
   );
 }
 
+function Overview({ apis, revision }: { readonly apis: Apis; readonly revision: string }) {
+  return (
+    <OrdersView
+      api={apis.api}
+      timezone="Europe/Berlin"
+      businessDay="2026-10-06"
+      onSessionExpired={() => undefined}
+      ordersRevision={revision}
+      amend={{
+        orders: apis.orders,
+        ordering: apis.ordering,
+        previewDelayMs: 0,
+        searchDelayMs: 0,
+      }}
+    />
+  );
+}
+
 async function openDetail(): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole('button', { name: `Bestellung ${NUMBER} öffnen` }));
   const dialog = await screen.findByRole('dialog', { name: `Bestellung ${NUMBER}` });
@@ -512,6 +532,46 @@ async function changeAndWaitForTotal(page: HTMLElement): Promise<void> {
   fireEvent.click(moreOf(page));
   await within(page).findByText(SERVER_TOTAL_TEXT);
 }
+
+// Die Übersicht darunter lädt nach, während jemand ändert; das darf ihm keinen Tipp nehmen.
+describe('Schnelle Tipps auf „Eins mehr“, während eine Bestellung eintrifft', () => {
+  it('zählen alle', async () => {
+    const setClock = holdPageClock();
+    const apis = makeApis();
+    const waiting: OpenOrderListItem = {
+      ...listItem(),
+      id: ID.replace(/713$/, '714'),
+      order_number: '0415',
+      channel: 'voice',
+      acknowledged: false,
+    };
+    const list = await apis.api.listOrders('open');
+    if (list.status !== 'ok' || list.view !== 'open') throw new Error('keine offene Liste');
+    const lists = [list, { ...list, list: { ...list.list, orders: [listItem(), waiting] } }];
+    const api: OrdersApi = {
+      ...apis.api,
+      listOrders: async (view) =>
+        view === 'open' ? (lists.shift() ?? list) : apis.api.listOrders(view),
+    };
+    const { rerender } = render(<Overview apis={{ ...apis, api }} revision="1" />);
+    const page = await openAmend();
+    const HERE = { x: 900, y: 300 };
+    const quantity = () =>
+      within(within(page).getByRole('group', { name: /^Menge / })).getByText(/^\d+$/).textContent;
+    const before = Number(quantity());
+
+    setClock(1000);
+    fingerTap(moreOf(page), { detail: 1, ...HERE, atMs: 1000 });
+    setClock(1100);
+    rerender(<Overview apis={{ ...apis, api }} revision="2" />);
+    await waitFor(() => expect(lists).toEqual([]));
+    await screen.findAllByText(/0415/);
+    for (const atMs of [1250, 1400, 1550]) {
+      fingerTap(moreOf(page), { detail: 1, ...HERE, atMs });
+    }
+    expect(quantity()).toBe(String(before + 4));
+  });
+});
 
 // Die Ansicht gehört nicht zum Start der App und kommt gleich danach.
 describe('before the page of „Ändern“ has arrived', () => {
