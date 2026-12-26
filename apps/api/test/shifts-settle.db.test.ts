@@ -13,7 +13,7 @@ import { buildOpenShift } from './helpers/state-fixture.js';
 
 // Route stillgelegt nach ADR 0033: fluvo kassiert im Piloten nicht. Der Kern-Befehl
 // settleShift bleibt durch packages/core/test/settle-shift.db.test.ts gedeckt. Reaktivierung = Route in
-// apps/api/src/app.ts wieder registrieren und das `.skip` hier entfernen.
+// apps/api/src/api-routes.ts wieder registrieren und das `.skip` hier entfernen.
 describe.skip('POST /shifts/:id/settle — settleShift behind the session', () => {
   let migrator: DbClient;
 
