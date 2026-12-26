@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql, withTenant, type Tx } from '@fluvo/db';
 import { readReprintStates } from '@fluvo/module-printing';
-import { closeQuietly, connectMigrator, runAsTenant, type DbClient } from '@fluvo/db/testing';
+import {
+  appendOrderItemCopy,
+  closeQuietly,
+  connectMigrator,
+  runAsTenant,
+  type DbClient,
+} from '@fluvo/db/testing';
 import { amendAddress } from './helpers/changed-bon-fixture.js';
 import {
   NOW,
@@ -198,13 +204,7 @@ describe('GET /api/orders marks orders with an open reprint notice', () => {
     const orderId = await printedOrder(f, 'delivery');
     await amendAddress(f.restaurant, orderId, LATER);
     // Die Spalte erlaubt jedes JSON; der Kern verlangt ein Array und bricht beim Lesen der Positionen laut ab.
-    await runAsTenant(migrator, f.tenantId, async () => {
-      await migrator.query(
-        `update order_items set options_snapshot = '{}'::jsonb
-          where tenant_id = $1 and order_id = $2`,
-        [f.tenantId, orderId],
-      );
-    });
+    await appendOrderItemCopy(migrator, f.tenantId, orderId, { optionsSnapshot: {} });
 
     for (const view of ['open', 'day'] as const) {
       expect(flagOf(await rows(f, view), orderId)).toBe(true);

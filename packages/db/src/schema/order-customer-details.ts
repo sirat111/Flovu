@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { check, foreignKey, index, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { customers } from './customers.js';
 import { orders } from './orders.js';
 import { tenants } from './tenants.js';
@@ -16,7 +16,7 @@ export const orderCustomerDetails = pgTable(
     contactName: text('contact_name'),
     contactPhone: text('contact_phone'),
     // Suchschluessel der Rufnummer nach `phoneKeyOf` (ADR 0066 Abschnitt 2), damit Auskunft und Loeschung auch ohne
-    // Kundeneintrag greifen. Leer, wenn die Rufnummer fehlt oder keine Ziffer hat. Bewusst ohne Index (ADR 0066).
+    // Kundeneintrag greifen. Leer, wenn die Rufnummer fehlt oder keine Ziffer hat.
     contactPhoneKey: text('contact_phone_key'),
     // Kundeneintrag, wenn der Kunde bei dieser Bestellung „Adresse merken?" mit Ja beantwortet hat (ADR 0066).
     customerId: uuid('customer_id'),
@@ -50,6 +50,11 @@ export const orderCustomerDetails = pgTable(
       columns: [t.tenantId, t.customerId],
       foreignColumns: [customers.tenantId, customers.id],
     }).onDelete('set null'),
+    // Die Bestellungen eines Gastes ueber seinen Kundeneintrag und ueber den Rufnummern-Schluessel (ADR 0066, Nachtrag
+    // 2026-12-26). Den ersten braucht auch PostgreSQL selbst: Loescht jemand einen Kundeneintrag, sucht es hier jede
+    // Bestellung mit Verweis darauf.
+    index('order_customer_details_tenant_customer_idx').on(t.tenantId, t.customerId),
+    index('order_customer_details_tenant_phone_key_idx').on(t.tenantId, t.contactPhoneKey),
     check(
       'order_customer_details_contact_phone_key_ck',
       sql`contact_phone_key is null or contact_phone_key ~ '^[0-9]{1,20}$'`,

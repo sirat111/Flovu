@@ -7,6 +7,7 @@ import {
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
+  appendOrderItemCopy,
   closeQuietly,
   connectMigrator,
   runAsTenant,
@@ -685,12 +686,9 @@ describe('removals in the order commands', () => {
           removed_ingredient_ids: [a.mushrooms],
         },
       ]);
-      await runAsTenant(migrator, a.tenantId, () =>
-        migrator.query(
-          `update order_items set removals_snapshot = '[{"oops":1}]'::jsonb where order_id = $1`,
-          [orderId],
-        ),
-      );
+      await appendOrderItemCopy(migrator, a.tenantId, orderId, {
+        removalsSnapshot: [{ oops: 1 }],
+      });
       const result = await withTenant(a.tenantId, (tx) => readOrderHistory(tx, orderId));
       if (!result.ok) throw new Error('history not found');
       expect(result.history[0]?.type).toBe('order.created');

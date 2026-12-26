@@ -159,6 +159,8 @@ Migrationen fügen nur hinzu, weil ein Rückroll die Datenbank nicht zurückspie
 - Eindeutigkeit je Tenant: `unique (tenant_id, phone)`.
 - Indizes beginnen mit `tenant_id`.
 - Fremdschlüssel möglichst zusammengesetzt `(tenant_id, order_id)`, damit eine Zeile nie auf einen fremden Tenant zeigen kann.
+- Verweis auf eine Tabelle, aus der gelöscht wird: eigener Index (`foreign-key-delete-indexes.db.test.ts`).
+- Nur-Anfügen-Tabelle: Trigger `evidence_append_only()` anhängen (Betreiber-Tabelle ohne Verweis darauf: Recht auch der Eigentümerin entziehen) und in `operator-evidence-protection.db.test.ts` eintragen (Migration 0076, ADR 0069 Nachtrag 2026-12-26).
 
 ## Zwei-Tenant-Test (Pflicht)
 

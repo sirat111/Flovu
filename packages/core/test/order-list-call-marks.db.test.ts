@@ -1,5 +1,5 @@
 import { cancelOrder, createOrder, readTodayOrders } from '@fluvo/core';
-import { withTenant } from '@fluvo/db';
+import { sql, withTenant } from '@fluvo/db';
 import {
   closeQuietly,
   connectMigrator,
@@ -15,6 +15,7 @@ import {
 import type { CreateOrderResult, OpenOrderListItem } from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { POSSIBLE_DUPLICATE_OF } from '../src/call-marks.js';
 import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 
 // Zwei Merkmale der offenen Liste fuer die Annahme: Eine Lieferung ohne Rufnummer (`without_phone`), und eine Bestellung,
@@ -225,5 +226,24 @@ describe('open orders: the same guest ordered the same again', () => {
     const inB = await place(b, { at: minutes(5) });
 
     expect((await openOrders(b.tenantId)).get(inB)).not.toHaveProperty('possible_duplicate_of');
+  });
+});
+
+// Eine Nummer kann an sehr vielen alten Bestellungen haengen, etwa die eigene des Restaurants als Lueckenfueller. Die
+// offene Liste laedt staendig; suchte sie ueber den Rufnummern-Index, laese sie je offener Bestellung den Altbestand
+// dieser Nummer. Verglichen wird die Nummer deshalb erst an den wenigen Bestellungen des Zeitfensters.
+describe('open orders: the duplicate hint never searches old orders by phone number', () => {
+  it('compares the number only on the orders of the time window', async () => {
+    const plan = await withTenant(shop.tenantId, (tx) =>
+      tx.execute<{ 'QUERY PLAN': string }>(sql`
+        explain select ${POSSIBLE_DUPLICATE_OF}
+          from orders o
+          join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id`),
+    );
+    const compared = plan.rows
+      .map((row) => row['QUERY PLAN'])
+      .filter((line) => line.includes('contact_phone_key ='));
+    expect(compared).toHaveLength(1);
+    expect(compared[0]).toContain('Filter: ((p.contact_phone_key = d.contact_phone_key)');
   });
 });

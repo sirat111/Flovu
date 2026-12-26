@@ -1,6 +1,6 @@
 # 0066 · Kundeneintrag, Löschweg, Betroffenenrechte und Löschregister (AP-080, AP-088)
 
-- **Status:** angenommen (2026-11-19)
+- **Status:** angenommen (2026-11-19); Nachtrag Indizes vom 2026-12-26 vorgeschlagen, wartet auf Sirat
 - **Datum:** 2026-11-19
 - **Stufe:** [STACK] — baut [ADR 0007](0007-storno-annahme-und-kundenstamm.md) (Kundenstamm, Weg B), [ADR 0016](0016-drei-datenklassen.md) (drei Datenklassen, harte a-Zeilen-Löschung), [ADR 0038](0038-suche-mit-personendaten-nur-post-body.md) (Suche mit Personendaten) und [ADR 0062](0062-sicherung-zugang-ort-zeitplan.md) (Sicherung, Löschregister) für den Bau aus. Berührt die [FEST]-Regeln 3 (ein Eingang), 6 (Mandantentrennung), 7 (Event-Log unveränderlich) und 8 (keine Personendaten in Logs) **in ihrem Sinn**, ändert keine. **Keine [FEST]-Entscheidung wird neu aufgemacht.** Die Entscheidung trifft Sirat.
 - **Entschieden von:** Sirat, 2026-11-19 — alle Empfehlungen F1–F8 angenommen; siehe „Entscheidung Sirat“
@@ -269,3 +269,12 @@ Entschieden von Sirat (E16 am 2026-12-02, Umsetzung am 2026-12-11), gebaut in AP
 5. **Offen:** Die gefälschten Einträge bleiben bis zum Ende ihrer Aufbewahrung im Speicher. Ein zweites Rückspielen in dieser Zeit bräuchte eine Grenze nach unten **und** oben; gebaut ist nur „vorher“.
 
 Kein neues Image, keine neue Abhängigkeit, kein neuer Dienst. Die Grenze gilt nur für das Register; bei der Sicherung selbst wählt der Betreiber den Namen von Hand.
+
+## Nachtrag 2026-12-26 · Zwei Indizes an der Bestellung (zu Abschnitt 2 und 3)
+
+**Status:** vorgeschlagen, wartet auf Sirat. Ersetzt „kein zusätzlicher Rufnummern-Index“ für `order_customer_details`. Migration 0076.
+
+1. **Was dazukommt.** Je ein Index über Restaurant und Kundeneintrag und über Restaurant und Rufnummern-Schlüssel. Der Rufnummern-Index trägt Personenbezug (Klasse a); er enthält nichts, was nicht schon in der Zeile steht, und sein Eintrag geht mit ihr. Wer suchen darf (Abschnitt 3), ändert sich nicht.
+2. **Warum.** Beim Löschen eines Kundeneintrags sucht PostgreSQL jede Bestellung mit Verweis darauf; ohne Index liest es dafür alle Bestellungen des Restaurants oder die ganze Tabelle, je Eintrag einmal, während der Löschweg seine Sperren hält. Gemessen mit 200.000 erfundenen Bestellungen: Eintrag löschen 10 ms → 0,2 ms, Bestellungen eines Gastes finden 12 ms → 0,1 ms.
+3. **Nebenwirkung, behoben.** Der Hinweis „womöglich doppelt bestellt“ in der offenen Liste hätte den Rufnummern-Index benutzt und je offener Bestellung alle alten Bestellungen derselben Nummer gelesen: Trägt eine Nummer jede zehnte Bestellung (etwa die eigene als Lückenfüller), 14 ms → 576 ms. Er vergleicht die Nummer jetzt erst an den Bestellungen des Zeitfensters und bleibt bei rund 15 ms.
+4. **Nicht schneller:** die Auskunft (42 ms vorher, 55 ms nachher, mit demselben Abfrageplan). Ihre Abfrage verknüpft Nummer, Kundeneintrag und Rückruf-Zettel mit „oder“; in dieser Form nutzt sie keinen Index. Sie ist selten und bleibt, wie sie ist.

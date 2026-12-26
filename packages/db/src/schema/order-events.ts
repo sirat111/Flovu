@@ -16,7 +16,8 @@ import { orders } from './orders.js';
 import { tenants } from './tenants.js';
 
 // Unveraenderliches Ereignisprotokoll (GoBD-Audit-Trail): Laufzeitrolle nur SELECT/INSERT
-// (Migration 0000). `seq` vergibt der Writer je Bestellung lueckenlos.
+// (Migration 0000), und ein Trigger haelt auch die Eigentuemerin davon ab, etwas daran zu aendern (Migration 0076).
+// `seq` vergibt der Writer je Bestellung lueckenlos.
 export const orderEvents = pgTable(
   'order_events',
   {

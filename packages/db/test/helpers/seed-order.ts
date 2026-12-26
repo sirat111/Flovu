@@ -103,3 +103,45 @@ export async function setRequireNameTakeaway(
     ]);
   });
 }
+
+// Haengt jeder Fassung einer Bestellung (oder nur der genannten) eine Position an: die letzte Zeile noch einmal, ohne
+// Groesse, Artikelnummer, Angebot und Kombi, mit den uebergebenen Abweichungen. So entstehen kaputte Zeilen,
+// wie sie der Kern nie schreibt. Anfuegen statt aendern, weil die Datenbank das Aendern gespeicherter Positionen mit
+// jeder Rolle ablehnt (Migration 0076).
+export async function appendOrderItemCopy(
+  migrator: Client,
+  tenantId: string,
+  orderId: string,
+  changes: {
+    readonly revision?: number;
+    // Die Spalten erlauben jedes JSON; der Kern verlangt ein Array bestimmter Form und bricht sonst laut ab.
+    readonly optionsSnapshot?: unknown;
+    readonly removalsSnapshot?: unknown;
+    readonly lineTotalCents?: number;
+  },
+): Promise<void> {
+  const json = (value: unknown) => (value === undefined ? null : JSON.stringify(value));
+  await runAsTenant(migrator, tenantId, async () => {
+    const res = await migrator.query(
+      `insert into order_items
+         (tenant_id, order_id, revision, position_no, item_name_snapshot, quantity, unit_price_cents, tax_rate,
+          tax_cents, choices_snapshot, options_snapshot, removals_snapshot, credit_cents, line_total_cents)
+       select distinct on (revision)
+              tenant_id, order_id, revision, position_no + 1, item_name_snapshot, quantity, unit_price_cents, tax_rate,
+              tax_cents, choices_snapshot, coalesce($4::jsonb, options_snapshot),
+              coalesce($5::jsonb, removals_snapshot), credit_cents, coalesce($6::int, line_total_cents)
+         from order_items
+        where tenant_id = $1 and order_id = $2 and ($3::int is null or revision = $3::int)
+        order by revision, position_no desc`,
+      [
+        tenantId,
+        orderId,
+        changes.revision ?? null,
+        json(changes.optionsSnapshot),
+        json(changes.removalsSnapshot),
+        changes.lineTotalCents ?? null,
+      ],
+    );
+    if ((res.rowCount ?? 0) === 0) throw new Error('setup: no order item to copy');
+  });
+}
