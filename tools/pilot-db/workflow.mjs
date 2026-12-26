@@ -336,7 +336,9 @@ async function restoreAndCheck(ctx, { file, source, target, appUser, migratorUse
     throw new Abort(`Abbruch: Ohne FORCE ROW LEVEL SECURITY: ${found.unsealedNames.join(', ')}.`);
   }
   if (found.privileged)
-    throw new Abort(`Abbruch: ${appUser} hat Sonderrechte (Superuser oder BYPASSRLS).`);
+    throw new Abort(
+      `Abbruch: ${appUser} hat Sonderrechte (Superuser oder an der Mandantentrennung vorbei).`,
+    );
   if (found.superuserOwned > 0) {
     throw new Abort(
       `Abbruch: ${found.superuserOwned} Objekte gehören einem Superuser statt dem Eigentümer.`,
