@@ -42,7 +42,7 @@ fiscal_transactions.status:  pending → signed
 ## Unveränderlichkeit (GoBD)
 
 - `order_events`, `payments`, `fiscal_transactions`, `cash_settlements`: nur anfügen. Korrektur = neuer Gegen-Eintrag, nie Überschreiben.
-- Rolle `fluvo_app` hat auf diesen Tabellen kein `UPDATE`/`DELETE`.
+- Rolle `fluvo_app` hat auf diesen Tabellen kein `UPDATE`/`DELETE`; bei den gebauten lehnt ein Trigger es auch für die Eigentümerin ab (Migration 0076). Neue bekommen ihn mit, außer `fiscal_transactions`: Ihr Stand wechselt (`pending → signed`), sie braucht eine eigene Regel (ADR 0069, Nachtrag 2026-12-26).
 - Aufbewahrung 10 Jahre. DSGVO-Löschung entfernt oder pseudonymisiert den Personenbezug; der Beleg bleibt. Deshalb stehen Name, Rufnummer, Adresse nicht in diesen Tabellen, sondern nur ein Verweis auf `customers`.
 - Backups und Exporte gehören zur Aufbewahrung — täglich, Wiederherstellung getestet.
 

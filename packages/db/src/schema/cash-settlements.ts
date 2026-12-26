@@ -14,7 +14,7 @@ import { tenants } from './tenants.js';
 
 // Abschluss je Mitarbeiter (ADR 0023): append-only Kassendaten, Klasse b (nicht der Kundenloeschung
 // unterworfen). Der Soll kommt vom Server, nie vom Client. `comment` ist Belegfreitext und steht nie im
-// Ereignis. Laufzeitrolle nur SELECT/INSERT.
+// Ereignis. Laufzeitrolle nur SELECT/INSERT, auch die Eigentuemerin aendert oder loescht nichts (Migration 0076).
 export const cashSettlements = pgTable(
   'cash_settlements',
   {

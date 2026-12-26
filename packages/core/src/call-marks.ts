@@ -25,12 +25,13 @@ const contentOf = (order: ReturnType<typeof sql>) => sql`(
 // Die Nummer der letzten nicht stornierten Bestellung mit derselben Rufnummer und demselben Inhalt fuer denselben
 // Geschaeftstag, die hoechstens `POSSIBLE_DUPLICATE_MINUTES` vor `o` einging; sonst NULL. Nur ein Hinweis fuer
 // Menschen: Der Gast kann dasselbe auch zweimal wollen, abgelehnt wird deshalb nichts.
-// `offset 0` haelt die Reihenfolge fest: erst der Tag, das Zeitfenster und die Rufnummer, dann der Inhalt der wenigen
-// Treffer. Ohne das vergliche Postgres den Inhalt jeder Bestellung des Tages oder suchte die Rufnummer im Altbestand.
+// `offset 0` haelt die Reihenfolge fest: erst der Tag und das Zeitfenster, dann an den wenigen Treffern die Rufnummer
+// und zuletzt der Inhalt. Die Rufnummer steht bewusst ausserhalb: Innen naehme Postgres den Rufnummern-Index und laese je
+// offener Bestellung jede alte Bestellung dieser Nummer.
 export const POSSIBLE_DUPLICATE_OF = sql`(
     select p.order_number
       from (
-        select e.id, e.order_number, e.current_revision, e.created_at
+        select e.id, e.order_number, e.current_revision, e.created_at, ed.contact_phone_key
           from orders e
           join order_customer_details ed on ed.order_id = e.id and ed.tenant_id = e.tenant_id
          where e.tenant_id = ${TENANT}
@@ -38,10 +39,10 @@ export const POSSIBLE_DUPLICATE_OF = sql`(
            and e.created_at < o.created_at
            and e.created_at >= o.created_at - make_interval(mins => ${POSSIBLE_DUPLICATE_MINUTES}::int)
            and e.status <> 'cancelled'
-           and ed.contact_phone_key = d.contact_phone_key
         offset 0
       ) p
-     where ${contentOf(sql`p`)} = ${contentOf(sql`o`)}
+     where p.contact_phone_key = d.contact_phone_key
+       and ${contentOf(sql`p`)} = ${contentOf(sql`o`)}
      order by p.created_at desc, p.id desc
      limit 1
   )`;

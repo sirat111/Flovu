@@ -2,7 +2,7 @@ import { date, foreignKey, pgTable, timestamp, unique, uuid } from 'drizzle-orm/
 import { tenants } from './tenants.js';
 
 // Ein Satz je Geschaeftstag heisst: der Tag ist geschlossen, Storno aus einem Endzustand wird danach
-// abgelehnt. Grants und RLS in Migration 0005. `closed_by` ist eine reine ID ohne FK.
+// abgelehnt. Grants und RLS in Migration 0005, Schutz auch vor der Eigentuemerin in 0076. `closed_by` ist eine reine ID ohne FK.
 export const businessDayClosings = pgTable(
   'business_day_closings',
   {

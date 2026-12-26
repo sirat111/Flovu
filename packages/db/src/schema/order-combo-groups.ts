@@ -8,7 +8,7 @@ import { tenants } from './tenants.js';
 // INSERT. Die Zeilen der Gruppe sind gewoehnliche Positionen in `order_items` mit `combo_group_no`; ihr Einzelpreis ist
 // der Anteil am Kombipreis. Angebots-ID und Name stehen nur hier. Dass die Anteile zusammen genau den Kombipreis ergeben,
 // sichert der Kern (eine Verteilfunktion), nicht die Datenbank. Werte der CHECKs wie `OrderComboGroupSchema` in
-// `@fluvo/schemas`. RLS und Rechte in Migration 0046.
+// `@fluvo/schemas`. RLS und Rechte in Migration 0046, Schutz auch vor der Eigentuemerin in 0076.
 export const orderComboGroups = pgTable(
   'order_combo_groups',
   {

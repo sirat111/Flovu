@@ -1,6 +1,6 @@
 # 0069 · Betreiber-Bereich: Abrechnung und Provision je Restaurant
 
-- **Status:** Angenommen (Sirat, 2026-12-08); Nachtrag Restaurant-Verzeichnis (Sirat, 2026-12-10); Nachtrag Schreibrecht je Kunde (Sirat, 2026-12-10 und 2026-12-16); Nachtrag Preisliste (Sirat, 2026-12-16); Nachtrag Vertrag je Kunde (Sirat, 2026-12-22); Q111–Q114 offen
+- **Status:** Angenommen (Sirat, 2026-12-08); Nachtrag Restaurant-Verzeichnis (Sirat, 2026-12-10); Nachtrag Schreibrecht je Kunde (Sirat, 2026-12-10 und 2026-12-16); Nachtrag Preisliste (Sirat, 2026-12-16); Nachtrag Vertrag je Kunde (Sirat, 2026-12-22); Nachtrag Nachweise vom 2026-12-26 vorgeschlagen, wartet auf Sirat; Q111–Q114 offen
 - **Datum:** 2026-12-01
 - **Stufe:** [STACK] für Bauform und Datenweg. **Berührt [FEST]:** Briefing §2 Nr. 21 (Preismodell), die Auslegung von Regel 6 (Mandantentrennung) und die Festlegung in FA-22 (Betreiber sieht keine Bestellnummern). Diese drei Punkte entscheidet nur Sirat, ausdrücklich (Abschnitt „Was Sirat entscheidet“).
 - **Entschieden von:** Sirat (2026-12-01 und 2026-12-08, siehe „Was Sirat entscheidet“)
@@ -249,3 +249,31 @@ Entschieden von Sirat (2026-12-22). Stufe [STACK]; berührt die Auslegung von Re
 **9 · Verworfen.** Eine Zeile je Kunde zum Überschreiben (der Verlauf ist der Zweck). Eine zweite Tabelle mit einer Zeile je Modul (ließe unvollständige Fassungen zu). Ein Verweis auf die Preislisten-Fassung (die Werte stehen in der Fassung, die Herkunft braucht niemand).
 
 **10 · Restrisiken.** Einen falsch gewählten Kunden erkennt die Datenbank nicht. Eine falsche Fassung bleibt im Verlauf stehen; berichtigt wird mit einer neuen Fassung desselben Datums. Bis die Freischaltung aus dem Vertrag kommt, können Vertrag und Freischaltung auseinanderlaufen.
+
+## Nachtrag 2026-12-26 (Nachweise auch gegen Versehen der Wartungsrolle)
+
+**Status:** vorgeschlagen, wartet auf Sirat. Ändert keine [FEST]-Entscheidung; sichert Regel 7 strenger ab. Migration 0076.
+
+**1 · Anlass.** Den Rollen des Betriebs fehlt das Recht, Nachweise zu ändern, zu löschen oder zu leeren. Der Eigentümerrolle, mit der Migrationen und Wartungsbefehle laufen, fehlte es nur bei einem Teil der Betreiber-Tabellen.
+
+**2 · Regel.** Ein Nachweis nimmt von keiner Rolle der Software `UPDATE`, `DELETE` oder `TRUNCATE` an:
+
+- **Trigger je Anweisung** (23001) auf den Nachweisen der Restaurants: `order_events`, `order_revisions`, `order_items`, `order_combo_groups`, `order_collections`, `cash_settlements`, `cash_settlement_confirmations`, `business_day_closings`, `deletion_log`. Das Recht zu entziehen ginge dort nicht, wo Tabellen darauf verweisen: PostgreSQL prüft Verweise mit den Rechten der Eigentümerin, jedes Anfügen in der verweisenden Tabelle scheiterte (42501).
+- **Recht auch der Eigentümerin entzogen** (42501), wo nichts darauf verweist: `operator_audit_log`, `operator_price_list_versions`, `operator_contract_versions` (seit 0073). Betreiber-Tabellen bleiben damit frei von Triggern (`operator-isolation.db.test.ts`).
+
+**3 · Vollständigkeit.** Darf eine Rolle des Betriebs in eine Tabelle nur anfügen, gilt sie als Nachweis. `operator-evidence-protection.db.test.ts` leitet diese Tabellen aus den Rechten ab und wird rot, wenn eine auf der Liste fehlt oder ihr Schutz nicht greift. Einen Nachweis mit einer änderbaren Spalte (etwa später den Stand einer Signatur) erkennt diese Ableitung nicht; er braucht eine eigene Regel.
+
+**4 · Anrufe.** Nach dem Ende eines Anrufs stehen Beginn, Ende und Dauer fest (Messvorgabe oben). Nur ein fehlender Beginn und eine fehlende Dauer lassen sich einmal nachtragen. Ganze Anrufzeilen kann die Eigentümerin weiter löschen oder leeren: Ihre Frist ist offen (Q10).
+
+**5 · Grenze.** Ein Schutz vor Versehen, nicht vor Absicht: Wer als Wartungsrolle arbeitet, kann Trigger ausdrücklich abschalten oder sich Rechte zurückgeben. Das Entfernen ganzer Tabellen oder Spalten und das Umschreiben einer Spalte durch einen Typwechsel hält er nicht auf; beides meldet `pnpm check:migrations`. Der Kopf einer Bestellung (`orders`, mit Stand und Summe) ist kein Nachweis in diesem Sinn und bleibt änderbar; geschützt ist sein Stand je Fassung.
+
+**6 · Folge für Fristen.** Kein heutiger Weg braucht eine Ausnahme: Der Löschweg entfernt nur Personendaten (Klasse a) und fügt in Ereignisse und Löschregister an, das Rückspielen füllt eine leere Datenbank. Muss später doch etwas aus einem Nachweis weichen, braucht das eine eigene Migration mit eng benanntem Weg. Ob und wann, entscheidet dieser Nachtrag nicht. Offen sind:
+
+- das Ende der Aufbewahrung (Q10, Q112) und das Löschen eines ganzen Restaurants nach Vertragsende (der Weg ist noch nicht gebaut);
+- Kennungen von Beschäftigten in Kassen- und Ereigniszeilen, falls für sie eine kürzere Frist gilt (A5); der Personenbezug lässt sich dann am Nutzerkonto lösen, ohne den Nachweis zu ändern;
+- der Zonenbezug (Q46), der auch in jeder Fassung (`order_revisions`) steht;
+- die Freitexte des Kassenabschlusses (S3 im [Datenwörterbuch](../konzept/vertraege/datenwoerterbuch.md)). Die Wege dorthin ruhen (ADR 0033); vor ihrer Rückkehr ist zu klären, ob der Freitext in eine löschbare Tabelle gehört.
+
+Ein Betreiber-Konto lässt sich weiter nur sperren, nicht löschen: Das Protokoll verweist darauf, und PostgreSQL prüft das mit dem jetzt entzogenen Recht.
+
+**7 · Verworfen.** Das Recht überall entziehen (siehe 2). Ein Trigger je Zeile: Er übersähe `TRUNCATE`. Eine Ausnahme über eine Sitzungs-Einstellung: Sie stünde jeder Rolle offen.

@@ -14,7 +14,7 @@ import { tenants } from './tenants.js';
 
 // Kopf-Stand je Fassung (ADR 0022), append-only: eine Zeile je Bon-Stand, damit die gueltige Fassung
 // ohne Ereignis-Replay lesbar ist. Personenfrei — Adresse und Notiz liegen in
-// `order_customer_details`.
+// `order_customer_details`. Auch die Eigentuemerin kann keine Zeile aendern oder loeschen (Migration 0076).
 export const orderRevisions = pgTable(
   'order_revisions',
   {

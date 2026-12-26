@@ -16,7 +16,8 @@ import { orders } from './orders.js';
 import { tenants } from './tenants.js';
 
 // Eingefrorene Positionen: Text, Preis und Steuer haengen nie an der aktuellen Karte. Eine Aenderung
-// legt eine neue Fassung (`revision`) an statt zu ueberschreiben; Laufzeitrolle nur SELECT/INSERT.
+// legt eine neue Fassung (`revision`) an statt zu ueberschreiben; Laufzeitrolle nur SELECT/INSERT,
+// auch die Eigentuemerin aendert oder loescht nichts (Migration 0076).
 export const orderItems = pgTable(
   'order_items',
   {

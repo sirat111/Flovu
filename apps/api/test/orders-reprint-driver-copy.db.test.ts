@@ -3,6 +3,7 @@ import { rescheduleOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  appendOrderItemCopy,
   closeQuietly,
   connectApp,
   connectMigrator,
@@ -407,14 +408,14 @@ describe('the copies „Drucken“ asks for follow the reason of the notice', ()
       const f = await seedReprintRestaurant(migrator);
       const orderId = await printedOrder(f, 'delivery');
       expect((await amend(f, orderId, { address: true })).statusCode).toBe(200);
-      // Die Spalte erlaubt jedes JSON; der Kern verlangt ein Array. Kaputt ist nur die Fassung auf dem Papier.
-      await runAsTenant(migrator, f.tenantId, async () => {
-        await migrator.query(
-          `update order_items set options_snapshot = '{}'::jsonb
-            where tenant_id = $1 and order_id = $2 and revision = 1`,
-          [f.tenantId, orderId],
-        );
+      // Die Spalte erlaubt jedes JSON; der Kern verlangt ein Array. Kaputt ist nur die Fassung auf dem Papier. Die heutige
+      // bekommt dieselbe Zeile heil: Laese der Kern die kaputte still als leer, waeren beide gleich und nur der Bon des
+      // Fahrers noetig.
+      await appendOrderItemCopy(migrator, f.tenantId, orderId, {
+        revision: 1,
+        optionsSnapshot: {},
       });
+      await appendOrderItemCopy(migrator, f.tenantId, orderId, { revision: 2 });
 
       expect(await noticeOf(f, orderId)).toMatchObject({ reason: 'address', copies: 'both' });
       const again = await amend(f, orderId, { address: true, note: NOTE });
