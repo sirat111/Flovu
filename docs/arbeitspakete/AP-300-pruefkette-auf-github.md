@@ -45,12 +45,13 @@ GitHub fährt dieselbe Kette vor jedem Merge ohnehin. Lokal kostet sie gut 15 Mi
 
 - **Merge:** Das Paket ändert Prüfregeln und Hooks, also Stufe „hoch“.
 - **Hochladen ohne Rückfrage?** Die volle Kette läuft jetzt erst nach dem Hochladen. Dafür braucht es weiter Sirats Ansage je Paket. Ohne sie läuft die volle Kette weiter auf dem PC. Empfehlung: Die Freigabe eines Pakets umfasst auch das Hochladen als Entwurf samt Korrekturen daran; Mergen bleibt wie bisher.
-- **Abdeckung nur noch wöchentlich auf GitHub?** Bisher ein Schritt jedes Pakets auf dem PC, gut 10 Minuten für einen zweiten Lauf aller Tests. Empfehlung: ja, hier nur bei Verdacht auf eine Lücke.
+- **Abdeckung nur noch wöchentlich auf GitHub?** Bisher ein Schritt jedes Pakets auf dem PC, gut 10 Minuten für einen zweiten Lauf aller Tests. Empfehlung: ja, hier nur bei Verdacht auf eine Lücke. Der Entwurf setzt das schon so um; ein Ja zum Merge schließt es ein, bei Nein kommt der Schritt zurück in `/verify`.
 
 ## Ergebnis
 
 - **`pnpm test:affected`** (`tools/affected-tests/`): Tests zur Änderung, mit und ohne Datenbank, am Ende steht, was offen bleibt.
-- **Merge-Wächter** beobachtet auch Entwürfe und weckt bei Rot und Grün; gemergt wird ein Entwurf nie, auch nicht, wenn er währenddessen freigegeben wird.
+- **Merge-Wächter** beobachtet auch Entwürfe und weckt bei Rot und Grün; gemergt wird ein Entwurf nie, auch nicht, wenn er währenddessen freigegeben wird. Die Meldung nennt den geprüften Stand und was übersprungen wurde.
+- **GitHub:** Die Prüfungen für Image, Türsteher und Server-Aufstellung liefen bei Entwürfen nicht und zählten trotzdem als bestanden. Sie laufen jetzt auch dort.
 - **Regeln:** [ADR 0028](../decisions/0028-qualitaetswerkzeuge-lint-check-ci.md) Nachtrag 2026-12-27, dazu Regeln, `/verify`, Skill `fluvo-testlauf`, vier Agenten, README und `docs/entwicklung.md`.
 
 **Gemessen** an früheren Änderungen, volle Kette zum Vergleich: 933 und 1.001 Sekunden.
@@ -64,4 +65,4 @@ GitHub fährt dieselbe Kette vor jedem Merge ohnehin. Lokal kostet sie gut 15 Mi
 
 Die Auswahl allein über Importe war zu breit: An 16 früheren Änderungen trafen acht über 1.400 der 1.774 Testdateien.
 
-**Grenzen:** Tests in anderen Paketen und Tests, die ganze Ordner als Text lesen, zeigen sich erst auf GitHub, Browser-Tests dort nur bei geänderter Oberfläche. Der neue Wächter gilt erst nach dem Merge: Hooks laden aus dem Hauptordner.
+**Grenzen:** Tests in anderen Paketen und Tests, die ganze Ordner als Text lesen, zeigen sich erst auf GitHub, Browser-Tests dort nur bei geänderter Oberfläche. Zwei Tests des Start-Hooks laufen nur unter Windows, also nie auf GitHub; hier fährt sie, wer einen Hook ändert. Der neue Wächter gilt erst nach dem Merge: Hooks laden aus dem Hauptordner.

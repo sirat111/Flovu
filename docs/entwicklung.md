@@ -116,7 +116,7 @@ Was sich nicht aus dem Namen ergibt:
 - Steht im Befehl vor dem Push etwas, das den Stand ändert (`git commit … && git push`), hält der Hook an: Er sähe nur den Stand davor.
 - Dauer, gemessen an sechs früheren Änderungen: 2 bis 36 Sekunden, bei 169 geänderten Dateien 34. Nach 110 Sekunden bricht die Kurzprüfung ab, nach 125 beendet sie der Hook, nach 150 griffe die Grenze in `.claude/settings.json`; diese Reihenfolge hält ein Test fest.
 
-**`pnpm test:affected`** fährt die Tests zur Änderung in rund einer halben bis dreieinhalb Minuten: ohne Datenbank, was laut Importen davon abhängt und im selben Paket liegt oder eine geänderte Einstellung beim Namen nennt; mit Wegwerf-Datenbank, was nach der geänderten Datei heißt. Am Ende steht, was er nicht abdeckt. Auswahl: `tools/affected-tests/affected-tests.mjs`. Nur hinter der Wartehilfe starten (Skill `fluvo-testlauf`).
+**`pnpm test:affected`** fährt die Tests zur Änderung in rund einer halben bis dreieinhalb Minuten: ohne Datenbank, was laut Importen davon abhängt und im selben Paket liegt oder eine geänderte Einstellung beim Namen nennt; mit Wegwerf-Datenbank, was nach der geänderten Datei heißt. Am Ende steht, was er nicht abdeckt, auch geänderte Server-Dateien, zu denen kein Datenbank-Test gehört. Auswahl: `tools/affected-tests/affected-tests.mjs`. Nur hinter der Wartehilfe starten (Skill `fluvo-testlauf`).
 
 - **Warum nicht alles, was abhängt?** Über die Sammeldateien von `schemas` und `core` hängt fast jeder Test an jeder Änderung dort.
 - **Rot erst auf GitHub:** Der Merge-Wächter weckt die Sitzung, auch bei einem Entwurf. Den roten Teil gezielt wiederholen, beheben, Prüfer laut `plan` erneut, hochladen und den Wächter neu starten (`node .claude/hooks/pr-merge-guard.mjs <Nummer>`): Er meldet sich je Start einmal.
@@ -145,7 +145,7 @@ Was sich nicht aus dem Namen ergibt:
 
 Regeln: `.claude/rules/git.md`. Nach `gh pr create` und `gh pr ready` startet der Hook `.claude/hooks/pr-merge-guard.mjs` im Hintergrund, wartet auf die CI und mergt (Sirat, 2026-12-23). Er lebt nur, solange die Sitzung offen ist.
 
-- **Neu starten** nach Rot, Konflikt, fehlendem Nachweis oder geschlossener Sitzung: `node .claude/hooks/pr-merge-guard.mjs <Nummer>` im Hintergrund. Er mergt nur, wenn er selbst in der Fassung von `main` läuft.
+- **Neu starten** nach Rot, Konflikt, fehlendem Nachweis oder geschlossener Sitzung: `node .claude/hooks/pr-merge-guard.mjs <Nummer>` im Hintergrund. Er mergt nur, wenn er selbst in der Fassung von `main` läuft; in älteren Arbeitsordnern endet er bei Entwürfen sofort.
 - Pull Requests, die niemand in einer Sitzung geöffnet hat (Dependabot), mergt er nicht von selbst.
 - **Hauptordner:** Die Desktop-App lädt Einstellungen, Hooks, Agenten, Skills und Befehle auch für Sitzungen in Arbeitsordnern aus dem Hauptordner (erste Zeile von `git worktree list`), in der Fassung des dort ausgecheckten Zweigs. Nur `CLAUDE.md` und die Regeln kommen aus dem Arbeitsordner. Der Start-Hook zieht den Hauptordner bei jedem Sitzungsstart nach (nicht beim Verdichten einer laufenden Sitzung), nur vorwärts und nie über ungesicherte Dateien.
 - Fehlt `.claude/hooks/pr-merge-guard.mjs` im Hauptordner, springt der Wächter nicht an und meldet nichts: nach `gh pr create` und `gh pr ready` nachsehen und ihn dann von Hand aus dem Arbeitsordner starten.

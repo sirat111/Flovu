@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LOCAL_RULES } from '../../.claude/hooks/lib/high-risk.mjs';
 import {
-  DB_AREAS,
+  batchesOf,
   dbTestsFor,
   nearTests,
   readAsText,
@@ -115,6 +114,20 @@ describe('dbTestsFor', () => {
   });
 });
 
+describe('batchesOf', () => {
+  it('teilt eine Liste, die zu lang für eine Befehlszeile unter Windows ist, ohne etwas zu verlieren', () => {
+    const files = Array.from({ length: 200 }, (_, i) => `${'x'.repeat(50)}${i}.db.test.ts`);
+    const batches = batchesOf(files);
+    expect(batches.length).toBeGreaterThan(1);
+    expect(batches.flat()).toEqual(files);
+    for (const batch of batches) expect(batch.join(' ').length).toBeLessThan(7000);
+  });
+
+  it('lässt eine kurze Liste ganz', () => {
+    expect(batchesOf(['a.db.test.ts', 'b.db.test.ts'])).toEqual([['a.db.test.ts', 'b.db.test.ts']]);
+  });
+});
+
 describe('runAffected', () => {
   const setup = (over = {}) => {
     const lines = [];
@@ -127,7 +140,7 @@ describe('runAffected', () => {
       withoutDatabase: async (sources, choose) => {
         const chosen = choose(['packages/core/test/a.test.ts', 'apps/api/test/b.test.ts']);
         calls.push(['ohne', sources, chosen]);
-        return { green: true, chosen: chosen.length, left: 1 };
+        return { green: true, chosen: chosen.length, skipped: 0, left: 1 };
       },
       withDatabase: async (files) => {
         calls.push(['mit', files]);
@@ -158,7 +171,7 @@ describe('runAffected', () => {
       withoutDatabase: async (sources, choose) => {
         const chosen = choose([own, 'tools/numbers/numbers.test.mjs']);
         calls.push(chosen);
-        return { green: true, chosen: chosen.length, left: 1 };
+        return { green: true, chosen: chosen.length, skipped: 0, left: 1 };
       },
     });
     expect(await run()).toBe(true);
@@ -168,7 +181,7 @@ describe('runAffected', () => {
 
   it('fährt den zweiten Teil auch, wenn der erste rot ist, und meldet rot', async () => {
     const { calls, lines, run } = setup({
-      withoutDatabase: async () => ({ green: false, chosen: 3, left: 0 }),
+      withoutDatabase: async () => ({ green: false, chosen: 3, skipped: 0, left: 0 }),
     });
     expect(await run()).toBe(false);
     expect(calls).toEqual([['mit', ['packages/core/test/create-order.db.test.ts']]]);
@@ -182,25 +195,89 @@ describe('runAffected', () => {
   });
 
   it.each([
-    ['packages/db/migrations/0099_new.sql', 'Datenbank und Mandantentrennung'],
-    ['packages/core/src/day-summary.ts', 'Geld'],
-    ['apps/api/src/routes/auth.ts', 'Anmeldung und Rechte'],
-    ['packages/modules/voice/src/speech/format.ts', 'Telefon-KI'],
-  ])('warnt, wenn zu %s kein Datenbank-Test gehört', async (path, area) => {
+    'packages/db/migrations/0099_new.sql',
+    'docker/postgres/init/01-roles.sh',
+    'packages/core/src/order-transitions.ts',
+    'apps/api/src/routes/auth.ts',
+    'packages/modules/voice/src/speech/format.ts',
+    'packages/db/test/helpers/seed.ts',
+    'packages/db/test/global-setup.db.ts',
+  ])('nennt %s, wenn kein Datenbank-Test dazugehört', async (path) => {
     const { lines, run } = setup({ changed: there(path), dbTests: [] });
     expect(await run()).toBe(true);
-    expect(lines.join('\n')).toMatch(new RegExp(`${area}[^\\n]*pnpm check:throwaway test:db`));
+    const warning = lines.find((line) => line.startsWith('Kein Datenbank-Test zugeordnet'));
+    expect(warning).toContain(path);
+    expect(warning).toContain('pnpm check:throwaway test:db');
   });
 
-  it('warnt je Bereich: Ein Test für die Anmeldung deckt die Migration daneben nicht ab', async () => {
+  it.each([
+    'apps/web-staff/src/orders.ts',
+    'packages/schemas/src/order.ts',
+    'tools/numbers/cli.mjs',
+    'docs/a.md',
+  ])('verlangt für %s keinen Datenbank-Test', async (path) => {
+    const { lines, run } = setup({ changed: there(path), dbTests: [] });
+    await run();
+    expect(lines.join('\n')).not.toContain('Kein Datenbank-Test zugeordnet');
+  });
+
+  it('warnt je Datei: Der Test der einen deckt die andere nicht ab', async () => {
     const { lines, run } = setup({
       changed: there('packages/core/src/sign-in.ts', 'packages/db/migrations/0099_new.sql'),
       dbTests: ['packages/core/test/sign-in.db.test.ts'],
     });
     expect(await run()).toBe(true);
     const warning = lines.find((line) => line.startsWith('Kein Datenbank-Test zugeordnet'));
-    expect(warning).toContain('Datenbank und Mandantentrennung');
-    expect(warning).not.toContain('Anmeldung und Rechte');
+    expect(warning).toContain('0099_new.sql');
+    expect(warning).not.toContain('sign-in');
+  });
+
+  it('kürzt eine lange Liste und nennt die Zahl der übrigen', async () => {
+    const paths = Array.from({ length: 9 }, (_, i) => `packages/core/src/part-${i}.ts`);
+    const { lines, run } = setup({ changed: there(...paths), dbTests: [] });
+    await run();
+    const warning = lines.find((line) => line.startsWith('Kein Datenbank-Test zugeordnet'));
+    expect(warning).toContain('part-0.ts');
+    expect(warning).not.toContain('part-8.ts');
+    expect(warning).toContain('und 4 weitere');
+  });
+
+  it('nennt die übrigen Datenbank-Tests immer als nicht gelaufen', async () => {
+    const { lines, run } = setup();
+    await run();
+    expect(lines.join('\n')).toMatch(/Nicht gelaufen:[^\n]*übrigen Datenbank-Tests/);
+  });
+
+  it('nennt übersprungene Testdateien', async () => {
+    const { lines, run } = setup({
+      withoutDatabase: async () => ({ green: true, chosen: 3, skipped: 2, left: 0 }),
+    });
+    await run();
+    expect(lines.join('\n')).toMatch(/Nicht gelaufen: 2 Testdateien übersprungen/);
+  });
+
+  it.each([
+    ['packages/core/src/sign-in.ts', ['mit', ['packages/core/test/sign-in.db.test.ts']]],
+    ['tools/numbers/reserve.mjs', ['ohne', [], ['tools/numbers/numbers.test.mjs']]],
+  ])('fährt die Tests zu gelöschtem Code: %s', async (path, call) => {
+    const { calls, run } = setup({
+      changed: [{ path, exists: false }],
+      dbTests: ['packages/core/test/sign-in.db.test.ts'],
+    });
+    expect(await run()).toBe(true);
+    expect(calls).toContainEqual(call);
+  });
+
+  it('nennt es nicht grün, wenn kein einziger Test lief', async () => {
+    const { lines, run } = setup({
+      changed: [{ path: 'packages/core/src/order-history.ts', exists: false }],
+      dbTests: [],
+      withoutDatabase: async () => ({ green: true, chosen: 0, skipped: 0, left: 0 }),
+    });
+    expect(await run()).toBe(true);
+    expect(lines.at(-1)).toMatch(/^Kein Test gelaufen/);
+    expect(lines.join('\n')).not.toContain('grün');
+    expect(lines.join('\n')).not.toContain('Kein Code');
   });
 
   it('verspricht Browser-Tests auf GitHub nur bei geänderter Oberfläche', async () => {
@@ -219,7 +296,7 @@ describe('runAffected', () => {
       },
       withoutDatabase: async (sources, choose) => {
         calls.push([sources, choose([])]);
-        return { green: true, chosen: 1, left: 0 };
+        return { green: true, chosen: 1, skipped: 0, left: 0 };
       },
     });
     expect(await run()).toBe(true);
@@ -235,9 +312,5 @@ describe('runAffected', () => {
     expect(await run()).toBe(true);
     expect(calls).toEqual([]);
     expect(lines).toHaveLength(1);
-  });
-
-  it('nennt nur Bereiche, die es in der Liste der Merge-Regel gibt', () => {
-    expect(Object.keys(LOCAL_RULES)).toEqual(expect.arrayContaining(DB_AREAS));
   });
 });

@@ -1,26 +1,15 @@
-// Welche Tests vor dem Hochladen auf dem PC laufen. Alle laufen auf GitHub; hier zählt, dass ein Fehler in dem, was
-// gerade geändert wurde, nach wenigen Minuten auffällt.
+// Welche Tests vor dem Hochladen auf dem PC laufen. Die volle Kette fährt GitHub; hier zählt, dass ein Fehler in dem,
+// was gerade geändert wurde, nach wenigen Minuten auffällt.
 //
 // Einstellungen, Abläufe und Doku erreicht kein Import: Dort zählt, welcher Test den Dateinamen nennt.
 //
 // Ohne Datenbank: was laut Importen von der Änderung abhängt und im selben Paket liegt. Ohne die zweite Bedingung liefe
 // fast alles: Über die Sammeldateien von `schemas` und `core` hängt beinahe jeder Test an jeder Änderung dort.
 // Mit Datenbank: über den Dateinamen. Importe taugen dafür nicht, diese Tests laden den ganzen Kern oder die ganze API.
-import { globPattern, LOCAL_RULES } from '../../.claude/hooks/lib/high-risk.mjs';
-
 /**
  * @typedef {import('../quick-check/plan.mjs').ChangedPath} ChangedPath
- * @typedef {{ green: boolean, chosen: number, left: number }} Outcome
+ * @typedef {{ green: boolean, chosen: number, skipped: number, left: number }} Outcome
  */
-
-/** Bereiche, in denen ein Fehler oft erst an der echten Datenbank auffällt. */
-export const DB_AREAS = [
-  'Datenbank und Mandantentrennung',
-  'Geld',
-  'Anmeldung und Rechte',
-  'Telefon-KI',
-  'Personendaten',
-];
 
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 /** Eine Änderung hieran lässt Vitest alle Tests starten. */
@@ -30,6 +19,12 @@ const DB_TEST = /\.db\.test\.ts$/;
 const PACKAGE =
   /^(?:packages\/modules\/[^/]+|(?:packages|apps|tools)\/[^/]+|\.claude\/hooks)(?=\/)/;
 const SERVER_SOURCE = /^(?:packages|apps\/(?!web-))[^.]*\/src\/(?:.*\/)?([^/]+)\.ts$/;
+/** Datenbank selbst und Hilfsdateien der Tests: Ein Fehler darin trifft viele Datenbank-Tests, keiner heißt so. */
+const DATABASE_BASIS =
+  /^(?:packages\/db\/migrations\/|docker\/postgres\/|(?:packages|apps\/(?!web-))[^.]*\/test\/)/;
+const SHOWN = 5;
+/** Unter Windows nimmt die Shell rund 8.190 Zeichen je Befehl. */
+const LIST_LENGTH = 6000;
 
 /** @param {ChangedPath[]} changed */
 export const sourcesOf = (changed) =>
@@ -73,25 +68,25 @@ export function nearTests(sources, affected) {
 
 /**
  * Alle Tests eines geänderten Werkzeugs: Viele starten es als eigenes Programm, davon weiß der Importgraph nichts.
- * @param {string[]} sources
+ * @param {string[]} paths
  * @param {string[]} toolTests
  */
-export function toolTestsFor(sources, toolTests) {
-  const packages = new Set(sources.map(packageOf));
+export function toolTestsFor(paths, toolTests) {
+  const packages = new Set(paths.map(packageOf));
   return toolTests.filter((test) => packages.has(packageOf(test)));
 }
 
 /**
- * @param {string[]} sources
+ * @param {string[]} paths
  * @param {string[]} dbTests
  */
-export function dbTestsFor(sources, dbTests) {
-  const names = sources
+export function dbTestsFor(paths, dbTests) {
+  const names = paths
     .map((path) => (TEST.test(path) ? undefined : SERVER_SOURCE.exec(path)?.[1]))
     .filter((name) => name !== undefined && name !== 'index');
   return dbTests.filter(
     (test) =>
-      sources.includes(test) ||
+      paths.includes(test) ||
       names.some(
         (name) => fileName(test).startsWith(`${name}.`) || fileName(test).startsWith(`${name}-`),
       ),
@@ -99,20 +94,32 @@ export function dbTestsFor(sources, dbTests) {
 }
 
 /**
- * Was je Bereich geändert ist; Bereiche ohne Änderung fehlen.
- * @param {ChangedPath[]} changed
+ * Ob ein Fehler in der Datei erst an der echten Datenbank auffallen kann. Schemas prüfen Tests ohne Datenbank,
+ * Sammeldateien reichen nur weiter.
+ * @param {string} path
  */
-function changedByArea(changed) {
-  /** @type {Map<string, string[]>} */
-  const areas = new Map();
-  for (const area of DB_AREAS) {
-    const patterns = LOCAL_RULES[area].map(globPattern);
-    const paths = changed
-      .map(({ path }) => path)
-      .filter((path) => patterns.some((pattern) => pattern.test(path)));
-    if (paths.length > 0) areas.set(area, paths);
+function needsDatabase(path) {
+  if (TEST.test(path) || path.startsWith('packages/schemas/')) return false;
+  return DATABASE_BASIS.test(path) || (SERVER_SOURCE.exec(path)?.[1] ?? 'index') !== 'index';
+}
+
+/**
+ * Teilt eine Dateiliste so, dass jeder Teil in eine Befehlszeile passt.
+ * @param {string[]} files
+ */
+export function batchesOf(files) {
+  /** @type {string[][]} */
+  const batches = [];
+  let length = Infinity;
+  for (const file of files) {
+    length += file.length + 1;
+    if (length > LIST_LENGTH) {
+      batches.push([]);
+      length = file.length;
+    }
+    batches.at(-1)?.push(file);
   }
-  return areas;
+  return batches;
 }
 
 /** @param {number} count */
@@ -139,10 +146,15 @@ export async function runAffected({
   withDatabase,
   say,
 }) {
+  const paths = changed.map(({ path }) => path);
   const sources = sourcesOf(changed);
-  const areas = changedByArea(changed);
   const readers = testsNaming(readAsText(changed));
-  if (sources.length === 0 && areas.size === 0 && readers.length === 0) {
+  const tools = toolTestsFor(paths, toolTests);
+  const unassigned = paths.filter(
+    (path) => needsDatabase(path) && dbTestsFor([path], dbTests).length === 0,
+  );
+  const code = paths.some((path) => CODE.test(path));
+  if (!code && readers.length + tools.length + unassigned.length === 0) {
     say('Kein Code gegenüber origin/main geändert, keine Tests nötig.');
     return true;
   }
@@ -150,32 +162,40 @@ export async function runAffected({
   const plain = await withoutDatabase(sources, (affected) => [
     ...new Set([
       ...nearTests(sources, affected),
-      ...toolTestsFor(sources, toolTests),
+      ...tools,
       ...readers.filter((path) => !DB_TEST.test(path)),
     ]),
   ]);
   const files = [
-    ...new Set([...dbTestsFor(sources, dbTests), ...readers.filter((path) => DB_TEST.test(path))]),
+    ...new Set([...dbTestsFor(paths, dbTests), ...readers.filter((path) => DB_TEST.test(path))]),
   ];
   const dbGreen = files.length === 0 || (await withDatabase(files));
 
+  const open = [
+    ...(plain.skipped > 0 ? [`${testFiles(plain.skipped)} übersprungen`] : []),
+    ...(plain.left > 0 ? [`${testFiles(plain.left)} aus anderen Paketen`] : []),
+    'die übrigen Datenbank-Tests',
+    'Tests, die ganze Ordner als Text lesen',
+  ];
   say(
-    `Nicht gelaufen: ${plain.left > 0 ? `${testFiles(plain.left)} aus anderen Paketen, ` : ''}Tests, die ganze Ordner als Text lesen, und Browser-Tests. Das prüft GitHub, Browser-Tests nur bei geänderter Oberfläche.`,
+    `Nicht gelaufen: ${open.join(', ')} und Browser-Tests. Das prüft GitHub, Browser-Tests nur bei geänderter Oberfläche.`,
   );
-  const uncovered = [...areas].filter(([, paths]) => dbTestsFor(paths, dbTests).length === 0);
-  if (uncovered.length > 0) {
+  if (unassigned.length > 0) {
+    const more = unassigned.length - SHOWN;
     say(
-      `Kein Datenbank-Test zugeordnet, obwohl geändert: ${uncovered.map(([area]) => area).join(', ')}. Passende selbst wählen: pnpm check:throwaway test:db <Datei>`,
+      `Kein Datenbank-Test zugeordnet: ${unassigned.slice(0, SHOWN).join(', ')}${more > 0 ? ` und ${more} weitere` : ''}. Passende selbst wählen: pnpm check:throwaway test:db <Datei>`,
     );
   }
   const red = [
     ...(plain.green ? [] : ['Tests ohne Datenbank']),
     ...(dbGreen ? [] : ['Tests mit Datenbank']),
   ];
-  say(
-    red.length > 0
-      ? `Betroffene Tests rot: ${red.join(', ')}.`
-      : `Betroffene Tests grün: ${testFiles(plain.chosen)} ohne, ${files.length} mit Datenbank.`,
-  );
+  if (red.length > 0) {
+    say(`Betroffene Tests rot: ${red.join(', ')}. Die Ursache steht weiter oben.`);
+  } else if (plain.chosen + files.length === 0) {
+    say('Kein Test gelaufen: Zu dieser Änderung ist keiner zugeordnet.');
+  } else {
+    say(`Betroffene Tests grün: ${testFiles(plain.chosen)} ohne, ${files.length} mit Datenbank.`);
+  }
   return red.length === 0;
 }

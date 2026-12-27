@@ -64,7 +64,7 @@ Gezielte Befehle:
 
 - **Ohne Datenbank:** Tests, die laut Importen davon abhängen und im selben Paket liegen; bei Werkzeugen und Hooks alle Tests des Ordners; bei Einstellungen, Abläufen und Doku alle, die den Dateinamen nennen.
 - **Mit Datenbank:** Tests, die nach der geänderten Datei heißen (`create-order.ts` → `create-order*.db.test.ts`), gegen eine Wegwerf-Datenbank. Es braucht dafür Docker, keine `.env`.
-- **Bei Datenbank, Geld, Anmeldung, Telefon-KI und Personendaten** meldet er, wenn kein Datenbank-Test passt. Dann die richtigen selbst wählen: Diese Bereiche gehen nie ohne Datenbank-Test hoch.
+- **„Kein Datenbank-Test zugeordnet“** nennt geänderte Server-Dateien, Migrationen und Test-Hilfen, nach denen kein Datenbank-Test heißt. Bei Datenbank, Geld, Anmeldung, Telefon-KI und Personendaten die passenden selbst wählen und laufen lassen: Diese Bereiche gehen nie ohne Datenbank-Test hoch.
 - Gemessen an vier früheren Änderungen: 34 bis 205 Sekunden, die volle Kette braucht gut 15 Minuten.
 
 Er ersetzt die Kette nicht: Als grün gilt nur die volle Kette, in der Regel der Lauf auf GitHub. Auf dem PC (`pnpm check:throwaway`, mit `.env` auch `pnpm check`) läuft sie nur, wenn GitHub gestört ist oder noch nicht hochgeladen werden darf.
@@ -73,7 +73,7 @@ Er ersetzt die Kette nicht: Als grün gilt nur die volle Kette, in der Regel der
 
 ### 4. Schweres in die CI
 
-- Der volle Ende-zu-Ende-Lauf (rund 30 Minuten) gehört in die CI. Dort startet er von selbst nur, wenn ein Pull Request Oberfläche, Specs oder Paket-Fassungen ändert (`E2E_PATHS` in `tools/merge-gate/merge-gate.mjs`), dazu wöchentlich auf `main`. Ändert ein Paket nur Server oder Kern, startet er nicht: dann im Bericht nennen, dass der volle Lauf fehlt; Jarvis stößt ihn in der CI von Hand an (Actions → E2E).
+- Der volle Ende-zu-Ende-Lauf (rund 30 Minuten) gehört in die CI. Dort startet er von selbst nur, wenn ein Pull Request Oberfläche, Specs oder Paket-Fassungen ändert (`E2E_PATHS` in `tools/merge-gate/merge-gate.mjs`), dazu wöchentlich auf `main`. Ändert ein Paket nur Server oder Kern, startet er nicht: dann im Bericht nennen, dass der volle Lauf fehlt; Jarvis stößt ihn von Hand an, `gh workflow run e2e.yml --ref <zweig>`, und wartet im Hintergrund mit `gh run watch <Lauf> --exit-status`. Der Merge-Wächter meldet diesen Lauf nicht.
 - Lokal nur die betroffenen Dateien: `pnpm test:e2e e2e/<datei>.spec.ts`, im Worktree `pnpm test:e2e:throwaway e2e/<datei>.spec.ts`.
 - `pnpm check` fährt sie bei jedem Pull Request, auch bei Entwürfen. Der Merge-Wächter weckt die Sitzung, sobald das Ergebnis da ist; nicht selbst nachsehen und nicht „zur Sicherheit“ hier wiederholen. Er meldet sich **einmal**: Nach jedem weiteren Hochladen neu starten, im Hintergrund: `node .claude/hooks/pr-merge-guard.mjs <Nummer>`.
 

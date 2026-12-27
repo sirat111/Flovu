@@ -7,12 +7,21 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createVitest } from 'vitest/node';
 import { baseOf, changedPaths, filesMatching, rootOf } from '../quick-check/changes.mjs';
-import { runAffected } from './affected-tests.mjs';
+import { batchesOf, runAffected } from './affected-tests.mjs';
 
 const THROWAWAY = fileURLToPath(new URL('../throwaway-db/cli.mjs', import.meta.url));
 const root = rootOf(process.cwd());
 
-const PROJECTS = { root, watch: false, project: ['unit', 'web-staff', 'web-operator'] };
+// Ein vergessenes `.only` ließe den Rest der Datei still weg; auf GitHub ist es ohnehin ein Fehler.
+const PROJECTS = {
+  root,
+  watch: false,
+  allowOnly: false,
+  project: ['unit', 'web-staff', 'web-operator'],
+};
+
+/** @param {string} moduleId */
+const pathOf = (moduleId) => relative(root, moduleId).replaceAll('\\', '/');
 
 /** @param {string[]} sources */
 async function dependentTests(sources) {
@@ -21,7 +30,7 @@ async function dependentTests(sources) {
   const vitest = await createVitest('test', { ...PROJECTS, related });
   try {
     const specifications = await vitest.getRelevantTestSpecifications();
-    return specifications.map(({ moduleId }) => relative(root, moduleId).replaceAll('\\', '/'));
+    return specifications.map(({ moduleId }) => pathOf(moduleId));
   } finally {
     await vitest.close();
   }
@@ -32,14 +41,19 @@ async function dependentTests(sources) {
  * @param {string[]} files
  */
 async function runWithoutDatabase(files) {
+  if (files.length === 0) return { green: true, skipped: 0 };
   const vitest = await createVitest('test', PROJECTS);
   try {
     const { testModules, unhandledErrors } = await vitest.start(files);
-    return (
-      testModules.length >= files.length &&
-      unhandledErrors.length === 0 &&
-      testModules.every((module) => module.ok())
-    );
+    const states = new Map(testModules.map((module) => [pathOf(module.moduleId), module.state()]));
+    const missing = files.filter((path) => (states.get(path) ?? 'pending') === 'pending');
+    if (missing.length > 0)
+      process.stderr.write(`Gewählt, aber nicht gelaufen: ${missing.join(', ')}\n`);
+    const results = [...states.values()];
+    return {
+      green: missing.length + unhandledErrors.length === 0 && !results.includes('failed'),
+      skipped: results.filter((state) => state === 'skipped').length,
+    };
   } finally {
     await vitest.close();
   }
@@ -53,7 +67,7 @@ async function withoutDatabase(sources, choose) {
   const affected = await dependentTests(sources);
   const chosen = choose(affected);
   return {
-    green: chosen.length === 0 || (await runWithoutDatabase(chosen)),
+    ...(await runWithoutDatabase(chosen)),
     chosen: chosen.length,
     left: affected.filter((path) => !chosen.includes(path)).length,
   };
@@ -61,11 +75,15 @@ async function withoutDatabase(sources, choose) {
 
 /** @param {string[]} files */
 async function withDatabase(files) {
-  const { status } = spawnSync(process.execPath, [THROWAWAY, 'test:db', ...files], {
-    cwd: root,
-    stdio: 'inherit',
-  });
-  return status === 0;
+  for (const batch of batchesOf(files)) {
+    const { status, error } = spawnSync(process.execPath, [THROWAWAY, 'test:db', ...batch], {
+      cwd: root,
+      stdio: 'inherit',
+    });
+    if (error) process.stderr.write(`${error.message}\n`);
+    if (status !== 0) return false;
+  }
+  return true;
 }
 
 /** @param {string[]} names */
@@ -86,6 +104,7 @@ const green = await runAffected({
   dbTests: filesMatching(root, '*.db.test.ts'),
   toolTests: [
     ...filesMatching(root, 'tools/*.test.mjs'),
+    ...filesMatching(root, 'tools/*.test.ts'),
     ...filesMatching(root, '.claude/hooks/*.test.mjs'),
   ],
   testsNaming,
