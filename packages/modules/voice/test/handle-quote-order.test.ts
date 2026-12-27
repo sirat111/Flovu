@@ -844,6 +844,32 @@ describe('quote_order at the limit of the conversation', () => {
   });
 });
 
+// Schliesst das Restaurant waehrend des Gespraechs, liest die Vorlage diesen Satz vor und beendet den Anruf.
+describe('quote_order while closed', () => {
+  it.each([
+    ['2026-12-01T16:00:00.000Z', 'heute um 17:00 Uhr'],
+    ['2026-12-02T10:00:00.000Z', 'morgen um 11:00 Uhr'],
+    ['2026-12-03T10:00:00.000Z', 'am Donnerstag um 11:00 Uhr'],
+  ])('opening %s is said as %s', async (reopens_at, expected) => {
+    const rec = recorder({
+      outcome: 'closed',
+      next_step: 'inform_closed',
+      reopens_at,
+      timezone: 'Europe/Berlin',
+    });
+    const answer = await quote(PICKUP, rec);
+
+    expectValidAnswer(answer, 'closed');
+    expect(answer).toMatchObject({
+      ok: true,
+      tool: 'quote_order',
+      result: { outcome: 'closed', next_step: 'inform_closed' },
+      say: `Wir haben gerade geschlossen und öffnen wieder ${expected}.`,
+    });
+    expectOneReport(rec, 'closed');
+  });
+});
+
 // Ein Angebot entsteht nur ueber das Siegel: Der Port schreibt es erst fest, wenn die Antwort darauf gebaut ist und ihre
 // Pruefung bestanden hat. Ein Angebot ohne Siegel ist ein Fehler im Port, keine Antwort.
 describe('quote_order only answers with a quote that passed its seal', () => {

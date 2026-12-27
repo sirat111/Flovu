@@ -369,7 +369,7 @@ async function answerQuoteOrder(
         say:
           missing.outcome === 'phone_missing' && spokenPhone !== undefined
             ? SAY_PHONE_UNCLEAR
-            : speakSavedQuoteCheck(missing),
+            : speakSavedQuoteCheck(missing, ctx.now),
       }
     );
   }
@@ -380,7 +380,7 @@ async function answerQuoteOrder(
       refusal = 'deadline_passed';
       return false;
     }
-    const said = { ok: true, tool, say: speakSavedQuoteCheck(saved) } as const;
+    const said = { ok: true, tool, say: speakSavedQuoteCheck(saved, ctx.now) } as const;
     if (saved.outcome === 'ok') {
       const { parts, summary } = speakReadBack(
         saved,
@@ -400,7 +400,7 @@ async function answerQuoteOrder(
     if (saved.unavailable !== 'not_sealed') return { failedAs: saved.unavailable };
     return { failedAs: refusal ?? 'not_sealed' };
   }
-  const say = speakSavedQuoteCheck(saved);
+  const say = speakSavedQuoteCheck(saved, ctx.now);
   if (saved.outcome === 'ok' || saved.outcome === 'combo_hint') {
     // Ein Angebot oder ein Hinweis ohne Siegel ist festgeschrieben, ohne dass seine Antwort geprueft war: ein Fehler des Ports.
     return sealedAnswer ?? { failedAs: 'not_sealed' };
@@ -780,7 +780,7 @@ async function answerOf(
       const args = GetOpeningStateArgsSchema.safeParse(raw);
       if (!args.success) return rejected(tool, args.error);
       const result = await checks.checkOpeningState(ctx);
-      return { ok: true, tool, result, say: speakOpeningCheck(result) };
+      return { ok: true, tool, result, say: speakOpeningCheck(result, ctx.now) };
     }
     case 'get_customer_by_phone': {
       const args = GetCustomerByPhoneArgsSchema.safeParse(raw);

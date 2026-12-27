@@ -1,12 +1,13 @@
 import type { OrderQuoteCheck } from '@fluvo/schemas';
 import { speakDistrictChoice } from './district-choice.js';
 import { choiceGroupsText } from './choice-groups.js';
-import { euro, fitting, FREE_DELIVERY, weekdayAndTime } from './format.js';
+import { euro, fitting, FREE_DELIVERY } from './format.js';
+import { speakClosed } from './opening.js';
 
 type RejectedLine = Extract<OrderQuoteCheck, { readonly outcome: 'item_rejected' }>;
 
 // Die Summe steht im Ergebnis, wie die Rechnung sie nennt; der Satz rechnet nichts nach.
-export function speakOrderQuoteCheck(result: OrderQuoteCheck): string {
+export function speakOrderQuoteCheck(result: OrderQuoteCheck, now: Date): string {
   switch (result.outcome) {
     case 'ok': {
       const total = `Das macht zusammen ${euro(result.total_cents)}`;
@@ -16,9 +17,7 @@ export function speakOrderQuoteCheck(result: OrderQuoteCheck): string {
         : `${total}, inklusive ${euro(result.delivery_fee_cents)} Liefergebühr.`;
     }
     case 'closed':
-      return result.reopens_at === null
-        ? 'Wir haben gerade geschlossen, und es ist noch keine nächste Öffnung eingetragen.'
-        : `Wir haben gerade geschlossen und öffnen wieder am ${weekdayAndTime(result.reopens_at, result.timezone)}.`;
+      return speakClosed(result, now);
     case 'item_rejected':
       return speakRejectedLine(result);
     case 'part_not_on_item':
