@@ -1,14 +1,14 @@
 # AP-285 · Offene Fragen und Prüf-Nachweis vor dem Merge
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-25
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm, freigegeben 2026-12-23)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (ganzes Verbesserungsprogramm)
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.954197 — Risiko: Ein Agent entscheidet still, was Sirat gehört, oder Code gelangt ungeprüft nach `main`
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-25 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-25 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -55,7 +55,7 @@
 - [x] 3 · Bauen — gezielte Tests grün
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `silent-failure-hunter` ohne Vorwissen; Blocker behoben, zuletzt keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (23.433 Unit- und Oberflächen-Tests, 8.601 DB-Tests), `pnpm audit --prod` ohne Fund; ungeprüft: der erste echte Lauf des neuen Wächters
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-27 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 

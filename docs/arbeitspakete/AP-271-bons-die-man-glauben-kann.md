@@ -1,14 +1,14 @@
 # AP-271 · Bons, die man glauben kann
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Vorschlag Jarvis (Audit Dezember 2026)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
 - **Phase:** Sichern
 - **Rang:** 2.95418 — Risiko: Die Küche kocht nach dem Papier; ein falscher oder doppelter Bon ohne Hinweis kostet ein Essen
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -56,7 +56,7 @@ Drei Fälle: Eine Bestellung ist schon fertig, ihr Bon kommt trotzdem. Der Druck
 - [x] 3 · Bauen
 - [x] 4 · Prüfen — vier Agenten ohne Vorwissen, keine Blocker
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (22.420 Unit- und 8.598 DB-Tests), `security-reviewer` ohne Blocker, `pnpm audit --prod` ohne Fund; Abdeckung nicht gemessen (der Lauf braucht die Umgebungsdatei), je Pflichtbereich von Hand abgeglichen
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-27 ohne Vorführung abgeschlossen; nicht geprüft: echter Bondrucker, die Probe vor der Auslieferung bleibt Pflicht (siehe „Braucht von Sirat“)
 
 ## Braucht von Sirat
 

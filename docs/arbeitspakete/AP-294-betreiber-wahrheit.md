@@ -1,14 +1,14 @@
 # AP-294 · Betreiber-Bereich sagt die Wahrheit
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-26
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-26
 - **Phase:** Sichern
 - **Rang:** 2.95432 — Risiko: Ein gekündigter Vertrag wird von selbst wieder aktiv, und eine Preisänderung verschwindet ohne Meldung; vor dem Benutzen des Betreiber-Bereichs nötig
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-26 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-26 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -55,7 +55,7 @@ Zweite Hälfte von „Vor dem Einschalten des Betreiber-Bereichs“. Der Bereich
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `react-reviewer`, `a11y-architect`, `type-design-analyzer` (ohne Vorwissen), Blocker: einer, behoben (Rückfrage beim Speichern)
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-26; die drei Betreiber-Abläufe im Browser grün, Bilder hell und dunkel angesehen
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-27; durchgespielt: Kündigung mit späterer Fassung; nicht durchgespielt: Preisliste in zwei Fenstern, Endseite des Zugriffs
 
 ## Braucht von Sirat
 

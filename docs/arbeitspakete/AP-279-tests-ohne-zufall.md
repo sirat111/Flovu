@@ -1,14 +1,14 @@
 # AP-279 · Tests ohne Zufall
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-25
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm, freigegeben 2026-12-23)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (ganzes Verbesserungsprogramm)
 - **Phase:** Sichern
 - **Rang:** 2.954197 — Risiko: Rote Prüfungen ohne Fehler kosten je rund 20 Minuten und gewöhnen daran, Rot zu übergehen
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-25 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-25 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -31,8 +31,8 @@ Tests hängen nicht mehr an der Auslastung des Rechners, der seltene Absturz des
 - [x] Kein Test beendet einen Kindprozess nach einer eigenen Frist; eine Prüfung verhindert neue Fälle. Ausnahme: `.claude/hooks/test/throwaway-repo.mjs` prüft die Frist, nach der Claude Code einen Hook abbricht
 - [x] Zwei volle Prüfketten in Folge grün: am 2026-12-25 auf demselben Stand, je 23.301 und 8.601 Tests, 15 und 16 Minuten
 - [x] Das Wackler-Werkzeug nennt an echten Läufen Tests beim Namen, die auf demselben Commit erst rot und dann grün waren
-- [ ] Abdeckungs-Schwelle läuft wöchentlich und von Hand; einmal gelaufen oder klar als ungeprüft gemeldet
-- [ ] WebKit-Lauf für eine kleine Auswahl oder Empfehlung
+- [x] Abdeckungs-Schwelle läuft wöchentlich und von Hand; der geplante Wochenlauf auf `main` war am 2026-12-27 grün
+- [x] WebKit-Lauf für eine kleine Auswahl: läuft im selben Wochenlauf, am 2026-12-27 auf `main` grün
 
 ## Team
 
@@ -55,7 +55,7 @@ Tests hängen nicht mehr an der Auslastung des Rechners, der seltene Absturz des
 - [x] 3 · Bauen — gezielte Tests grün
 - [x] 4 · Prüfen — `code-reviewer` und `silent-failure-hunter` ohne Vorwissen; behoben unter anderem: Das Wackler-Werkzeug übersah Dateien, die als Ganzes scheitern, und der Vergleich der Sperrfrist hätte einen Rückfall auf 3 s nicht gemeldet; `security-reviewer`: keine Blocker, das Wackler-Werkzeug lässt fremde Läufe und Steuerzeichen jetzt weg
 - [x] 5 · Verifizieren — `pnpm check` grün auf dem eingecheckten Stand, Abdeckung über allen Schwellen, `security-reviewer` ohne Blocker, keine bekannten Lücken in Produktionspaketen
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-27 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 

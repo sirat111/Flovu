@@ -1,14 +1,14 @@
 # AP-288 · Kleine Ärgernisse am Tablet
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-26
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Vorschlag Jarvis (Audit Dezember 2026)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-26
 - **Phase:** Sichern
 - **Rang:** 2.95428 — Nutzen: Die App nimmt niemandem mehr einen Tipp, eine Eingabe oder den Blick auf die Liste weg
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-26 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-26 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -55,7 +55,7 @@
 - [x] 3 · Bauen — gezielte Tests grün
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `a11y-architect` ohne Vorwissen, keine Blocker; ihre Hinweise sind eingearbeitet oder stehen unter „Reste“
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-26, dazu die betroffenen Browser-Tests und `pnpm audit --prod`; die wöchentliche Abdeckungsmessung lief nicht
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-27 ohne Vorführung abgeschlossen
 
 ## Braucht von Sirat
 

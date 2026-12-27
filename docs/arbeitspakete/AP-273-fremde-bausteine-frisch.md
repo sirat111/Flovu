@@ -1,14 +1,14 @@
 # AP-273 · Fremde Bausteine frisch halten
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Vorschlag Jarvis (Audit Dezember 2026)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
 - **Phase:** Sichern
 - **Rang:** 2.95498 — Risiko: Türsteher, Datenbank und Node veralten, ohne dass es jemand merkt
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -75,7 +75,7 @@ Prüfbar formuliert. Jedes wird am Ende einzeln abgehakt.
 - [x] 3 · Bauen
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `database-reviewer`: keine Blocker
 - [x] 5 · Verifizieren — `check:throwaway`, `check:server`, `check:proxy`, `pnpm audit --prod` grün
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-27 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 

@@ -1,14 +1,14 @@
 # AP-281 · App startet schneller
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-25
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Vorschlag Jarvis (Audit Dezember 2026)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.954196 — Nutzen: das Tablet ist nach Einrichten und Update schneller bereit, und eine Grenze hält das fest
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-25 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-25 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -80,7 +80,7 @@ Eigenes Messgerüst gegen den gebauten Stand: Chromium, Prozessor 6-fach gebrems
 - [x] 3 · Bauen — gezielte Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — fünf Prüfer ohne Vorwissen. Blocker gefunden und behoben: Die Image-Prüfung wies die verdichteten Dateien ab; im Inhaber-Bereich lief die Fehleransicht ohne Service Worker in eine Schleife
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-25: 23.317 Unit- und Oberflächen-Tests, 8.602 DB-Tests, 841 s; `pnpm audit --prod`, `check:proxy`, `check:server` grün; Images app und ops gebaut und geprüft; betroffene Browser-Tests grün. Abweichung: Abdeckung nicht gemessen
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-27 ohne Vorführung abgeschlossen; nicht geprüft: echtes Tablet
 
 ## Braucht von Sirat
 

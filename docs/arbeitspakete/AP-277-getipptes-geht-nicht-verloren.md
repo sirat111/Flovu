@@ -1,14 +1,14 @@
 # AP-277 · Getipptes geht nicht verloren
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-25
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
 - **Phase:** Sichern
 - **Rang:** 2.95426 — Nutzen: Ein Tipp daneben oder die Zurück-Taste löscht keine halb erfasste Speisekarte mehr
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-25 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-25 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -54,7 +54,7 @@ Bisher schloss ein Tipp neben das Blatt oder Escape sofort, und „Zurück“ am
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `a11y-architect` (ohne Vorwissen), Blocker: keine; behoben: überflüssige Rückfrage, wenn ein anderes Gerät das offene Gericht oder die Kategorie umbenennt
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (23.088 Tests, 8.601 Datenbank-Tests); 76 Browser-Tests der betroffenen Abläufe grün; `security-reviewer` ohne Blocker; `pnpm audit --prod` sauber. Abweichung: Abdeckung nur für die geänderten Dateien gemessen (Zeilen 91,9 %, Teil der Tests), nicht für das ganze Projekt
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-27 ohne Vorführung abgeschlossen; nicht geprüft: Zurück-Taste am echten Android-Gerät
 
 ## Braucht von Sirat
 

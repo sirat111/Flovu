@@ -1,7 +1,7 @@
 # AP-274 · Geräte-Code beim Einrichten sofort prüfen
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-25
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Audit Dezember)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
@@ -83,4 +83,4 @@ Vorführung bestätigen.
 - Nicht geprüft: echtes Tablet, Vorleser (NVDA, TalkBack).
 - Nicht gemessen: die Abdeckung des ganzen Repos. `pnpm check:throwaway` erlaubt `test:coverage` nicht, und im Arbeitsordner fehlt die Umgebungsdatei. Der Kern ist unverändert.
 - Ein Code aus einem Einrichtungslink auf einem Tablet ohne gespeicherten Code wird wie bisher erst beim Anmelden geprüft; von dort führt jetzt der Knopf zurück.
-- Kürzerer Code oder QR-Code: Entscheidung von Sirat.
+- QR-Code statt kürzerem Code: von Sirat entschieden am 2026-12-27, Folgepaket [AP-301](AP-301-tablet-per-qr-code-einrichten.md).

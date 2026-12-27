@@ -1,14 +1,14 @@
 # AP-286 · Sicherung meldet ehrlich, Updates geprüft
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-25
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Vorschlag Jarvis (offener Rest aus AP-261, dazu zwei Vorschläge von Dependabot)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.939785 — Risiko: Eine Meldung, die beim Wächter niemand zählt, gilt als angekommen, und der Ausfall der Sicherung bliebe still
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-25 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-25 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -58,7 +58,7 @@ Der Wächter von außen antwortet auch auf eine Meldung an einen gelöschten Ein
 - [x] 3 · Bauen — die betroffenen Dateien grün; Plattenwarnung zusätzlich mit echtem `curl` in einem Wegwerf-Container geprüft
 - [x] 4 · Prüfen — `code-reviewer`, `silent-failure-hunter`, `security-reviewer` ohne Vorwissen, keine Blocker; behoben: Protokoll nennt den Eintrag, abgerissene Antwort getestet, Obergrenze für Wiederholungen, Anleitung für das neue Skript. Zertifikats-Änderung eigens geprüft (`code-reviewer`, `security-reviewer`), keine Blocker; ergänzt: `check:deploy` verlangt die Liste vertrauter Stellen im Image des Türstehers
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-25 (23.520 Tests ohne, 8.602 mit Datenbank), `pnpm check:deploy` grün. Nicht gelaufen: voller Ende-zu-Ende-Lauf, `check:restore`, `check:image`. Ungeprüft: echter Wächter, echter Server, echte Zertifikatsstelle
-- [ ] 6 · Vorführen und Sichern — …
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-27 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 
