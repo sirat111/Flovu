@@ -53,7 +53,7 @@ Nur bei Paketen mit Code. Reihenfolge ist verbindlich; jede Zeile wird beim Übe
 - [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
 - [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [ ] 5 · Verifizieren — `/verify`: betroffene Tests · Sicherheit · volle Kette grün am Pull Request …
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat

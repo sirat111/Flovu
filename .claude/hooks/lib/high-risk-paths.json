@@ -16,6 +16,7 @@
     "playwright.config.ts",
     "vitest.config.ts",
     "tools/*-check/**",
+    "tools/affected-tests/**",
     "tools/architecture-doc/**",
     "apps/web-staff/test/start-budget.ts",
     "tools/db-guard/**",

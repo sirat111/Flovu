@@ -8,9 +8,9 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 
 | Wofür | Befehl | Braucht |
 |---|---|---|
-| **Alles prüfen vor „fertig“** | `pnpm check` | DB |
+| **Eigene Änderung prüfen, vor dem Hochladen** | `pnpm check:quick`, dann `pnpm test:affected` | `origin/main` geholt, Docker |
+| Alles prüfen (läuft sonst auf GitHub) | `pnpm check` | DB |
 | Dasselbe im Worktree ohne `.env` | `pnpm check:throwaway` | Docker |
-| Eigene Änderung kurz prüfen, ohne Tests | `pnpm check:quick` | `origin/main` geholt |
 | Format schreiben (vor `check`) | `pnpm format` | — |
 | Einzelne Glieder der Kette | `pnpm typecheck` · `lint` · `check:traces` · `check:migrations` · `check:docs` · `check:architektur` · `depcruise` · `format:check` · `test` | — |
 | DB-Tests | `pnpm test:db` | DB |
@@ -45,7 +45,7 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 | Pilot-Kopie sichern / prüfen | `pnpm db:backup` · `pnpm db:restore-check` | Pilot-Kopie (Abschnitt 9) |
 | Alte `FLUVO_*`-Namen umstellen | `pnpm env:rename .env` | — |
 
-**Für Agenten:** `.env` nie lesen oder anlegen. Im Worktree gilt `pnpm check:throwaway` grün als `pnpm check` grün (`.claude/rules/testing.md`). Befehle, die einen Einladungs-Link oder Schlüssel ausgeben, führt nur Sirat aus.
+**Für Agenten:** `.env` nie lesen oder anlegen. Im Worktree heißt die volle Kette `pnpm check:throwaway`. Fehlt dort `pnpm test:affected`, ist der Zweig älter als der Befehl: erst `origin/main` einmischen. Befehle, die einen Einladungs-Link oder Schlüssel ausgeben, führt nur Sirat aus.
 
 ---
 
@@ -94,7 +94,7 @@ Jede eigene Einstellung beginnt mit `FLOVU_` ([ADR 0063](decisions/0063-produktn
 
 ## 3. Die Prüfkette — was jeder Befehl macht
 
-Reihenfolge: erst `pnpm format`, dann `pnpm check`. `pnpm check` ist die ganze Kette (Glieder: Skript `check` in `package.json`, Billiges zuerst). Bis zu den Tests hört sie beim ersten Rot auf; Unit- und DB-Tests (`check:tests`) laufen beide zu Ende, auch wenn einer rot ist. Sie läuft genauso in der CI (`.github/workflows/ci.yml`) bei jedem Pull Request gegen `main` (auch Entwürfen), der nicht nur Doku ändert; Pull Requests gegen andere Zweige laufen immer voll. Ob sie laufen muss, entscheidet dort der Vorab-Job `ci-changes`; der Job `merge-gate` meldet danach in jedem Fall ein Ergebnis (siehe „Schutz von `main`“).
+Auf dem PC laufen die Kurzprüfung und die betroffenen Tests, die ganze Kette auf GitHub ([ADR 0028](decisions/0028-qualitaetswerkzeuge-lint-check-ci.md), Nachtrag 2026-12-27). Vorher `pnpm format`. `pnpm check` ist die ganze Kette (Glieder: Skript `check` in `package.json`, Billiges zuerst). Bis zu den Tests hört sie beim ersten Rot auf; Unit- und DB-Tests (`check:tests`) laufen beide zu Ende, auch wenn einer rot ist. Sie läuft in der CI (`.github/workflows/ci.yml`) bei jedem Pull Request gegen `main` (auch Entwürfen), der nicht nur Doku ändert; Pull Requests gegen andere Zweige laufen immer voll. Ob sie laufen muss, entscheidet dort der Vorab-Job `ci-changes`; der Job `merge-gate` meldet danach in jedem Fall ein Ergebnis (siehe „Schutz von `main`“).
 
 Was sich nicht aus dem Namen ergibt:
 
@@ -109,12 +109,18 @@ Was sich nicht aus dem Namen ergibt:
 - **`pnpm check:architektur`** schlägt an, wenn `docs/architektur/ist.md` nicht mehr zum Repo passt (neuer Baustein, neue Paket-Abhängigkeit, verschobene Datei, umbenannte Funktion). `pnpm gen:architektur` schreibt den erzeugten Abschnitt neu, auch nach einem Merge-Konflikt darin; den Rest zieht der Agent `architektur-chronist` nach.
 - **`pnpm depcruise`** hält die Grenzen zwischen den Paketen (`.dependency-cruiser.cjs`): Modulgrenze (Regel 2), Anbieter nur über ihre Anschlussstelle, `packages/schemas` ohne alles andere, Werkzeuge nicht per Pfad in Pakete. Ein neues Fremdpaket ist erst erlaubt, wenn es dort in `EXTERNAL_PACKAGES` bei seinem Paket steht.
 
-**`pnpm check:quick`** prüft in unter zwei Minuten nur, was sich gegenüber `origin/main` geändert hat, auch Uneingechecktes und gleich womit geschrieben: Typen der betroffenen Teile, Lint und Format der geänderten Dateien, die Prüfungen über das ganze Repo außer den Tests und verbotene Inhalte (Schlüssel und Schlüsselspeicher, `.env`- und Tondateien, abgeschalteter Zeilen-Schutz, fremdes Modul; in `apps/` und `packages/` auch Personendaten in Logs). Alle Funde kommen auf einmal. Er ersetzt `pnpm check` nicht.
+**`pnpm check:quick`** prüft in unter zwei Minuten nur, was sich gegenüber `origin/main` geändert hat, auch Uneingechecktes und gleich womit geschrieben: Typen der betroffenen Teile, Lint und Format der geänderten Dateien, die Prüfungen über das ganze Repo außer den Tests und verbotene Inhalte (Schlüssel und Schlüsselspeicher, `.env`- und Tondateien, abgeschalteter Zeilen-Schutz, fremdes Modul; in `apps/` und `packages/` auch Personendaten in Logs). Alle Funde kommen auf einmal. Tests fährt er keine.
 
 - Vor jedem `git push` eines Agenten startet ihn der Hook `.claude/hooks/pre-push-check.mjs`, im Ordner des Push und nur bei neuen Commits. Er sucht Schlüssel dann auch in jedem einzelnen Commit und in den Nachrichten von Commits und Tags: Hochgeladen wird die ganze Geschichte. Nicht erkannt wird ein Push aus einem Skript oder über einen Git-Alias; wer selbst im Terminal hochlädt, wird nicht geprüft.
 - Angehalten wird bei einem Fund und wenn die Kurzprüfung selbst abstürzt oder hängt. Stürzt nur ein Werkzeug ab oder reicht die Zeit nicht, geht der Push mit einer Meldung durch; die CI prüft denselben Teil noch einmal. Hat ein älterer Zweig die Kurzprüfung noch nicht, werden nur seine Inhalte geprüft, mit Hinweis.
 - Steht im Befehl vor dem Push etwas, das den Stand ändert (`git commit … && git push`), hält der Hook an: Er sähe nur den Stand davor.
 - Dauer, gemessen an sechs früheren Änderungen: 2 bis 36 Sekunden, bei 169 geänderten Dateien 34. Nach 110 Sekunden bricht die Kurzprüfung ab, nach 125 beendet sie der Hook, nach 150 griffe die Grenze in `.claude/settings.json`; diese Reihenfolge hält ein Test fest.
+
+**`pnpm test:affected`** fährt die Tests zur Änderung in rund einer halben bis dreieinhalb Minuten: ohne Datenbank, was laut Importen davon abhängt und im selben Paket liegt oder eine geänderte Einstellung beim Namen nennt; mit Wegwerf-Datenbank, was nach der geänderten Datei heißt. Am Ende steht, was er nicht abdeckt, auch geänderte Server-Dateien, zu denen kein Datenbank-Test gehört. Auswahl: `tools/affected-tests/affected-tests.mjs`. Nur hinter der Wartehilfe starten (Skill `fluvo-testlauf`).
+
+- **Warum nicht alles, was abhängt?** Über die Sammeldateien von `schemas` und `core` hängt fast jeder Test an jeder Änderung dort.
+- **Rot erst auf GitHub:** Der Merge-Wächter weckt die Sitzung, auch bei einem Entwurf. Den roten Teil gezielt wiederholen, beheben, Prüfer laut `plan` erneut, hochladen und den Wächter neu starten (`node .claude/hooks/pr-merge-guard.mjs <Nummer>`): Er meldet sich je Start einmal.
+- **GitHub gestört:** `pnpm check:throwaway` fährt dieselbe Kette auf dem PC, gut 15 Minuten.
 
 **`pnpm check:throwaway`** startet eine Wegwerf-Datenbank (ohne Volume, Port nur auf `127.0.0.1`, Zugangsdaten frisch je Lauf), lässt `pnpm check` dagegen laufen und entfernt den Container danach immer. Zwei Läufe stören sich nicht. Die Zugangsdaten sind während des Laufs für jeden mit Docker-Zugriff auf dem Rechner sichtbar. Ohne `.env` nicht abgedeckt: `pnpm demo` als Ganzes und alles gegen die gemeinsame Datenbank.
 
@@ -139,7 +145,7 @@ Was sich nicht aus dem Namen ergibt:
 
 Regeln: `.claude/rules/git.md`. Nach `gh pr create` und `gh pr ready` startet der Hook `.claude/hooks/pr-merge-guard.mjs` im Hintergrund, wartet auf die CI und mergt (Sirat, 2026-12-23). Er lebt nur, solange die Sitzung offen ist.
 
-- **Neu starten** nach Rot, Konflikt, fehlendem Nachweis oder geschlossener Sitzung: `node .claude/hooks/pr-merge-guard.mjs <Nummer>` im Hintergrund. Er mergt nur, wenn er selbst in der Fassung von `main` läuft.
+- **Neu starten** nach Rot, Konflikt, fehlendem Nachweis oder geschlossener Sitzung: `node .claude/hooks/pr-merge-guard.mjs <Nummer>` im Hintergrund. Er mergt nur, wenn er selbst in der Fassung von `main` läuft; in älteren Arbeitsordnern endet er bei Entwürfen sofort.
 - Pull Requests, die niemand in einer Sitzung geöffnet hat (Dependabot), mergt er nicht von selbst.
 - **Hauptordner:** Die Desktop-App lädt Einstellungen, Hooks, Agenten, Skills und Befehle auch für Sitzungen in Arbeitsordnern aus dem Hauptordner (erste Zeile von `git worktree list`), in der Fassung des dort ausgecheckten Zweigs. Nur `CLAUDE.md` und die Regeln kommen aus dem Arbeitsordner. Der Start-Hook zieht den Hauptordner bei jedem Sitzungsstart nach (nicht beim Verdichten einer laufenden Sitzung), nur vorwärts und nie über ungesicherte Dateien.
 - Fehlt `.claude/hooks/pr-merge-guard.mjs` im Hauptordner, springt der Wächter nicht an und meldet nichts: nach `gh pr create` und `gh pr ready` nachsehen und ihn dann von Hand aus dem Arbeitsordner starten.
@@ -172,7 +178,7 @@ GitHub lässt einen Merge nach `main` nur über einen Pull Request zu (ohne verl
 Die Befehle gelten aus dem Wurzelordner des Repos:
 
 - Setzen (einmal, mit Admin-Rechten am Repo): `gh api repos/sirat111/Flovu/rulesets --method POST --input .github/rulesets/main.json`. Nach einer Änderung der Datei die bestehende Regel ersetzen: Kennung mit `gh api repos/sirat111/Flovu/rulesets` nachsehen, dann `gh api repos/sirat111/Flovu/rulesets/<id> --method PUT --input .github/rulesets/main.json`.
-- Notfall (GitHub Actions gestört, ein dringender Fix muss hinein): Regel abschalten unter Settings → Rules → Rulesets → `main` → Enforcement status „Disabled“, oder per `gh api repos/sirat111/Flovu/rulesets/<id> --method PUT -f enforcement=disabled`. Danach sofort wieder auf „Active“ stellen.
+- Notfall (GitHub Actions gestört, ein dringender Fix muss hinein): Zuerst muss `pnpm check:throwaway` auf genau diesem Stand grün sein, sonst hat niemand die volle Kette gesehen. Dann die Regel abschalten unter Settings → Rules → Rulesets → `main` → Enforcement status „Disabled“, oder per `gh api repos/sirat111/Flovu/rulesets/<id> --method PUT -f enforcement=disabled`. Danach sofort wieder auf „Active“ stellen.
 
 ### Abdeckung (Coverage)
 

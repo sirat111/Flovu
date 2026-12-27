@@ -120,7 +120,7 @@ const EXTERNAL_PACKAGES = [
   },
   { place: 'backup', from: '^apps/backup/', allowed: ['@aws-sdk/client-s3', 'pg', 'zod'] },
   { place: 'web', from: '^apps/web-(?:staff|operator)/', allowed: ['react', 'react-dom'] },
-  { place: 'tools', from: '^tools/', allowed: ['@playwright/test', 'eslint', 'zod'] },
+  { place: 'tools', from: '^tools/', allowed: ['@playwright/test', 'eslint', 'vitest', 'zod'] },
 ];
 // Tests, Bau-Einstellungen und Typ-Verweise laufen nie im Betrieb und dürfen zusätzlich die Werkzeuge laden. Anbieter
 // bleiben auch hier verboten.

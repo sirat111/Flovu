@@ -1,6 +1,7 @@
 // PostToolUse (Bash|PowerShell), im Hintergrund: Nach `gh pr create` oder `gh pr ready` wartet der Wächter auf
 // die CI und mergt den Pull Request, sobald alles grün ist (Regeln: lib/pr-merge.mjs, rules/git.md). Exit 2
-// weckt die Sitzung mit dem Ergebnis (`asyncRewake`). Er lebt nur, solange die Sitzung offen ist.
+// weckt die Sitzung mit dem Ergebnis (`asyncRewake`). Einen Entwurf mergt er nie, meldet aber Rot und Grün. Er lebt nur,
+// solange die Sitzung offen ist.
 //
 // Von Hand, etwa nach einer Korrektur:  node .claude/hooks/pr-merge-guard.mjs <Nummer>
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -12,8 +13,11 @@ import {
   REPO,
   againText,
   createGitHub,
+  draftText,
   heldText,
   pullRequestFromHook,
+  redText,
+  startText,
   watchPullRequest,
 } from './lib/pr-merge.mjs';
 
@@ -28,15 +32,17 @@ const TEXT = {
   merged: (r) =>
     (r.byGuard ? 'CI grün, gemergt.' : 'Bereits gemergt, nicht durch den Wächter.') +
     ' Sirat kurz melden; Aufräumen nach rules/git.md.',
-  red: (r) =>
-    `NICHT gemergt, rot: ${r.failed.join(', ')}. Ursache beheben und pushen. ${againText(r.number)}`,
+  red: redText,
   conflict: (r) => `NICHT gemergt: Konflikt mit main. Auflösen und pushen. ${againText(r.number)}`,
   protected: heldText,
   unreviewed: heldText,
-  draft: () => 'Entwurf, wird nicht gemergt. `gh pr ready` startet den Wächter.',
+  draft: draftText,
+  released: (r) =>
+    `Entwurf wurde freigegeben, diese Beobachtung endet. Kam das nicht von \`gh pr ready\` hier, den Wächter ${startText(r.number)}`,
   closed: () => 'Ohne Merge geschlossen, Wächter beendet.',
   fork: () => 'Kommt aus einem fremden Repo, wird nie automatisch gemergt.',
-  'other-base': () => 'Zielt nicht auf main, wird nicht automatisch gemergt.',
+  'other-base': () =>
+    'Zielt nicht auf main: wird weder beobachtet noch gemergt, das Ergebnis der Prüfungen selbst nachsehen.',
   'not-new': (r) =>
     `Nicht gerade erst erstellt, deshalb nicht angefasst. Wenn gewollt: node .claude/hooks/pr-merge-guard.mjs ${r.number}`,
   'always-behind': (r) =>

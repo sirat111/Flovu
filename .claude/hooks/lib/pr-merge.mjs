@@ -14,6 +14,7 @@ import {
   readProofs,
   reviewText,
 } from './reviews.mjs';
+import { parseCommand } from './shell-command.mjs';
 
 /**
  * @import { Branch } from './branch.mjs'
@@ -23,17 +24,18 @@ import {
  * @typedef {{ name?: string, context?: string, workflowName?: string, startedAt?: string, status?: string, conclusion?: string, state?: string }} CheckItem
  * @typedef {{
  *   number: number, state: string, isDraft: boolean, isCrossRepository: boolean, baseRefName: string,
- *   headRefOid: string, mergeStateStatus: string, createdAt: string, statusCheckRollup: CheckItem[] | null
+ *   headRefOid: string, mergeStateStatus: string, mergeable?: string, createdAt: string, statusCheckRollup: CheckItem[] | null
  * }} PullRequest
  * @typedef {'merged' | 'closed' | 'draft' | 'fork' | 'other-base' | 'red' | 'conflict'} StopOutcome
- * @typedef {{ action: 'stop', outcome: StopOutcome, failed?: string[] }} Stop
+ * @typedef {{ action: 'stop', outcome: StopOutcome, failed?: string[], skipped?: string[], draft?: boolean }} Stop
  * @typedef {Stop | { action: 'merge' | 'update', green?: false } | { action: 'wait', green: boolean }} Decision
  * @typedef {{ reasons: Reason[], decisions: { path: string, text: string }[], reviews: OpenReview[] }} Held
  * @typedef {{ outcome: 'merged', byGuard: boolean }
- *   | { outcome: 'red', failed: string[] }
+ *   | { outcome: 'red', head: string, failed: string[], draft?: boolean }
+ *   | { outcome: 'draft', head: string, skipped?: string[] }
  *   | { outcome: 'protected' | 'unreviewed' } & Held
  *   | { outcome: 'merge-refused' | 'stuck' | 'github-error', detail: string }
- *   | { outcome: 'closed' | 'draft' | 'fork' | 'other-base' | 'conflict' | 'not-new' | 'always-behind' | 'timeout' }
+ *   | { outcome: 'closed' | 'released' | 'fork' | 'other-base' | 'conflict' | 'not-new' | 'always-behind' | 'timeout' }
  * } Ending
  * @typedef {{ number: number, updates: number } & Ending} WatchResult
  * @typedef {ReturnType<typeof createGitHub>} GitHub
@@ -51,6 +53,7 @@ export const GUARD_FILES = [
   '.claude/hooks/lib/high-risk.mjs',
   '.claude/hooks/lib/pr-merge.mjs',
   '.claude/hooks/lib/reviews.mjs',
+  '.claude/hooks/lib/shell-command.mjs',
 ];
 // Beim Start gelesen: Wird der Ordner nachgezogen, während der Wächter wartet, läuft er trotzdem in der alten Fassung.
 const OWN = new Map(
@@ -99,44 +102,85 @@ function latestChecks(rollup) {
 
 /**
  * @param {StopOutcome} outcome
- * @param {{ failed?: string[] }} [extra]
+ * @param {{ failed?: string[], skipped?: string[], draft?: boolean }} [extra]
  * @returns {Stop}
  */
 const stop = (outcome, extra = {}) => ({ action: 'stop', outcome, ...extra });
 
 /**
- * Was mit dem Pull Request in diesem Augenblick zu tun ist: merge, update, wait oder stop.
+ * Was mit dem Pull Request in diesem Augenblick zu tun ist: merge, update, wait oder stop. Bei einem Entwurf wird nur
+ * das Ergebnis der Prüfungen abgewartet, nie aktualisiert oder gemergt.
  * @param {PullRequest} pr
  * @returns {Decision}
  */
 export function decide(pr) {
   if (pr.state === 'MERGED') return stop('merged');
   if (pr.state !== 'OPEN') return stop('closed');
-  if (pr.isDraft) return stop('draft');
   if (pr.isCrossRepository) return stop('fork');
   if (pr.baseRefName !== 'main') return stop('other-base');
 
   const checks = latestChecks(pr.statusCheckRollup);
   // Unbekannte Ergebnisse zählen als rot, nicht als grün.
   const failed = checks.filter((c) => !PASSED.has(c.result) && !UNFINISHED.has(c.result));
-  if (failed.length > 0) return stop('red', { failed: failed.map((c) => c.name) });
-  if (pr.mergeStateStatus === 'DIRTY') return stop('conflict');
-  if (pr.mergeStateStatus === 'BEHIND') return { action: 'update' };
+  if (failed.length > 0) {
+    return stop('red', {
+      failed: failed.map((c) => c.name),
+      ...(pr.isDraft ? { draft: true } : {}),
+    });
+  }
+  if (pr.mergeStateStatus === 'DIRTY' || pr.mergeable === 'CONFLICTING') return stop('conflict');
+  if (!pr.isDraft && pr.mergeStateStatus === 'BEHIND') return { action: 'update' };
 
   const gatesGreen = REQUIRED_GATES.every((gate) =>
     checks.some((c) => c.name === gate && c.result === 'SUCCESS'),
   );
   const green = gatesGreen && checks.every((c) => PASSED.has(c.result));
   if (!green) return { action: 'wait', green: false };
+  if (pr.isDraft) {
+    const skipped = checks.filter((c) => c.result === 'SKIPPED').map((c) => c.name);
+    return stop('draft', skipped.length > 0 ? { skipped } : {});
+  }
   return pr.mergeStateStatus === 'CLEAN' ? { action: 'merge' } : { action: 'wait', green: true };
 }
 
-// `gh` am Anfang eines Befehls, auch nach `&&`, in `$(…)`, nach `$url =` oder Umgebungsvariablen.
-/** @param {string} sub */
-const ghCommand = (sub) =>
-  new RegExp(`(?:^|[\\n;&|(=])\\s*(?:\\w+=\\S*\\s+)*gh\\s+pr\\s+${sub}\\b[^\\n;&|]*`, 'i');
-const CREATE = ghCommand('create');
-const READY = ghCommand('ready');
+// Hier beginnt in PowerShell ein neuer Aufruf: `{ … }`, `$url = …`; ohne Leerzeichen klebt beides am Namen.
+const STARTS_CALL = /^[{}=]$/;
+const GLUED_TO_CALL = /^(?:\{|\$[\w:]+=)+/;
+const WITHOUT_EFFECT = /^--(?:help|dry-run|web|undo)$/;
+
+/** @param {string[]} words */
+function skipOptions(words) {
+  while (words[0]?.startsWith('-')) words.splice(0, words[0].includes('=') ? 1 : 2);
+}
+
+/**
+ * Der Unterbefehl eines wirksamen Aufrufs von `gh pr`, etwa `create`; sonst null.
+ * @param {string[]} words
+ */
+function ghPullRequestCommand([first = '', ...words]) {
+  if (first.replace(GLUED_TO_CALL, '').replace(/\.exe$/i, '') !== 'gh') return null;
+  skipOptions(words);
+  if (words.shift() !== 'pr' || words.some((word) => WITHOUT_EFFECT.test(word))) return null;
+  skipOptions(words);
+  return words[0]?.replace(/\}+$/, '') ?? null;
+}
+
+/**
+ * Alle davon in einer Befehlszeile. Text in Anführungszeichen und Heredocs zählt nicht.
+ * @param {string} command
+ * @param {boolean} powershell
+ */
+function ghPullRequestCommands(command, powershell) {
+  return parseCommand(command, null, powershell).flatMap(({ name, args }) => {
+    /** @type {string[][]} */
+    const calls = [[]];
+    for (const word of [name, ...args]) {
+      if (STARTS_CALL.test(word)) calls.push([]);
+      else calls.at(-1)?.push(word);
+    }
+    return calls.map(ghPullRequestCommand);
+  });
+}
 
 /**
  * Der Pull Request, den ein Befehl erstellt oder freigegeben hat; null, wenn der Befehl das nicht tat.
@@ -148,25 +192,23 @@ export function pullRequestFromHook(input) {
   const response = input.tool_response ?? {};
   const output =
     typeof response === 'string' ? response : `${response.stdout ?? ''}\n${response.stderr ?? ''}`;
-  const create = CREATE.exec(command);
-  const ready = create ? null : READY.exec(command);
-  if (!create && !ready) return null;
+  const calls = ghPullRequestCommands(command, input.tool_name === 'PowerShell');
+  const create = calls.includes('create') || calls.includes('new');
+  if (!create && !calls.includes('ready')) return null;
 
   const pattern = create
     ? new RegExp(`https://github\\.com/${REPO}/pull/(\\d+)`, 'gi')
     : new RegExp(`${REPO}#(\\d+) is (?:marked as|already) "ready for review"`, 'gi');
   const numbers = [...new Set([...output.matchAll(pattern)].map((match) => Number(match[1])))];
-  if (numbers.length === 1) return { number: numbers[0], created: Boolean(create) };
-  if (numbers.length === 0) {
-    if (/\s--(?:help|dry-run|web|undo)\b/.test(/** @type {RegExpExecArray} */ (create ?? ready)[0]))
-      return null;
-    if (/https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/i.test(output)) return null;
-  }
+  if (numbers.length === 1) return { number: numbers[0], created: create };
+  const repos = [...output.matchAll(/https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/pull\/\d/gi)];
+  const elsewhere = repos.every(([, repo]) => repo.toLowerCase() !== REPO.toLowerCase());
+  if (numbers.length === 0 && repos.length > 0 && elsewhere) return null;
   return { unclear: true };
 }
 
 const VIEW_FIELDS =
-  'number,state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeStateStatus,createdAt,statusCheckRollup';
+  'number,state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeStateStatus,mergeable,createdAt,statusCheckRollup';
 
 /**
  * Alle Zugriffe auf GitHub; `gh` ruft die Kommandozeile auf und liefert ihre Ausgabe.
@@ -388,6 +430,20 @@ export const startText = (number) =>
 export const againText = (number) => `Danach den Wächter ${startText(number)}`;
 
 /**
+ * Der geprüfte Stand gehört in die Meldung: Sie kann eintreffen, wenn schon ein neuer hochgeladen ist.
+ * @param {string} head
+ */
+const checkedText = (head) => `Gilt für Stand ${head.slice(0, 8)}.`;
+
+/** @param {{ number: number, head: string, failed: string[], draft?: boolean }} result */
+export const redText = ({ number, head, failed, draft }) =>
+  `${draft ? 'Entwurf' : 'NICHT gemergt'}, rot: ${failed.join(', ')}. ${checkedText(head)} Ursache beheben und pushen. ${againText(number)}`;
+
+/** @param {{ number: number, head: string, skipped?: string[] }} result */
+export const draftText = ({ number, head, skipped }) =>
+  `Entwurf, alle Prüfungen grün${skipped ? ` (übersprungen: ${skipped.join(', ')})` : ''}, nicht gemergt. ${checkedText(head)} Nach weiterem Hochladen den Wächter ${startText(number)}. Darf der Pull Request gemergt werden (Vorführung bestätigt): \`gh pr ready\`, dann mergt er.`;
+
+/**
  * Was zu tun ist, in der Reihenfolge, in der es zu tun ist: erst die Prüfer, dann fragt Jarvis Sirat.
  * @param {{ number: number, outcome: string } & Held} held
  */
@@ -448,6 +504,7 @@ export async function watchPullRequest({
   /** @type {string | null} */
   let lastError = null;
   let stuck = 0;
+  let wasDraft = false;
   /**
    * @param {WatchResult['outcome']} outcome
    * @param {object} [extra]
@@ -462,10 +519,14 @@ export async function watchPullRequest({
       if (first && justCreated && now() - Date.parse(pr.createdAt) > LIMITS.newPullRequestMs) {
         return end('not-new');
       }
+      // Das Freigeben per `gh pr ready` startet einen eigenen Wächter; zwei würden denselben Pull Request mergen.
+      if (wasDraft && !pr.isDraft && pr.state === 'OPEN') return end('released');
+      wasDraft = pr.isDraft;
       const next = decide(pr);
       if (next.action === 'stop') {
         const { action: _action, outcome, ...details } = next;
-        return end(outcome, outcome === 'merged' ? { byGuard: mergeAttempts > 0 } : details);
+        if (outcome === 'merged') return end(outcome, { byGuard: mergeAttempts > 0 });
+        return end(outcome, { ...details, head: pr.headRefOid });
       }
       if (next.action === 'merge') {
         const held = await holdOf({ github, branch, number, pr });

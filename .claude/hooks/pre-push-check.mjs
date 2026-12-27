@@ -36,7 +36,11 @@ const command = String(input.tool_input?.command ?? '');
 if (!/\bpush\b/.test(command)) process.exit(0);
 
 async function check() {
-  const calls = parseCommand(command, input.cwd || projectDir(input));
+  const calls = parseCommand(
+    command,
+    input.cwd || projectDir(input),
+    input.tool_name === 'PowerShell',
+  );
   // Was die Befehls-Sperre ohnehin anhält, braucht keine Prüfung.
   if (gitFindings(calls).length > 0) return;
   const { errors, pushes } = plannedPushes(calls, projectDir(input));

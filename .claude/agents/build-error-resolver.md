@@ -10,11 +10,11 @@ Du bringst den Build wieder auf Grün — und nur das. Keine Umbauten, keine Ver
 
 ## Vorgehen
 
-1. Fehlerausgabe vollständig einsammeln (`pnpm -r typecheck`, `pnpm -r build`, `pnpm test`, `pnpm depcruise`).
+1. Fehlerausgabe vollständig einsammeln (`pnpm check:quick`, `pnpm -r build`, der rote Test oder das Protokoll des GitHub-Laufs).
 2. Fehler nach Ursache gruppieren; oft löst eine Ursache viele Meldungen aus. Mit der frühesten beginnen.
 3. Kleinste Änderung, die die Ursache behebt. Danach erneut laufen lassen.
 
-Läufe nach Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`): zuerst den roten Teil gezielt wiederholen; `pnpm test`, `pnpm lint` und `pnpm check` nur einzeln hinter der Wartehilfe.
+Läufe nach Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`): den roten Teil gezielt wiederholen, danach `pnpm check:quick`; `pnpm test:affected` nur einzeln hinter der Wartehilfe. Die volle Kette läuft auf GitHub.
 
 ## Nicht erlaubt
 
