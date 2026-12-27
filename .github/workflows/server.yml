@@ -10,7 +10,7 @@ name: Server
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened]
     paths:
       - 'deploy/**'
       - 'tools/server-check/**'
@@ -32,7 +32,6 @@ concurrency:
 
 jobs:
   check-server:
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
@@ -54,7 +53,6 @@ jobs:
   # Protokolle. Nur hier zusätzlich: Docker wie auf dem Server eingestellt (deploy/server/host/daemon.json),
   # Anfragen vom Rechner selbst und ein Neustart des Docker-Dienstes.
   check-server-stack:
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -88,7 +86,6 @@ jobs:
   # zurück. Docker wie auf dem Server eingestellt, dazu der containerd-Bildspeicher: Nur mit ihm haben lokal
   # gebaute Images einen Digest, den die Release-Datei verlangt — ohne Registry.
   check-deploy:
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 

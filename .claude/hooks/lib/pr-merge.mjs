@@ -23,17 +23,18 @@ import {
  * @typedef {{ name?: string, context?: string, workflowName?: string, startedAt?: string, status?: string, conclusion?: string, state?: string }} CheckItem
  * @typedef {{
  *   number: number, state: string, isDraft: boolean, isCrossRepository: boolean, baseRefName: string,
- *   headRefOid: string, mergeStateStatus: string, createdAt: string, statusCheckRollup: CheckItem[] | null
+ *   headRefOid: string, mergeStateStatus: string, mergeable?: string, createdAt: string, statusCheckRollup: CheckItem[] | null
  * }} PullRequest
  * @typedef {'merged' | 'closed' | 'draft' | 'fork' | 'other-base' | 'red' | 'conflict'} StopOutcome
- * @typedef {{ action: 'stop', outcome: StopOutcome, failed?: string[], draft?: boolean }} Stop
+ * @typedef {{ action: 'stop', outcome: StopOutcome, failed?: string[], skipped?: string[], draft?: boolean }} Stop
  * @typedef {Stop | { action: 'merge' | 'update', green?: false } | { action: 'wait', green: boolean }} Decision
  * @typedef {{ reasons: Reason[], decisions: { path: string, text: string }[], reviews: OpenReview[] }} Held
  * @typedef {{ outcome: 'merged', byGuard: boolean }
- *   | { outcome: 'red', failed: string[], draft?: boolean }
+ *   | { outcome: 'red', head: string, failed: string[], draft?: boolean }
+ *   | { outcome: 'draft', head: string, skipped?: string[] }
  *   | { outcome: 'protected' | 'unreviewed' } & Held
  *   | { outcome: 'merge-refused' | 'stuck' | 'github-error', detail: string }
- *   | { outcome: 'closed' | 'draft' | 'released' | 'fork' | 'other-base' | 'conflict' | 'not-new' | 'always-behind' | 'timeout' }
+ *   | { outcome: 'closed' | 'released' | 'fork' | 'other-base' | 'conflict' | 'not-new' | 'always-behind' | 'timeout' }
  * } Ending
  * @typedef {{ number: number, updates: number } & Ending} WatchResult
  * @typedef {ReturnType<typeof createGitHub>} GitHub
@@ -99,7 +100,7 @@ function latestChecks(rollup) {
 
 /**
  * @param {StopOutcome} outcome
- * @param {{ failed?: string[], draft?: boolean }} [extra]
+ * @param {{ failed?: string[], skipped?: string[], draft?: boolean }} [extra]
  * @returns {Stop}
  */
 const stop = (outcome, extra = {}) => ({ action: 'stop', outcome, ...extra });
@@ -125,7 +126,7 @@ export function decide(pr) {
       ...(pr.isDraft ? { draft: true } : {}),
     });
   }
-  if (pr.mergeStateStatus === 'DIRTY') return stop('conflict');
+  if (pr.mergeStateStatus === 'DIRTY' || pr.mergeable === 'CONFLICTING') return stop('conflict');
   if (!pr.isDraft && pr.mergeStateStatus === 'BEHIND') return { action: 'update' };
 
   const gatesGreen = REQUIRED_GATES.every((gate) =>
@@ -133,7 +134,10 @@ export function decide(pr) {
   );
   const green = gatesGreen && checks.every((c) => PASSED.has(c.result));
   if (!green) return { action: 'wait', green: false };
-  if (pr.isDraft) return stop('draft');
+  if (pr.isDraft) {
+    const skipped = checks.filter((c) => c.result === 'SKIPPED').map((c) => c.name);
+    return stop('draft', skipped.length > 0 ? { skipped } : {});
+  }
   return pr.mergeStateStatus === 'CLEAN' ? { action: 'merge' } : { action: 'wait', green: true };
 }
 
@@ -172,7 +176,7 @@ export function pullRequestFromHook(input) {
 }
 
 const VIEW_FIELDS =
-  'number,state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeStateStatus,createdAt,statusCheckRollup';
+  'number,state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeStateStatus,mergeable,createdAt,statusCheckRollup';
 
 /**
  * Alle Zugriffe auf GitHub; `gh` ruft die Kommandozeile auf und liefert ihre Ausgabe.
@@ -394,6 +398,20 @@ export const startText = (number) =>
 export const againText = (number) => `Danach den Wächter ${startText(number)}`;
 
 /**
+ * Der geprüfte Stand gehört in die Meldung: Sie kann eintreffen, wenn schon ein neuer hochgeladen ist.
+ * @param {string} head
+ */
+const checkedText = (head) => `Gilt für Stand ${head.slice(0, 8)}.`;
+
+/** @param {{ number: number, head: string, failed: string[], draft?: boolean }} result */
+export const redText = ({ number, head, failed, draft }) =>
+  `${draft ? 'Entwurf' : 'NICHT gemergt'}, rot: ${failed.join(', ')}. ${checkedText(head)} Ursache beheben und pushen. ${againText(number)}`;
+
+/** @param {{ number: number, head: string, skipped?: string[] }} result */
+export const draftText = ({ number, head, skipped }) =>
+  `Entwurf, alle Prüfungen grün${skipped ? ` (übersprungen: ${skipped.join(', ')})` : ''}, nicht gemergt. ${checkedText(head)} Nach weiterem Hochladen den Wächter ${startText(number)}. Darf der Pull Request gemergt werden (Vorführung bestätigt): \`gh pr ready\`, dann mergt er.`;
+
+/**
  * Was zu tun ist, in der Reihenfolge, in der es zu tun ist: erst die Prüfer, dann fragt Jarvis Sirat.
  * @param {{ number: number, outcome: string } & Held} held
  */
@@ -475,7 +493,8 @@ export async function watchPullRequest({
       const next = decide(pr);
       if (next.action === 'stop') {
         const { action: _action, outcome, ...details } = next;
-        return end(outcome, outcome === 'merged' ? { byGuard: mergeAttempts > 0 } : details);
+        if (outcome === 'merged') return end(outcome, { byGuard: mergeAttempts > 0 });
+        return end(outcome, { ...details, head: pr.headRefOid });
       }
       if (next.action === 'merge') {
         const held = await holdOf({ github, branch, number, pr });

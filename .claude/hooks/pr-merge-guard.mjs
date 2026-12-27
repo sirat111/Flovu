@@ -13,8 +13,10 @@ import {
   REPO,
   againText,
   createGitHub,
+  draftText,
   heldText,
   pullRequestFromHook,
+  redText,
   startText,
   watchPullRequest,
 } from './lib/pr-merge.mjs';
@@ -30,18 +32,17 @@ const TEXT = {
   merged: (r) =>
     (r.byGuard ? 'CI grün, gemergt.' : 'Bereits gemergt, nicht durch den Wächter.') +
     ' Sirat kurz melden; Aufräumen nach rules/git.md.',
-  red: (r) =>
-    `${r.draft ? 'Entwurf' : 'NICHT gemergt'}, rot: ${r.failed.join(', ')}. Ursache beheben und pushen. ${againText(r.number)}`,
+  red: redText,
   conflict: (r) => `NICHT gemergt: Konflikt mit main. Auflösen und pushen. ${againText(r.number)}`,
   protected: heldText,
   unreviewed: heldText,
-  draft: (r) =>
-    `Entwurf, alle Prüfungen grün, nicht gemergt. Nach weiterem Hochladen den Wächter ${startText(r.number)}. Darf der Pull Request gemergt werden (Vorführung bestätigt): \`gh pr ready\`, dann mergt er.`,
+  draft: draftText,
   released: (r) =>
     `Entwurf wurde freigegeben, diese Beobachtung endet. Kam das nicht von \`gh pr ready\` hier, den Wächter ${startText(r.number)}`,
   closed: () => 'Ohne Merge geschlossen, Wächter beendet.',
   fork: () => 'Kommt aus einem fremden Repo, wird nie automatisch gemergt.',
-  'other-base': () => 'Zielt nicht auf main, wird nicht automatisch gemergt.',
+  'other-base': () =>
+    'Zielt nicht auf main: wird weder beobachtet noch gemergt, das Ergebnis der Prüfungen selbst nachsehen.',
   'not-new': (r) =>
     `Nicht gerade erst erstellt, deshalb nicht angefasst. Wenn gewollt: node .claude/hooks/pr-merge-guard.mjs ${r.number}`,
   'always-behind': (r) =>

@@ -8,8 +8,10 @@ import {
   LIMITS,
   createGitHub,
   decide,
+  draftText,
   heldText,
   pullRequestFromHook,
+  redText,
   watchPullRequest,
 } from '../lib/pr-merge.mjs';
 import { formatProof } from '../lib/reviews.mjs';
@@ -164,6 +166,20 @@ describe('decide bei einem Entwurf', () => {
   it('meldet einen Konflikt mit main: Dann startet GitHub keine Prüfung', () => {
     const conflict = { mergeStateStatus: 'DIRTY', statusCheckRollup: [] };
     expect(decide(draft(conflict))).toMatchObject({ outcome: 'conflict' });
+  });
+
+  it('erkennt den Konflikt auch, wenn GitHub als Zustand nur den Entwurf nennt', () => {
+    const conflict = { mergeStateStatus: 'DRAFT', mergeable: 'CONFLICTING', statusCheckRollup: [] };
+    expect(decide(draft(conflict))).toMatchObject({ outcome: 'conflict' });
+  });
+
+  it('nennt übersprungene Prüfungen: Übersprungen ist nicht geprüft', () => {
+    const rollup = [...GATES, check('check', 'SUCCESS'), check('e2e', 'SKIPPED')];
+    expect(decide(draft({ statusCheckRollup: rollup }))).toEqual({
+      action: 'stop',
+      outcome: 'draft',
+      skipped: ['e2e'],
+    });
   });
 });
 
@@ -332,11 +348,19 @@ describe('watchPullRequest', () => {
   it('wartet bei einem Entwurf auf das Ergebnis der Prüfungen und mergt nie', async () => {
     const running = pull({ isDraft: true, statusCheckRollup: [] });
     const green = fakeGitHub([running, running, pull({ isDraft: true })]);
-    expect((await watch(green, { justCreated: true })).outcome).toBe('draft');
+    expect(await watch(green, { justCreated: true })).toMatchObject({
+      outcome: 'draft',
+      head: 'a'.repeat(40),
+    });
     expect(green.calls).toEqual([]);
     const failed = pull({ isDraft: true, statusCheckRollup: [check('check', 'FAILURE')] });
     const red = fakeGitHub([running, failed]);
-    expect(await watch(red)).toMatchObject({ outcome: 'red', failed: ['check'], draft: true });
+    expect(await watch(red)).toMatchObject({
+      outcome: 'red',
+      failed: ['check'],
+      draft: true,
+      head: 'a'.repeat(40),
+    });
     expect(red.calls).toEqual([]);
   });
 
@@ -833,13 +857,39 @@ describe('createGitHub', () => {
   });
 });
 
+describe('redText und draftText', () => {
+  const head = '1234567890abcdef';
+
+  it('nennen den geprüften Stand: Ein Ergebnis kann eintreffen, wenn schon ein neuer hochgeladen ist', () => {
+    expect(redText({ number: 12, failed: ['check'], head })).toContain('Stand 12345678');
+    expect(draftText({ number: 12, head })).toContain('Stand 12345678');
+  });
+
+  it('sagen, was nicht gelaufen ist und wie es weitergeht', () => {
+    const text = draftText({ number: 12, head, skipped: ['e2e', 'check'] });
+    expect(text).toContain('übersprungen: e2e, check');
+    expect(text).toContain('node .claude/hooks/pr-merge-guard.mjs 12');
+    expect(draftText({ number: 12, head })).not.toContain('übersprungen');
+    expect(redText({ number: 12, failed: ['check'], head, draft: true })).toMatch(/^Entwurf, rot/);
+    expect(redText({ number: 12, failed: ['check'], head })).toMatch(/^NICHT gemergt, rot/);
+  });
+});
+
 describe('pr-merge-guard', () => {
   it('weckt die Sitzung auch, wenn er abstürzt: Sonst wartet sie auf einen Merge, der nie kommt', () => {
     const folder = newFolder('flovu-guard-');
     cpSync(join(HOOKS, 'lib'), join(folder, 'lib'), { recursive: true });
     for (const file of ['lib.mjs', 'pr-merge-guard.mjs'])
       cpSync(join(HOOKS, file), join(folder, file));
-    const names = ['againText', 'createGitHub', 'heldText', 'pullRequestFromHook', 'startText'];
+    const names = [
+      'againText',
+      'createGitHub',
+      'draftText',
+      'heldText',
+      'pullRequestFromHook',
+      'redText',
+      'startText',
+    ];
     const broken = `${names.map((name) => `export const ${name} = () => null;`).join('\n')}
 export const REPO = 'x';
 export const watchPullRequest = async () => { throw new Error('unerwartet'); };`;

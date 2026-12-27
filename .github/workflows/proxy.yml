@@ -9,7 +9,7 @@ name: Proxy
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened]
     paths:
       - 'deploy/proxy/**'
       - deploy/server/compose.yml
@@ -28,7 +28,6 @@ concurrency:
 
 jobs:
   check-proxy:
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
