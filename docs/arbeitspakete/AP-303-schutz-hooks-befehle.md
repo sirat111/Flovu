@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-27
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 2.961 — Risiko: Seit AP-300 ist die Prüfung vor dem Hochladen die wichtigste Kontrolle auf dem PC
 - **Epic:** —
 - **In Arbeit seit:** 2026-12-27 · **Fertig am:** —
@@ -45,13 +45,12 @@ Die Prüfer zu [AP-300](AP-300-pruefkette-auf-github.md) fanden sechs seltene Sc
 - [x] 2 · Testen zuerst — 104 neue Tests waren rot, weil die Sperren durchließen
 - [x] 3 · Bauen — alle Hook-Tests grün, Typen und Lint ohne Meldung
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `silent-failure-hunter` ohne Blocker
-- [ ] 5 · Verifizieren — Kurzprüfung und betroffene Tests grün; offen: volle Kette am Pull Request
-- [ ] 6 · Vorführen und Sichern
+- [x] 5 · Verifizieren — Kurzprüfung und betroffene Tests grün, volle Kette an [Flovu#441](https://github.com/sirat111/Flovu/pull/441) grün
+- [ ] 6 · Vorführen und Sichern — gemergt am 2026-12-27; offen: Sirats Bestätigung der Vorführung
 
 ## Braucht von Sirat
 
-- **Hochladen als Entwurf:** erlaubt am 2026-12-27.
-- **Merge:** Das Paket ändert Hooks, also Stufe „hoch“. Möglichst bald nach Grün, weil die Hooks erst danach überall gelten.
+- **Vorführung bestätigen:** Acht Fälle, die vorher durchgingen, sind jetzt gesperrt. Ein Commit-Text, der so etwas nur nennt, und ein normales Hochladen gehen weiter durch.
 
 ## Ergebnis
 
@@ -61,4 +60,4 @@ Die Prüfer zu [AP-300](AP-300-pruefkette-auf-github.md) fanden sechs seltene Sc
 
 **Geprüft gegen PowerShells eigenen Zerleger** an 5.763 Zufallsbefehlen: vorher 1.527 übersehen, jetzt keiner. An 113.861 echten Befehlen aus früheren Sitzungen keine neue und keine weggefallene Sperre.
 
-Einzelheiten zu den Funden erst nach dem Merge, weil das Repo öffentlich ist.
+**Die sechs Funde:** Zuweisung und Block in PowerShell, Aufruf über `cmd`, ein Text aus Bash an PowerShell, ein Backtick am Zeilenende, eine unlesbare Hook-Eingabe. Die Fälle stehen als Tests in `.claude/hooks/test/`.
