@@ -486,9 +486,9 @@ Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`
 **Wer:** Anwalt.
 
 ### Q125 · Dienstleister der Telefon-KI und kurze Rohaufnahme bei Retell
-**Vor dem ersten echten Anruf.** Twilio (Telefonweg) und Retell (USA, keine EU-Region; dahinter Sprachmodell, Stimme, Spracherkennung Q122) sind Unterauftragsverarbeiter ([ADR 0067](decisions/0067-telefonweg-twilio-retell.md)). Retell nimmt auch in der strengsten Einstellung kurz auf und löscht nach etwa zehn Minuten.
-**Offen:** Vereinbar mit § 201 StGB, „kein Audio“ und der Vorgabe im Briefing, die Aufzeichnung abzuschalten? Was sagt die KI, wenn der Gast danach fragt? AVV und Drittland-Grundlage je Anbieter? Lässt sich die Aufnahme ganz abschalten?
-**Wer:** Anwalt; Retell (Abschalten); Sirat (Verträge).
+**Vor dem ersten echten Anruf.** Twilio (Telefonweg) und Retell (USA, keine EU-Region; dahinter Sprachmodell, Stimme, Spracherkennung Q122) gelten bei uns als Unterauftragsverarbeiter ([ADR 0067](decisions/0067-telefonweg-twilio-retell.md)). Laut Retell-Doku entsteht auch in der strengsten Einstellung kurz eine Aufnahme, gelöscht nach etwa zehn Minuten (nicht am Konto geprüft).
+**Offen:** Vereinbar mit § 201 StGB, „kein Audio“ und der Vorgabe im Briefing, die Aufzeichnung abzuschalten? Muss der Gast es vorher erfahren, und was sagt die KI auf Nachfrage? Lässt sich die Aufnahme ganz abschalten? Dazu die Anwaltsfragen 1, 2, 5 und 7 aus ADR 0067 §5 (AVV, Drittland, Anruflisten bei Twilio), das mitgeschickte Transkript (§7) und der Eintrag ins Verarbeitungsverzeichnis.
+**Wer:** Anwalt; Sirat mit `architect` („kein Audio“ ist [FEST]); Retell (Abschalten).
 
 ### Q122 · Spracherkennung hinter Retell
 Fest: Deepgram, bei Ausfall ein anderer (ADR 0068, Version 11). Deckt der AVV alle? Verarbeitungsort?
