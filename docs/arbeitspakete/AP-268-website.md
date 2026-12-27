@@ -88,7 +88,7 @@ Reihenfolge S1 → S2 → S3. S4 braucht den Risikotest und die Antwort der Steu
 - Kunden-Seiten und Vorschau-Adressen nicht unter der Hauptadresse der Anmeldung (`security-reviewer` bestätigt)
 - Risikotest Mollie: Konto verbinden, PayPal-Zahlung im Namen eines Test-Restaurants
 - Mit dem Bestellen (S2): Wortlaut der Pflicht-Auswahl, damit erkennbar ist, dass der Gast wählen muss
-- Vor dem ersten echten Auftritt (S6): Der Vertrag an der fertigen Seite läuft heute nur in den Tests über die Beispiele; er muss auch über den privaten Ordner laufen. Die Texte eines Auftritts dürfen die Wörter „Preis“ und „Euro“ nicht enthalten, das kann bei echten Texten zu eng sein
+- Vor dem ersten echten Auftritt (S6): Der Vertrag an der fertigen Seite läuft heute nur in den Tests über die Beispiele; er muss auch über den privaten Ordner laufen. Die Texte eines Auftritts dürfen die Wörter „Preis“ und „Euro“ nicht enthalten, das kann bei echten Texten zu eng sein. Farbnamen wie „white“ erkennt der Vertrag nicht
 - Vor dem ersten echten Auftritt (S6): Ein Auftritt wird nur gebaut, wenn echte Angaben für Impressum und Datenschutz vorliegen; heute tragen die Seiten für jeden Auftritt denselben Platzhalter (Q123)
 - Vor dem ersten echten Auftritt: Wortlaut bei fehlender Allergen-Angabe (Q17), Zusatzstoffe (Q88), Hinweis zur Mehrwertsteuer, Grundpreis bei Getränken und Pfand klären (Anwalt, Steuerberaterin); Plätze dafür in der Karte vorsehen
 

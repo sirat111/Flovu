@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 6
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-24
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 6.51 — Notwendigkeit: legt die Trennung von Auftritt und Bestellstrecke fest, auf der alle weiteren Scheiben stehen
 - **Epic:** AP-268
 - **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
@@ -75,10 +75,10 @@ A1 und A2 laufen nebeneinander, danach der Reihe nach. Ohne React-Inseln; die Se
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-24
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: A1 (samt Pflicht-Auswahl), A2, A3, B1 und C1; C2 offen
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen: A1, A2, A3, B1 und C1; C2 offen
-- [ ] 4 · Prüfen — `/review` durch `code-reviewer`, `type-design-analyzer`, `tenant-isolation-guard`, `compliance-guard`, `database-reviewer`, `security-reviewer`, `a11y-architect` (ohne Vorwissen), Blocker: keine bei A1, A2, A3 und B1; nach dem Umzug auf den Stand von `main` und der Einbindung ins Dockerfile erneut durch `code-reviewer`, `security-reviewer` und `database-reviewer` (2026-12-27), Blocker: keine; auf dem eingecheckten Stand alle sieben Prüfer, Blocker: keine, Prüf-Nachweis am Pull Request 439; C1 durch `code-reviewer`, `a11y-architect`, `compliance-guard` und `security-reviewer` (2026-12-27), Blocker: keine, drei Nachbesserungen eingebaut; C2 offen
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung — A1 bis A3 und B1 auf dem Stand von `main` (2026-12-27): `pnpm check:throwaway` grün, `pnpm audit --prod` ohne Fund; Abdeckung gemessen (gesamt 97,3 % der Zeilen; neue Dateien in `packages` und `apps/api` zwischen 95,8 und 100 %), `apps/site` erfasst die Messung nicht (ihre Liste nennt nur Backend und Tablet-App); C1 samt Startsperre für die Einstellungen der Website (2026-12-27): `pnpm check:throwaway` grün, Abdeckung nicht neu gemessen; C2 offen
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: A1 (samt Pflicht-Auswahl), A2, A3, B1, C1 und C2
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen: A1, A2, A3, B1, C1 und C2
+- [x] 4 · Prüfen — `/review` durch `code-reviewer`, `type-design-analyzer`, `tenant-isolation-guard`, `compliance-guard`, `database-reviewer`, `security-reviewer`, `a11y-architect` (ohne Vorwissen), Blocker: keine bei A1, A2, A3 und B1; nach dem Umzug auf den Stand von `main` und der Einbindung ins Dockerfile erneut durch `code-reviewer`, `security-reviewer` und `database-reviewer` (2026-12-27), Blocker: keine; auf dem eingecheckten Stand alle sieben Prüfer, Blocker: keine, Prüf-Nachweis am Pull Request 439; C1 durch `code-reviewer`, `a11y-architect`, `compliance-guard` und `security-reviewer` (2026-12-27), Blocker: keine, drei Nachbesserungen eingebaut; auf dem eingecheckten Stand von C1 sechs Prüfer (dazu `silent-failure-hunter` und `type-design-analyzer`), Blocker: keine, Prüf-Nachweis am Pull Request 439 vollständig; C2 durch `code-reviewer`, `a11y-architect`, `tenant-isolation-guard`, `security-reviewer` und `compliance-guard` (2026-12-27), Blocker: keine, sechs Nachbesserungen am Browser-Test eingebaut
+- [x] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung — A1 bis A3 und B1 auf dem Stand von `main` (2026-12-27): `pnpm check:throwaway` grün, `pnpm audit --prod` ohne Fund; Abdeckung gemessen (gesamt 97,3 % der Zeilen; neue Dateien in `packages` und `apps/api` zwischen 95,8 und 100 %), `apps/site` erfasst die Messung nicht (ihre Liste nennt nur Backend und Tablet-App); C1 samt Startsperre für die Einstellungen der Website (2026-12-27): `pnpm check:throwaway` grün, Abdeckung nicht neu gemessen; C2 (2026-12-27): `pnpm check:throwaway` grün, Browser-Lauf der Website 16 von 16 und eine Gegenprobe der Restaurant-App 14 von 14 grün, `pnpm audit --prod` ohne Fund, Abdeckung nicht neu gemessen, voller Browser-Lauf nur auf GitHub
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
@@ -103,18 +103,20 @@ Reste vor der ersten Auslieferung auf den Server (aus der Prüfung von A3, häng
 
 - Bremse am Türsteher für den öffentlichen Karten-Leseweg und Entscheidung über einen kurzen Zwischenspeicher: Jede Anfrage liest die Karte aus der Datenbank, die Bremse in der API hat keinen Deckel über alle Absender.
 - Bei Weg 1 ist `apps/site` für die API ein einziger Absender; die Bremse je Gast muss dann vor `apps/site` sitzen.
-- Die Grenze der Bremse (Startwert) am Server nachstellen; für einen Browser-Lauf aus einer Quelle kann sie knapp sein (Schritt C2).
+- Die Grenze der Bremse (Startwert) am Server nachstellen. Der Browser-Lauf braucht zwei Karten-Abrufe und hat sie nicht berührt.
 - Der Türsteher setzt die Sicherheits-Kopfzeilen auch auf statische Dateien; die liefert der Server von `apps/site` an der eigenen Prüfung vorbei aus.
 - `apps/site` ist nur für den Türsteher erreichbar und läuft nur als gebauter Server, nie im Entwicklungsmodus.
 
+- Eine länger gestörte Verbindung der Website zu flovu steht nur im Protokoll der Website, nicht im Meldeweg.
 - Der Türsteher reicht die `Host`-Kopfzeile unverändert und nur aus vertrauenswürdiger Quelle an `apps/site` durch; die Website wählt danach Auftritt und Karte.
 - Ein echter Image-Bau unter Linux mit dem neuen Paket: ob die Installation in der Bau-Stufe durchläuft und die Tablet-App unverändert herauskommt, ist ohne Bau nicht belegt (die CI baut das Image).
 - Entsteht je ein Löschweg für ganze Restaurants, muss er `site_hosts` mit abräumen (Fremdschlüssel ohne Mitlöschen, wie bei allen Restaurant-Tabellen).
 
-Für C2 (aus der Prüfung von C1):
+Reste aus C2:
 
-- Der Browser-Lauf prüft je Auftritt, dass die Links zu Impressum und Datenschutz und die Allergene je Gericht wirklich zu sehen sind. Der Vertrag am Quelltext fängt nur die üblichen Wege, mit denen ein Auftritt sie verstecken könnte.
-- Die Testdaten bekommen die Adresse des zweiten Beispiels; bis dahin zeigt es lokal keine Karte.
-- Der Fall „Karten-Abruf läuft in die Zeitgrenze“ hat auf der Fehlseite keinen eigenen Test; er nimmt denselben Weg wie ein gestörter Abruf.
+- Der Browser-Lauf misst Kontrast nur bei deckenden Farben; bei halbdurchsichtigen Farben, Verläufen und Hintergrundbildern wird er rot, statt zu rechnen. Den Fokus-Rahmen und den Kontrast-Modus von Windows prüft kein Werkzeug.
+- `e2e/zoom-kontrast.spec.ts` rechnet den Kontrast noch selbst; die gemeinsame Formel liegt in `e2e/kontrast-messung.ts`.
+- `pnpm demo` zeigt die Stufe A (Abschnitte 94 bis 96) und braucht die `.env`; eine Einzel-Vorführung für den Arbeitsordner gibt es nicht.
+- Der Website-Server erbt im Browser-Lauf die ganze Umgebung des Laufs, wie der Server der Restaurant-App.
 
-Reste vor einem Release der Website (aus der Prüfung von B1, kein Werkzeug findet sie): Bedienung nur mit Tastatur, Vorleser (Aufpreis hörbar, Preis zur Größe), 200 % Vergrößerung am echten Gerät.
+Reste vor einem Release der Website (aus der Prüfung von B1, kein Werkzeug findet sie): Bedienung nur mit Tastatur, Vorleser (Aufpreis hörbar, Preis zur Größe), 200 % Vergrößerung am echten Gerät, Fokus-Rahmen, Kontrast-Modus von Windows.
