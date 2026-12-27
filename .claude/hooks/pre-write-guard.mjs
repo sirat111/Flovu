@@ -2,7 +2,7 @@
 // bevor sie in einer Datei landen. Exit 2 = blockieren, Begründung geht an das Modell.
 import { resolve } from 'node:path';
 import {
-  readInput,
+  readGuardInput,
   checkoutFile,
   isEnvFile,
   newText,
@@ -15,13 +15,13 @@ import {
 } from './lib.mjs';
 import { forbiddenContent } from './lib/forbidden-content.mjs';
 
-const input = readInput();
-const { file } = checkoutFile(input, (input.tool_input || {}).file_path);
+const input = readGuardInput('file_path');
+const { file } = checkoutFile(input, input.tool_input.file_path);
 
 // 0) Business Brain ist von hier aus nur lesbar — er hat einen eigenen Agenten mit eigener Buchführung.
 if (
   /Business_Brain/i.test(file) ||
-  /Business_Brain/i.test(String((input.tool_input || {}).file_path || ''))
+  /Business_Brain/i.test(String(input.tool_input.file_path || ''))
 ) {
   reject(`Schreibzugriff auf den Business Brain blockiert (${file})`, [
     'Aus dem flovu-Repo wird der Business Brain nur gelesen. Änderungen dort als fertigen Auftrag für Sirat formulieren; er führt sie im Vault aus (index.md/log.md-Buchführung, raw/ ist unveränderlich).',
@@ -30,7 +30,7 @@ if (
 
 // 0b) Echte Pilot-Daten (Pilot-Kopie, Sicherungen) fasst kein Agent an. Geprüft wird nur der Pfad —
 //     Inhalte dürfen die Namen nennen (Doku, Werkzeuge). Lesen sperrt pre-read-guard.mjs.
-const rawPath = String((input.tool_input || {}).file_path || '');
+const rawPath = String(input.tool_input.file_path || '');
 if (
   sessionInPilotCopy(input) ||
   isPilotDataPath(rawPath) ||

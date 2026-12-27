@@ -194,15 +194,9 @@ describe('pullRequestFromHook', () => {
     'gh pr create --fill',
     'git push -u origin x && gh pr create --title "a" --body "b"',
     'GH_PROMPT_DISABLED=1 gh pr create --fill',
-    '$url = gh pr create --fill; $url',
     'url=$(gh pr create --fill); echo $url',
-    'git push; if ($?) { gh pr create --draft --fill }',
     'if git push; then gh pr create --fill; fi',
     'gh pr new --fill',
-    '$url=gh pr create --fill',
-    '$url = gh.exe pr create --fill',
-    'if($?){gh pr create --fill}',
-    'if ($ok) { git push } else { gh pr create --fill }',
     'gh pr -R sirat111/Flovu create --fill',
     'gh -R sirat111/Flovu pr create --fill',
     'gh --repo=sirat111/Flovu pr create --fill',
@@ -216,6 +210,12 @@ describe('pullRequestFromHook', () => {
   it.each([
     'cd "C:\\ordner\\"; gh pr create --fill',
     'gh pr create --title x --body "Siehe `"pnpm onboard --dry-run`""',
+    '$url = gh pr create --fill; $url',
+    'git push; if ($?) { gh pr create --draft --fill }',
+    '$url=gh pr create --fill',
+    '$url = gh.exe pr create --fill',
+    'if($?){gh pr create --fill}',
+    'if ($ok) { git push } else { gh pr create --fill }',
   ])('erkennt in PowerShell %s', (command) => {
     expect(pullRequestFromHook(hook(command, URL_12, '', 'PowerShell'))).toEqual({
       number: 12,
@@ -253,7 +253,8 @@ describe('pullRequestFromHook', () => {
 
   it('erkennt das Freigeben auch in einer Schleife von PowerShell', () => {
     const out = 'sirat111/Flovu#12 is marked as "ready for review"';
-    expect(pullRequestFromHook(hook('12 | ForEach-Object { gh pr ready $_ }', out))).toEqual({
+    const command = '12 | ForEach-Object { gh pr ready $_ }';
+    expect(pullRequestFromHook(hook(command, out, '', 'PowerShell'))).toEqual({
       number: 12,
       created: false,
     });

@@ -1,7 +1,7 @@
 // PreToolUse (Bash|PowerShell): hält gefährliche Befehle auf, auch alles, was die echten Pilot-Daten
 // berührt, und prüft vor einem Commit die vorgemerkten Änderungen auf Geheimnisse. Exit 2 = blockieren.
 import {
-  readInput,
+  readGuardInput,
   projectDir,
   reject,
   findSecrets,
@@ -18,9 +18,8 @@ import { forbiddenFile } from './lib/forbidden-content.mjs';
 import { gitFindings, pendingCommits } from './lib/git-safety.mjs';
 import { parseCommand } from './lib/shell-command.mjs';
 
-const input = readInput();
-const cmd = String((input.tool_input || {}).command || '');
-if (!cmd) process.exit(0);
+const input = readGuardInput('command');
+const cmd = String(input.tool_input.command);
 const calls = parseCommand(cmd, input.cwd || projectDir(input), input.tool_name === 'PowerShell');
 const findings = [...gitFindings(calls), ...deleteFindings(calls, projectDir(input))];
 // Suchen, Commit-Nachrichten und Texte für GitHub nennen gesperrte Befehle nur, sie führen sie nicht aus.
