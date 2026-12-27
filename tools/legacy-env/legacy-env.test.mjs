@@ -168,6 +168,9 @@ const ENTRIES = [
   'apps/api/seed/seed.ts',
   'packages/db/drizzle.config.ts',
   'apps/web-staff/vite.config.ts',
+  // Die Website liest beim Bau den Ordner der Auftritte und beim Start des Servers die Adresse der API.
+  'apps/site/astro.config.ts',
+  'apps/site/src/server/runtime.ts',
   'playwright.config.ts',
   'tools/backup-demo/cli.mjs',
   'tools/deploy-check/stack.mjs',
