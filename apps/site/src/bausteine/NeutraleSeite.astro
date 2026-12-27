@@ -1,0 +1,12 @@
+---
+// Die eine neutrale Fehlseite (ADR 0078 Punkte 2 und 6): für unbekannte oder ungültige Adressen, eine gestörte API
+// und jede fehlerhafte Antwort derselbe feste Text, ohne Marke, ohne Echo der Adresse und ohne interne Angaben. Den
+// Status setzt die aufrufende Seite.
+import Seite from './Seite.astro';
+---
+
+<Seite title="Seite nicht verfügbar" marke={false}>
+  <h1>Diese Seite ist gerade nicht verfügbar</h1>
+  <p>Bitte prüfen Sie die Adresse oder versuchen Sie es später noch einmal.</p>
+  <p><a href="/">Zur Startseite</a></p>
+</Seite>

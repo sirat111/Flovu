@@ -1,0 +1,11 @@
+---
+// Kopfzeile eines Auftritts: die Marke als Link zur Startseite. Keine Überschrift, damit jede Seite genau eine `h1`
+// im Inhalt trägt.
+interface Props {
+  readonly brandName: string;
+}
+
+const { brandName } = Astro.props;
+---
+
+<a class="wortmarke" href="/">{brandName}</a>

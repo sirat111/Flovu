@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Server-gerendert mit Astro: Node-Typen und die Typen von Astro (virtuelle Module, `.astro`-Importe,
+    // `import.meta.glob`). Vite bündelt; keine Auflösung nach NodeNext.
+    "types": ["node", "astro/client"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "paths": {
+      "@bausteine/*": ["./src/bausteine/*"]
+    }
+  },
+  // `.astro`-Dateien prüft tsc nicht; dafür bräuchte es ein eigenes Werkzeug.
+  "include": ["src", "test", "auftritte", "astro.config.ts"],
+  "exclude": ["**/node_modules/**", "dist", ".astro", "__fixtures__"]
+}

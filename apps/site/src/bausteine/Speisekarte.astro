@@ -1,0 +1,94 @@
+---
+// Die Karte aus flovu, für jeden Auftritt gleich aufgebaut (ADR 0077 Punkt 1): Kategorien in Reihenfolge, je Gericht
+// Name, Nummer, Beschreibung, „momentan aus“ als Text, Größen mit Preis als Tabelle, Pflicht-Auswahl, Extras mit
+// Aufpreis je Größe und die Allergene ausgeschrieben. Alle Texte kommen fertig aus dem Anzeige-Modell; hier wird
+// nichts gerechnet. Überschriften: h2 Speisekarte, h3 Kategorie, h4 Gericht (h1 setzt der Auftritt).
+import type { MenuView } from '../lib/menu-view.js';
+
+interface Props {
+  readonly view: MenuView;
+}
+
+const { view } = Astro.props;
+---
+
+<section class="speisekarte" aria-labelledby="speisekarte-titel">
+  <h2 id="speisekarte-titel">Speisekarte</h2>
+  {view.isEmpty && <p class="speisekarte-leer">Zurzeit stehen keine Gerichte auf der Karte.</p>}
+  {
+    view.categories.length > 1 && (
+      <nav class="kategorien" aria-label="Kategorien der Speisekarte">
+        <ul>
+          {view.categories.map((category) => (
+            <li>
+              <a href={`#${category.headingId}`}>{category.name}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    )
+  }
+  {
+    view.categories.map((category) => (
+      <section class="kategorie" aria-labelledby={category.headingId}>
+        <h3 id={category.headingId}>{category.name}</h3>
+        <ul class="gerichte">
+          {category.items.map((item) => (
+            <li class="gericht" data-verfuegbar={item.available ? 'ja' : 'nein'}>
+              <h4 class="gericht-name">
+                {item.number !== null && <span class="gericht-nummer">Nr. {item.number}</span>}
+                <span>{item.name}</span>
+              </h4>
+              {item.availabilityText !== null && (
+                <p class="gericht-status">{item.availabilityText}</p>
+              )}
+              {item.description !== null && <p class="gericht-beschreibung">{item.description}</p>}
+              <table class="preise">
+                <caption class="nur-vorleser">Größen und Preise</caption>
+                <tbody>
+                  {item.sizes.map((size) => (
+                    <tr>
+                      <th scope="row">{size.name}</th>
+                      <td>{size.price}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {item.choiceGroups.map((group) => (
+                <div class="zusatz">
+                  <p class="zusatz-titel">{group.name}, zur Wahl:</p>
+                  <ul>
+                    {group.choices.map((choice) => (
+                      <li>
+                        {choice.name}
+                        {choice.surcharge !== null && (
+                          <span class="aufpreis"> {choice.surcharge}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+              {item.extras.length > 0 && (
+                <div class="zusatz">
+                  <p class="zusatz-titel">Extras gegen Aufpreis:</p>
+                  <ul>
+                    {item.extras.map((extra) => (
+                      <li>
+                        {extra.name}:{' '}
+                        {extra.surcharges.map((s) => `${s.size} ${s.price}`).join(', ')}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <p class="allergene">
+                <span class="allergene-titel">Allergene:</span> {item.allergenText}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</section>

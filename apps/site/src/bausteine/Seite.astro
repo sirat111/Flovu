@@ -1,0 +1,47 @@
+---
+// Gemeinsamer Rahmen jeder Seite: Sprache Deutsch, Sprungmarke zum Inhalt, Links zu Impressum und Datenschutz auf
+// jeder Seite. Die Markenwerte des Auftritts kommen als eigene Datei `/marke.css`, die nur unter seiner Adresse
+// ausgeliefert wird; die neutrale Fehlseite trägt keine Marke. Beide Stil-Dateien liefert die Website selbst aus, nicht
+// als gebaute Datei unter `/_astro/`: Die gibt der Node-Adapter an der Middleware vorbei aus, ohne die Kopfzeilen.
+// Kein Skript, nichts von außen.
+
+interface Props {
+  readonly title: string;
+  readonly marke: boolean;
+}
+
+const { title, marke } = Astro.props;
+---
+
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>{title}</title>
+    <link rel="stylesheet" href="/bausteine.css" />
+    {marke && <link rel="stylesheet" href="/marke.css" />}
+  </head>
+  <body>
+    <a class="sprungmarke" href="#inhalt">Zum Inhalt springen</a>
+    {
+      Astro.slots.has('kopf') && (
+        <header class="kopf">
+          <slot name="kopf" />
+        </header>
+      )
+    }
+    <main id="inhalt" tabindex="-1">
+      <slot />
+    </main>
+    <footer class="fuss">
+      <nav aria-label="Rechtliches">
+        <ul>
+          <li><a href="/impressum">Impressum</a></li>
+          <li><a href="/datenschutz">Datenschutz</a></li>
+        </ul>
+      </nav>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,25 @@
+/* Markenwerte der erfundenen Trattoria Lumen: warmes Creme, Terrakotta, dunkles Braun. Die gemeinsamen Bausteine lesen
+   nur diese Variablen; Schriften sind Systemschriften, nichts wird von außen geladen. Kontraste gegen den Grund liegen
+   für Text über 4,5:1, für Linien und den Fokus über 3:1. */
+:root {
+  --marke-grund: #fbf6ee;
+  --marke-flaeche: #ffffff;
+  --marke-text: #2b1d14;
+  --marke-gedaempft: #5e4a3c;
+  --marke-akzent: #9c2f1e;
+  --marke-akzent-text: #ffffff;
+  --marke-linie: #8a7564;
+  --marke-fokus: #1f4e8c;
+  --marke-schrift: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --marke-schrift-titel: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --marke-rundung: 0.75rem;
+}
+
+.kopf {
+  border-bottom: 4px solid var(--marke-akzent);
+}
+
+.begruessung h1 {
+  color: var(--marke-akzent);
+  letter-spacing: 0.01em;
+}

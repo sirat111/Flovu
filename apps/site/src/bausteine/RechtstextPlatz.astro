@@ -1,0 +1,31 @@
+---
+// Platz für Impressum und Datenschutzerklärung (ADR 0077 Punkt 3). Die Texte kommen später aus den Angaben des
+// Restaurants in flovu; welche Angaben Pflicht sind, klärt der Anwalt (ADR 0077 Punkt 2). Bis dahin steht hier für die
+// erfundenen Beispiele ein erkennbarer Platzhalter, kein Rechtstext und keine echten Namen oder Anschriften.
+interface Props {
+  readonly art: 'impressum' | 'datenschutz';
+}
+
+const { art } = Astro.props;
+const titel = art === 'impressum' ? 'Impressum' : 'Datenschutzerklärung';
+---
+
+<article class="rechtstext">
+  <h1>{titel}</h1>
+  <p class="platzhalter">
+    <strong>Platzhalter.</strong> Dieser Auftritt gehört zu einem erfundenen Beispiel-Restaurant.
+  </p>
+  {
+    art === 'impressum' ? (
+      <p>
+        Hier stehen später die Anbieterangaben des Restaurants, so wie es sie in flovu hinterlegt
+        hat.
+      </p>
+    ) : (
+      <p>
+        Hier steht später die Datenschutzerklärung des Restaurants, gefüllt aus seinen Angaben in
+        flovu.
+      </p>
+    )
+  }
+</article>
