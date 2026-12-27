@@ -9,11 +9,11 @@ Zentrales Repo ist https://github.com/sirat111/Flovu (`origin`), Hauptzweig `mai
 
 **Einchecken**
 
-- **Commit und Push nur, wenn Sirat es ansagt**, frühestens nach Phase 4, mit grüner Kurzprüfung und grünen betroffenen Tests (ADR 0028).
+- **Commit und Push nur, wenn Sirat es ansagt**, frühestens nach Phase 4 samt `security-reviewer`, mit grüner Kurzprüfung und grünen betroffenen Tests (ADR 0028).
 - Nie direkt auf `main`: ein Zweig je Aufgabe (`feat/ap-030-kurztitel`, `chore/…`, `fix/…`, `docs/…`).
 - Kleine Commits, ein Thema, Nachricht auf **Englisch**: `<typ>(<bereich>): <was>`. Typen `feat`, `fix`, `test`, `refactor`, `docs`, `chore`; Bereich = Paket oder Modul (`core`, `voice`, `db`, `web-staff`, `os`).
 - Migrationen nie ändern, sobald sie eingecheckt sind: neue Migration schreiben.
-- Einchecken und Hochladen sind zwei Befehle: Vor jedem Push prüft ein Hook (`pnpm check:quick`), was hochgeladen wird. Bei „Hochladen angehalten“ beheben, einchecken, erneut hochladen; Fehlalarm Sirat melden. Er ersetzt `pnpm check` nicht.
+- Einchecken und Hochladen sind zwei Befehle: Vor jedem Push prüft ein Hook (`pnpm check:quick`), was hochgeladen wird. Bei „Hochladen angehalten“ beheben, einchecken, hochladen; Fehlalarm Sirat melden. Er ersetzt `pnpm check` nicht.
 - **Nie Hooks umgehen** (`--no-verify`), nie `push --force` auf geteilte Zweige, keine Historie umschreiben ohne Ansage, keine ungesicherte Arbeit verwerfen.
 - Den Stash-Stapel teilen sich alle Arbeitsordner: den eigenen Eintrag mit `git stash apply <SHA>` holen, nie mit `pop`.
 

@@ -179,7 +179,7 @@ async function main() {
   else if (changed.length === 0 && names === null) say('Keine Änderung gegenüber origin/main.');
   else
     say(
-      `Kurzprüfung grün: ${results.length + 1} Prüfungen (${duration}). Tests dazu: \`pnpm test:affected\`, alle auf GitHub.`,
+      `Kurzprüfung grün: ${results.length + 1} Prüfungen (${duration}). Tests dazu: \`pnpm test:affected\`, alle am Pull Request.`,
     );
   if (red > 0) return EXIT.findings;
   return open > 0 ? EXIT.incomplete : EXIT.green;

@@ -18,11 +18,16 @@ const TEST = /\.test\.(?:tsx?|mjs)$/;
 const DB_TEST = /\.db\.test\.ts$/;
 const PACKAGE =
   /^(?:packages\/modules\/[^/]+|(?:packages|apps|tools)\/[^/]+|\.claude\/hooks)(?=\/)/;
-const SERVER_SOURCE = /^(?:packages|apps\/(?!web-))[^.]*\/src\/(?:.*\/)?([^/]+)\.ts$/;
+/** Einstellungen, von denen jeder Test abhängen kann. */
+const REPO_SETTINGS =
+  /(?:^|\/)(?:package\.json|pnpm-(?:lock|workspace)\.yaml|tsconfig[^/]*\.json)$/;
+const SERVER_SOURCE =
+  /^(?:packages|apps\/(?!web-))[^.]*\/(?:src|ops|seed|demo)\/(?:.*\/)?([^/]+)\.ts$/;
 /** Datenbank selbst und Hilfsdateien der Tests: Ein Fehler darin trifft viele Datenbank-Tests, keiner heißt so. */
 const DATABASE_BASIS =
   /^(?:packages\/db\/migrations\/|docker\/postgres\/|(?:packages|apps\/(?!web-))[^.]*\/test\/)/;
 const SHOWN = 5;
+const NOTHING = 'Kein Test gelaufen: Zu dieser Änderung ist keiner zugeordnet.';
 /** Unter Windows nimmt die Shell rund 8.190 Zeichen je Befehl. */
 const LIST_LENGTH = 6000;
 
@@ -104,6 +109,30 @@ function needsDatabase(path) {
 }
 
 /**
+ * Ob eine Testdatei ganz abgeschaltet ist: Dann prüft sie nichts und zählt nicht als Test zu einer Änderung.
+ * @param {string} text
+ */
+export const isSwitchedOff = (text) =>
+  /^describe\.skip\(/m.test(text) && !/^(?:describe|it|test)(?:\.(?!skip\()[^(]*)?\(/m.test(text);
+
+/**
+ * Das Ergebnis eines Laufs aus dem Stand jeder Datei. Rot ist auch, was gewählt war und nicht zu Ende lief.
+ * @param {string[]} files
+ * @param {Map<string, string>} states
+ */
+export function judge(files, states) {
+  const results = [...states.values()];
+  const missing = files.filter(
+    (path) => !['passed', 'skipped', 'failed'].includes(states.get(path) ?? ''),
+  );
+  return {
+    green: missing.length === 0 && !results.includes('failed'),
+    skipped: results.filter((state) => state === 'skipped').length,
+    missing,
+  };
+}
+
+/**
  * Teilt eine Dateiliste so, dass jeder Teil in eine Befehlszeile passt.
  * @param {string[]} files
  */
@@ -153,9 +182,11 @@ export async function runAffected({
   const unassigned = paths.filter(
     (path) => needsDatabase(path) && dbTestsFor([path], dbTests).length === 0,
   );
-  const code = paths.some((path) => CODE.test(path));
-  if (!code && readers.length + tools.length + unassigned.length === 0) {
-    say('Kein Code gegenüber origin/main geändert, keine Tests nötig.');
+  const files = [
+    ...new Set([...dbTestsFor(paths, dbTests), ...readers.filter((path) => DB_TEST.test(path))]),
+  ];
+  if (sources.length + readers.length + tools.length + files.length + unassigned.length === 0) {
+    say(NOTHING);
     return true;
   }
 
@@ -166,14 +197,14 @@ export async function runAffected({
       ...readers.filter((path) => !DB_TEST.test(path)),
     ]),
   ]);
-  const files = [
-    ...new Set([...dbTestsFor(paths, dbTests), ...readers.filter((path) => DB_TEST.test(path))]),
-  ];
   const dbGreen = files.length === 0 || (await withDatabase(files));
 
   const open = [
     ...(plain.skipped > 0 ? [`${testFiles(plain.skipped)} übersprungen`] : []),
     ...(plain.left > 0 ? [`${testFiles(plain.left)} aus anderen Paketen`] : []),
+    ...(paths.some((path) => REPO_SETTINGS.test(path) || TEST_RUNNER_SETTINGS.test(path))
+      ? ['alle übrigen Tests, obwohl geänderte Einstellungen jeden betreffen können']
+      : []),
     'die übrigen Datenbank-Tests',
     'Tests, die ganze Ordner als Text lesen',
   ];
@@ -193,7 +224,7 @@ export async function runAffected({
   if (red.length > 0) {
     say(`Betroffene Tests rot: ${red.join(', ')}. Die Ursache steht weiter oben.`);
   } else if (plain.chosen + files.length === 0) {
-    say('Kein Test gelaufen: Zu dieser Änderung ist keiner zugeordnet.');
+    say(NOTHING);
   } else {
     say(`Betroffene Tests grün: ${testFiles(plain.chosen)} ohne, ${files.length} mit Datenbank.`);
   }

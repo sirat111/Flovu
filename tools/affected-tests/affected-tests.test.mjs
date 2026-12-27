@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   batchesOf,
   dbTestsFor,
+  isSwitchedOff,
+  judge,
   nearTests,
   readAsText,
   runAffected,
@@ -128,6 +130,54 @@ describe('batchesOf', () => {
   });
 });
 
+describe('isSwitchedOff', () => {
+  it('erkennt eine ganz abgeschaltete Testdatei: Sie prüft nichts und deckt nichts ab', () => {
+    expect(
+      isSwitchedOff("import x from 'x';\ndescribe.skip('Kasse', () => {\n  it('a');\n});\n"),
+    ).toBe(true);
+  });
+
+  it.each([
+    "describe('a', () => {\n  describe.skip('b', () => {});\n});\n",
+    "describe.skip('a', () => {});\ndescribe('b', () => {});\n",
+    "describe.skip('a', () => {});\ndescribe.each([1])('b', () => {});\n",
+    "describe.skip('a', () => {});\nit('b', () => {});\n",
+  ])('zählt eine Datei mit, in der noch etwas läuft', (text) => {
+    expect(isSwitchedOff(text)).toBe(false);
+  });
+});
+
+describe('judge', () => {
+  const files = ['a.test.ts', 'b.test.ts'];
+  const states = (a, b) => new Map([['a.test.ts', a], ...(b ? [['b.test.ts', b]] : [])]);
+
+  it('ist grün, wenn jede gewählte Datei bestanden hat oder übersprungen ist', () => {
+    expect(judge(files, states('passed', 'passed'))).toEqual({
+      green: true,
+      skipped: 0,
+      missing: [],
+    });
+    expect(judge(files, states('passed', 'skipped'))).toEqual({
+      green: true,
+      skipped: 1,
+      missing: [],
+    });
+  });
+
+  it('ist rot bei einem gescheiterten Test, auch in einer nicht gewählten Datei', () => {
+    expect(judge(files, states('passed', 'failed')).green).toBe(false);
+    expect(judge(files, states('passed', 'passed').set('c.test.ts', 'failed')).green).toBe(false);
+  });
+
+  it.each([undefined, 'pending', 'queued'])('ist rot und nennt die Datei bei Stand %s', (state) => {
+    expect(judge(files, states('passed', state))).toEqual({
+      green: false,
+      skipped: 0,
+      missing: ['b.test.ts'],
+    });
+  });
+});
+
 describe('runAffected', () => {
   const setup = (over = {}) => {
     const lines = [];
@@ -202,6 +252,8 @@ describe('runAffected', () => {
     'packages/modules/voice/src/speech/format.ts',
     'packages/db/test/helpers/seed.ts',
     'packages/db/test/global-setup.db.ts',
+    'apps/api/ops/run-onboard.ts',
+    'apps/api/seed/menu.ts',
   ])('nennt %s, wenn kein Datenbank-Test dazugehört', async (path) => {
     const { lines, run } = setup({ changed: there(path), dbTests: [] });
     expect(await run()).toBe(true);
@@ -305,6 +357,27 @@ describe('runAffected', () => {
       [[], ['tools/legacy-env/legacy-env.test.mjs']],
       ['mit', ['apps/api/test/scripts.db.test.ts']],
     ]);
+  });
+
+  it.each([
+    'vitest.config.ts',
+    'packages/core/package.json',
+    'pnpm-lock.yaml',
+    'tsconfig.base.json',
+  ])('sagt bei %s, dass alle übrigen Tests betroffen sein können', async (path) => {
+    const { lines, run } = setup({
+      changed: there(path),
+      testsNaming: () => ['tools/legacy-env/legacy-env.test.mjs'],
+    });
+    await run();
+    expect(lines.join('\n')).toMatch(/Nicht gelaufen:[^\n]*alle übrigen Tests/);
+  });
+
+  it('behauptet bei einer Datei ohne Zuordnung nicht, es brauche keine Tests', async () => {
+    const { calls, lines, run } = setup({ changed: there('apps/web-staff/src/owner/hours.css') });
+    expect(await run()).toBe(true);
+    expect(calls).toEqual([]);
+    expect(lines).toEqual([expect.stringMatching(/^Kein Test gelaufen/)]);
   });
 
   it('startet bei reiner Doku nichts', async () => {

@@ -36,6 +36,8 @@ const OPERATOR_ROLE_DB_TESTS = [
 
 export default defineConfig({
   test: {
+    // Ein vergessenes `.only` ließe den Rest der Datei still weg; auf GitHub ist es ohnehin ein Fehler.
+    allowOnly: false,
     // Abdeckung über alle Projekte (`pnpm test:coverage`, braucht die laufende Datenbank).
     // Gemessen wird der Laufzeitcode von Backend und Tablet-App; nicht Teil von `pnpm check`.
     coverage: {

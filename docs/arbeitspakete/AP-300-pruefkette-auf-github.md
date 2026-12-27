@@ -50,7 +50,7 @@ GitHub fährt dieselbe Kette vor jedem Merge ohnehin. Lokal kostet sie gut 15 Mi
 ## Ergebnis
 
 - **`pnpm test:affected`** (`tools/affected-tests/`): Tests zur Änderung, mit und ohne Datenbank, am Ende steht, was offen bleibt.
-- **Merge-Wächter** beobachtet auch Entwürfe und weckt bei Rot und Grün; gemergt wird ein Entwurf nie, auch nicht, wenn er währenddessen freigegeben wird. Die Meldung nennt den geprüften Stand und was übersprungen wurde.
+- **Merge-Wächter** beobachtet auch Entwürfe und weckt bei Rot und Grün; gemergt wird ein Entwurf nie, auch nicht, wenn er währenddessen freigegeben wird. Die Meldung nennt den geprüften Stand und was übersprungen wurde. Er zerlegt den Befehl jetzt richtig: Vorher blieb er bei `if ($?) { gh pr create … }` still und sprang bei bloßem Text an.
 - **GitHub:** Die Prüfungen für Image, Türsteher und Server-Aufstellung liefen bei Entwürfen nicht und zählten trotzdem als bestanden. Sie laufen jetzt auch dort.
 - **Regeln:** [ADR 0028](../decisions/0028-qualitaetswerkzeuge-lint-check-ci.md) Nachtrag 2026-12-27, dazu Regeln, `/verify`, Skill `fluvo-testlauf`, vier Agenten, README und `docs/entwicklung.md`.
 

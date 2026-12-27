@@ -7,19 +7,19 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createVitest } from 'vitest/node';
 import { baseOf, changedPaths, filesMatching, rootOf } from '../quick-check/changes.mjs';
-import { batchesOf, runAffected } from './affected-tests.mjs';
+import { batchesOf, isSwitchedOff, judge, runAffected } from './affected-tests.mjs';
 
 const THROWAWAY = fileURLToPath(new URL('../throwaway-db/cli.mjs', import.meta.url));
 const root = rootOf(process.cwd());
 
-// Ein vergessenes `.only` ließe den Rest der Datei still weg; auf GitHub ist es ohnehin ein Fehler.
 const PROJECTS = {
   root,
   watch: false,
-  allowOnly: false,
   project: ['unit', 'web-staff', 'web-operator'],
 };
 
+/** @param {string} path */
+const textOf = (path) => readFileSync(join(root, path), 'utf8');
 /** @param {string} moduleId */
 const pathOf = (moduleId) => relative(root, moduleId).replaceAll('\\', '/');
 
@@ -46,14 +46,10 @@ async function runWithoutDatabase(files) {
   try {
     const { testModules, unhandledErrors } = await vitest.start(files);
     const states = new Map(testModules.map((module) => [pathOf(module.moduleId), module.state()]));
-    const missing = files.filter((path) => (states.get(path) ?? 'pending') === 'pending');
+    const { green, skipped, missing } = judge(files, states);
     if (missing.length > 0)
       process.stderr.write(`Gewählt, aber nicht gelaufen: ${missing.join(', ')}\n`);
-    const results = [...states.values()];
-    return {
-      green: missing.length + unhandledErrors.length === 0 && !results.includes('failed'),
-      skipped: results.filter((state) => state === 'skipped').length,
-    };
+    return { green: green && unhandledErrors.length === 0, skipped };
   } finally {
     await vitest.close();
   }
@@ -73,15 +69,24 @@ async function withoutDatabase(sources, choose) {
   };
 }
 
-/** @param {string[]} files */
+/**
+ * Dateinamen gehen weiter an eine Shell; was darin gefährlich wäre, weist `tools/throwaway-db` ab.
+ * @param {string[]} files
+ */
 async function withDatabase(files) {
-  for (const batch of batchesOf(files)) {
+  const batches = batchesOf(files);
+  for (const [index, batch] of batches.entries()) {
     const { status, error } = spawnSync(process.execPath, [THROWAWAY, 'test:db', ...batch], {
       cwd: root,
       stdio: 'inherit',
     });
     if (error) process.stderr.write(`${error.message}\n`);
-    if (status !== 0) return false;
+    if (status !== 0) {
+      const left = batches.slice(index + 1).flat().length;
+      if (left > 0)
+        process.stderr.write(`Danach nicht mehr gelaufen: ${left} Datenbank-Testdateien.\n`);
+      return false;
+    }
   }
   return true;
 }
@@ -93,7 +98,7 @@ function testsNaming(names) {
     .flatMap((pattern) => filesMatching(root, pattern))
     .filter((path) => !path.includes('/__fixtures__/'))
     .filter((path) => {
-      const text = readFileSync(join(root, path), 'utf8');
+      const text = textOf(path);
       return names.some((name) => text.includes(name));
     });
 }
@@ -101,7 +106,7 @@ function testsNaming(names) {
 const begin = performance.now();
 const green = await runAffected({
   changed: changedPaths(root, baseOf(root)),
-  dbTests: filesMatching(root, '*.db.test.ts'),
+  dbTests: filesMatching(root, '*.db.test.ts').filter((path) => !isSwitchedOff(textOf(path))),
   toolTests: [
     ...filesMatching(root, 'tools/*.test.mjs'),
     ...filesMatching(root, 'tools/*.test.ts'),
