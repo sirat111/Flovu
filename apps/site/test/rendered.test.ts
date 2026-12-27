@@ -1,11 +1,13 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, request, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PublicMenuSchema } from '@fluvo/schemas/site';
+import { checkRenderedStartseite } from '../src/lib/auftritt-contract.js';
 import {
   appRoot,
   astroSettingsWritten,
@@ -24,6 +26,13 @@ import { TEST_MENU } from './fixtures/menu.js';
 
 const SITE_HOST = 'beispiel-lumen.localhost';
 const NBSP = '\u00a0';
+const MENU = PublicMenuSchema.parse(TEST_MENU);
+
+// Jeder Beispiel-Auftritt unter seiner Vorschau-Adresse; ein Bau liefert beide aus.
+const PRESENCES = [
+  { key: 'beispiel-lumen', host: 'beispiel-lumen.localhost', brand: 'Trattoria Lumen (Beispiel)' },
+  { key: 'beispiel-funke', host: 'beispiel-funke.localhost', brand: 'Grillhaus Funke (Beispiel)' },
+] as const;
 // Unter `dist/`, damit der gebaute Server seine Pakete aus apps/site findet; `dist/` ist überall ausgenommen.
 const outDir = join(appRoot, 'dist', `test-${randomUUID()}`);
 
@@ -80,6 +89,8 @@ function get(path: string, headers: Record<string, string> = {}): Promise<Fetche
 
 const fromSite = (path: string, extra: Record<string, string> = {}): Promise<Fetched> =>
   get(path, { host: `${SITE_HOST}:4321`, ...extra });
+const fromHost = (host: string, path: string): Promise<Fetched> =>
+  get(path, { host: `${host}:4321` });
 
 function startApi(): Promise<Server> {
   const server = createServer((req, res) => {
@@ -156,11 +167,21 @@ beforeEach(() => {
 
 const countOf = (text: string, pattern: RegExp): number => [...text.matchAll(pattern)].length;
 
-function expectPageDuties(page: Fetched): void {
+const IMPRESSUM_LINK = /<a href="\/impressum">Impressum<\/a>/;
+const DATENSCHUTZ_LINK = /<a href="\/datenschutz">Datenschutz<\/a>/;
+
+// Die Links zu Impressum und Datenschutz stehen unter der Adresse eines Auftritts auf jeder Seite, auch auf der
+// Fehlseite. Unter einer Adresse ohne Auftritt führten sie nur wieder auf die Fehlseite; dort fehlen sie.
+function expectPageDuties(page: Fetched, legalLinks: boolean): void {
   expect(page.body).toMatch(/<html[^>]*\slang="de"/);
   expect(countOf(page.body, /<h1[\s>]/g)).toBe(1);
-  expect(page.body).toMatch(/<a href="\/impressum">Impressum<\/a>/);
-  expect(page.body).toMatch(/<a href="\/datenschutz">Datenschutz<\/a>/);
+  if (legalLinks) {
+    expect(page.body).toMatch(IMPRESSUM_LINK);
+    expect(page.body).toMatch(DATENSCHUTZ_LINK);
+  } else {
+    expect(page.body).not.toMatch(/href="\/impressum"/);
+    expect(page.body).not.toMatch(/href="\/datenschutz"/);
+  }
   expect(page.body).toMatch(/<a class="sprungmarke" href="#inhalt">/);
   expect(page.body).toMatch(/<main id="inhalt"/);
   // Nichts von außen, kein Skript, kein Inline-Stil (die CSP ließe ihn ohnehin nicht zu).
@@ -198,7 +219,13 @@ describe('rendered start page', () => {
     expect(page.body).toContain(`7,50${NBSP}€`);
     expect(page.body).toContain('Glutenhaltiges Getreide, Milch');
     expect(page.body).toContain('momentan aus');
-    expect(page.body).toContain(`dick (erfunden)<span class="aufpreis"> +0,50${NBSP}€</span>`);
+    // Der Aufpreis einer Wahl steht in Worten da, nicht als bloßes Pluszeichen.
+    expect(page.body).toMatch(
+      new RegExp(
+        `dick \\(erfunden\\)[^<]*<span class="aufpreis">[^<]*Aufpreis 0,50${NBSP}€</span>`,
+      ),
+    );
+    expect(page.body).not.toContain(`+0,50${NBSP}€`);
     expect(apiHosts).toEqual([SITE_HOST]);
   });
 
@@ -242,7 +269,7 @@ describe('rendered page duties', () => {
     async (path) => {
       const page = await fromSite(path);
       expect(page.status).toBe(200);
-      expectPageDuties(page);
+      expectPageDuties(page, true);
       expectSecurityHeaders(page);
     },
   );
@@ -276,11 +303,92 @@ describe('rendered page duties', () => {
   });
 });
 
+describe.each(PRESENCES)('rendered contract of $key', ({ key, host, brand }) => {
+  it('shows the menu of the API on a start page that keeps the contract', async () => {
+    const page = await fromHost(host, '/');
+    expect(page.status).toBe(200);
+    expect(page.body).toContain(brand);
+    expect(checkRenderedStartseite({ key, html: page.body, menu: MENU })).toEqual([]);
+    expectPageDuties(page, true);
+    expectSecurityHeaders(page);
+    expect(apiHosts).toEqual([host]);
+  });
+
+  it.each([
+    ['/impressum', 'Impressum'],
+    ['/datenschutz', 'Datenschutzerklärung'],
+  ])('answers %s under its address with the place for the legal text', async (path, title) => {
+    const page = await fromHost(host, path);
+    expect(page.status).toBe(200);
+    expect(page.body).toContain(`<h1>${title}</h1>`);
+    expect(page.body).toContain('Platzhalter.');
+    expect(page.body).toContain(brand);
+    expectPageDuties(page, true);
+  });
+
+  it('serves its own brand values and nothing else as /marke.css', async () => {
+    const css = await fromHost(host, '/marke.css');
+    expect(css.status).toBe(200);
+    const own = readFileSync(join(appRoot, 'auftritte', key, 'marke.css'), 'utf8');
+    expect(css.body).toBe(own);
+  });
+
+  it('keeps the legal links on the error page of a failing API', async () => {
+    apiMode = { kind: 'status', status: 500 };
+    const page = await fromHost(host, '/');
+    expect(page.status).toBe(502);
+    expectPageDuties(page, true);
+  });
+});
+
+describe('the two example presences', () => {
+  // Wo stehen Kopf, Überschrift, Begrüßung und Karte, in welcher Reihenfolge: das Gerüst der Startseite.
+  const MARKERS = [
+    ['kopf', '<header class="kopf"'],
+    ['titel', '<h1'],
+    ['begruessung', 'class="begruessung"'],
+    ['speisekarte', '<section class="speisekarte"'],
+  ] as const;
+
+  function skeleton(html: string): string[] {
+    return MARKERS.map(([name, marker]) => ({ name, at: html.indexOf(marker) }))
+      .filter((found) => found.at >= 0)
+      .sort((a, b) => a.at - b.at)
+      .map((found) => found.name);
+  }
+
+  it('serve different brand values under their two addresses', async () => {
+    const [lumen, funke] = await Promise.all(
+      PRESENCES.map((presence) => fromHost(presence.host, '/marke.css')),
+    );
+    expect(lumen?.status).toBe(200);
+    expect(funke?.status).toBe(200);
+    expect(lumen?.body).not.toBe(funke?.body);
+  });
+
+  it('arrange their start pages differently', async () => {
+    const [lumen, funke] = await Promise.all(
+      PRESENCES.map((presence) => fromHost(presence.host, '/')),
+    );
+    expect(skeleton(lumen?.body ?? '')).toContain('speisekarte');
+    expect(skeleton(funke?.body ?? '')).toContain('speisekarte');
+    expect(skeleton(funke?.body ?? '')).not.toEqual(skeleton(lumen?.body ?? ''));
+  });
+});
+
 describe('rendered neutral page', () => {
   const MARKER = 'LECK-MARKE-7f3a';
 
+  // Die Fehlseite unter einer Adresse ohne Auftritt.
   async function neutral(): Promise<Fetched> {
     const page = await get('/', { host: 'unbekannt.localhost' });
+    expect(page.status).toBe(404);
+    return page;
+  }
+
+  // Die Fehlseite unter der Adresse eines Auftritts: dieselbe Seite, aber mit den Links zu Impressum und Datenschutz.
+  async function neutralOfPresence(): Promise<Fetched> {
+    const page = await fromSite('/gibt-es-nicht');
     expect(page.status).toBe(404);
     return page;
   }
@@ -291,8 +399,14 @@ describe('rendered neutral page', () => {
     expect(page.body).not.toContain('unbekannt-sonderzeichen');
     expect(page.body).toContain('Diese Seite ist gerade nicht verfügbar');
     expect(apiHosts).toEqual([]);
-    expectPageDuties(page);
+    expectPageDuties(page, false);
     expectSecurityHeaders(page);
+  });
+
+  it('shows no dead legal links under an invalid host', async () => {
+    const page = await get('/', { host: '127.0.0.1' });
+    expect(page.status).toBe(404);
+    expectPageDuties(page, false);
   });
 
   it('offers a plain way back to the start page', async () => {
@@ -309,26 +423,26 @@ describe('rendered neutral page', () => {
     expect(page.body).toBe((await neutral()).body);
   });
 
-  it('answers a host the API does not know with the same page and 404', async () => {
+  it('answers a host the API does not know with the error page of a presence and 404', async () => {
     apiMode = { kind: 'status', status: 404 };
     const page = await fromSite('/');
     expect(page.status).toBe(404);
-    expect(page.body).toBe((await neutral()).body);
+    expect(page.body).toBe((await neutralOfPresence()).body);
     expect(page.body).not.toContain(SITE_HOST);
   });
 
-  it('answers a failing API with the same page and 502', async () => {
+  it('answers a failing API with the error page of a presence and 502', async () => {
     apiMode = { kind: 'status', status: 500 };
     const page = await fromSite('/');
     expect(page.status).toBe(502);
-    expect(page.body).toBe((await neutral()).body);
+    expect(page.body).toBe((await neutralOfPresence()).body);
   });
 
   it('draws nothing of an answer that breaks the schema', async () => {
     apiMode = { kind: 'menu', body: { ...structuredClone(TEST_MENU), tenant_id: MARKER } };
     const page = await fromSite('/');
     expect(page.status).toBe(502);
-    expect(page.body).toBe((await neutral()).body);
+    expect(page.body).toBe((await neutralOfPresence()).body);
     expect(page.body).not.toContain(MARKER);
     expect(page.body).not.toContain('Pizza Probelauf');
   });
@@ -340,11 +454,19 @@ describe('rendered neutral page', () => {
     expect(page.body).not.toContain(MARKER);
   });
 
-  it('answers an unknown path with the same page and 404', async () => {
+  it('answers an unknown path with the error page and keeps the legal links of the presence', async () => {
     const page = await fromSite('/gibt-es-nicht');
     expect(page.status).toBe(404);
-    expect(page.body).toBe((await neutral()).body);
+    expect(page.body).toContain('Diese Seite ist gerade nicht verfügbar');
+    expect(page.body).not.toContain(SITE_HOST);
+    expectPageDuties(page, true);
     expectSecurityHeaders(page);
+  });
+
+  it('differs from the error page of an unknown host only by the legal links', async () => {
+    const strip = (html: string): string =>
+      html.replace(/<footer\b[\s\S]*?<\/footer>/, '').replace(/\s+/g, ' ');
+    expect(strip((await neutralOfPresence()).body)).toBe(strip((await neutral()).body));
   });
 
   it('serves the legal pages only under the address of a presence', async () => {
@@ -355,6 +477,7 @@ describe('rendered neutral page', () => {
 
   it('never writes the host name into its output', () => {
     expect(siteOutput).not.toContain('beispiel-lumen');
+    expect(siteOutput).not.toContain('beispiel-funke');
     expect(siteOutput).not.toContain('unbekannt');
     expect(siteOutput).not.toContain(MARKER);
   });
@@ -406,5 +529,27 @@ describe('start of the built server', () => {
     const output = `${run.stdout}${run.stderr}`;
     expect(output).toContain('FLOVU_SITE_API_URL');
     expect(output).not.toContain('geheim.invalid');
+  });
+
+  // Ein alter Name (ADR 0063) würde still übergangen; der Server bricht ab, statt mit der Vorgabe zu laufen.
+  it('refuses to start while an old setting name is set and names both names, never the value', async ({
+    signal,
+  }) => {
+    const run = await runNode([join(outDir, 'server', 'entry.mjs')], {
+      cwd: appRoot,
+      env: {
+        ...baseEnv(),
+        HOST: '127.0.0.1',
+        PORT: '0',
+        FLOVU_SITE_API_URL: 'http://127.0.0.1:9',
+        FLUVO_SITE_API_URL: 'http://alt-geheim.invalid',
+      },
+      signal,
+    });
+    expect(run.status).not.toBe(0);
+    const output = `${run.stdout}${run.stderr}`;
+    expect(output).toContain('FLUVO_SITE_API_URL');
+    expect(output).toContain('FLOVU_SITE_API_URL');
+    expect(output).not.toContain('alt-geheim.invalid');
   });
 });

@@ -12,6 +12,6 @@
     }
   },
   // `.astro`-Dateien prüft tsc nicht; dafür bräuchte es ein eigenes Werkzeug.
-  "include": ["src", "test", "auftritte", "astro.config.ts"],
+  "include": ["src", "test", "auftritte", "astro.config.ts", "auftritte-disk.ts"],
   "exclude": ["**/node_modules/**", "dist", ".astro", "__fixtures__"]
 }

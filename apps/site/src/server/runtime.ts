@@ -1,3 +1,4 @@
+import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 import type { SiteHost } from '@fluvo/schemas/site';
 import { fetchPublicMenu, type MenuFetchResult } from '../lib/menu-client.js';
 import type { SiteLogEntry } from '../lib/page.js';
@@ -6,6 +7,9 @@ import { parseRuntimeSettings } from '../lib/settings.js';
 // Laufzeit der Website: Einstellungen einmal beim Laden prüfen, die Karte über das eingebaute `fetch` holen und
 // Störungen als feste Zeile ohne Rechnernamen melden. Ungültige Einstellungen brechen ab; die Meldung nennt nur
 // Feldnamen.
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 const settings = parseRuntimeSettings(process.env);
 if (!settings.ok) {

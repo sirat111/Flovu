@@ -1,9 +1,10 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import node from '@astrojs/node';
+import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 import { defineConfig } from 'astro/config';
+import { diskFolder } from './auftritte-disk.js';
 import { checkAuftritteFolder } from './src/lib/auftritte-folder.js';
 import { parseBuildSettings } from './src/lib/settings.js';
 
@@ -30,6 +31,10 @@ function isDirectory(path: string): boolean {
   }
 }
 
+// Alte Einstellungsnamen (FLUVO_…) brechen den Bau ab, statt still übergangen zu werden (ADR 0063): Sonst nähme er die
+// öffentlichen Beispiele statt des gemeinten Ordners.
+assertNoLegacyEnv(process.env);
+
 const build = parseBuildSettings(process.env, { appRoot, isDirectory, resolvePath: resolve });
 if (!build.ok) {
   throw new Error(`Website: Einstellungen ungültig: ${build.fields.join(', ')}`);
@@ -37,22 +42,7 @@ if (!build.ok) {
 const auftritteDir = build.auftritteDir;
 
 // Ein fehlerhafter Auftritt hält den Bau an, nicht erst den Server beim ersten Aufruf.
-const auftritteCheck = await checkAuftritteFolder({
-  listFolders: () =>
-    readdirSync(auftritteDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name),
-  hasFile: (key, name) => existsSync(join(auftritteDir, key, name)),
-  readText: (key, name) => readFile(join(auftritteDir, key, name), 'utf8'),
-  loadManifest: async (key) => {
-    const module: unknown = await import(
-      pathToFileURL(join(auftritteDir, key, 'auftritt.ts')).href
-    );
-    return typeof module === 'object' && module !== null && 'auftritt' in module
-      ? module.auftritt
-      : undefined;
-  },
-});
+const auftritteCheck = await checkAuftritteFolder(diskFolder(auftritteDir));
 if (!auftritteCheck.ok) throw new Error(`Website: ${auftritteCheck.message}`);
 
 export default defineConfig({

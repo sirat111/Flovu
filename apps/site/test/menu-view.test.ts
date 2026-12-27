@@ -74,14 +74,16 @@ describe('toMenuView', () => {
     ]);
   });
 
-  it('lists required choices and shows a surcharge only when there is one', () => {
+  // Der Aufpreis einer Wahl trägt das Wort, wie bei den Extras „gegen Aufpreis“: Ein bloßes Pluszeichen liest ein
+  // Vorleser als „plus“ und sagt nicht, wofür.
+  it('lists required choices and shows a surcharge in words only when there is one', () => {
     const calzone = toMenuView(menu).categories[0]?.items[1];
     expect(calzone?.choiceGroups).toEqual([
       {
         name: 'Teig (erfunden)',
         choices: [
           { name: 'dünn (erfunden)', surcharge: null },
-          { name: 'dick (erfunden)', surcharge: `+0,50${NBSP}€` },
+          { name: 'dick (erfunden)', surcharge: `Aufpreis 0,50${NBSP}€` },
         ],
       },
     ]);

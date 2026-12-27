@@ -7,6 +7,7 @@ import {
   appRoot,
   astroBin,
   astroSettingsWritten,
+  astroStarter,
   OWN_CACHE_ENV,
   ownCacheConfig,
   runNode,
@@ -59,5 +60,34 @@ describe('telemetry of Astro called directly', () => {
     expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
     expect(astroSettingsWritten(settingsRoot)).toEqual([]);
     expect(readdirSync(cacheRoot)).toContain('vite-sync');
+  }, 90_000);
+});
+
+// Seit der Umbenennung heißen die Einstellungen FLOVU_… (ADR 0063). Ein alter Name würde still übergangen, und der Bau
+// nähme die öffentlichen Beispiele statt des gemeinten Ordners. Die Konfiguration bricht deshalb ab, bevor sie etwas
+// liest.
+describe('old setting names at build time', () => {
+  let cacheRoot = '';
+
+  afterEach(() => {
+    if (cacheRoot !== '') rmSync(cacheRoot, { recursive: true, force: true });
+  });
+
+  it('stop the configuration and name the old and the new name, never the value', async ({
+    signal,
+  }) => {
+    cacheRoot = mkdtempSync(join(tmpdir(), 'flovu-site-cache-'));
+    const marker = 'wert-marke-5c1e';
+    // `sync` lädt die Konfiguration, baut aber nichts.
+    const run = await runNode([astroStarter, 'sync', '--config', ownCacheConfig], {
+      cwd: appRoot,
+      env: { ...process.env, FLUVO_SITE_AUFTRITTE_DIR: marker, [OWN_CACHE_ENV]: cacheRoot },
+      signal,
+    });
+    expect(run.status).not.toBe(0);
+    const output = `${run.stdout}${run.stderr}`;
+    expect(output).toContain('FLUVO_SITE_AUFTRITTE_DIR');
+    expect(output).toContain('FLOVU_SITE_AUFTRITTE_DIR');
+    expect(output).not.toContain(marker);
   }, 90_000);
 });

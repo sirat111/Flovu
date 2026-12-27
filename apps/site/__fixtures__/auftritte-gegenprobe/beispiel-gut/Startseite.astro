@@ -1,0 +1,16 @@
+---
+// Gegenprobe für test/auftritte-folder.test.ts: Startseite mit dem gemeinsamen Rahmen und der gemeinsamen Karte.
+import Kopf from '@bausteine/Kopf.astro';
+import Seite from '@bausteine/Seite.astro';
+import Speisekarte from '@bausteine/Speisekarte.astro';
+import type { StartseiteProps } from '@bausteine/startseite.js';
+
+type Props = StartseiteProps;
+const { auftritt, view } = Astro.props;
+---
+
+<Seite title={`Speisekarte – ${auftritt.brandName}`} marke={true}>
+  <Kopf slot="kopf" brandName={auftritt.brandName} />
+  <h1>{auftritt.brandName}</h1>
+  <Speisekarte view={view} />
+</Seite>

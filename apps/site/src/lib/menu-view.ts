@@ -43,6 +43,9 @@ export interface MenuView {
 }
 
 const surcharge = (cents: number): string => `+${formatCents(cents)}`;
+// Der Aufpreis einer Wahl steht in Worten da: Ein bloßes Pluszeichen liest ein Vorleser als „plus“, ohne zu sagen,
+// wofür. Bei den Extras sagt es schon die Überschrift („gegen Aufpreis“).
+const choiceSurcharge = (cents: number): string => `Aufpreis ${formatCents(cents)}`;
 
 function itemView(item: PublicMenuItem): ItemView {
   const number = item.item_number?.trim() ?? '';
@@ -68,7 +71,7 @@ function itemView(item: PublicMenuItem): ItemView {
       name: group.name,
       choices: group.choices.map((choice) => ({
         name: choice.name,
-        surcharge: choice.surcharge_cents === 0 ? null : surcharge(choice.surcharge_cents),
+        surcharge: choice.surcharge_cents === 0 ? null : choiceSurcharge(choice.surcharge_cents),
       })),
     })),
   };
