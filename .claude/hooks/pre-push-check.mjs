@@ -5,7 +5,7 @@
 // Angehalten wird bei einem Fund und wenn die Kurzprüfung selbst abstürzt oder hängt: Dann hat niemand die Inhalte
 // geprüft, und was einmal öffentlich ist, lässt sich nicht zurückholen. Durchgelassen, aber gemeldet wird, wenn nur ein
 // einzelnes Werkzeug abstürzt oder zu lange braucht: Dasselbe prüft die CI noch einmal, ohne sie kein Merge.
-import { logEvent, projectDir, readInput, reject } from './lib.mjs';
+import { logEvent, projectDir, readGuardInput, reject } from './lib.mjs';
 import { gitFindings } from './lib/git-safety.mjs';
 import { plannedPushes } from './lib/pushes.mjs';
 import { HARD_LIMIT_MS, SCRIPT, runQuickCheck } from './lib/quick-check.mjs';
@@ -31,8 +31,8 @@ const STOPPED = {
   hung: `${HELD}: Die Kurzprüfung hat sich nicht rechtzeitig beendet, die Inhalte sind ungeprüft. Einmal wiederholen, dann Sirat melden.`,
 };
 
-const input = readInput();
-const command = String(input.tool_input?.command ?? '');
+const input = readGuardInput('command');
+const command = String(input.tool_input.command);
 if (!/\bpush\b/.test(command)) process.exit(0);
 
 async function check() {
