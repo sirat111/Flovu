@@ -143,18 +143,42 @@ export function decide(pr) {
   return pr.mergeStateStatus === 'CLEAN' ? { action: 'merge' } : { action: 'wait', green: true };
 }
 
+// Hier beginnt in PowerShell ein neuer Aufruf: `{ … }`, `$url = …`; ohne Leerzeichen klebt beides am Namen.
+const STARTS_CALL = /^[{}=]$/;
+const GLUED_TO_CALL = /^(?:\{|\$[\w:]+=)+/;
+const WITHOUT_EFFECT = /^--(?:help|dry-run|web|undo)$/;
+
+/** @param {string[]} words */
+function skipOptions(words) {
+  while (words[0]?.startsWith('-')) words.splice(0, words[0].includes('=') ? 1 : 2);
+}
+
 /**
- * Die Aufrufe von `gh pr` in einer Befehlszeile, gleich ob hinter `&&`, in `$(…)`, in `{ … }` oder nach `$url =`. Text in
- * Anführungszeichen und Heredocs zählt nicht.
- * @param {string} command
- * @returns {{ sub: string, args: string[] }[]}
+ * Der Unterbefehl eines wirksamen Aufrufs von `gh pr`, etwa `create`; sonst null.
+ * @param {string[]} words
  */
-function ghPullRequestCalls(command) {
+function ghPullRequestCommand([first = '', ...words]) {
+  if (first.replace(GLUED_TO_CALL, '').replace(/\.exe$/i, '') !== 'gh') return null;
+  skipOptions(words);
+  if (words.shift() !== 'pr' || words.some((word) => WITHOUT_EFFECT.test(word))) return null;
+  skipOptions(words);
+  return words[0]?.replace(/\}+$/, '') ?? null;
+}
+
+/**
+ * Alle davon in einer Befehlszeile. Text in Anführungszeichen und Heredocs zählt nicht. Nicht erkannt wird ein Aufruf
+ * hinter einem Pfad, der auf `\` endet.
+ * @param {string} command
+ */
+function ghPullRequestCommands(command) {
   return parseCommand(command, null).flatMap(({ name, args }) => {
-    const [program, ...words] = args[0] === '=' ? args.slice(1) : [name, ...args];
-    if (program !== 'gh') return [];
-    while (words[0]?.startsWith('-')) words.splice(0, words[0].includes('=') ? 1 : 2);
-    return words[0] === 'pr' ? [{ sub: words[1], args: words.slice(2) }] : [];
+    /** @type {string[][]} */
+    const calls = [[]];
+    for (const word of [name, ...args]) {
+      if (STARTS_CALL.test(word)) calls.push([]);
+      else calls.at(-1)?.push(word);
+    }
+    return calls.map(ghPullRequestCommand);
   });
 }
 
@@ -168,20 +192,17 @@ export function pullRequestFromHook(input) {
   const response = input.tool_response ?? {};
   const output =
     typeof response === 'string' ? response : `${response.stdout ?? ''}\n${response.stderr ?? ''}`;
-  const calls = ghPullRequestCalls(command);
-  const create = calls.find(({ sub }) => sub === 'create' || sub === 'new');
-  const call = create ?? calls.find(({ sub }) => sub === 'ready');
-  if (call === undefined) return null;
+  const calls = ghPullRequestCommands(command);
+  const create = calls.includes('create') || calls.includes('new');
+  if (!create && !calls.includes('ready')) return null;
 
   const pattern = create
     ? new RegExp(`https://github\\.com/${REPO}/pull/(\\d+)`, 'gi')
     : new RegExp(`${REPO}#(\\d+) is (?:marked as|already) "ready for review"`, 'gi');
   const numbers = [...new Set([...output.matchAll(pattern)].map((match) => Number(match[1])))];
-  if (numbers.length === 1) return { number: numbers[0], created: Boolean(create) };
-  if (numbers.length === 0) {
-    if (call.args.some((arg) => /^--(?:help|dry-run|web|undo)$/.test(arg))) return null;
-    if (/https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/i.test(output)) return null;
-  }
+  if (numbers.length === 1) return { number: numbers[0], created: create };
+  if (numbers.length === 0 && /https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/i.test(output))
+    return null;
   return { unclear: true };
 }
 

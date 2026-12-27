@@ -25,8 +25,7 @@ const SERVER_SOURCE =
   /^(?:packages|apps\/(?!web-))[^.]*\/(?:src|ops|seed|demo)\/(?:.*\/)?([^/]+)\.ts$/;
 /** Datenbank selbst und Hilfsdateien der Tests: Ein Fehler darin trifft viele Datenbank-Tests, keiner heißt so. */
 const DATABASE_BASIS =
-  /^(?:packages\/db\/migrations\/|docker\/postgres\/|(?:packages|apps\/(?!web-))[^.]*\/test\/)/;
-const SHOWN = 5;
+  /^(?:packages\/db\/migrations\/(?!meta\/)|docker\/postgres\/|(?:packages|apps\/(?!web-))[^.]*\/test\/)/;
 const NOTHING = 'Kein Test gelaufen: Zu dieser Änderung ist keiner zugeordnet.';
 /** Unter Windows nimmt die Shell rund 8.190 Zeichen je Befehl. */
 const LIST_LENGTH = 6000;
@@ -212,9 +211,13 @@ export async function runAffected({
     `Nicht gelaufen: ${open.join(', ')} und Browser-Tests. Das prüft GitHub, Browser-Tests nur bei geänderter Oberfläche.`,
   );
   if (unassigned.length > 0) {
-    const more = unassigned.length - SHOWN;
+    const isMigration = (/** @type {string} */ path) => path.endsWith('.sql');
+    const list = [
+      ...unassigned.filter(isMigration),
+      ...unassigned.filter((path) => !isMigration(path)),
+    ];
     say(
-      `Kein Datenbank-Test zugeordnet: ${unassigned.slice(0, SHOWN).join(', ')}${more > 0 ? ` und ${more} weitere` : ''}. Passende selbst wählen: pnpm check:throwaway test:db <Datei>`,
+      `Kein Datenbank-Test zugeordnet, passende selbst wählen (pnpm check:throwaway test:db <Datei>):\n${list.map((path) => `- ${path}`).join('\n')}`,
     );
   }
   const red = [

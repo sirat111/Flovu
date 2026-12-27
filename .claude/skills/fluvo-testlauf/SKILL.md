@@ -48,7 +48,7 @@ Sie wartet, bis auf dem Rechner kein schwerer Lauf mehr lebt — gleich aus welc
 |---|---|
 | 2 Testen zuerst, 3 Bauen | Nur die betroffenen Testdateien, dazu `pnpm typecheck`. |
 | 4 Prüfen | Prüfer lesen den Diff. Sie starten keinen schweren Lauf. Brauchen sie einen Beleg: gezielter Test, Lint nur über die geänderten Dateien. |
-| 5 Verifizieren | `pnpm check:quick`, dann `pnpm test:affected` hinter der Wartehilfe; danach hochladen und den Pull Request als Entwurf öffnen, erst dann läuft die volle Kette auf GitHub. Ist dort etwas rot: den roten Teil hier gezielt wiederholen, beheben, Prüfer laut `node tools/review-proof/cli.mjs plan` erneut, hochladen, Wächter neu starten. |
+| 5 Verifizieren | `pnpm check:quick`, dann `pnpm test:affected` hinter der Wartehilfe; danach `security-reviewer`, dann hochladen und den Pull Request als Entwurf öffnen, erst dann läuft die volle Kette auf GitHub. Ist dort etwas rot: den roten Teil hier gezielt wiederholen, beheben, Prüfer laut `node tools/review-proof/cli.mjs plan` erneut, hochladen, Wächter neu starten. |
 
 Gezielte Befehle:
 

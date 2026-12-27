@@ -9,6 +9,9 @@ import { createVitest } from 'vitest/node';
 import { baseOf, changedPaths, filesMatching, rootOf } from '../quick-check/changes.mjs';
 import { batchesOf, isSwitchedOff, judge, runAffected } from './affected-tests.mjs';
 
+// Wie `pnpm test`; sonst setzte Vite `development`.
+process.env.NODE_ENV ??= 'test';
+
 const THROWAWAY = fileURLToPath(new URL('../throwaway-db/cli.mjs', import.meta.url));
 const root = rootOf(process.cwd());
 
@@ -99,7 +102,7 @@ function testsNaming(names) {
     .filter((path) => !path.includes('/__fixtures__/'))
     .filter((path) => {
       const text = textOf(path);
-      return names.some((name) => text.includes(name));
+      return !isSwitchedOff(text) && names.some((name) => text.includes(name));
     });
 }
 

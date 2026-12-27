@@ -65,4 +65,4 @@ GitHub fährt dieselbe Kette vor jedem Merge ohnehin. Lokal kostet sie gut 15 Mi
 
 Die Auswahl allein über Importe war zu breit: An 16 früheren Änderungen trafen acht über 1.400 der 1.774 Testdateien.
 
-**Grenzen:** Tests in anderen Paketen und Tests, die ganze Ordner als Text lesen, zeigen sich erst auf GitHub, Browser-Tests dort nur bei geänderter Oberfläche. Zwei Tests des Start-Hooks laufen nur unter Windows, also nie auf GitHub; hier fährt sie, wer einen Hook ändert. Der neue Wächter gilt erst nach dem Merge: Hooks laden aus dem Hauptordner.
+**Grenzen:** Tests in anderen Paketen und Tests, die ganze Ordner als Text lesen, zeigen sich erst auf GitHub, Browser-Tests dort nur bei geänderter Oberfläche. Zwei Tests des Start-Hooks laufen nur unter Windows, also nie auf GitHub; hier fährt sie, wer einen Hook ändert. Der Befehls-Zerleger der Hooks liest `"C:\ordner\"; git push` falsch, weil `\"` in PowerShell kein Escape ist: Diese Schreibweise erkennt auch die Prüfung vor dem Hochladen nicht (schon vorher so). Der neue Wächter gilt erst nach dem Merge: Hooks laden aus dem Hauptordner.

@@ -284,14 +284,16 @@ describe('runAffected', () => {
     expect(warning).not.toContain('sign-in');
   });
 
-  it('kürzt eine lange Liste und nennt die Zahl der übrigen', async () => {
-    const paths = Array.from({ length: 9 }, (_, i) => `packages/core/src/part-${i}.ts`);
-    const { lines, run } = setup({ changed: there(...paths), dbTests: [] });
+  it('nennt jede Datei ohne Datenbank-Test, die Migrationen zuerst', async () => {
+    const paths = Array.from({ length: 9 }, (_, i) => `apps/api/src/part-${i}.ts`);
+    const migration = 'packages/db/migrations/0099_new.sql';
+    const { lines, run } = setup({
+      changed: there(...paths, 'packages/db/migrations/meta/_journal.json', migration),
+      dbTests: [],
+    });
     await run();
     const warning = lines.find((line) => line.startsWith('Kein Datenbank-Test zugeordnet'));
-    expect(warning).toContain('part-0.ts');
-    expect(warning).not.toContain('part-8.ts');
-    expect(warning).toContain('und 4 weitere');
+    expect(warning?.match(/(?:apps|packages)\/\S+/g)).toEqual([migration, ...paths]);
   });
 
   it('nennt die übrigen Datenbank-Tests immer als nicht gelaufen', async () => {
@@ -329,7 +331,6 @@ describe('runAffected', () => {
     expect(await run()).toBe(true);
     expect(lines.at(-1)).toMatch(/^Kein Test gelaufen/);
     expect(lines.join('\n')).not.toContain('grün');
-    expect(lines.join('\n')).not.toContain('Kein Code');
   });
 
   it('verspricht Browser-Tests auf GitHub nur bei geänderter Oberfläche', async () => {

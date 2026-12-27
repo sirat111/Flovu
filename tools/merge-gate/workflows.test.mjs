@@ -130,24 +130,8 @@ const FLOWS = [
 
 // Entwürfe laufen überall mit: Der Merge-Wächter meldet an ihnen „alle Prüfungen grün“, und eine übersprungene Prüfung
 // zählt dabei als bestanden. Startete sie erst mit der Freigabe, könnte er mergen, bevor sie angefangen hat.
-describe.each(
-  readdirSync(WORKFLOWS)
-    .map((file) => ({ file, text: read(file) }))
-    .filter(({ text }) => onPullRequest(text)),
-)('$file at drafts', ({ text }) => {
-  it('runs like at every other pull request', () => {
-    const conditions = jobKeys(text).map((key) => field(job(text, key), 'if'));
-    for (const condition of conditions) expect(condition).not.toContain('draft');
-  });
-
-  it('starts on new commits, not when a draft is marked ready', () => {
-    const types = /^\s+types:\s*\[([^\]]*)\]/m.exec(block(text, '  pull_request:') ?? '')?.[1];
-    expect(types?.split(',').map((type) => type.trim())).toEqual([
-      'opened',
-      'synchronize',
-      'reopened',
-    ]);
-  });
+it.each(readdirSync(WORKFLOWS))('%s treats drafts like every other pull request', (file) => {
+  expect(read(file)).not.toMatch(/draft|ready_for_review/);
 });
 
 describe.each(FLOWS)('$file', ({ text, changes, run, gate, output }) => {

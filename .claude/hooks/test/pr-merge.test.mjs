@@ -199,6 +199,11 @@ describe('pullRequestFromHook', () => {
     'git push; if ($?) { gh pr create --draft --fill }',
     'if git push; then gh pr create --fill; fi',
     'gh pr new --fill',
+    '$url=gh pr create --fill',
+    '$url = gh.exe pr create --fill',
+    'if($?){gh pr create --fill}',
+    'if ($ok) { git push } else { gh pr create --fill }',
+    'gh pr -R sirat111/Flovu create --fill',
     'gh -R sirat111/Flovu pr create --fill',
     'gh --repo=sirat111/Flovu pr create --fill',
   ])('erkennt %s', (command) => {
@@ -229,6 +234,19 @@ describe('pullRequestFromHook', () => {
     ['', ''],
   ])('übergeht %s', (command, output) => {
     expect(pullRequestFromHook(hook(command, output))).toBeNull();
+  });
+
+  it('erkennt das Freigeben auch in einer Schleife von PowerShell', () => {
+    const out = 'sirat111/Flovu#12 is marked as "ready for review"';
+    expect(pullRequestFromHook(hook('12 | ForEach-Object { gh pr ready $_ }', out))).toEqual({
+      number: 12,
+      created: false,
+    });
+  });
+
+  it('übergeht das Zurücknehmen einer Freigabe, auch wenn die Ausgabe eine andere Nummer nennt', () => {
+    const out = 'sirat111/Flovu#7 is marked as "ready for review"';
+    expect(pullRequestFromHook(hook('gh pr ready --undo 5; gh pr view 7', out))).toBeNull();
   });
 
   it('rät nicht, wenn keine oder mehrere Nummern in der Ausgabe stehen', () => {
