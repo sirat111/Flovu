@@ -1,14 +1,14 @@
 # AP-295 · Grenzen im Code halten von selbst
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-26
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm, freigegeben 2026-12-23)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-26
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.954295 — Risiko: Was nur im Text steht, bricht ein Agent irgendwann unbemerkt
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-26 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-26 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -48,7 +48,7 @@ Regeln, die bisher nur in Dokumenten standen, macht danach ein roter Lauf sichtb
 - [x] 3 · Bauen
 - [x] 4 · Prüfen
 - [x] 5 · Verifizieren
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-27 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 

@@ -1,14 +1,14 @@
 # AP-290 · Datenbank schützt die Nachweise
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-26
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-26
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.95432 — Risiko: Ein Fehler in einer Migration oder einem Betreiber-Befehl könnte Nachweise still ändern oder leeren
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-26 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-26 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -54,7 +54,7 @@ Bisher war nur die App selbst ausgesperrt. Danach lehnt die Datenbank Ändern, L
 - [x] 3 · Bauen — gezielte Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `/review` durch `database-reviewer`, `tenant-isolation-guard`, `code-reviewer`, `compliance-guard` (ohne Vorwissen), Blocker am Code: keine offen
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün, Rückspiel-Probe grün, `pnpm audit --prod` ohne Fund
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-27 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 

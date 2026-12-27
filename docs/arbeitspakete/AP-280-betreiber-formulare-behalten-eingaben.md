@@ -1,14 +1,14 @@
 # AP-280 · Betreiber-Formulare behalten Eingaben
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-25
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm)
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.95427 — Nutzen: Ein Klick auf „Zum Kunden“ oder die Zurück-Taste löscht keinen halb ausgefüllten Vertrag mehr
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-25 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-25 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -56,7 +56,7 @@ Bisher war ein ausgefüllter Vertrag nach „Zum Kunden“ oder „Zurück“ oh
 - [x] 3 · Bauen — Tests der Betreiber-App grün, Browser-Tests des Betreiber-Bereichs grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `a11y-architect`, `security-reviewer` (ohne Vorwissen); zwei Blocker behoben und nachgeprüft (falsche Auskunft über ein unklares Speichern; verlorene Fehlermeldung beim Sitzungsende), offen: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-25 (8.601 Tests; 681 Tests der Betreiber-App gehören dazu), alle 11 Browser-Tests des Betreiber-Bereichs grün samt axe hell, dunkel, 320 px und Zoom; `pnpm audit --prod` ohne Fund; voller Browser-Lauf nur in der CI
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-27
 
 ## Braucht von Sirat
 

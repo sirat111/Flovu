@@ -1,14 +1,14 @@
 # AP-272 · Nummern und Paket-Übersicht von selbst
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Programm nach dem Audit Dezember 2026, freigegeben 2026-12-23)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
 - **Phase:** Sichern
 - **Rang:** 2.95419 — Nutzen: parallele Sitzungen vergeben keine Nummer doppelt und geraten in der Übersicht nicht mehr aneinander
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -83,7 +83,7 @@ Für Zweige, die erst nach diesem Paket nach `main` kommen, gilt die Fassung von
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer` ohne Vorwissen, zwei Durchgänge, dazu `security-reviewer`; keine Blocker, alle Funde behoben
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-24: 31.083 Tests bestanden (22.531 Unit, 8.552 Datenbank), 19 übersprungen; `pnpm audit --prod` ohne Fund
-- [ ] 6 · Vorführen und Sichern — Sirat entscheidet vor dem Merge (Hooks und Prüfregeln, Stufe „hoch“)
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-27 ohne Vorführung abgeschlossen
 
 ## Braucht von Sirat
 

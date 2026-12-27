@@ -1,14 +1,14 @@
 # AP-298 · Doppeltipp bei „Quittieren“ und auf „Neue Bestellung“
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-26
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Vorschlag Jarvis (Rest aus AP-288)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
 - **Phase:** Sichern
 - **Rang:** 2.95429 — Risiko: Eine ungesehen quittierte Bestellung fällt niemandem auf, eine ungesehen angelegte geht sofort in die Küche
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-26 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-26 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -52,7 +52,7 @@
 - [x] 3 · Bauen — alle Oberflächen-Tests grün
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `a11y-architect` ohne Blocker; ihre Funde sind eingearbeitet oder stehen unter „Reste“
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (33.343 Tests); alle Browser-Tests der Annahme-App gefahren, danach die geänderten Dateien am Endstand; der volle Browser-Lauf am Endstand kommt von GitHub
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — zusammen mit AP-288 von Sirat am 2026-12-27 ohne Vorführung abgeschlossen
 
 ## Braucht von Sirat
 
