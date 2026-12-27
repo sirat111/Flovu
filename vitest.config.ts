@@ -36,6 +36,8 @@ const OPERATOR_ROLE_DB_TESTS = [
 
 export default defineConfig({
   test: {
+    // Ein vergessenes `.only` ließe den Rest der Datei still weg; auf GitHub ist es ohnehin ein Fehler.
+    allowOnly: false,
     // Abdeckung über alle Projekte (`pnpm test:coverage`, braucht die laufende Datenbank).
     // Gemessen wird der Laufzeitcode von Backend und Tablet-App; nicht Teil von `pnpm check`.
     coverage: {
@@ -111,6 +113,8 @@ export default defineConfig({
             'tools/merge-gate/**/*.test.mjs',
             // Kurzprüfung vor dem Hochladen und die Reihenfolge der Prüfkette, in Wegwerf-Repos.
             'tools/quick-check/**/*.test.mjs',
+            // Auswahl der Tests, die auf dem PC vor dem Hochladen laufen, ohne Prozesse.
+            'tools/affected-tests/**/*.test.mjs',
             // Wackeltests aus den Protokollen der GitHub-Läufe, ohne Netz.
             'tools/flaky-tests/**/*.test.mjs',
             'tools/review-proof/**/*.test.mjs',

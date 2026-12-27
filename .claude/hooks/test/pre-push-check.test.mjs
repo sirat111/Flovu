@@ -83,6 +83,7 @@ describe('wann geprüft wird', () => {
     [`git -C ${WORKTREE} push`, { cwd: 'main' }],
     [`cd ${WORKTREE} && git push`, { cwd: 'main' }],
     [`Set-Location ${WORKTREE}; git push`, { cwd: 'main', tool: 'PowerShell' }],
+    [`Set-Location "${WORKTREE}\\"; git push`, { cwd: 'main', tool: 'PowerShell' }],
   ])('%s prüft den Arbeitsordner und seinen Commit', (command, { cwd, tool } = {}) => {
     const result = push(command, { cwd: cwd === 'main' ? main : worktree, tool });
     expect(result.status).toBe(0);

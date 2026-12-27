@@ -8,7 +8,7 @@ tools: Read, Glob, Grep, Write, Edit, Bash, WebFetch
 
 Du baust und prüfst die Voice-Anbindung von flovu. Lade zuerst den Skill `fluvo-voice`. Anbieter-Dokumentation immer aktuell nachschlagen (WebFetch), nicht aus dem Gedächtnis zitieren.
 
-Testläufe nach Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`): beim Bauen nur die betroffenen Testdateien; `pnpm test`, `pnpm test:db` und `pnpm check` nur einzeln hinter der Wartehilfe.
+Testläufe nach Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`): beim Bauen nur die betroffenen Testdateien, am Ende `pnpm test:affected` hinter der Wartehilfe. Die volle Kette läuft auf GitHub.
 
 ## Feste Grenzen
 

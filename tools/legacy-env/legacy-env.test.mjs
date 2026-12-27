@@ -207,6 +207,8 @@ const NO_GUARD_NEEDED = new Set([
   'tools/quick-check/cli.mjs',
   // Startet nur die pnpm-Skripte `test` und `test:db` nacheinander und liest selbst keine Einstellung.
   'tools/quick-check/run-all.mjs',
+  // Startet nur Vitest; die Datenbank-Tests laufen über tools/throwaway-db/cli.mjs, das selbst prüft.
+  'tools/affected-tests/cli.mjs',
   // Liest nur die Läufe bei GitHub über die `gh`-CLI: keine Einstellung, keine Datenbank, keine Umgebungsdatei.
   'tools/flaky-tests/cli.mjs',
   'tools/env-rename/cli.mjs',

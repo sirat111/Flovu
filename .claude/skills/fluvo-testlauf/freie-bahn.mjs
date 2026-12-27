@@ -2,7 +2,7 @@
 // Wartehilfe des Skills `fluvo-testlauf`: Ein schwerer Lauf (volle Tests, Lint über das Repo, Ende-zu-Ende)
 // startet erst, wenn auf diesem Rechner kein anderer läuft — gleich aus welcher Sitzung oder welchem Ordner.
 //
-//   node .claude/skills/fluvo-testlauf/freie-bahn.mjs && pnpm check
+//   node .claude/skills/fluvo-testlauf/freie-bahn.mjs && pnpm test:affected
 //
 // Ende 0: Bahn frei und für eine Minute für diesen Aufrufer vorgemerkt. Ende 2: nach der Wartezeit noch
 // belegt. `--nur-pruefen` wartet nicht und merkt nichts vor (0 frei, 2 belegt). `--max-minuten=<n>` ändert
@@ -30,6 +30,7 @@ const HEAVY_PNPM_SCRIPTS = [
   'test',
   'test:db',
   'test:coverage',
+  'test:affected',
   'test:e2e',
   'test:e2e:throwaway',
   'lint',

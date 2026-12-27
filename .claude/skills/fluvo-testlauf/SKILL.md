@@ -1,6 +1,6 @@
 ---
 name: fluvo-testlauf
-description: Pflicht vor jedem Test-, Lint- oder Prüflauf auf dem Entwicklungsrechner — nur ein schwerer Lauf zur Zeit (Wartehilfe freie-bahn.mjs), Arbeiter nur bei Bedarf begrenzen, beim Bauen gezielt testen und die volle Kette einmal am Ende, voller Ende-zu-Ende-Lauf nur in der CI, Docker gedeckelt. Laden, bevor `pnpm check`, `pnpm test`, `pnpm test:db`, `pnpm test:coverage`, `pnpm test:e2e`, `pnpm lint`, Vitest oder Playwright gestartet werden — auch von Prüfern und Fachagenten.
+description: Pflicht vor jedem Test-, Lint- oder Prüflauf auf dem Entwicklungsrechner — nur ein schwerer Lauf zur Zeit (Wartehilfe freie-bahn.mjs), Arbeiter nur bei Bedarf begrenzen, beim Bauen gezielt testen, vor dem Hochladen die betroffenen Tests, volle Kette und voller Ende-zu-Ende-Lauf auf GitHub, Docker gedeckelt. Laden, bevor `pnpm check`, `pnpm test`, `pnpm test:affected`, `pnpm test:db`, `pnpm test:coverage`, `pnpm test:e2e`, `pnpm lint`, Vitest oder Playwright gestartet werden — auch von Prüfern und Fachagenten.
 ---
 
 # Testläufe, die den Rechner nicht überlasten
@@ -14,7 +14,7 @@ Diese Regeln gelten für **jeden**, der etwas ausführt: Jarvis, `tdd-guide`, `e
 | Schwer — nur einzeln, hinter der Wartehilfe | Leicht — jederzeit |
 |---|---|
 | `pnpm check`, `pnpm check:throwaway` | `pnpm typecheck` |
-| `pnpm test`, `pnpm test:db`, `pnpm test:coverage` | `pnpm check:traces`, `check:migrations`, `check:docs`, `check:architektur` |
+| `pnpm test:affected`, `pnpm test`, `pnpm test:db`, `pnpm test:coverage` | `pnpm check:traces`, `check:migrations`, `check:docs`, `check:architektur` |
 | `pnpm test:e2e`, `pnpm test:e2e:throwaway` | `pnpm depcruise`, `pnpm format:check` |
 | `pnpm lint` (ganzes Repo) | einzelne Testdateien, Lint über einzelne Dateien, `pnpm check:quick` (läuft vor jedem `git push` von selbst) |
 
@@ -25,7 +25,7 @@ Diese Regeln gelten für **jeden**, der etwas ausführt: Jarvis, `tdd-guide`, `e
 Jeder schwere Lauf startet hinter der Wartehilfe:
 
 ```bash
-node .claude/skills/fluvo-testlauf/freie-bahn.mjs && pnpm check
+node .claude/skills/fluvo-testlauf/freie-bahn.mjs && pnpm test:affected
 ```
 
 Sie wartet, bis auf dem Rechner kein schwerer Lauf mehr lebt — gleich aus welcher Sitzung oder welchem Ordner — und merkt die Bahn dann eine Minute für dich vor.
@@ -42,13 +42,13 @@ Sie wartet, bis auf dem Rechner kein schwerer Lauf mehr lebt — gleich aus welc
 - `--maxWorkers=6` nur, wenn der Rechner daneben frei bleiben muss (Vorführung, Sirat arbeitet selbst daran), und nur bei `pnpm test` und eigenen Vitest-Aufrufen.
 - **Nie** bei `pnpm test:db`, `pnpm test:coverage` und `pnpm check`: Eine von außen gesetzte Zahl legt sich auch über die Betreiber-Tests, die nacheinander laufen müssen (Kommentar in `vitest.config.ts`).
 
-### 3. Beim Bauen gezielt, die volle Kette einmal am Ende
+### 3. Auf dem PC nur Betroffenes, die volle Kette auf GitHub
 
 | Phase | Was läuft |
 |---|---|
 | 2 Testen zuerst, 3 Bauen | Nur die betroffenen Testdateien, dazu `pnpm typecheck`. |
 | 4 Prüfen | Prüfer lesen den Diff. Sie starten keinen schweren Lauf. Brauchen sie einen Beleg: gezielter Test, Lint nur über die geänderten Dateien. |
-| 5 Verifizieren | `pnpm check` **einmal**, hinter der Wartehilfe. Ist etwas rot: beheben, den roten Teil gezielt wiederholen, dann die Kette noch einmal. |
+| 5 Verifizieren | `pnpm check:quick`, dann `pnpm test:affected` hinter der Wartehilfe; danach `security-reviewer`, dann hochladen und den Pull Request als Entwurf öffnen, erst dann läuft die volle Kette auf GitHub. Ist dort etwas rot: den roten Teil hier gezielt wiederholen, beheben, Prüfer laut `node tools/review-proof/cli.mjs plan` erneut, hochladen, Wächter neu starten. |
 
 Gezielte Befehle:
 
@@ -60,15 +60,22 @@ Gezielte Befehle:
 | DB-Test im Worktree | `pnpm check:throwaway test:db <datei.db.test.ts>` |
 | Lint | `pnpm exec eslint <geänderte Dateien>` |
 
-Gezielte Läufe ersetzen die Kette nicht: Als grün gilt weiterhin nur `pnpm check` bzw. `pnpm check:throwaway`.
+**`pnpm test:affected`** wählt aus, was sich gegenüber `origin/main` geändert hat, auch Uneingechecktes:
 
-**Abdeckung:** `pnpm test:coverage` fährt alle Tests ein zweites Mal (gut 10 Minuten). Die CI misst sie wöchentlich auf `main` (`weekly.yml`), nicht je Pull Request; darum bleibt sie Schritt 3 von `/verify` — einzeln, hinter der Wartehilfe, nie neben `pnpm check`. Im Worktree: `pnpm check:throwaway test:coverage`.
+- **Ohne Datenbank:** Tests, die laut Importen davon abhängen und im selben Paket liegen; bei Werkzeugen und Hooks alle Tests des Ordners; bei Einstellungen, Abläufen und Doku alle, die den Dateinamen nennen.
+- **Mit Datenbank:** Tests, die nach der geänderten Datei heißen (`create-order.ts` → `create-order*.db.test.ts`), gegen eine Wegwerf-Datenbank. Es braucht dafür Docker, keine `.env`.
+- **„Kein Datenbank-Test zugeordnet“** nennt geänderte Server-Dateien, Migrationen und Test-Hilfen, nach denen kein Datenbank-Test heißt. Bei Datenbank, Geld, Anmeldung, Telefon-KI und Personendaten die passenden selbst wählen und laufen lassen: Diese Bereiche gehen nie ohne Datenbank-Test hoch.
+- Gemessen an vier früheren Änderungen: 34 bis 205 Sekunden, die volle Kette braucht gut 15 Minuten.
+
+Er ersetzt die Kette nicht: Als grün gilt nur die volle Kette, in der Regel der Lauf auf GitHub. Auf dem PC (`pnpm check:throwaway`, mit `.env` auch `pnpm check`) läuft sie nur, wenn GitHub gestört ist oder noch nicht hochgeladen werden darf.
+
+**Abdeckung:** `pnpm test:coverage` fährt alle Tests ein zweites Mal (gut 10 Minuten). GitHub misst sie wöchentlich auf `main` (`weekly.yml`); hier nur bei Verdacht auf eine Lücke, im Worktree `pnpm check:throwaway test:coverage`.
 
 ### 4. Schweres in die CI
 
-- Der volle Ende-zu-Ende-Lauf (rund 30 Minuten) gehört in die CI. Dort startet er von selbst nur, wenn ein Pull Request Oberfläche, Specs oder Paket-Fassungen ändert (`E2E_PATHS` in `tools/merge-gate/merge-gate.mjs`), dazu wöchentlich auf `main`. Ändert ein Paket nur Server oder Kern, startet er nicht: dann im Bericht nennen, dass der volle Lauf fehlt; Jarvis stößt ihn in der CI von Hand an (Actions → E2E).
+- Der volle Ende-zu-Ende-Lauf (rund 30 Minuten) gehört in die CI. Dort startet er von selbst nur, wenn ein Pull Request Oberfläche, Specs oder Paket-Fassungen ändert (`E2E_PATHS` in `tools/merge-gate/merge-gate.mjs`), dazu wöchentlich auf `main`. Ändert ein Paket nur Server oder Kern, startet er nicht: dann im Bericht nennen, dass der volle Lauf fehlt; Jarvis stößt ihn von Hand an, `gh workflow run e2e.yml --ref <zweig>`, und wartet im Hintergrund mit `gh run watch <Lauf> --exit-status`. Der Merge-Wächter meldet diesen Lauf nicht.
 - Lokal nur die betroffenen Dateien: `pnpm test:e2e e2e/<datei>.spec.ts`, im Worktree `pnpm test:e2e:throwaway e2e/<datei>.spec.ts`.
-- Die CI fährt `pnpm check` ohnehin noch einmal. Lokal läuft die Kette deshalb genau einmal je Stand, nicht „zur Sicherheit“ mehrfach.
+- `pnpm check` fährt sie bei jedem Pull Request, auch bei Entwürfen. Der Merge-Wächter weckt die Sitzung, sobald das Ergebnis da ist; nicht selbst nachsehen und nicht „zur Sicherheit“ hier wiederholen. Er meldet sich **einmal**: Nach jedem weiteren Hochladen neu starten, im Hintergrund: `node .claude/hooks/pr-merge-guard.mjs <Nummer>`.
 
 ### 5. Docker gedeckelt
 

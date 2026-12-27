@@ -21,7 +21,7 @@ import { parseCommand } from './lib/shell-command.mjs';
 const input = readInput();
 const cmd = String((input.tool_input || {}).command || '');
 if (!cmd) process.exit(0);
-const calls = parseCommand(cmd, input.cwd || projectDir(input));
+const calls = parseCommand(cmd, input.cwd || projectDir(input), input.tool_name === 'PowerShell');
 const findings = [...gitFindings(calls), ...deleteFindings(calls, projectDir(input))];
 // Suchen, Commit-Nachrichten und Texte für GitHub nennen gesperrte Befehle nur, sie führen sie nicht aus.
 const onlyMentions =

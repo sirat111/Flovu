@@ -39,8 +39,10 @@
         ".github/**",
         "pnpm-lock.yaml",
         "tools/*-check/**",
+        "tools/affected-tests/**",
         "tools/merge-gate/**",
-        "tools/review-proof/**"
+        "tools/review-proof/**",
+        "tools/throwaway-db/**"
       ]
     }
   ],

@@ -122,7 +122,7 @@ const EXTERNAL_PACKAGES = [
   { place: 'web', from: '^apps/web-(?:staff|operator)/', allowed: ['react', 'react-dom'] },
   // Die Website (ADR 0078): Astro und sein Adapter fuer Node, den der gebaute Server laedt.
   { place: 'site', from: '^apps/site/', allowed: ['astro', '@astrojs/node'] },
-  { place: 'tools', from: '^tools/', allowed: ['@playwright/test', 'eslint', 'zod'] },
+  { place: 'tools', from: '^tools/', allowed: ['@playwright/test', 'eslint', 'vitest', 'zod'] },
 ];
 // Tests, Bau-Einstellungen und Typ-Verweise laufen nie im Betrieb und dürfen zusätzlich die Werkzeuge laden. Anbieter
 // bleiben auch hier verboten.

@@ -14,6 +14,7 @@ import {
   changedContent,
   changedPaths,
   commitAdditions,
+  filesMatching,
   uncommittedPaths,
 } from './changes.mjs';
 
@@ -62,6 +63,19 @@ describe('was sich gegenüber origin/main geändert hat', () => {
     expect(changedPaths(root, baseOf(root)).map(({ path }) => path)).toEqual(['own.ts']);
     git(root, 'merge', '-q', '--no-edit', 'origin/main');
     expect(changedPaths(root, baseOf(root)).map(({ path }) => path)).toEqual(['own.ts']);
+  });
+
+  it('findet Dateien zu einem Muster, auch neue, aber keine gelöschten', () => {
+    const { root } = branchedRepo();
+    commit(root, 'apps/x/old.db.test.ts', 'one');
+    commit(root, 'apps/x/gone.db.test.ts', 'one');
+    rmSync(join(root, 'apps/x/gone.db.test.ts'));
+    write(root, 'packages/y/new.db.test.ts', 'x\n');
+    write(root, 'packages/y/new.test.ts', 'x\n');
+    expect(filesMatching(root, '*.db.test.ts').sort()).toEqual([
+      'apps/x/old.db.test.ts',
+      'packages/y/new.db.test.ts',
+    ]);
   });
 
   it('sagt, was zu tun ist, wenn origin/main fehlt', () => {
