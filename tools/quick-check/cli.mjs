@@ -121,7 +121,7 @@ async function reviewerNotes(root, names) {
     const required = requiredReviews({ changes, reviewers: LOCAL_REVIEWERS, areas: LOCAL_RULES });
     if (required.length === 0) return [];
     return [
-      `Vorgesehene Prüfer: ${required.map(({ reviewer }) => reviewer).join(', ')}. Vor dem Hochladen nötig, Nachweis vor dem Merge, Ablauf: node tools/review-proof/cli.mjs plan`,
+      `Vorgesehene Prüfer: ${required.map(({ reviewer }) => reviewer).join(', ')}. Vor dem Hochladen nötig, beim ersten Mal mit Code immer auch security-reviewer; Ablauf: node tools/review-proof/cli.mjs plan`,
     ];
   } catch (error) {
     return [`Vorgesehene Prüfer nicht ermittelt (${error.message}).`];

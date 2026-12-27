@@ -121,4 +121,5 @@ const green = await runAffected({
   say: (line) => process.stdout.write(`${line}\n`),
 });
 process.stdout.write(`Dauer: ${Math.round((performance.now() - begin) / 1000)} s.\n`);
-process.exitCode = green ? 0 : 1;
+// Einen Fehler, den Vitest beim Schließen gemeldet hat, nicht überschreiben.
+if (!green) process.exitCode = 1;

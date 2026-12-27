@@ -184,8 +184,8 @@ describe('decide bei einem Entwurf', () => {
 });
 
 describe('pullRequestFromHook', () => {
-  const hook = (command, stdout = '', stderr = '') => ({
-    tool_name: 'Bash',
+  const hook = (command, stdout = '', stderr = '', tool = 'Bash') => ({
+    tool_name: tool,
     tool_input: { command },
     tool_response: { stdout, stderr },
   });
@@ -211,6 +211,21 @@ describe('pullRequestFromHook', () => {
       number: 12,
       created: true,
     });
+  });
+
+  it.each([
+    'cd "C:\\ordner\\"; gh pr create --fill',
+    'gh pr create --title x --body "Siehe `"pnpm onboard --dry-run`""',
+  ])('erkennt in PowerShell %s', (command) => {
+    expect(pullRequestFromHook(hook(command, URL_12, '', 'PowerShell'))).toEqual({
+      number: 12,
+      created: true,
+    });
+  });
+
+  it('meldet eine Freigabe, deren Bestätigung in der Ausgabe fehlt', () => {
+    const command = 'gh pr ready 12 2>$null; gh pr view 12 --json url';
+    expect(pullRequestFromHook(hook(command, URL_12))).toEqual({ unclear: true });
   });
 
   it('erkennt das Freigeben eines Entwurfs', () => {

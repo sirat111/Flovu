@@ -166,12 +166,12 @@ function ghPullRequestCommand([first = '', ...words]) {
 }
 
 /**
- * Alle davon in einer Befehlszeile. Text in Anführungszeichen und Heredocs zählt nicht. Nicht erkannt wird ein Aufruf
- * hinter einem Pfad, der auf `\` endet.
+ * Alle davon in einer Befehlszeile. Text in Anführungszeichen und Heredocs zählt nicht.
  * @param {string} command
+ * @param {boolean} powershell
  */
-function ghPullRequestCommands(command) {
-  return parseCommand(command, null).flatMap(({ name, args }) => {
+function ghPullRequestCommands(command, powershell) {
+  return parseCommand(command, null, powershell).flatMap(({ name, args }) => {
     /** @type {string[][]} */
     const calls = [[]];
     for (const word of [name, ...args]) {
@@ -192,7 +192,7 @@ export function pullRequestFromHook(input) {
   const response = input.tool_response ?? {};
   const output =
     typeof response === 'string' ? response : `${response.stdout ?? ''}\n${response.stderr ?? ''}`;
-  const calls = ghPullRequestCommands(command);
+  const calls = ghPullRequestCommands(command, input.tool_name === 'PowerShell');
   const create = calls.includes('create') || calls.includes('new');
   if (!create && !calls.includes('ready')) return null;
 
@@ -201,8 +201,9 @@ export function pullRequestFromHook(input) {
     : new RegExp(`${REPO}#(\\d+) is (?:marked as|already) "ready for review"`, 'gi');
   const numbers = [...new Set([...output.matchAll(pattern)].map((match) => Number(match[1])))];
   if (numbers.length === 1) return { number: numbers[0], created: create };
-  if (numbers.length === 0 && /https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/i.test(output))
-    return null;
+  const repos = [...output.matchAll(/https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/pull\/\d/gi)];
+  const elsewhere = repos.every(([, repo]) => repo.toLowerCase() !== REPO.toLowerCase());
+  if (numbers.length === 0 && repos.length > 0 && elsewhere) return null;
   return { unclear: true };
 }
 

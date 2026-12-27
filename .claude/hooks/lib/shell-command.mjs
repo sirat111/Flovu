@@ -12,6 +12,9 @@ import { resolve } from 'node:path';
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'pwsh', 'powershell']);
 // Führen ihren Text als Befehl aus, ohne einen Schalter wie `-c`.
 const EVALUATES = new Set(['eval', 'iex', 'invoke-expression']);
+// Lesen ihren Text wie PowerShell, die übrigen wie Bash.
+const READS_POWERSHELL = new Set(['pwsh', 'powershell', 'iex', 'invoke-expression']);
+const ESCAPABLE = /[\s"'$`\\;&|]/;
 const CHANGE_DIR = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
 const KEYWORDS = new Set([
   'if',
@@ -85,8 +88,11 @@ function withoutHeredocs(text, nested) {
  * Zerlegt in Wörter; `'('`, `')'` und `';'` trennen als eigene Zeichen, Umleitungen bleiben Wörter.
  * @param {string} text
  * @param {string[]} nested
+ * @param {boolean} powershell
  */
-function tokenize(text, nested) {
+function tokenize(text, nested, powershell) {
+  // In PowerShell hebt der Backtick die Bedeutung auf, `\` gehört dort zum Pfad: `"C:\ordner\"` ist zu Ende.
+  const escape = powershell ? '`' : '\\';
   /** @type {Token[]} */
   const tokens = [];
   /** @type {string | null} */
@@ -103,8 +109,9 @@ function tokenize(text, nested) {
   for (let i = 0; i < text.length; i += 1) {
     const char = text[i];
     const next = text[i + 1];
-    if (char === '\\' && next !== undefined && /[\s"'$`\\;&|]/.test(next)) {
-      if (next !== '\n') word = (word ?? '') + next;
+    if (char === escape && next !== undefined && (powershell || ESCAPABLE.test(next))) {
+      if (next === '\r' && text[i + 2] === '\n') i += 1;
+      else if (next !== '\n') word = (word ?? '') + next;
       i += 1;
     } else if (char === "'") {
       const end = text.indexOf("'", i + 1);
@@ -113,7 +120,7 @@ function tokenize(text, nested) {
     } else if (char === '"') {
       word ??= '';
       for (i += 1; i < text.length && text[i] !== '"'; i += 1) {
-        if (text[i] === '\\' && /["\\$`]/.test(text[i + 1] ?? '')) i += 1;
+        if (text[i] === escape && /["\\$`]/.test(text[i + 1] ?? '')) i += 1;
         else if (text[i] === '$' && text[i + 1] === '(') {
           const end = closingParen(text, i + 2);
           nested.push(text.slice(i + 2, end));
@@ -183,12 +190,13 @@ function gitCall(args, base) {
  * Alle Aufrufe der Befehlszeile in Reihenfolge: `{ name, args, dir }`.
  * @param {string} text
  * @param {string | null} base
+ * @param {boolean} [powershell] Schreibweise von PowerShell statt Bash
  * @returns {Call[]}
  */
-export function parseCommand(text, base) {
+export function parseCommand(text, base, powershell = false) {
   /** @type {string[]} */
   const nested = [];
-  const tokens = tokenize(withoutHeredocs(text, nested), nested);
+  const tokens = tokenize(withoutHeredocs(text, nested), nested, powershell);
   /** @type {Call[]} */
   const calls = [];
   /** @type {(string | null)[]} */
@@ -207,8 +215,9 @@ export function parseCommand(text, base) {
     const script = SHELLS.has(name)
       ? args.findIndex((arg) => /^-(?:\w*c|command)$/i.test(arg))
       : -1;
-    if (EVALUATES.has(name)) calls.push(...parseCommand(args.join(' '), dir));
-    if (script !== -1) calls.push(...parseCommand(args.slice(script + 1).join(' '), dir));
+    const inner = EVALUATES.has(name) ? args : script === -1 ? null : args.slice(script + 1);
+    if (inner !== null)
+      calls.push(...parseCommand(inner.join(' '), dir, READS_POWERSHELL.has(name)));
   };
   for (const token of tokens) {
     if (token.kind === undefined) {
@@ -220,5 +229,5 @@ export function parseCommand(text, base) {
     else if (token.kind === ')') dir = outer.pop() ?? dir;
   }
   finish();
-  return [...calls, ...nested.flatMap((inner) => parseCommand(inner, base))];
+  return [...calls, ...nested.flatMap((inner) => parseCommand(inner, base, powershell))];
 }

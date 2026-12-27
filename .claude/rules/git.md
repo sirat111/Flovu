@@ -9,7 +9,7 @@ Zentrales Repo ist https://github.com/sirat111/Flovu (`origin`), Hauptzweig `mai
 
 **Einchecken**
 
-- **Commit und Push nur, wenn Sirat es ansagt**, frühestens nach Phase 4 samt `security-reviewer`, mit grüner Kurzprüfung und grünen betroffenen Tests (ADR 0028).
+- **Commit und Push nur, wenn Sirat es ansagt**, frühestens nach Phase 4, beim ersten Push samt `security-reviewer`; Kurzprüfung, betroffene Tests grün (ADR 0028).
 - Nie direkt auf `main`: ein Zweig je Aufgabe (`feat/ap-030-kurztitel`, `chore/…`, `fix/…`, `docs/…`).
 - Kleine Commits, ein Thema, Nachricht auf **Englisch**: `<typ>(<bereich>): <was>`. Typen `feat`, `fix`, `test`, `refactor`, `docs`, `chore`; Bereich = Paket oder Modul (`core`, `voice`, `db`, `web-staff`, `os`).
 - Migrationen nie ändern, sobald sie eingecheckt sind: neue Migration schreiben.

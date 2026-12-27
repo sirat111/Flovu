@@ -88,6 +88,32 @@ describe('parseCommand', () => {
     expect(gitCalls(text).some((call) => call.args.includes('--hard'))).toBe(true);
   });
 
+  it.each([
+    'cd "C:\\ordner\\"; git reset --hard',
+    'cd C:\\ordner\\; git reset --hard',
+    'echo "a `"b"; git reset --hard',
+    'git `\n  reset `\r\n  --hard',
+    'bash -c \'cd "/x"; git reset --hard\'',
+  ])('liest die Schreibweise von PowerShell: %s', (text) => {
+    const calls = parseCommand(text, 'C:/repo', true).filter((call) => call.name === 'git');
+    expect(calls.map((call) => call.args)).toEqual([['reset', '--hard']]);
+  });
+
+  it('hält in PowerShell Anführungszeichen im Text nicht für das Ende des Textes', () => {
+    const text = 'git commit -m "Siehe `"git reset --hard`""';
+    expect(parseCommand(text, '/r', true).map((call) => call.args)).toEqual([
+      ['commit', '-m', 'Siehe "git reset --hard"'],
+    ]);
+  });
+
+  it('liest den Text für eine andere Shell in deren Schreibweise', () => {
+    const inner = 'cd "C:\\ordner\\"; git reset --hard';
+    for (const shell of ['pwsh -Command', 'powershell.exe -c', 'iex'])
+      expect(gitCalls(`${shell} '${inner}'`).map((call) => call.args)).toEqual([
+        ['reset', '--hard'],
+      ]);
+  });
+
   it('kennt den Ordner nicht, wenn er in einer Variable steht', () => {
     expect(gitCalls('cd "$ORDNER" && git commit -m x').map((call) => call.dir)).toEqual([null]);
   });
@@ -116,6 +142,11 @@ describe('immer gesperrt', () => {
     expect(guard(command).status).toBe(2);
     expect(guard(command, { tool: 'PowerShell' }).status).toBe(2);
   });
+});
+
+it('sperrt in PowerShell auch hinter einem Pfad, der auf \\ endet', () => {
+  const command = 'cd "C:\\ordner\\"; git push --force origin x';
+  expect(guard(command, { tool: 'PowerShell' }).status).toBe(2);
 });
 
 describe('gesperrt nur, wenn Arbeit verloren ginge', () => {
