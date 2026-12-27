@@ -1,5 +1,5 @@
 // `pnpm check:quick` — kurze Prüfung dessen, was sich gegenüber `origin/main` geändert hat, gleich womit es geschrieben
-// wurde. Meldet alle Funde auf einmal. Ersetzt `pnpm check` nicht: Tests laufen hier keine.
+// wurde. Meldet alle Funde auf einmal. Tests laufen hier keine, die betroffenen fährt `pnpm test:affected`.
 //
 // Ohne Angabe zählt der Ordner samt allem, was noch nicht eingecheckt ist. `--push <commit> …` prüft die Commits, die
 // hochgeladen werden; so ruft der Hook .claude/hooks/pre-push-check.mjs auf. `--contents <commit> …` sucht dort nur
@@ -179,7 +179,7 @@ async function main() {
   else if (changed.length === 0 && names === null) say('Keine Änderung gegenüber origin/main.');
   else
     say(
-      `Kurzprüfung grün: ${results.length + 1} Prüfungen (${duration}). Tests laufen in \`pnpm check\`.`,
+      `Kurzprüfung grün: ${results.length + 1} Prüfungen (${duration}). Tests dazu: \`pnpm test:affected\`, alle auf GitHub.`,
     );
   if (red > 0) return EXIT.findings;
   return open > 0 ? EXIT.incomplete : EXIT.green;

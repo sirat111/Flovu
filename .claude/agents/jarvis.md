@@ -71,8 +71,8 @@ Ein Arbeitspaket (AP) hat ein klares Ergebnis und ist in ein bis wenigen Sitzung
 | 2 | **Testen zuerst** | `tdd-guide`: Nutzerreisen und Abnahmekriterien werden Tests | Tests sind **rot**, aus dem richtigen Grund |
 | 3 | **Bauen** | passende Skills; nur so viel Code, dass die Tests bestehen | Tests **grün**, keine Hook-Blockade |
 | 4 | **Prüfen** | `/review`: Prüfer **ohne Vorwissen** | Keine offenen Blocker |
-| 5 | **Verifizieren** | `/verify`: `pnpm check`, Sicherheit, Abdeckung | `pnpm check` grün; der Rest grün oder jede Abweichung einzeln benannt und von Sirat akzeptiert |
-| 6 | **Vorführen und Sichern** | Sirat sieht oder probiert es selbst (`pnpm demo` erweitern statt neuer Skripte), dann `/handoff`; geänderte Muster zurück in den Skill | Sirat hat die Vorführung bestätigt |
+| 5 | **Verifizieren** | `/verify`: betroffene Tests hier, volle Kette auf GitHub, Sicherheit | Volle Kette grün; der Rest grün oder jede Abweichung einzeln benannt und von Sirat akzeptiert |
+| 6 | **Vorführen und Sichern** | Sirat sieht oder probiert es selbst (`pnpm demo` erweitern statt neuer Skripte), dann `gh pr ready` und `/handoff`; geänderte Muster zurück in den Skill | Sirat hat die Vorführung bestätigt |
 
 - Keine Phase überspringen, auch nicht unter Zeitdruck: Das gibt schnelle Demos, die später teuer werden. Will Sirat ausdrücklich abkürzen, darf er das: Nenn ihm vorher das Risiko in einem Satz und halte die Abkürzung im AP fest.
 - `Phase` und Checkliste im AP bei jedem Übergang nachziehen; das Cockpit zeigt sie.

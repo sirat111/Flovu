@@ -72,3 +72,22 @@ Grüne CI sagt nichts darüber, ob ein Prüfer die Änderung gesehen hat und ob 
 4. **Entscheidungen:** Verschwindet eine offene Frage, gilt sie als beantwortet oder behauptet eine neue Zeile eine Entscheidung von Sirat, zitiert der Wächter die Stelle und lässt liegen.
 
 **Grenze:** Schutz vor Vergessen, nicht vor Absicht; alle Sitzungen teilen sich ein Konto. GitHub selbst erzwingt den Nachweis nicht, von Hand lässt sich weiter ohne ihn mergen.
+
+## Nachtrag 2026-12-27 — Volle Kette auf GitHub, auf dem PC nur Betroffenes
+
+- **Status:** angenommen (Sirat, 2026-12-27)
+- **Entschieden hat Sirat:** die volle Kette läuft auf GitHub, auf dem PC laufen die Kurzprüfung und die betroffenen Tests. Die Ausnahme in Nr. 2 sowie Nr. 3 und 4 sind die Umsetzung (Vorschlag Jarvis). Nr. 5 liegt Sirat noch vor.
+
+Die volle Kette braucht auf dem PC gut 15 Minuten und sperrt ihn so lange für alle anderen Sitzungen. GitHub fährt dieselbe Kette vor jedem Merge ohnehin. Punkt 3 und Nr. 2 im Nachtrag „Billiges zuerst, beide Testgruppen, Kurzprüfung vor dem Hochladen“ ändern sich so:
+
+1. **Tor vor dem Einchecken und Hochladen:** `pnpm check:quick` und der neue Befehl `pnpm test:affected` auf dem PC.
+2. **Tor vor „fertig“ und vor dem Merge:** die volle Kette auf GitHub, grün auf genau diesem Stand. `main` ist dadurch geschützt wie bisher. Dieselbe Kette auf dem PC läuft nur, wenn GitHub gestört ist oder noch nicht hochgeladen werden darf. Für „fertig“ zählt sie dann gleich viel, für den Merge nicht. Verworfen: nur die Datenbank-Tests auf GitHub zu verlegen (oben unter „Wann neu bewerten“); auch der Rest belegt den PC über fünf Minuten.
+3. **Auswahl:** ohne Datenbank, was laut Importen abhängt und im selben Paket liegt oder den Namen einer geänderten Einstellung nennt; mit Datenbank, was nach der geänderten Datei heißt. Verworfen: alles, was laut Importen abhängt. An 16 früheren Änderungen gemessen war das bei jeder zweiten fast der ganze Bestand, weil über die Sammeldateien von `schemas` und `core` alles zusammenhängt und eine geänderte `package.json` alles startet.
+4. **Rot meldet sich:** Der Merge-Wächter beobachtet auch Entwürfe und weckt die Sitzung bei Rot und bei Grün. Mergen tut er sie nie.
+5. **Abdeckung (Empfehlung, offen):** nur noch wöchentlich auf GitHub, auf dem PC bei Verdacht auf eine Lücke. Der Lauf fährt alle Tests ein zweites Mal.
+
+**Browser-Tests** bleiben vor „fertig“ Pflicht ([ADR 0035](0035-betriebsschale-auslieferung-https-csp-logger.md) Punkt 8).
+
+**Preis:** Ein Fehler, der erst in einem fremden Paket auffällt, zeigt sich nach rund 20 Minuten statt nach 15 und nach dem Hochladen. Hochgeladen ist im öffentlichen Repo sichtbar, deshalb bleibt die Suche nach verbotenen Inhalten vor jedem Push.
+
+**Neu bewerten,** wenn GitHub oft nach grünen betroffenen Tests rot wird: Dann ist die Auswahl zu eng.

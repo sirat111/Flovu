@@ -30,6 +30,7 @@ const HEAVY_PNPM_SCRIPTS = [
   'test',
   'test:db',
   'test:coverage',
+  'test:affected',
   'test:e2e',
   'test:e2e:throwaway',
   'lint',

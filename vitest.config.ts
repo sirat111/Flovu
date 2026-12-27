@@ -111,6 +111,8 @@ export default defineConfig({
             'tools/merge-gate/**/*.test.mjs',
             // Kurzprüfung vor dem Hochladen und die Reihenfolge der Prüfkette, in Wegwerf-Repos.
             'tools/quick-check/**/*.test.mjs',
+            // Auswahl der Tests, die auf dem PC vor dem Hochladen laufen, ohne Prozesse.
+            'tools/affected-tests/**/*.test.mjs',
             // Wackeltests aus den Protokollen der GitHub-Läufe, ohne Netz.
             'tools/flaky-tests/**/*.test.mjs',
             'tools/review-proof/**/*.test.mjs',

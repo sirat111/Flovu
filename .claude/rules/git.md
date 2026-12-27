@@ -9,7 +9,7 @@ Zentrales Repo ist https://github.com/sirat111/Flovu (`origin`), Hauptzweig `mai
 
 **Einchecken**
 
-- **Commit und Push nur, wenn Sirat es ansagt**, frühestens nach Phase 5, mit grünem `pnpm check` (ADR 0028) und gelaufenen Prüfern.
+- **Commit und Push nur, wenn Sirat es ansagt**, frühestens nach Phase 4, mit grüner Kurzprüfung und grünen betroffenen Tests (ADR 0028).
 - Nie direkt auf `main`: ein Zweig je Aufgabe (`feat/ap-030-kurztitel`, `chore/…`, `fix/…`, `docs/…`).
 - Kleine Commits, ein Thema, Nachricht auf **Englisch**: `<typ>(<bereich>): <was>`. Typen `feat`, `fix`, `test`, `refactor`, `docs`, `chore`; Bereich = Paket oder Modul (`core`, `voice`, `db`, `web-staff`, `os`).
 - Migrationen nie ändern, sobald sie eingecheckt sind: neue Migration schreiben.
@@ -19,7 +19,7 @@ Zentrales Repo ist https://github.com/sirat111/Flovu (`origin`), Hauptzweig `mai
 
 **Bis `main`:** Zweig pushen → Pull Request per `gh` → CI grün → Merge. Danach lokales `main` nachziehen und den Zweig löschen, sobald er vollständig in `main` ist. Reine Doku möglichst im ohnehin anstehenden Code-PR mitnehmen.
 
-- **Merge-Wächter:** Nach `gh pr create` und `gh pr ready` mergt ein Hook den Pull Request von selbst, sobald alle Prüfungen grün sind und der Prüf-Nachweis vollständig ist. Deshalb erst öffnen, wenn er gemergt werden darf, sonst als Entwurf (`--draft`); den mergt er nie. Mergen heißt nicht ausliefern.
+- **Merge-Wächter:** Nach `gh pr create` und `gh pr ready` mergt ein Hook den Pull Request von selbst, sobald alle Prüfungen grün sind und der Prüf-Nachweis vollständig ist. Deshalb erst öffnen, wenn er gemergt werden darf, sonst als Entwurf (`--draft`): Den mergt er nie, meldet aber Rot und Grün. Mergen heißt nicht ausliefern.
 - **Nur Sirat mergt Stufe „hoch“:** Bereiche in `.claude/hooks/lib/high-risk-paths.json` (neuer Code dort gehört hinein), geänderte Skripte oder neue Pakete in einer `package.json`, abgeschaltete Prüfungen, geschwächte Tests, dazu offene Fragen, die verschwinden oder als beantwortet gelten, und neue Sätze, die seine Entscheidung behaupten.
 - **Prüf-Nachweis:** `node tools/review-proof/cli.mjs plan` nennt die nötigen Prüfer und Wächter. Ihr Ergebnis kommt gleich nach dem Öffnen als Kommentar an den Pull Request (`/review`). Reine Doku und Dependabot brauchen keinen.
 - **Hauptordner** (erste Zeile von `git worktree list`): Hooks, Agenten, Skills, Befehle und Einstellungen laden alle Sitzungen von dort. Deshalb bleibt dort `main` ausgecheckt, gearbeitet wird in Arbeitsordnern. Steht „ACHTUNG: Hauptordner“ im Start-Text, ließ er sich nicht nachziehen und kann veraltet sein: Sirat melden, dort nichts selbst umstellen, verwerfen oder beiseitelegen.

@@ -67,6 +67,16 @@ function isFile(root, path) {
 }
 
 /**
+ * Alle Dateien des Ordners zu einem Muster von Git, auch noch nicht eingecheckte.
+ * @param {string} root
+ * @param {string} pattern
+ */
+export const filesMatching = (root, pattern) =>
+  list(
+    git(root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', pattern),
+  ).filter((path) => isFile(root, path));
+
+/**
  * Alle Pfade, die im Ordner anders sind als in `base`, auch gelöschte und der alte Name umbenannter Dateien.
  * @param {string} root
  * @param {string} base
