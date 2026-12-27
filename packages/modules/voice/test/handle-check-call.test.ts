@@ -580,6 +580,34 @@ describe('handleCheckCall: failure in the core', () => {
   );
 });
 
+describe('handleCheckCall: get_opening_state while closed', () => {
+  it('names the next opening as seen from the time of the call', async () => {
+    const rec = recorder('answer');
+    const deps: CheckCallDeps = {
+      ...rec.deps,
+      checks: {
+        ...rec.deps.checks,
+        checkOpeningState: async () => ({
+          outcome: 'closed',
+          next_step: 'inform_closed',
+          reopens_at: '2026-10-06T15:00:00.000Z',
+          timezone: 'Europe/Berlin',
+        }),
+      },
+    };
+    const sayAt = async (now: string): Promise<unknown> => {
+      const ctx = { ...CTX, now: new Date(now) };
+      return Reflect.get(
+        await handleCheckCall({ name: 'get_opening_state', args: {} }, ctx, deps),
+        'say',
+      );
+    };
+    expect(await sayAt('2026-10-06T10:00:00.000Z')).toContain('heute um 17:00 Uhr');
+    expect(await sayAt('2026-10-05T10:00:00.000Z')).toContain('morgen um 17:00 Uhr');
+    expect(await sayAt('2026-10-04T10:00:00.000Z')).toContain('am Dienstag um 17:00 Uhr');
+  });
+});
+
 describe('handleCheckCall: answer checked before it leaves', () => {
   it('lets no field through that the answer does not know', async () => {
     const rec = recorder('answer');

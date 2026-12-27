@@ -17,7 +17,7 @@ type SavedLine = SavedQuote['lines'][number];
 type SavedCombo = NonNullable<SavedQuote['combos']>[number];
 
 // Der kurze Satz zu einem Ergebnis von `quote_order`; die Summe steht im Ergebnis, wie die Rechnung sie nennt.
-export function speakSavedQuoteCheck(result: SavedOrderQuoteCheck): string {
+export function speakSavedQuoteCheck(result: SavedOrderQuoteCheck, now: Date): string {
   switch (result.outcome) {
     case 'name_missing':
       return 'Auf welchen Namen darf ich die Bestellung aufnehmen?';
@@ -41,7 +41,7 @@ export function speakSavedQuoteCheck(result: SavedOrderQuoteCheck): string {
     case 'combo_incomplete':
       return 'Für das Angebot fehlt noch ein Gericht. Was möchten Sie dazu?';
     default:
-      return speakOrderQuoteCheck(result);
+      return speakOrderQuoteCheck(result, now);
   }
 }
 

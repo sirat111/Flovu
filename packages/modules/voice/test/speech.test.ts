@@ -27,6 +27,9 @@ const ZONE = '44444444-4444-4444-8444-444444444444';
 const GROUP = '66666666-6666-4666-8666-666666666666';
 const CHOICE = '77777777-7777-4777-8777-777777777777';
 
+// Dienstag, 02:00 Uhr in Berlin. Die Beispiele „geschlossen“ öffnen am selben Dienstag um 11:00 Uhr.
+const NOW = new Date('2026-10-06T00:00:00.000Z');
+
 // Je Ergebnis-Variante genau ein Beispiel, mit ihrer eigenen Form.
 type ByOutcome<T extends { readonly outcome: string }> = {
   readonly [K in T['outcome']]: Extract<T, { readonly outcome: K }>;
@@ -308,13 +311,13 @@ describe('every outcome has a short sentence without IDs or numbers', () => {
     expect(speakMenuItemCheck(MENU.combo_found, FOLLOW_UP_ORDER_TYPE_OPEN)).toBe('');
   });
   it.each(Object.values(QUOTE))('quote_order $outcome', (result) => {
-    expectSpeakable(speakOrderQuoteCheck(result), result.outcome);
+    expectSpeakable(speakOrderQuoteCheck(result, NOW), result.outcome);
   });
   it.each(Object.values(ADDRESS))('validate_address $outcome', (result) => {
     expectSpeakable(speakAddressCheck(result), result.outcome);
   });
   it.each(Object.values(OPENING))('get_opening_state $outcome', (result) => {
-    expectSpeakable(speakOpeningCheck(result), result.outcome);
+    expectSpeakable(speakOpeningCheck(result, NOW), result.outcome);
   });
   it('get_customer_by_phone found', () => {
     expectSpeakable(speakCustomerCheck(CUSTOMERS.found), 'found');
@@ -659,32 +662,35 @@ describe('check_menu_item sentences for extras and removed ingredients', () => {
 
 describe('quote_order sentences', () => {
   it('names the total from the result, never a sum of its own', () => {
-    const text = speakOrderQuoteCheck(QUOTE.ok);
+    const text = speakOrderQuoteCheck(QUOTE.ok, NOW);
     expect(text).toMatch(/23,45\s?€/);
     expect(text).not.toMatch(/21,50\s?€/);
   });
 
   it('names the reopening in the time zone of the restaurant', () => {
-    const berlin = speakOrderQuoteCheck(QUOTE.closed);
+    const berlin = speakOrderQuoteCheck(QUOTE.closed, NOW);
     expect(berlin).toContain('11:00');
     expect(berlin).not.toContain('09:00');
   });
 
   it('names the choices still open for a position', () => {
-    const text = speakOrderQuoteCheck({
-      outcome: 'item_rejected',
-      next_step: 'ask_choice',
-      error: 'choice_missing',
-      item_index: 0,
-      groups: MENU.choice_needed.groups,
-    });
+    const text = speakOrderQuoteCheck(
+      {
+        outcome: 'item_rejected',
+        next_step: 'ask_choice',
+        error: 'choice_missing',
+        item_index: 0,
+        groups: MENU.choice_needed.groups,
+      },
+      NOW,
+    );
     expectSpeakable(text, 'ask_choice');
     expect(text).toContain('Penne');
     expect(text).toContain('Rigatoni');
   });
 
   it('names the shortfall to the minimum order in euro', () => {
-    expect(speakOrderQuoteCheck(QUOTE.below_minimum_order)).toMatch(/7,05\s?€/);
+    expect(speakOrderQuoteCheck(QUOTE.below_minimum_order, NOW)).toMatch(/7,05\s?€/);
   });
 
   // Nach dem Satz wartet die KI auf den Gast. Ohne Frage wüsste er nicht, dass er am Zug ist.
@@ -702,27 +708,30 @@ describe('quote_order sentences', () => {
           }) as const,
       ),
     ]) {
-      expect(speakOrderQuoteCheck(result), result.outcome).toMatch(/\?$/);
+      expect(speakOrderQuoteCheck(result, NOW), result.outcome).toMatch(/\?$/);
     }
   });
 
   it('still asks when the open choices are too long to name', () => {
-    const text = speakOrderQuoteCheck({
-      outcome: 'item_rejected',
-      next_step: 'ask_choice',
-      error: 'choice_missing',
-      item_index: 1,
-      groups: MENU.choice_needed.groups.map((group) => ({
-        ...group,
-        name: 'Beilage nach Wahl '.repeat(12).trim(),
-      })),
-    });
+    const text = speakOrderQuoteCheck(
+      {
+        outcome: 'item_rejected',
+        next_step: 'ask_choice',
+        error: 'choice_missing',
+        item_index: 1,
+        groups: MENU.choice_needed.groups.map((group) => ({
+          ...group,
+          name: 'Beilage nach Wahl '.repeat(12).trim(),
+        })),
+      },
+      NOW,
+    );
     expectSpeakable(text, 'ask_choice');
     expect(text).toMatch(/^Für die 2\. Position .*\?$/);
   });
 
   it('asks for the district when the postal code has several zones', () => {
-    const text = speakOrderQuoteCheck(QUOTE.ambiguous);
+    const text = speakOrderQuoteCheck(QUOTE.ambiguous, NOW);
     expect(text).toContain('Testviertel-Nord');
     expect(text).toContain('Testviertel-Süd');
   });
@@ -734,7 +743,7 @@ describe('sentences for a place that cannot be assigned', () => {
   it('never tells the caller that there is no delivery, only that a person takes over', () => {
     for (const text of [
       speakAddressCheck(ADDRESS.zone_unavailable),
-      speakOrderQuoteCheck(QUOTE.zone_unavailable),
+      speakOrderQuoteCheck(QUOTE.zone_unavailable, NOW),
     ]) {
       expect(text).not.toMatch(/liefern wir .*nicht/);
       expect(text).toContain('verbinde');
@@ -787,12 +796,12 @@ describe('validate_address sentences', () => {
 
 describe('get_opening_state sentences', () => {
   it('names the end of the window', () => {
-    expect(speakOpeningCheck(OPENING.open)).toContain('22:00');
+    expect(speakOpeningCheck(OPENING.open, NOW)).toContain('22:00');
   });
 
   it('names the reopening in the time zone of the restaurant', () => {
-    expect(speakOpeningCheck(OPENING.closed)).toContain('11:00');
-    const tokyo = speakOpeningCheck({ ...OPENING.closed, timezone: 'Asia/Tokyo' });
+    expect(speakOpeningCheck(OPENING.closed, NOW)).toContain('11:00');
+    const tokyo = speakOpeningCheck({ ...OPENING.closed, timezone: 'Asia/Tokyo' }, NOW);
     expect(tokyo).toContain('18:00');
     expect(tokyo).not.toContain('11:00');
   });
@@ -841,7 +850,7 @@ describe('amounts of zero are said in words', () => {
   });
 
   it('quote_order calls a delivery without a fee free of charge', () => {
-    const text = speakOrderQuoteCheck({ ...QUOTE.ok, delivery_fee_cents: 0 });
+    const text = speakOrderQuoteCheck({ ...QUOTE.ok, delivery_fee_cents: 0 }, NOW);
     expect(text).toContain('Die Lieferung ist kostenlos.');
     expect(text).not.toMatch(/0,00|Liefergebühr/);
   });
@@ -850,4 +859,61 @@ describe('amounts of zero are said in words', () => {
 // Die Straße fehlt im Verzeichnis auch dann, wenn der Gast sie richtig nennt; mit der Postleitzahl geht es weiter.
 it('validate_address asks for the postal code without blaming the street', () => {
   expect(speakAddressCheck(ADDRESS.street_not_found)).toBe('Wie ist die Postleitzahl?');
+});
+
+// Am Dienstag „öffnen wieder am Dienstag“ klingt falsch. Gezählt wird der Kalendertag des Restaurants, nicht 24 Stunden,
+// nicht der Tag in UTC und nicht der Geschäftstag, der bis in die Nacht reicht.
+describe('the next opening is said the way people say it', () => {
+  // Dienstag, 6. Oktober 2026, 17:00 Uhr in Berlin.
+  const TUESDAY_17 = '2026-10-06T15:00:00.000Z';
+
+  const speakers = {
+    get_opening_state: (reopens_at: string, timezone: string, now: Date) =>
+      speakOpeningCheck({ ...OPENING.closed, reopens_at, timezone }, now),
+    quote_order: (reopens_at: string, timezone: string, now: Date) =>
+      speakOrderQuoteCheck({ ...QUOTE.closed, reopens_at, timezone }, now),
+  };
+
+  describe.each(Object.entries(speakers))('%s', (_function, speak) => {
+    it.each([
+      ['on the same day', '2026-10-06T12:30:00.000Z', 'heute um 17:00 Uhr'],
+      [
+        'just after midnight, still the day before in UTC',
+        '2026-10-05T22:30:00.000Z',
+        'heute um 17:00 Uhr',
+      ],
+      ['late the evening before', '2026-10-05T21:30:00.000Z', 'morgen um 17:00 Uhr'],
+      [
+        'early the day before, more than 24 hours ahead',
+        '2026-10-04T22:05:00.000Z',
+        'morgen um 17:00 Uhr',
+      ],
+      ['two days before', '2026-10-04T21:55:00.000Z', 'am Dienstag um 17:00 Uhr'],
+      [
+        'a week before, on the same weekday',
+        '2026-09-29T12:30:00.000Z',
+        'am Dienstag um 17:00 Uhr',
+      ],
+    ])('%s', (_when, now, expected) => {
+      expect(speak(TUESDAY_17, 'Europe/Berlin', new Date(now))).toBe(
+        `Wir haben gerade geschlossen und öffnen wieder ${expected}.`,
+      );
+    });
+
+    it('counts the day in the time zone of the restaurant', () => {
+      const now = new Date('2026-10-05T16:00:00.000Z');
+      expect(speak('2026-10-06T09:00:00.000Z', 'Asia/Tokyo', now)).toContain('heute um 18:00 Uhr');
+      expect(speak('2026-10-06T09:00:00.000Z', 'Europe/Berlin', now)).toContain(
+        'morgen um 11:00 Uhr',
+      );
+    });
+
+    // Der Sonntag der Zeitumstellung hat 25 Stunden: Von 00:30 Uhr bis Montag 23:30 Uhr sind es genau 48.
+    it('counts the day of the clock change as one day', () => {
+      const now = new Date('2026-10-24T22:30:00.000Z');
+      expect(speak('2026-10-26T22:30:00.000Z', 'Europe/Berlin', now)).toContain(
+        'morgen um 23:30 Uhr',
+      );
+    });
+  });
 });
