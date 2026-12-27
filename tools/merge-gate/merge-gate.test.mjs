@@ -73,6 +73,16 @@ const E2E_CASES = {
     hit: ['apps/api/demo/demo-operator-x.mjs', 'apps/api/demo/demo-operator-account.ts'],
     miss: ['apps/api/demo/sub/demo-operator-x.mjs', 'apps/api/demo/demo-operato.ts'],
   },
+  // Die Website hat eigene Browser-Tests; ein Bruch an Seiten, Auftritten oder Bausteinen fiele sonst erst im
+  // Wochenlauf auf.
+  'apps/site/**': {
+    hit: [
+      'apps/site/src/pages/index.astro',
+      'apps/site/auftritte/beispiel-lumen/auftritt.ts',
+      'apps/site/astro.config.ts',
+    ],
+    miss: ['apps/site', 'apps/sites/x.ts', 'apps/site-old/src/pages/index.astro'],
+  },
   'tools/throwaway-db/**': {
     hit: ['tools/throwaway-db/cli.mjs'],
     miss: ['tools/throwaway-dbx/cli.mjs'],
@@ -249,6 +259,23 @@ describe('decideRuns', () => {
 
     it('skips a pull request outside the path list', () => {
       expect(pr(['packages/core/src/x.ts', 'docs/roadmap.md']).e2e).toBe(false);
+    });
+
+    it('runs for a change to the website', () => {
+      expect(pr(['docs/roadmap.md', 'apps/site/src/bausteine/Speisekarte.astro']).e2e).toBe(true);
+    });
+
+    // Was die Website nur liest — die Karte der API, ihre Datenform, die Adressen-Tabelle —, hat eigene Tests
+    // in der Kette; dafür braucht es den halbstündigen Browser-Lauf nicht.
+    it('still skips the server side the website reads from', () => {
+      expect(
+        pr([
+          'apps/api/src/routes/public-menu.ts',
+          'packages/schemas/src/site.ts',
+          'packages/db/src/site-host-resolver.ts',
+          'apps/api/test/public-menu-routes.db.test.ts',
+        ]).e2e,
+      ).toBe(false);
     });
 
     it('counts the old name of a renamed file', () => {
