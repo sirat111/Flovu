@@ -1,3 +1,4 @@
+import { businessDateFor } from '@fluvo/core';
 import { MAX_SPOKEN_LENGTH } from '@fluvo/schemas';
 
 // Gemeinsame Bausteine der Sprechtexte: Betraege und Zeiten im deutschen Format, Aufzaehlungen mit „oder" und die
@@ -23,19 +24,28 @@ export function clock(timeOfDay: string): string {
   return timeOfDay.slice(0, 5);
 }
 
-// Ein Zeitpunkt in UTC als Wochentag und Uhrzeit in der Zeitzone des Restaurants.
-export function weekdayAndTime(iso: string, timezone: string): string {
+const MS_PER_DAY = 86_400_000;
+
+// Ein kommender Zeitpunkt in UTC, wie man ihn sagt: „heute“, „morgen“ oder „am Dienstag“, mit der Uhrzeit des
+// Restaurants. Es zaehlt sein Kalendertag, nicht der Geschaeftstag: Um halb eins nachts ist der neue Tag „heute“.
+export function dayAndTime(iso: string, timezone: string, now: Date): string {
   const at = new Date(iso);
-  const weekday = new Intl.DateTimeFormat('de-DE', { timeZone: timezone, weekday: 'long' }).format(
-    at,
-  );
   const time = new Intl.DateTimeFormat('de-DE', {
     timeZone: timezone,
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(at);
-  return `${weekday} um ${time} Uhr`;
+  return `${dayWord(at, timezone, now)} um ${time} Uhr`;
+}
+
+function dayWord(at: Date, timezone: string, now: Date): string {
+  const calendarDay = (instant: Date): number =>
+    Date.parse(businessDateFor(instant, timezone, '00:00'));
+  const days = (calendarDay(at) - calendarDay(now)) / MS_PER_DAY;
+  if (days === 0) return 'heute';
+  if (days === 1) return 'morgen';
+  return `am ${new Intl.DateTimeFormat('de-DE', { timeZone: timezone, weekday: 'long' }).format(at)}`;
 }
 
 export function either(names: readonly string[]): string {
