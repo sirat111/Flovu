@@ -26,14 +26,14 @@ import {
  *   headRefOid: string, mergeStateStatus: string, createdAt: string, statusCheckRollup: CheckItem[] | null
  * }} PullRequest
  * @typedef {'merged' | 'closed' | 'draft' | 'fork' | 'other-base' | 'red' | 'conflict'} StopOutcome
- * @typedef {{ action: 'stop', outcome: StopOutcome, failed?: string[] }} Stop
+ * @typedef {{ action: 'stop', outcome: StopOutcome, failed?: string[], draft?: boolean }} Stop
  * @typedef {Stop | { action: 'merge' | 'update', green?: false } | { action: 'wait', green: boolean }} Decision
  * @typedef {{ reasons: Reason[], decisions: { path: string, text: string }[], reviews: OpenReview[] }} Held
  * @typedef {{ outcome: 'merged', byGuard: boolean }
- *   | { outcome: 'red', failed: string[] }
+ *   | { outcome: 'red', failed: string[], draft?: boolean }
  *   | { outcome: 'protected' | 'unreviewed' } & Held
  *   | { outcome: 'merge-refused' | 'stuck' | 'github-error', detail: string }
- *   | { outcome: 'closed' | 'draft' | 'fork' | 'other-base' | 'conflict' | 'not-new' | 'always-behind' | 'timeout' }
+ *   | { outcome: 'closed' | 'draft' | 'released' | 'fork' | 'other-base' | 'conflict' | 'not-new' | 'always-behind' | 'timeout' }
  * } Ending
  * @typedef {{ number: number, updates: number } & Ending} WatchResult
  * @typedef {ReturnType<typeof createGitHub>} GitHub
@@ -99,35 +99,41 @@ function latestChecks(rollup) {
 
 /**
  * @param {StopOutcome} outcome
- * @param {{ failed?: string[] }} [extra]
+ * @param {{ failed?: string[], draft?: boolean }} [extra]
  * @returns {Stop}
  */
 const stop = (outcome, extra = {}) => ({ action: 'stop', outcome, ...extra });
 
 /**
- * Was mit dem Pull Request in diesem Augenblick zu tun ist: merge, update, wait oder stop.
+ * Was mit dem Pull Request in diesem Augenblick zu tun ist: merge, update, wait oder stop. Bei einem Entwurf wird nur
+ * das Ergebnis der Prüfungen abgewartet, nie aktualisiert oder gemergt.
  * @param {PullRequest} pr
  * @returns {Decision}
  */
 export function decide(pr) {
   if (pr.state === 'MERGED') return stop('merged');
   if (pr.state !== 'OPEN') return stop('closed');
-  if (pr.isDraft) return stop('draft');
   if (pr.isCrossRepository) return stop('fork');
   if (pr.baseRefName !== 'main') return stop('other-base');
 
   const checks = latestChecks(pr.statusCheckRollup);
   // Unbekannte Ergebnisse zählen als rot, nicht als grün.
   const failed = checks.filter((c) => !PASSED.has(c.result) && !UNFINISHED.has(c.result));
-  if (failed.length > 0) return stop('red', { failed: failed.map((c) => c.name) });
+  if (failed.length > 0) {
+    return stop('red', {
+      failed: failed.map((c) => c.name),
+      ...(pr.isDraft ? { draft: true } : {}),
+    });
+  }
   if (pr.mergeStateStatus === 'DIRTY') return stop('conflict');
-  if (pr.mergeStateStatus === 'BEHIND') return { action: 'update' };
+  if (!pr.isDraft && pr.mergeStateStatus === 'BEHIND') return { action: 'update' };
 
   const gatesGreen = REQUIRED_GATES.every((gate) =>
     checks.some((c) => c.name === gate && c.result === 'SUCCESS'),
   );
   const green = gatesGreen && checks.every((c) => PASSED.has(c.result));
   if (!green) return { action: 'wait', green: false };
+  if (pr.isDraft) return stop('draft');
   return pr.mergeStateStatus === 'CLEAN' ? { action: 'merge' } : { action: 'wait', green: true };
 }
 
@@ -448,6 +454,7 @@ export async function watchPullRequest({
   /** @type {string | null} */
   let lastError = null;
   let stuck = 0;
+  let wasDraft = false;
   /**
    * @param {WatchResult['outcome']} outcome
    * @param {object} [extra]
@@ -462,6 +469,9 @@ export async function watchPullRequest({
       if (first && justCreated && now() - Date.parse(pr.createdAt) > LIMITS.newPullRequestMs) {
         return end('not-new');
       }
+      // Das Freigeben per `gh pr ready` startet einen eigenen Wächter; zwei würden denselben Pull Request mergen.
+      if (wasDraft && !pr.isDraft && pr.state === 'OPEN') return end('released');
+      wasDraft = pr.isDraft;
       const next = decide(pr);
       if (next.action === 'stop') {
         const { action: _action, outcome, ...details } = next;

@@ -135,6 +135,38 @@ describe('decide', () => {
   );
 });
 
+describe('decide bei einem Entwurf', () => {
+  const draft = (extra = {}) => pull({ isDraft: true, mergeStateStatus: 'BLOCKED', ...extra });
+
+  it('wartet, solange Prüfungen laufen, und holt main nicht herein', () => {
+    expect(decide(draft({ statusCheckRollup: [] }))).toEqual({ action: 'wait', green: false });
+    const running = { statusCheckRollup: [check('check', null)], mergeStateStatus: 'BEHIND' };
+    expect(decide(draft(running)).action).toBe('wait');
+  });
+
+  it('meldet eine rote Prüfung mit Namen, sobald sie da ist', () => {
+    const rollup = [check('check', 'FAILURE'), check('e2e', null, { workflowName: 'E2E' })];
+    expect(decide(draft({ statusCheckRollup: rollup }))).toEqual({
+      action: 'stop',
+      outcome: 'red',
+      failed: ['check'],
+      draft: true,
+    });
+  });
+
+  it.each(['CLEAN', 'BLOCKED', 'BEHIND', 'DRAFT'])('mergt ihn auch grün nie (%s)', (status) => {
+    expect(decide(draft({ mergeStateStatus: status }))).toEqual({
+      action: 'stop',
+      outcome: 'draft',
+    });
+  });
+
+  it('meldet einen Konflikt mit main: Dann startet GitHub keine Prüfung', () => {
+    const conflict = { mergeStateStatus: 'DIRTY', statusCheckRollup: [] };
+    expect(decide(draft(conflict))).toMatchObject({ outcome: 'conflict' });
+  });
+});
+
 describe('pullRequestFromHook', () => {
   const hook = (command, stdout = '', stderr = '') => ({
     tool_name: 'Bash',
@@ -294,6 +326,24 @@ describe('watchPullRequest', () => {
   it('mergt nie bei Rot', async () => {
     const github = fakeGitHub([PENDING, pull({ statusCheckRollup: [check('check', 'FAILURE')] })]);
     expect((await watch(github)).outcome).toBe('red');
+    expect(github.calls).toEqual([]);
+  });
+
+  it('wartet bei einem Entwurf auf das Ergebnis der Prüfungen und mergt nie', async () => {
+    const running = pull({ isDraft: true, statusCheckRollup: [] });
+    const green = fakeGitHub([running, running, pull({ isDraft: true })]);
+    expect((await watch(green, { justCreated: true })).outcome).toBe('draft');
+    expect(green.calls).toEqual([]);
+    const failed = pull({ isDraft: true, statusCheckRollup: [check('check', 'FAILURE')] });
+    const red = fakeGitHub([running, failed]);
+    expect(await watch(red)).toMatchObject({ outcome: 'red', failed: ['check'], draft: true });
+    expect(red.calls).toEqual([]);
+  });
+
+  it('mergt auch dann nicht, wenn der Entwurf währenddessen freigegeben wird', async () => {
+    // Das Freigeben startet einen eigenen Wächter; zwei würden denselben Pull Request mergen und zweimal wecken.
+    const github = fakeGitHub([pull({ isDraft: true, statusCheckRollup: [] }), pull()]);
+    expect((await watch(github)).outcome).toBe('released');
     expect(github.calls).toEqual([]);
   });
 
@@ -789,7 +839,7 @@ describe('pr-merge-guard', () => {
     cpSync(join(HOOKS, 'lib'), join(folder, 'lib'), { recursive: true });
     for (const file of ['lib.mjs', 'pr-merge-guard.mjs'])
       cpSync(join(HOOKS, file), join(folder, file));
-    const names = ['againText', 'createGitHub', 'heldText', 'pullRequestFromHook'];
+    const names = ['againText', 'createGitHub', 'heldText', 'pullRequestFromHook', 'startText'];
     const broken = `${names.map((name) => `export const ${name} = () => null;`).join('\n')}
 export const REPO = 'x';
 export const watchPullRequest = async () => { throw new Error('unerwartet'); };`;
