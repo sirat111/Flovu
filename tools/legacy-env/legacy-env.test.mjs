@@ -4,10 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { assertNoLegacyEnv, findLegacyEnvNames, LEGACY_ENV_NAMES } from './legacy-env.mjs';
 
-// Startsperre gegen die alten Einstellungsnamen (ADR 0063). Die Liste gibt es dreimal, weil der
-// Sicherungs-Container kein Repo-Paket und die Werkzeuge kein TypeScript laden dürfen. Diese Tests
-// halten die Kopien gleich, gleichen sie mit den Namen ab, die der Code wirklich liest, und prüfen,
-// dass jeder Einstieg die Sperre aufruft.
+// Startsperre gegen die alten Einstellungsnamen (ADR 0063). Die Liste gibt es viermal, weil der
+// Sicherungs-Container kein Repo-Paket und die Werkzeuge kein TypeScript laden dürfen und der Deploy-Befehl
+// auf dem Server kein Node hat. Diese Tests halten die drei Kopien im Code gleich, gleichen sie mit den
+// Namen ab, die der Code wirklich liest, und prüfen, dass jeder Einstieg die Sperre aufruft. Die vierte,
+// die Textdatei deploy/server/legacy-env-names.txt, hält tools/deploy-check/legacy-names-list.test.mjs gleich.
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path) => readFileSync(`${ROOT}${path}`, 'utf8');
