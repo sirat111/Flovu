@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-27
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 2.96 — Nutzen: Sitzungen warten nicht mehr aufeinander, weil der PC nur einen vollen Lauf schafft
 - **Epic:** —
 - **In Arbeit seit:** 2026-12-27 · **Fertig am:** —
@@ -28,8 +28,8 @@ GitHub fährt dieselbe Kette vor jedem Merge ohnehin. Lokal kostet sie gut 15 Mi
 
 - [x] Ein Befehl fährt nur die Tests, die von der Änderung gegenüber `origin/main` abhängen, und nennt, was er nicht abdeckt
 - [x] Datenbank, Geld, Anmeldung und Telefon-KI: Die passenden Datenbank-Tests laufen vor dem Hochladen auf dem PC
-- [ ] Wird ein Entwurf auf GitHub rot, weckt der Merge-Wächter die Sitzung; einen Entwurf mergt er weiterhin nie
-- [ ] Als fertig gilt ein Paket erst, wenn die volle Kette auf GitHub grün ist; Regeln, `/verify`, Skill und Anleitung sagen dasselbe
+- [x] Wird ein Entwurf auf GitHub rot, weckt der Merge-Wächter die Sitzung; einen Entwurf mergt er weiterhin nie — an zwei echten Entwürfen erprobt, den Wächter dabei von Hand gestartet
+- [x] Als fertig gilt ein Paket erst, wenn die volle Kette auf GitHub grün ist; Regeln, `/verify`, Skill und Anleitung sagen dasselbe
 - [x] Die volle Kette bleibt auf dem PC startbar, falls GitHub ausfällt
 
 ## Arbeitszyklus
@@ -38,21 +38,20 @@ GitHub fährt dieselbe Kette vor jedem Merge ohnehin. Lokal kostet sie gut 15 Mi
 - [x] 2 · Testen zuerst — rot, bevor Auswahl und Entwurf-Meldung gebaut waren
 - [x] 3 · Bauen — Tests grün; Gegenprobe mit absichtlich roten Tests, mit und ohne Datenbank, meldet rot
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `silent-failure-hunter` ohne Blocker, `architect` zum Nachtrag
-- [ ] 5 · Verifizieren — Kurzprüfung, betroffene Tests und `pnpm audit --prod` grün; offen: volle Kette am Pull Request
-- [ ] 6 · Vorführen und Sichern
+- [x] 5 · Verifizieren — Kurzprüfung, betroffene Tests und `pnpm audit --prod` grün, volle Kette an [Flovu#440](https://github.com/sirat111/Flovu/pull/440) grün; die Safari-Prüfung erst nach einer Wiederholung (Ursache: AP-302)
+- [ ] 6 · Vorführen und Sichern — gemergt am 2026-12-27; offen: Vorführung am nächsten echten Entwurf, bei dem der Wächter von selbst startet
 
 ## Braucht von Sirat
 
-- **Merge:** Das Paket ändert Prüfregeln und Hooks, also Stufe „hoch“.
-- **Hochladen ohne Rückfrage?** Die volle Kette läuft jetzt erst nach dem Hochladen. Dafür braucht es weiter Sirats Ansage je Paket. Ohne sie läuft die volle Kette weiter auf dem PC. Empfehlung: Die Freigabe eines Pakets umfasst auch das Hochladen als Entwurf samt Korrekturen daran; Mergen bleibt wie bisher.
-- **Abdeckung nur noch wöchentlich auf GitHub?** Bisher ein Schritt jedes Pakets auf dem PC, gut 10 Minuten für einen zweiten Lauf aller Tests. Empfehlung: ja, hier nur bei Verdacht auf eine Lücke. Der Entwurf setzt das schon so um; ein Ja zum Merge schließt es ein, bei Nein kommt der Schritt zurück in `/verify`.
+- **Vorführung bestätigen,** sobald der Wächter an einem echten Entwurf von selbst gemeldet hat.
+- **Merge der Hochlade-Regel:** Sie ändert Prüfregeln, also Stufe „hoch“.
 
 ## Ergebnis
 
 - **`pnpm test:affected`** (`tools/affected-tests/`): Tests zur Änderung, mit und ohne Datenbank, am Ende steht, was offen bleibt.
 - **Merge-Wächter** beobachtet auch Entwürfe und weckt bei Rot und Grün; gemergt wird ein Entwurf nie, auch nicht, wenn er währenddessen freigegeben wird. Die Meldung nennt den geprüften Stand und was übersprungen wurde. Er zerlegt den Befehl jetzt richtig: Vorher blieb er bei `if ($?) { gh pr create … }` still und sprang bei bloßem Text an. Alle Hooks lesen einen Befehl jetzt in der Schreibweise der Shell, die ihn ausführt.
 - **GitHub:** Die Prüfungen für Image, Türsteher und Server-Aufstellung liefen bei Entwürfen nicht und zählten trotzdem als bestanden. Sie laufen jetzt auch dort.
-- **Regeln:** [ADR 0028](../decisions/0028-qualitaetswerkzeuge-lint-check-ci.md) Nachtrag 2026-12-27, dazu Regeln, `/verify`, Skill `fluvo-testlauf`, vier Agenten, README und `docs/entwicklung.md`.
+- **Regeln:** [ADR 0028](../decisions/0028-qualitaetswerkzeuge-lint-check-ci.md) Nachtrag 2026-12-27, dazu Regeln, `/verify`, Skill `fluvo-testlauf`, vier Agenten, README und `docs/entwicklung.md`. Die Freigabe eines Pakets umfasst jetzt das Einchecken und das Hochladen als Entwurf, nicht das Mergen (Nr. 6 dort).
 
 **Gemessen** an früheren Änderungen, volle Kette zum Vergleich: 933 und 1.001 Sekunden.
 
@@ -65,6 +64,6 @@ GitHub fährt dieselbe Kette vor jedem Merge ohnehin. Lokal kostet sie gut 15 Mi
 
 Die Auswahl allein über Importe war zu breit: An 16 früheren Änderungen trafen acht über 1.400 der 1.774 Testdateien.
 
-**Grenzen:** Tests in anderen Paketen und Tests, die ganze Ordner als Text lesen, zeigen sich erst auf GitHub, Browser-Tests dort nur bei geänderter Oberfläche. Zwei Tests des Start-Hooks laufen nur unter Windows, also nie auf GitHub; hier fährt sie, wer einen Hook ändert. Der neue Wächter gilt erst nach dem Merge: Hooks laden aus dem Hauptordner.
+**Grenzen:** Tests in anderen Paketen und Tests, die ganze Ordner als Text lesen, zeigen sich erst auf GitHub, Browser-Tests dort nur bei geänderter Oberfläche. Zwei Tests des Start-Hooks laufen nur unter Windows, also nie auf GitHub; hier fährt sie, wer einen Hook ändert. Die Abdeckung wird nur noch wöchentlich auf GitHub gemessen, auf dem PC nur bei Verdacht auf eine Lücke.
 
 **Reste:** `test:affected` nennt zwei Arten geänderter Dateien nicht als „ohne Datenbank-Test“: `index.ts` mit eigenem Code (etwa `packages/db/src/operator/index.ts`) und die SQL-Dateien der Sicherung. Endet ein zusammengesetzter Befehl mit einem Fehler, startet der Wächter nicht; deshalb steht das Öffnen des Pull Requests als eigener Befehl in `/verify`.
