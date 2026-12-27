@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-27
-- **Phase:** Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 2.96 — Nutzen: Sitzungen warten nicht mehr aufeinander, weil der PC nur einen vollen Lauf schafft
 - **Epic:** —
 - **In Arbeit seit:** 2026-12-27 · **Fertig am:** —
@@ -43,14 +43,15 @@ GitHub fährt dieselbe Kette vor jedem Merge ohnehin. Lokal kostet sie gut 15 Mi
 
 ## Braucht von Sirat
 
-- **Hochladen ohne Rückfrage?** Die volle Kette läuft jetzt erst nach dem Hochladen. Dafür braucht es weiter Sirats Ansage je Paket. Ohne sie läuft die volle Kette weiter auf dem PC. Empfehlung: Die Freigabe eines Pakets umfasst auch das Hochladen als Entwurf samt Korrekturen daran; Mergen bleibt wie bisher.
+- **Vorführung bestätigen,** sobald der Wächter an einem echten Entwurf von selbst gemeldet hat.
+- **Merge der Hochlade-Regel:** Sie ändert Prüfregeln, also Stufe „hoch“.
 
 ## Ergebnis
 
 - **`pnpm test:affected`** (`tools/affected-tests/`): Tests zur Änderung, mit und ohne Datenbank, am Ende steht, was offen bleibt.
 - **Merge-Wächter** beobachtet auch Entwürfe und weckt bei Rot und Grün; gemergt wird ein Entwurf nie, auch nicht, wenn er währenddessen freigegeben wird. Die Meldung nennt den geprüften Stand und was übersprungen wurde. Er zerlegt den Befehl jetzt richtig: Vorher blieb er bei `if ($?) { gh pr create … }` still und sprang bei bloßem Text an. Alle Hooks lesen einen Befehl jetzt in der Schreibweise der Shell, die ihn ausführt.
 - **GitHub:** Die Prüfungen für Image, Türsteher und Server-Aufstellung liefen bei Entwürfen nicht und zählten trotzdem als bestanden. Sie laufen jetzt auch dort.
-- **Regeln:** [ADR 0028](../decisions/0028-qualitaetswerkzeuge-lint-check-ci.md) Nachtrag 2026-12-27, dazu Regeln, `/verify`, Skill `fluvo-testlauf`, vier Agenten, README und `docs/entwicklung.md`.
+- **Regeln:** [ADR 0028](../decisions/0028-qualitaetswerkzeuge-lint-check-ci.md) Nachtrag 2026-12-27, dazu Regeln, `/verify`, Skill `fluvo-testlauf`, vier Agenten, README und `docs/entwicklung.md`. Die Freigabe eines Pakets umfasst jetzt das Einchecken und das Hochladen als Entwurf, nicht das Mergen (Nr. 6 dort).
 
 **Gemessen** an früheren Änderungen, volle Kette zum Vergleich: 933 und 1.001 Sekunden.
 

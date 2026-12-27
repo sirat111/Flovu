@@ -2,7 +2,7 @@
 
 Gepflegt von **Jarvis**. Ein Arbeitspaket (AP) ist eine abgegrenzte Aufgabe mit klarem Ergebnis, die in ein bis wenigen Sitzungen fertig wird. Vorlage: [_vorlage.md](_vorlage.md).
 
-Ablauf: `vorgeschlagen` → Sirat gibt frei → `freigegeben` → `in Arbeit` → `fertig (geprüft)` (oder `blockiert` / `verworfen`). Code entsteht nur, wenn Sirat es für das jeweilige Paket ausdrücklich ansagt.
+Ablauf: `vorgeschlagen` → Sirat gibt frei → `freigegeben` → `in Arbeit` → `fertig (geprüft)` (oder `blockiert` / `verworfen`). Code entsteht nur, wenn Sirat es für das jeweilige Paket ausdrücklich ansagt. Seine Freigabe deckt auch das Einchecken und das Hochladen als Entwurf, nicht das Mergen ([ADR 0028](../decisions/0028-qualitaetswerkzeuge-lint-check-ci.md), Nachtrag 2026-12-27 Nr. 6).
 
 ## Übersicht
 
