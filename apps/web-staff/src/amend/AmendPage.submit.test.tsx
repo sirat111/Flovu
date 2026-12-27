@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { PreviewOrderResult } from '../api/new-order';
 import type { AmendOrderOutcome } from '../api/orders';
 import { ADDRESS_MISSING_TEXT } from './amend-ticket';
 import { fingerTap } from '../../test/finger-tap';
@@ -266,6 +267,29 @@ describe('an unclear outcome', () => {
     await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
     expect(page.sent).toHaveLength(2);
     expect(page.sent[1]).toEqual(page.sent[0]);
+  });
+
+  it('a sum refused after saving shows no trouble note next to „Erneut versuchen“', async () => {
+    let refuse: (result: PreviewOrderResult) => void = () => undefined;
+    const asked = new Promise<PreviewOrderResult>((resolve) => {
+      refuse = resolve;
+    });
+    const page = renderPage({
+      answers: [UNCLEAR],
+      preview: (count) => (count === 1 ? undefined : asked),
+    });
+    const view = await opened();
+    fireEvent.click(moreOf(view));
+    await waitFor(() => expect(page.previews()).toBe(2));
+    fireEvent.click(saveButton(view));
+    await within(view).findByRole('button', { name: 'Erneut versuchen' });
+
+    await act(async () => refuse({ status: 'error' }));
+
+    expect(within(view).queryByText(/Summe gerade nicht verfügbar/)).toBeNull();
+    expect(within(view).queryByRole('button', { name: 'Summe erneut berechnen' })).toBeNull();
+    expect(within(view).queryByText('Summe wird berechnet …')).toBeNull();
+    expect(within(view).getByText(/der Server rechnet beim Speichern neu/)).toBeTruthy();
   });
 
   it('without a connection retrying says why and sends nothing', async () => {
