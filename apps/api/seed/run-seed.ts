@@ -658,13 +658,18 @@ export interface SeedOptions {
   readonly printer?: boolean;
   // Zusaetzlich Rueckruf-Zettel der Telefon-KI fuer den Abschnitt „Zurückrufen“ der Uebersicht.
   readonly callbacks?: boolean;
-  // Zusaetzlich die Adresse eines Website-Auftritts fuer dieses Restaurant (`site_hosts`, ADR 0078 Punkt 2). Nur auf
+  // Zusaetzlich die Adressen von Website-Auftritten fuer dieses Restaurant (`site_hosts`, ADR 0078 Punkt 2). Nur auf
   // Wunsch: Eine Adresse gehoert hoechstens einem Restaurant, und die Seed-Tests legen mehrere in derselben DB an.
-  readonly siteHost?: string;
+  // Ist eine Adresse schon vergeben, bricht der Lauf ab, statt sie zu ueberspringen oder umzuhaengen.
+  readonly siteHosts?: readonly string[];
 }
 
-// Vorschau-Adresse des Beispiel-Auftritts der Website (`apps/site/auftritte/beispiel-lumen`), die `pnpm seed` eintraegt.
-export const DEMO_SITE_HOST = 'beispiel-lumen.localhost';
+// Vorschau-Adressen der Beispiel-Auftritte der Website (`apps/site/auftritte/`), die `pnpm seed` eintraegt. Alle zeigen
+// auf das eine Testrestaurant: Die Ende-zu-Ende-Tests gehen von genau einem Restaurant in den Testdaten aus.
+export const DEMO_SITE_HOSTS: readonly string[] = [
+  'beispiel-lumen.localhost',
+  'beispiel-funke.localhost',
+];
 
 interface DemoCallback {
   readonly minutesAgo: number;
@@ -883,7 +888,7 @@ export async function runSeed(
   if (options.callbacks === true)
     await seedCallbacks(tenant.id, menu, `user:${counter.userId}`, deps);
   // Als Eigentuemerin wie die uebrigen Testdaten: Die Laufzeitrolle darf in `site_hosts` nicht schreiben.
-  if (options.siteHost !== undefined) await seedSiteHost(migrator, tenant.id, options.siteHost);
+  for (const host of options.siteHosts ?? []) await seedSiteHost(migrator, tenant.id, host);
 
   return {
     tenantId: tenant.id,

@@ -44,6 +44,7 @@ import { demoOperatorAccess } from './demo-operator-access.js';
 import { demoOperatorDirectory } from './demo-operator-directory.js';
 import { demoOperatorPriceList } from './demo-operator-price-list.js';
 import { demoOperatorSignIn } from './demo-operator-sign-in.js';
+import { demoSite } from './demo-site.js';
 import { demoVoiceOrder } from './demo-voice-order-section.js';
 import {
   connectOrFail,
@@ -1581,6 +1582,7 @@ export async function runDemo(): Promise<void> {
     await demoVoiceOrder(migrator, { print, heading, check, expectStatus });
     await demoVoiceAfterCall(migrator, { print, heading, check, expectStatus });
     await demoVoiceIntake(migrator, { print, heading, check, expectStatus });
+    await demoSite(migrator, { print, heading, check, expectStatus });
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {
