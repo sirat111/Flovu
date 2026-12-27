@@ -1,14 +1,14 @@
 # AP-262 · Neuer Kunde ohne Lücken
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Audit Dezember, Welle 1)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
 - **Phase:** Sichern
 - **Rang:** 2.95411 — Notwendigkeit: Ein neuer Kunde darf erst unterschreiben, was sich auch einrichten lässt, und Personal und Gäste dürfen am ersten Tag nicht ohne Auskunft dastehen (ADR 0018)
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -59,7 +59,7 @@ Erste Scheibe: alles vor dem ersten Tag. Das Umwandeln der Erfassungsvorlage leh
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `compliance-guard` nacheinander (ohne Vorwissen), Blocker: keine; wichtige Funde behoben
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün; `security-reviewer` ohne Blocker; `pnpm audit --prod` ohne Fund; Abdeckung der geänderten Dateien 95 bis 100 % der Zeilen
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-27; offen bleibt die Erprobung mit einem echten neuen Kunden
 
 ## Braucht von Sirat
 

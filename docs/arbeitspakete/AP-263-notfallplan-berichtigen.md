@@ -1,14 +1,14 @@
 # AP-263 · Notfallplan, der im Ernstfall stimmt
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Programm nach dem Audit Dezember 2026, freigegeben 2026-12-23)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** nein
 - **Phase:** —
 - **Rang:** 2.939665 — Risiko: Ein Schritt, der nachts nicht stimmt, kostet das Restaurant den Abend
 - **Epic:** AP-151
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -65,3 +65,5 @@ Angefragt 2026-12-24:
 - **Nur gelesen:** alles am Produktions-Server, die Seiten der Anbieter, die Konsole des Server-Anbieters, die Reihenfolge „PC weg“.
 - **Gegenlesen** (`silent-failure-hunter`, ohne Vorwissen): zwei Blocker (Zurückrollen nach gescheitertem Update; neue Passwörter vor dem Aufräumen sichern), acht wichtige Punkte und acht Hinweise. Am Code nachgeprüft und eingearbeitet, bis auf einen: Die Code-Übersicht nennt Störungsanzeige und geänderten Bon weiter nicht als gebaut (Wortgrenze).
 - **Offen:** die fünf Punkte unter „Braucht von Sirat“; einmal durchspielen; `docs/open-questions.md` (Q-Eintrag zur Sicherung) verweist noch auf AP-165.
+
+**Abschluss:** von Sirat am 2026-12-27 bestätigt.

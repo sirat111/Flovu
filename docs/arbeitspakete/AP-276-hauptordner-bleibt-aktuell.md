@@ -1,14 +1,14 @@
 # AP-276 · Hauptordner bleibt aktuell
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-25
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Programm nach dem Audit Dezember 2026, freigegeben 2026-12-23)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
 - **Phase:** Sichern
 - **Rang:** 2.954195 — Risiko: neue Sperren und Regeln wirken erst, wenn der Hauptordner sie hat; bisher lag er tagelang zurück
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -59,7 +59,7 @@ Die Desktop-App lädt Einstellungen, Hooks, Agenten, Skills und Befehle für all
 - [x] 3 · Bauen — 57 Tests: unter Windows und unter Linux je 56 grün, einer läuft nur auf dem jeweils anderen System
 - [x] 4 · Prüfen — drei Prüfer ohne Vorwissen; ein Blocker (lesende Git-Aufrufe ohne Frist) behoben und nachgeprüft, Sicherheit auch auf der Endfassung geprüft, offene Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün; im ersten Lauf ein Test rot, weil eine erlaubte Namens-Ausnahme noch den alten Dateipfad nannte. `pnpm audit --prod` ohne Fund. Abdeckung nicht gemessen: Die Messung erfasst nur `packages/` und `apps/`, dort hat sich nichts geändert
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-27 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 

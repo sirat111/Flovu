@@ -1,14 +1,14 @@
 # AP-261 · Alarme, denen man glauben kann
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Audit Dezember, Welle 1, erste Scheibe von W1-5)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.93978 — Risiko: Ein Fehlalarm nach jedem Neustart gewöhnt den Alarm ab, und ein toter Fehlerkanal fällt niemandem auf (ADR 0018)
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -57,7 +57,7 @@ Die Sicherung meldet nach einem Neustart des Servers nicht mehr „gescheitert�
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `silent-failure-hunter`, `security-reviewer` nacheinander (ohne Vorwissen), Blocker: einer (Name fehlte in einer Liste der Auslieferung), behoben; Nachbesserungen erneut gegengelesen, kein Blocker offen
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-24: 22.126 Tests ohne und 8.552 mit Datenbank
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-27 bestätigt; die Handgriffe nach dem Ausliefern bleiben offen (siehe „Braucht von Sirat“)
 
 ## Braucht von Sirat
 

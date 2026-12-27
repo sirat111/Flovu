@@ -1,14 +1,14 @@
 # AP-278 · Kurze Prüfung vor dem Hochladen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-25
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm, freigegeben 2026-12-23)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (ganzes Verbesserungsprogramm)
 - **Phase:** Sichern
 - **Rang:** 2.954196 — Risiko: Fehler und verbotene Inhalte fallen erst nach dem Hochladen in ein öffentliches Repo auf, rund 20 Minuten zu spät
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-25 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-25 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -56,7 +56,7 @@ Ein Befehl, `pnpm check:quick`, prüft nur, was sich gegenüber `origin/main` ge
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `silent-failure-hunter` ohne Vorwissen, Blocker: keine; Lücken bei Nachrichten von Commits und Tags, älteren Zweigen und unlesbaren Ordnern geschlossen und nachgeprüft
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-25 auf dem Stand mit `main`: 23.098 Unit- und Oberflächen-Tests, 8.601 DB-Tests, 805 s; `pnpm audit --prod` ohne Fund. Abweichung: Abdeckung nicht gemessen, weil sie nur `apps/` und `packages/` zählt und dort nichts geändert ist
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-27 ohne Vorführung abgeschlossen
 
 ## Braucht von Sirat
 

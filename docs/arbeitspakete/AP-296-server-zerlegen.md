@@ -1,14 +1,14 @@
 # AP-296 · Größte Server-Datei zerlegen, ein gemeinsamer Takt
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-26
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm, freigegeben 2026-12-23)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-26
 - **Phase:** Sichern
 - **Rang:** 2.954296 — Risiko: In der größten Server-Datei und in fünf abgeschriebenen Takten geht eine Korrektur leicht vergessen
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-26 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-26 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -81,7 +81,7 @@ Nicht erfasst, wie bei der bestehenden Größenbremse: Tests, Vorführung (`apps
 - [x] 3 · Bauen
 - [x] 4 · Prüfen — sieben Prüfer ohne Vorwissen, keine Blocker
 - [x] 5 · Verifizieren — `pnpm check:throwaway` und `pnpm audit --prod` grün; `pnpm test:coverage` nicht gelaufen (eine volle Kette je Paket)
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-27 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 

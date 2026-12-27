@@ -1,14 +1,14 @@
 # AP-293 · Anweisungen für die Agenten kürzen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-26
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-26
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.954198 — Nutzen: Jede Sitzung liest halb so viel, bevor sie anfängt, und findet Regeln statt Wiederholungen
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-26 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-26 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -50,7 +50,7 @@ Was jede Sitzung vor dem ersten Schritt liest (`CLAUDE.md`, die Regeldateien, `j
 - [x] 3 · Bauen — gezielte Tests grün
 - [x] 4 · Prüfen — Vergleich alt gegen neu durch zwei Agenten, dann `code-reviewer`, `security-reviewer` und `silent-failure-hunter` auf dem Endstand, alle ohne Vorwissen; Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (24.530 Unit- und Oberflächen-Tests, 8.755 DB-Tests), Abdeckung über allen Schwellen (Zeilen 97,24 %), `pnpm audit --prod` ohne Fund; Cockpit und Start-Text von Hand geprüft
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-27 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 

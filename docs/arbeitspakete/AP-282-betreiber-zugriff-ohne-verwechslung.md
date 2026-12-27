@@ -1,14 +1,14 @@
 # AP-282 · Betreiber-Zugriff ohne Verwechslung
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-25
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-27
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.95431 — Risiko: Mit zwei offenen Fenstern könnte eine Änderung im falschen Restaurant landen; vor dem Einschalten des Betreiber-Bereichs nötig
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-25 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-25 · **Fertig am:** 2026-12-27
 
 ## Ziel
 
@@ -56,7 +56,7 @@ Erste Hälfte von „Vor dem Einschalten des Betreiber-Bereichs“. Der Bereich 
 - [x] 3 · Bauen — gezielte Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — fünf Prüfer ohne Vorwissen, danach zwei am Endstand (Mandantentrennung, Code); offene Blocker: keine
 - [x] 5 · Verifizieren — auf dem gemeinsamen Stand mit AP-283 und `main` 42ff60aa: `pnpm check:throwaway` grün am 2026-12-25 (23.642 Unit- und Oberflächen-Tests, 8.726 DB-Tests), 19 Browser-Tests zum Betreiber-Zugriff grün, `pnpm audit --prod` ohne Fund. Abdeckung nicht gemessen; voller Browser-Lauf nur in der CI
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-27 bestätigt; die Schritte mit zwei Fenstern und das Protokoll des Inhabers liefen in der Vorführ-Umgebung nicht
 
 ## Braucht von Sirat
 
