@@ -75,23 +75,25 @@ A1 und A2 laufen nebeneinander, danach der Reihe nach. Ohne React-Inseln; die Se
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-24
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: A1 (samt Pflicht-Auswahl), A2, A3 und B1; C1 und C2 offen
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen: A1, A2, A3 und B1; C1 und C2 offen
-- [ ] 4 · Prüfen — `/review` durch `code-reviewer`, `type-design-analyzer`, `tenant-isolation-guard`, `compliance-guard`, `database-reviewer`, `security-reviewer`, `a11y-architect` (ohne Vorwissen), Blocker: keine bei A1, A2, A3 und B1; nach dem Umzug auf den Stand von `main` und der Einbindung ins Dockerfile erneut durch `code-reviewer`, `security-reviewer` und `database-reviewer` (2026-12-27), Blocker: keine; C1 und C2 offen
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung — A1 bis A3 und B1 auf dem Stand von `main` (2026-12-27): `pnpm check:throwaway` grün, `pnpm audit --prod` ohne Fund; Abdeckung gemessen (gesamt 97,3 % der Zeilen; neue Dateien in `packages` und `apps/api` zwischen 95,8 und 100 %), `apps/site` erfasst die Messung nicht (ihre Liste nennt nur Backend und Tablet-App); C1 und C2 offen
+- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: A1 (samt Pflicht-Auswahl), A2, A3, B1 und C1; C2 offen
+- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen: A1, A2, A3, B1 und C1; C2 offen
+- [ ] 4 · Prüfen — `/review` durch `code-reviewer`, `type-design-analyzer`, `tenant-isolation-guard`, `compliance-guard`, `database-reviewer`, `security-reviewer`, `a11y-architect` (ohne Vorwissen), Blocker: keine bei A1, A2, A3 und B1; nach dem Umzug auf den Stand von `main` und der Einbindung ins Dockerfile erneut durch `code-reviewer`, `security-reviewer` und `database-reviewer` (2026-12-27), Blocker: keine; auf dem eingecheckten Stand alle sieben Prüfer, Blocker: keine, Prüf-Nachweis am Pull Request 439; C1 durch `code-reviewer`, `a11y-architect`, `compliance-guard` und `security-reviewer` (2026-12-27), Blocker: keine, drei Nachbesserungen eingebaut; C2 offen
+- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung — A1 bis A3 und B1 auf dem Stand von `main` (2026-12-27): `pnpm check:throwaway` grün, `pnpm audit --prod` ohne Fund; Abdeckung gemessen (gesamt 97,3 % der Zeilen; neue Dateien in `packages` und `apps/api` zwischen 95,8 und 100 %), `apps/site` erfasst die Messung nicht (ihre Liste nennt nur Backend und Tablet-App); C1 samt Startsperre für die Einstellungen der Website (2026-12-27): `pnpm check:throwaway` grün, Abdeckung nicht neu gemessen; C2 offen
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
 Erhalten 2026-12-24: Annahme von ADR 0077 und 0078 (eigene Tabelle für Adresse → Restaurant), Freigabe von `astro` und `@astrojs/node`, Freigabe des Plans; die Website zeigt die Pflicht-Auswahl eines Gerichts samt Aufpreis.
 
-Offen: Ansage zum Einchecken (Zweig, Commit, Pull Request).
+Erhalten 2026-12-27: Einchecken als Entwurf (Pull Request 439, Zweig `feat/ap-269-website-schaufenster`). Den Image-Bau fährt GitHub erst, wenn der Pull Request kein Entwurf mehr ist.
+
+Offen: Wortlaut der Pflicht-Auswahl. Die Karte schreibt „zur Wahl“, das liest sich freiwillig; spätestens mit dem Bestellen (S2) muss erkennbar sein, dass der Gast wählen muss.
 
 Erhalten 2026-12-27: Zwischenlösung für das Server-Image. Das Dockerfile kennt `apps/site` (Manifest), baut es aber in kein Image ein; die Image-Prüfung führt es als begründete Ausnahme. Beide Auslieferungswege (ADR 0078 Punkt 1) bleiben offen.
 
 Offen: Wortgrenze von `docs/architektur/ist.md`. Die Datei steht nach dem neuen Baustein bei 1198 von 1200 Wörtern; zwei kleine Abläufe der Telefon-KI sind dafür zu je einem Satz verdichtet (alle Verweise erhalten). Der nächste Baustein passt nicht mehr hinein.
 
-Später, bevor ein echtes Restaurant online geht: Antwort des Anwalts zu Q17 und zu den Pflichtangaben für Impressum und Datenschutz; Entscheidung zu Q88, denn Zusatzstoffe kennt flovu heute nicht und die Website kann sie deshalb nicht zeigen.
+Später, bevor ein echtes Restaurant online geht: Antwort des Anwalts zu Q17 und zu den Pflichtangaben für Impressum und Datenschutz, auch ob die Fehlseite unter einer Adresse ohne Restaurant eine eigene Anbieterkennung braucht; Entscheidung zu Q88, denn Zusatzstoffe kennt flovu heute nicht und die Website kann sie deshalb nicht zeigen.
 
 ## Ergebnis
 
@@ -105,7 +107,14 @@ Reste vor der ersten Auslieferung auf den Server (aus der Prüfung von A3, häng
 - Der Türsteher setzt die Sicherheits-Kopfzeilen auch auf statische Dateien; die liefert der Server von `apps/site` an der eigenen Prüfung vorbei aus.
 - `apps/site` ist nur für den Türsteher erreichbar und läuft nur als gebauter Server, nie im Entwicklungsmodus.
 
+- Der Türsteher reicht die `Host`-Kopfzeile unverändert und nur aus vertrauenswürdiger Quelle an `apps/site` durch; die Website wählt danach Auftritt und Karte.
 - Ein echter Image-Bau unter Linux mit dem neuen Paket: ob die Installation in der Bau-Stufe durchläuft und die Tablet-App unverändert herauskommt, ist ohne Bau nicht belegt (die CI baut das Image).
 - Entsteht je ein Löschweg für ganze Restaurants, muss er `site_hosts` mit abräumen (Fremdschlüssel ohne Mitlöschen, wie bei allen Restaurant-Tabellen).
+
+Für C2 (aus der Prüfung von C1):
+
+- Der Browser-Lauf prüft je Auftritt, dass die Links zu Impressum und Datenschutz und die Allergene je Gericht wirklich zu sehen sind. Der Vertrag am Quelltext fängt nur die üblichen Wege, mit denen ein Auftritt sie verstecken könnte.
+- Die Testdaten bekommen die Adresse des zweiten Beispiels; bis dahin zeigt es lokal keine Karte.
+- Der Fall „Karten-Abruf läuft in die Zeitgrenze“ hat auf der Fehlseite keinen eigenen Test; er nimmt denselben Weg wie ein gestörter Abruf.
 
 Reste vor einem Release der Website (aus der Prüfung von B1, kein Werkzeug findet sie): Bedienung nur mit Tastatur, Vorleser (Aufpreis hörbar, Preis zur Größe), 200 % Vergrößerung am echten Gerät.
