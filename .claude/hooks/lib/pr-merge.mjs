@@ -14,6 +14,7 @@ import {
   readProofs,
   reviewText,
 } from './reviews.mjs';
+import { parseCommand } from './shell-command.mjs';
 
 /**
  * @import { Branch } from './branch.mjs'
@@ -52,6 +53,7 @@ export const GUARD_FILES = [
   '.claude/hooks/lib/high-risk.mjs',
   '.claude/hooks/lib/pr-merge.mjs',
   '.claude/hooks/lib/reviews.mjs',
+  '.claude/hooks/lib/shell-command.mjs',
 ];
 // Beim Start gelesen: Wird der Ordner nachgezogen, während der Wächter wartet, läuft er trotzdem in der alten Fassung.
 const OWN = new Map(
@@ -141,12 +143,20 @@ export function decide(pr) {
   return pr.mergeStateStatus === 'CLEAN' ? { action: 'merge' } : { action: 'wait', green: true };
 }
 
-// `gh` am Anfang eines Befehls, auch nach `&&`, in `$(…)`, nach `$url =` oder Umgebungsvariablen.
-/** @param {string} sub */
-const ghCommand = (sub) =>
-  new RegExp(`(?:^|[\\n;&|(=])\\s*(?:\\w+=\\S*\\s+)*gh\\s+pr\\s+${sub}\\b[^\\n;&|]*`, 'i');
-const CREATE = ghCommand('create');
-const READY = ghCommand('ready');
+/**
+ * Die Aufrufe von `gh pr` in einer Befehlszeile, gleich ob hinter `&&`, in `$(…)`, in `{ … }` oder nach `$url =`. Text in
+ * Anführungszeichen und Heredocs zählt nicht.
+ * @param {string} command
+ * @returns {{ sub: string, args: string[] }[]}
+ */
+function ghPullRequestCalls(command) {
+  return parseCommand(command, null).flatMap(({ name, args }) => {
+    const [program, ...words] = args[0] === '=' ? args.slice(1) : [name, ...args];
+    if (program !== 'gh') return [];
+    while (words[0]?.startsWith('-')) words.splice(0, words[0].includes('=') ? 1 : 2);
+    return words[0] === 'pr' ? [{ sub: words[1], args: words.slice(2) }] : [];
+  });
+}
 
 /**
  * Der Pull Request, den ein Befehl erstellt oder freigegeben hat; null, wenn der Befehl das nicht tat.
@@ -158,9 +168,10 @@ export function pullRequestFromHook(input) {
   const response = input.tool_response ?? {};
   const output =
     typeof response === 'string' ? response : `${response.stdout ?? ''}\n${response.stderr ?? ''}`;
-  const create = CREATE.exec(command);
-  const ready = create ? null : READY.exec(command);
-  if (!create && !ready) return null;
+  const calls = ghPullRequestCalls(command);
+  const create = calls.find(({ sub }) => sub === 'create' || sub === 'new');
+  const call = create ?? calls.find(({ sub }) => sub === 'ready');
+  if (call === undefined) return null;
 
   const pattern = create
     ? new RegExp(`https://github\\.com/${REPO}/pull/(\\d+)`, 'gi')
@@ -168,8 +179,7 @@ export function pullRequestFromHook(input) {
   const numbers = [...new Set([...output.matchAll(pattern)].map((match) => Number(match[1])))];
   if (numbers.length === 1) return { number: numbers[0], created: Boolean(create) };
   if (numbers.length === 0) {
-    if (/\s--(?:help|dry-run|web|undo)\b/.test(/** @type {RegExpExecArray} */ (create ?? ready)[0]))
-      return null;
+    if (call.args.some((arg) => /^--(?:help|dry-run|web|undo)$/.test(arg))) return null;
     if (/https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/i.test(output)) return null;
   }
   return { unclear: true };

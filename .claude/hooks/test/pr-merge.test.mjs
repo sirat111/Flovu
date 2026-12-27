@@ -196,6 +196,11 @@ describe('pullRequestFromHook', () => {
     'GH_PROMPT_DISABLED=1 gh pr create --fill',
     '$url = gh pr create --fill; $url',
     'url=$(gh pr create --fill); echo $url',
+    'git push; if ($?) { gh pr create --draft --fill }',
+    'if git push; then gh pr create --fill; fi',
+    'gh pr new --fill',
+    'gh -R sirat111/Flovu pr create --fill',
+    'gh --repo=sirat111/Flovu pr create --fill',
   ])('erkennt %s', (command) => {
     expect(pullRequestFromHook(hook(command, `${URL_12}\n`))).toEqual({
       number: 12,
@@ -218,6 +223,8 @@ describe('pullRequestFromHook', () => {
     ['gh pr create --help', 'usage'],
     ['gh pr create --dry-run --fill', 'would have'],
     ['echo "gh pr create"', URL_12],
+    ["cat > test.mjs <<'EOF'\nit.each([\n  gh pr create --fill\n])\nEOF", ''],
+    ['git commit -m "docs: gh pr create (gh pr create)"', URL_12],
     ['gh pr create --repo anderer/ort --fill', 'https://github.com/anderer/ort/pull/12'],
     ['', ''],
   ])('übergeht %s', (command, output) => {
