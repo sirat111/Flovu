@@ -26,6 +26,7 @@ import {
   seedOpeningHours,
   seedOption,
   seedOptionVariantPrice,
+  seedSiteHost,
   seedTenant,
   setRequireNameTakeaway,
   seedUser,
@@ -657,7 +658,13 @@ export interface SeedOptions {
   readonly printer?: boolean;
   // Zusaetzlich Rueckruf-Zettel der Telefon-KI fuer den Abschnitt „Zurückrufen“ der Uebersicht.
   readonly callbacks?: boolean;
+  // Zusaetzlich die Adresse eines Website-Auftritts fuer dieses Restaurant (`site_hosts`, ADR 0078 Punkt 2). Nur auf
+  // Wunsch: Eine Adresse gehoert hoechstens einem Restaurant, und die Seed-Tests legen mehrere in derselben DB an.
+  readonly siteHost?: string;
 }
+
+// Vorschau-Adresse des Beispiel-Auftritts der Website (`apps/site/auftritte/beispiel-lumen`), die `pnpm seed` eintraegt.
+export const DEMO_SITE_HOST = 'beispiel-lumen.localhost';
 
 interface DemoCallback {
   readonly minutesAgo: number;
@@ -875,6 +882,8 @@ export async function runSeed(
   if (options.printer === true) await seedPrinter(tenant.id, deps);
   if (options.callbacks === true)
     await seedCallbacks(tenant.id, menu, `user:${counter.userId}`, deps);
+  // Als Eigentuemerin wie die uebrigen Testdaten: Die Laufzeitrolle darf in `site_hosts` nicht schreiben.
+  if (options.siteHost !== undefined) await seedSiteHost(migrator, tenant.id, options.siteHost);
 
   return {
     tenantId: tenant.id,

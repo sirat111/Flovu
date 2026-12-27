@@ -58,6 +58,9 @@ export interface ThrottleOptions {
   // Drossel der oeffentlichen Erreichbarkeitspruefung je IP, eigene Instanz, ohne globalen Deckel. Ohne
   // Angabe gilt der Standard unten.
   readonly healthThrottle?: HealthThrottleConfig;
+  // Drossel des oeffentlichen Lesewegs der Karte fuer die Website je Quell-IP (ADR 0078 Punkt 6), eigene Instanz, ohne
+  // globalen Deckel. Ohne Angabe gilt der Startwert der Route.
+  readonly publicMenuIpThrottle?: IpThrottleConfig;
   // Drosseln der CloudPRNT-Route (ADR 0058): je Quell-IP fuer Abfrage/Abholen und eigens fuer die Bestaetigung,
   // Sperre je Paar aus Quelle und Geraete-ID und Deckel je Quelle auf abgelehnte Ausweise, je Drucker und Restaurant
   // fuer Abfrage/Abholen und eigens fuer die Bestaetigung. Ohne Angabe gelten die Standards unten.

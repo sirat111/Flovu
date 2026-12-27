@@ -18,7 +18,7 @@ assertLocalTestDatabase(process.env);
 // Alles Weitere erst nach dem Schutz laden, damit er vor der Anwendung greift.
 const { closeQuietly, connectOrFail, newMigratorClient, resetDatabase } =
   await import('@fluvo/db/testing');
-const { runSeed } = await import('./run-seed.js');
+const { DEMO_SITE_HOST, runSeed } = await import('./run-seed.js');
 
 const closedNow = process.argv.includes('--closed');
 const printer = process.argv.includes('--printer');
@@ -33,7 +33,7 @@ try {
       newId: () => randomUUID(),
       randomBytes: (size) => randomBytes(size),
     },
-    { earlierDayOrder: true, closedNow, printer, callbacks },
+    { earlierDayOrder: true, closedNow, printer, callbacks, siteHost: DEMO_SITE_HOST },
   );
 
   const statuses = Object.entries(summary.orderCountByStatus)
@@ -54,6 +54,7 @@ try {
     );
   }
   print('  Mitnehmen       Name erwartet (nur Hinweis, sperrt nicht)');
+  print(`  Website         Beispiel-Auftritt unter ${DEMO_SITE_HOST} (apps/site)`);
   print(`  Bestellungen    ${statuses}`);
   print('  Personen (PIN):');
   for (const person of summary.staff) {
