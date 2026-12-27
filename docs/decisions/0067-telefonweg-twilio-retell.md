@@ -260,4 +260,4 @@ Q15 und Q83 bleiben offen.
 
 ## Nachtrag 2026-12-26: Retell nimmt kurz auf (berichtigt §5 und Anwaltsfrage 7)
 
-„Aufzeichnung und Speicherung aus“ stimmt für Retell nicht ganz. Auch mit der strengsten Einstellung (`basic_attributes_only`, von `syncAgent` gesetzt) entsteht laut Retell-Doku eine Rohaufnahme; Retell löscht sie samt Transkript etwa zehn Minuten nach der Nachbearbeitung. Bis dahin stehen Links darauf im Webhook, flovu speichert sie nicht. Gelesen, nicht am Konto geprüft. Die Anwaltsfrage 7 ist deshalb mit dieser kurzen Aufnahme zu stellen, nicht „ohne Speicherung“. Weiter in Q125.
+„Aufzeichnung und Speicherung aus“ stimmt für Retell nicht ganz. Auch mit der strengsten Einstellung (`basic_attributes_only`, von `syncAgent` gesetzt) entsteht laut Retell-Doku eine Rohaufnahme; Retell löscht sie samt Transkript etwa zehn Minuten nach der Nachbearbeitung. Bis dahin stehen Links darauf im Webhook, flovu speichert sie nicht. Gelesen, nicht am Konto geprüft. Die Anwaltsfrage 7 ist deshalb mit dieser kurzen Aufnahme zu stellen, nicht „ohne Speicherung“. Weiter in Q125; sie ersetzt den Kandidaten Q100.

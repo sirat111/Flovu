@@ -6,7 +6,7 @@
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-26
 - **Phase:** Sichern
-- **Rang:** 2.99597 — Nutzen: Der Satz klingt am selben Tag falsch („wieder am Dienstag“, obwohl Dienstag ist)
+- **Rang:** 2.995974 — Nutzen: Der Satz klingt am selben Tag falsch („wieder am Dienstag“, obwohl Dienstag ist)
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-26 · **Fertig am:** —
 
@@ -48,12 +48,15 @@ Ab übermorgen bleibt der Wochentag wie bisher („am Dienstag um 17:00 Uhr“).
 
 ## Braucht von Sirat
 
-- **Ausliefern:** neue Server-Fassung. Eine neue Vorlage braucht der Satz nicht; mit derselben Fassung kommt aber Vorlage 12, dort gilt die Reihenfolge aus [AP-284](AP-284-telefon-ki-gespraech-ohne-verluste.md).
+- **Ausliefern:** neue Server-Fassung. Eine neue Vorlage braucht der Satz nicht; die Reihenfolge beim Ausliefern steht in [AP-284](AP-284-telefon-ki-gespraech-ohne-verluste.md).
 
 ## Ergebnis
 
 Der Satz für „geschlossen“ steht nur noch einmal im Code (`packages/modules/voice/src/speech/opening.ts`), den Tag nennt `dayAndTime` in `format.ts`.
 
-**Wann ihn jemand hört:** nur, wenn das Restaurant während des Gesprächs schließt. Ist beim Klingeln schon zu, nimmt nicht die Bestell-KI ab, sondern der Notfall-Agent; er stellt durch und nennt keine Öffnungszeit (ADR 0067, Q15).
+**Wann ihn jemand hört:** nur über `quote_order` (`get_opening_state` ist nicht in der Vorlage) und nur, wenn das Restaurant während des Gesprächs schließt. Ist beim Klingeln schon zu, nimmt nicht die Bestell-KI ab, sondern der Notfall-Agent; er stellt durch und nennt keine Öffnungszeit (ADR 0067, Q15).
 
-**Rest:** Öffnet das Restaurant erst in einer Woche oder später (Urlaub), nennt der Satz weiter nur den Wochentag, ohne Datum. Das war vorher so und ist hier bewusst nicht geändert.
+**Reste:**
+
+- Wird der Tag in der Mittagspause abgeschlossen, während jemand bestellt, nennt `quote_order` noch die Öffnung am Abend: Anders als `get_opening_state` kennt es den Tagesabschluss nicht. War vorher so und ist sehr selten.
+- Öffnet das Restaurant erst in einer Woche oder später (Urlaub), nennt der Satz weiter nur den Wochentag, ohne Datum. Das war vorher so und ist hier bewusst nicht geändert.

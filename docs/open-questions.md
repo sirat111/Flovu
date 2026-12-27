@@ -487,7 +487,7 @@ Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`
 
 ### Q125 · Dienstleister der Telefon-KI und kurze Rohaufnahme bei Retell
 **Vor dem ersten echten Anruf.** Twilio (Telefonweg) und Retell (USA, keine EU-Region; dahinter Sprachmodell, Stimme, Spracherkennung Q122) sind Unterauftragsverarbeiter ([ADR 0067](decisions/0067-telefonweg-twilio-retell.md)). Retell nimmt auch in der strengsten Einstellung kurz auf und löscht nach etwa zehn Minuten.
-**Offen:** Vereinbar mit § 201 StGB und „kein Audio“? AVV und Drittland-Grundlage je Anbieter? Lässt sich die Aufnahme ganz abschalten?
+**Offen:** Vereinbar mit § 201 StGB, „kein Audio“ und der Vorgabe im Briefing, die Aufzeichnung abzuschalten? Was sagt die KI, wenn der Gast danach fragt? AVV und Drittland-Grundlage je Anbieter? Lässt sich die Aufnahme ganz abschalten?
 **Wer:** Anwalt; Retell (Abschalten); Sirat (Verträge).
 
 ### Q122 · Spracherkennung hinter Retell
