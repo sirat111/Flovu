@@ -1,11 +1,11 @@
 # AP-302 · Wackeliger WebKit-Test „Erneut versuchen“ beim Ändern
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-27 · **Zuletzt geändert:** 2026-12-27
+- **Angelegt:** 2026-12-27 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Vorschlag Jarvis (roter Wochenlauf zu [Flovu#440](https://github.com/sirat111/Flovu/pull/440))
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — nur Test oder die eine Ursache in der App; Hochladen und Mergen erst nach Ansage
-- **Phase:** Verifizieren
+- **Entsteht Code?** ja — nur Test oder die eine Ursache in der App; Merge von Sirat angesagt am 2026-12-28
+- **Phase:** Sichern
 - **Rang:** 2.954298 — Risiko: Bliebe „Erneut versuchen“ in Safari ohne Wirkung, wüsste die Annahme nicht, ob eine Änderung gilt
 - **Epic:** —
 - **In Arbeit seit:** 2026-12-27 · **Fertig am:** —
@@ -52,12 +52,12 @@ Der Test „Verlorene Antwort …“ in `e2e/bestellung-aendern.spec.ts` war am 
 - [x] 2 · Testen zuerst — 7 neue Tests, 6 davon ohne Korrektur rot; der siebte sichert, dass eine stehende Summe bleibt
 - [x] 3 · Bauen —
 - [x] 4 · Prüfen — code-reviewer, react-reviewer, a11y-architect: ok, keine Blocker
-- [ ] 5 · Verifizieren — grün: `check:quick`, `test:affected` (5.943 Tests), `e2e/bestellung-aendern.spec.ts` in Chromium (25), `security-reviewer` (ok), `pnpm audit --prod`; WebKit siehe Ergebnis. Die volle Kette läuft am Pull Request
-- [ ] 6 · Vorführen und Sichern —
+- [x] 5 · Verifizieren — grün: `check:quick`, `test:affected` (5.943 Tests), `e2e/bestellung-aendern.spec.ts` in Chromium (25), `security-reviewer` (ok), `pnpm audit --prod`; volle Kette an [Flovu#443](https://github.com/sirat111/Flovu/pull/443); WebKit mit einer Abweichung, siehe Ergebnis
+- [ ] 6 · Vorführen und Sichern — offen: Sirats Bestätigung der Vorführung
 
 ## Braucht von Sirat
 
-- Vorführung und Merge.
+- Vorführung bestätigen, samt der Abweichung in WebKit.
 - Entscheiden, ob der zweite Befund ein eigenes Paket wird.
 
 ## Ergebnis

@@ -1,14 +1,14 @@
 # AP-303 · Schutz-Hooks lesen Befehle vollständiger
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-27 · **Zuletzt geändert:** 2026-12-27
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-27 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-27
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.961 — Risiko: Seit AP-300 ist die Prüfung vor dem Hochladen die wichtigste Kontrolle auf dem PC
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-27 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-27 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -46,11 +46,11 @@ Die Prüfer zu [AP-300](AP-300-pruefkette-auf-github.md) fanden sechs seltene Sc
 - [x] 3 · Bauen — alle Hook-Tests grün, Typen und Lint ohne Meldung
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `silent-failure-hunter` ohne Blocker
 - [x] 5 · Verifizieren — Kurzprüfung und betroffene Tests grün, volle Kette an [Flovu#441](https://github.com/sirat111/Flovu/pull/441) grün
-- [ ] 6 · Vorführen und Sichern — gemergt am 2026-12-27; offen: Sirats Bestätigung der Vorführung
+- [x] 6 · Vorführen und Sichern — gemergt am 2026-12-27, Sirat hat am 2026-12-28 bestätigt: Acht Fälle, die vorher durchgingen, sind gesperrt, zwei harmlose gehen weiter durch
 
 ## Braucht von Sirat
 
-- **Vorführung bestätigen:** Acht Fälle, die vorher durchgingen, sind jetzt gesperrt. Ein Commit-Text, der so etwas nur nennt, und ein normales Hochladen gehen weiter durch.
+- Nichts mehr.
 
 ## Ergebnis
 
