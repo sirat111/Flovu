@@ -116,6 +116,17 @@ describe('retellInboundResponse', () => {
     expect(raw).not.toContain('agent_override');
   });
 
+  it('without a second number the answer has no such field, not an empty one', () => {
+    const raw = retellInboundResponse({ ...ACCEPT_ORDER, variables: { quote_id: '' } });
+    expect(JSON.parse(raw)).toEqual({
+      call_inbound: {
+        override_agent_id: 'agent_unecht_bestellung',
+        override_agent_version: 4,
+        dynamic_variables: { quote_id: '' },
+      },
+    });
+  });
+
   it('every variable sent before the pickup is used by the template', () => {
     const sent = JSON.parse(retellInboundResponse(ACCEPT_ORDER)) as {
       call_inbound: { dynamic_variables: Record<string, string> };

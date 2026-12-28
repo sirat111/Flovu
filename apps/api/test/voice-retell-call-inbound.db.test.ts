@@ -80,6 +80,8 @@ async function newShop(
     readonly orderRevoked?: boolean;
     // `null`: nie veroeffentlicht.
     readonly orderVersion?: number | null;
+    // Vorlage der veroeffentlichten Fassung; ohne Angabe eine, die selbst durchstellt.
+    readonly orderTemplate?: number;
     readonly fallbackVersion?: number | null;
   } = {},
 ): Promise<Shop> {
@@ -96,6 +98,7 @@ async function newShop(
     await seedVoiceAgent(migrator, tenantId, {
       ...(opts.orderRevoked === true ? { revokedAt: new Date('2026-11-20T08:00:00.000Z') } : {}),
       ...published(opts.orderVersion, ORDER_VERSION),
+      publishedTemplateVersion: opts.orderTemplate ?? 13,
     })
   ).providerAgentId;
   const fallbackAgent =
@@ -482,6 +485,42 @@ describe('POST /api/voice/retell/call-inbound — the order agent in its publish
         },
       });
       expect(await voiceCallDecisionOf(migrator, shop.tenantId, callId)).toBe('accept_order');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('keeps the second number of A while its published template cannot transfer; B with a newer one gets its own', async () => {
+    const a = await newShop({ orderTemplate: 12 });
+    const b = await newShop({ orderTemplate: 13 });
+    // Der Takt hat bei A schon den Entwurf der neuen Vorlage geschrieben; veroeffentlicht ist er nicht.
+    await runAsTenant(migrator, a.tenantId, () =>
+      migrator.query(
+        `update voice_agent_syncs s set draft_version = $2, template_version = 13
+           from voice_agents a
+          where a.id = s.voice_agent_id and a.provider_agent_id = $1`,
+        [a.orderAgent, ORDER_VERSION + 1],
+      ),
+    );
+    const clock = movableClock(T0);
+    const app = buildInboundApp(clock);
+    try {
+      const fromA = await ask(app, clock, fakeProviderId('call_in_old_a'), a.fallbackAgent);
+      expect(answerOf(fromA)).toEqual({
+        call_inbound: {
+          override_agent_id: a.orderAgent,
+          override_agent_version: ORDER_VERSION,
+          dynamic_variables: { quote_id: '' },
+        },
+      });
+      expect(fromA.rawPayload.toString('utf8')).not.toContain('23125');
+      const fromB = await ask(app, clock, fakeProviderId('call_in_old_b'), b.fallbackAgent);
+      expect(answerOf(fromB)).toMatchObject({
+        call_inbound: {
+          override_agent_id: b.orderAgent,
+          dynamic_variables: { quote_id: '', transfer_number: b.transferPhone },
+        },
+      });
     } finally {
       await app.close();
     }
@@ -1035,6 +1074,27 @@ describe('POST /api/voice/retell/call-inbound — the second number of the resta
     try {
       const res = await ask(app, clock, fakeProviderId('call_in_second'), shop.fallbackAgent);
       expect(answerOf(res)).toEqual(acceptedByFallback(shop));
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('a retry keeps the order agent of an older template, which needs no number, and still names none', async () => {
+    const shop = await newShop({ orderTemplate: 12 });
+    const clock = movableClock(T0);
+    const app = buildInboundApp(clock);
+    const callId = fakeProviderId('call_in_old_retry');
+    try {
+      for (const transferPhone of ['+493023125078', null]) {
+        shop.transferPhone = transferPhone;
+        expect(answerOf(await ask(app, clock, callId, shop.fallbackAgent))).toEqual({
+          call_inbound: {
+            override_agent_id: shop.orderAgent,
+            override_agent_version: ORDER_VERSION,
+            dynamic_variables: { quote_id: '' },
+          },
+        });
+      }
     } finally {
       await app.close();
     }

@@ -15,6 +15,7 @@ import {
 import {
   createVoiceAgent,
   publishVoiceAgent,
+  RETELL_TEMPLATE_VERSION,
   restoreVoiceAgent,
   setAiIntake,
   syncVoiceAgent,
@@ -75,7 +76,12 @@ async function newShop(opts: { readonly withOrderAgent?: boolean } = {}): Promis
     orderAgent:
       opts.withOrderAgent === false
         ? ''
-        : (await seedVoiceAgent(migrator, tenantId, { publishedVersion: 3 })).providerAgentId,
+        : (
+            await seedVoiceAgent(migrator, tenantId, {
+              publishedVersion: 3,
+              publishedTemplateVersion: RETELL_TEMPLATE_VERSION,
+            })
+          ).providerAgentId,
     fallbackAgent: (
       await seedVoiceAgent(migrator, tenantId, { role: 'fallback', publishedVersion: 1 })
     ).providerAgentId,
