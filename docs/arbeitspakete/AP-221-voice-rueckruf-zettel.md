@@ -143,8 +143,8 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 - [x] 2 · Testen zuerst (V5.6, Schritt 1 · Server) — sechs Datenbank- und zwei Unit-Tests rot, weil Drossel, Meldung und Antwort fehlten
 - [x] 3 · Bauen (V5.6, Schritt 1) — grün, dazu die Nachbartests der Route
 - [x] 4 · Prüfen (V5.6, Schritt 1) — acht Prüfer ohne Vorwissen, kein Blocker. Bekannt und so gelassen: Startet der Server genau zwischen Erstversuch und Wiederholung neu, fehlt die zweite Meldung; die erste kommt
-- [ ] 5 · Verifizieren (V5.6, Schritt 1) — hier grün: Kurzprüfung, betroffene Tests (327 Dateien ohne, 16 mit Datenbank); offen: volle Kette auf GitHub
-- [ ] 6 · Vorführen (V5.6, Schritt 1) — zusammen mit Schritt 3
+- [x] 5 · Verifizieren (V5.6, Schritt 1) — hier grün: Kurzprüfung, betroffene Tests (327 Dateien ohne, 16 mit Datenbank); volle Kette auf GitHub grün auf `bc0c08b9`, danach nur Doku
+- [ ] 6 · Vorführen (V5.6, Schritt 1) — zusammen mit Schritt 3. **Abkürzung:** Sirat hat am 2026-12-28 in der Hauptsitzung angesagt, vor der Vorführung zu mergen; sie bleibt offen und wird nachgeholt. Risiko: Was ihm dort missfällt, braucht einen eigenen Pull Request. Live geht dadurch nichts
 - [ ] 2 bis 6 (V5.6), Schritt 2 · Vorlage und Prüfstand
 - [ ] 2 bis 6 (V5.6), Schritt 3 · Vorführung und Doku
 
