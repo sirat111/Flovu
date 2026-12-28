@@ -1,0 +1,275 @@
+/* Gemeinsame Stile der Bausteine, für das Handy zuerst gedacht. Farben und Schriften kommen aus den Variablen, die ein
+   Auftritt in seiner `marke.css` setzt; die Werte hier gelten nur, wo keine Marke ist (neutrale Fehlseite). Nur
+   Systemschriften, nichts von außen. Zustände hängen nie allein an einer Farbe. */
+
+:root {
+  --marke-grund: #ffffff;
+  --marke-flaeche: #f4f4f4;
+  --marke-text: #1a1a1a;
+  --marke-gedaempft: #4a4a4a;
+  --marke-akzent: #1a1a1a;
+  --marke-akzent-text: #ffffff;
+  --marke-linie: #767676;
+  --marke-fokus: #1a1a1a;
+  --marke-schrift: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --marke-schrift-titel: var(--marke-schrift);
+  --marke-rundung: 0.5rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: 1rem;
+}
+
+body {
+  margin: 0;
+  background: var(--marke-grund);
+  color: var(--marke-text);
+  font-family: var(--marke-schrift);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--marke-schrift-titel);
+  line-height: 1.2;
+}
+
+a {
+  color: var(--marke-akzent);
+  text-underline-offset: 0.15em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--marke-fokus);
+  outline-offset: 3px;
+}
+
+/* Fokus-Ziel der Sprungmarke: Der Rahmen um den ganzen Inhalt stört dort nur. */
+main:focus {
+  outline: none;
+}
+
+.nur-vorleser {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sprungmarke {
+  position: absolute;
+  left: 0.5rem;
+  top: -10rem;
+  padding: 0.75rem 1rem;
+  background: var(--marke-akzent);
+  color: var(--marke-akzent-text);
+  border-radius: var(--marke-rundung);
+  z-index: 10;
+}
+
+.sprungmarke:focus {
+  top: 0.5rem;
+}
+
+.kopf {
+  padding: 1rem;
+  background: var(--marke-flaeche);
+}
+
+.wortmarke {
+  display: inline-block;
+  min-height: 44px;
+  padding: 0.5rem 0;
+  font-family: var(--marke-schrift-titel);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--marke-text);
+  text-decoration: none;
+}
+
+main {
+  display: block;
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.begruessung p {
+  color: var(--marke-gedaempft);
+}
+
+.kategorien ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.kategorien a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.25rem 1rem;
+  border: 2px solid var(--marke-linie);
+  border-radius: 999px;
+  background: var(--marke-flaeche);
+  color: var(--marke-text);
+  text-decoration: none;
+}
+
+.kategorie h3 {
+  margin-top: 2rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 2px solid var(--marke-linie);
+}
+
+.gerichte {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gericht {
+  margin: 0 0 1rem;
+  padding: 1rem;
+  background: var(--marke-flaeche);
+  border: 1px solid var(--marke-linie);
+  border-radius: var(--marke-rundung);
+}
+
+.gericht-name {
+  margin: 0 0 0.25rem;
+  font-size: 1.125rem;
+}
+
+.gericht-nummer {
+  margin-right: 0.5rem;
+  color: var(--marke-gedaempft);
+  font-weight: 400;
+}
+
+/* „momentan aus“ steht als Text da; der Rahmen hebt ihn zusätzlich hervor, ohne den Kontrast zu senken. */
+.gericht-status {
+  display: inline-block;
+  margin: 0 0 0.5rem;
+  padding: 0 0.5rem;
+  border: 2px solid var(--marke-text);
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.gericht-beschreibung {
+  margin: 0 0 0.5rem;
+  color: var(--marke-gedaempft);
+}
+
+.preise {
+  width: 100%;
+  margin: 0.5rem 0;
+  border-collapse: collapse;
+}
+
+.preise th,
+.preise td {
+  padding: 0.25rem 0;
+  border-top: 1px solid var(--marke-linie);
+}
+
+.preise th {
+  font-weight: 400;
+  text-align: left;
+}
+
+.preise td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.zusatz {
+  margin-top: 0.5rem;
+}
+
+.zusatz-titel {
+  margin: 0;
+  font-weight: 700;
+}
+
+.zusatz ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.aufpreis {
+  white-space: nowrap;
+}
+
+.allergene {
+  margin: 0.75rem 0 0;
+  font-size: 0.9375rem;
+}
+
+.allergene-titel {
+  font-weight: 700;
+}
+
+.rechtstext .platzhalter {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--marke-akzent);
+  background: var(--marke-flaeche);
+}
+
+.fuss {
+  max-width: 48rem;
+  margin: 2rem auto 0;
+  padding: 1rem;
+  border-top: 1px solid var(--marke-linie);
+}
+
+.fuss ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fuss a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+@media (min-width: 40rem) {
+  .kopf {
+    padding: 1rem 2rem;
+  }
+
+  main {
+    padding: 1.5rem 2rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .gericht-status,
+  .kategorien a {
+    border-color: CanvasText;
+  }
+}

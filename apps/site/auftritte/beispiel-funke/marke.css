@@ -1,0 +1,92 @@
+/* Markenwerte des erfundenen Grillhauses Funke: Kohle als Grund, helle Schrift, Glut als Akzent. Der Grund ist dunkel,
+   deshalb steht hier `color-scheme: dark`, damit auch Rollbalken und Bedienelemente des Browsers dunkel sind. Die
+   gemeinsamen Bausteine lesen nur diese Variablen; Schriften sind Systemschriften, nichts wird von außen geladen.
+   Kontraste: Text auf seinem Grund über 8,5:1, Linien und Fokus über 4,5:1. */
+:root {
+  color-scheme: dark;
+  --marke-grund: #16110d;
+  --marke-flaeche: #261d17;
+  --marke-text: #f5ede3;
+  --marke-gedaempft: #d2c3b1;
+  --marke-akzent: #ff9a4d;
+  --marke-akzent-text: #1b0f06;
+  --marke-linie: #9a8774;
+  --marke-fokus: #ffd84a;
+  --marke-schrift: Verdana, 'DejaVu Sans', Geneva, sans-serif;
+  --marke-schrift-titel:
+    'Franklin Gothic Medium', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
+  --marke-rundung: 0;
+}
+
+/* Kopfzeile ohne eigene Fläche, mittig, mit einem Glutstreifen oben statt einer Linie unten. */
+.kopf {
+  background: var(--marke-grund);
+  border-top: 6px solid var(--marke-akzent);
+  text-align: center;
+}
+
+.wortmarke {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Breiter als die Vorgabe, damit zwei Spalten Platz haben; der Fuß schließt bündig darunter ab. */
+main,
+.fuss {
+  max-width: 64rem;
+}
+
+/* Der Name steht groß und mittig über der Karte. */
+main > h1 {
+  margin: 1.5rem 0;
+  color: var(--marke-akzent);
+  font-size: 2.5rem;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.speisekarte h2,
+.kategorie h3 {
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.kategorie h3 {
+  color: var(--marke-akzent);
+}
+
+/* Kantig statt rund: auch dort, wo die Bausteine sonst Pillen zeichnen. */
+.kategorien a,
+.gericht-status {
+  border-radius: var(--marke-rundung);
+}
+
+.gericht {
+  border-width: 0 0 0 4px;
+  border-color: var(--marke-akzent);
+}
+
+/* Der Gruß steht unter der Karte, abgesetzt durch eine Linie. */
+.begruessung {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--marke-linie);
+}
+
+/* Auf breiten Schirmen stehen die Gerichte in zwei Spalten. */
+@media (min-width: 48rem) {
+  .gerichte {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .gericht {
+    margin: 0;
+  }
+
+  main > h1 {
+    font-size: 3.5rem;
+  }
+}

@@ -14,6 +14,7 @@ import { invitationRoutes } from './routes/invitations.js';
 import { deliveryRoutes } from './routes/delivery.js';
 import { healthRoutes } from './routes/health.js';
 import { menuRoutes } from './routes/menu.js';
+import { DEFAULT_PUBLIC_MENU_IP_THROTTLE, publicMenuRoutes } from './routes/public-menu.js';
 import { orderRoutes } from './routes/orders.js';
 import { orderChangedBonRoutes } from './routes/order-changed-bon.js';
 import { orderReprintRoutes } from './routes/order-reprint.js';
@@ -35,6 +36,7 @@ import { incompleteOrderRoutes } from './routes/incomplete-orders.js';
 import { ownerLogRoutes } from './routes/owner-log.js';
 import { ownerOpeningHoursRoutes } from './routes/owner-opening-hours.js';
 import { sessionRoutes } from './routes/session.js';
+import { signOfLifeRoutes } from './routes/sign-of-life.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
 import {
   DEFAULT_VOICE_ESCALATION_THROTTLE,
@@ -119,7 +121,14 @@ export function registerApiRoutes(
   context: ApiRoutesContext,
 ): void {
   const { deps, throttles, errorReport, staffAccess, beforeAccessCheck } = context;
+  // Oeffentliche Lesewege ohne Sitzung, je mit eigener Bremse je Quell-IP: die Erreichbarkeitspruefung des Tablets und
+  // die Karte der Website (ADR 0078); dort folgt das Restaurant nur aus dem mitgegebenen Rechnernamen.
   api.register(healthRoutes, { deps, throttle: throttles.healthThrottle });
+  api.register(publicMenuRoutes, {
+    deps,
+    ipThrottle: options.publicMenuIpThrottle ?? DEFAULT_PUBLIC_MENU_IP_THROTTLE,
+    notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
+  });
   const signIn = {
     deps,
     throttle: throttles.throttle,
@@ -158,6 +167,7 @@ export function registerApiRoutes(
     lines: context.liveLines,
     allowedOrigins: context.allowedOrigins,
   });
+  api.register(signOfLifeRoutes, { deps, throttle: throttles.signOfLifeThrottle });
   api.register(customerRoutes, { deps, searchThrottle: throttles.customerSearchThrottle });
   api.register(privacyRoutes, { deps, throttle: throttles.privacyThrottle });
   // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt

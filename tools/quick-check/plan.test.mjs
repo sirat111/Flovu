@@ -51,7 +51,7 @@ describe('welche Prüfungen eine Änderung braucht', () => {
 
   it('ein gemeinsames Schema oder eine neue Paket-Fassung betrifft alle, die es benutzen', () => {
     const types = (...paths) => names(...paths).filter((name) => name.startsWith('Typen'));
-    expect(types('packages/schemas/src/x.ts')).toHaveLength(4);
+    expect(types('packages/schemas/src/x.ts')).toHaveLength(5);
     for (const file of ['pnpm-lock.yaml', 'package.json', 'tsconfig.base.json']) {
       expect(types(file)).toHaveLength(typeProjects(scripts).length);
     }
