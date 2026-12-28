@@ -6,6 +6,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedDeliveryZone,
   seedMenuTree,
   seedOrderableItem,
@@ -301,7 +302,9 @@ beforeAll(async () => {
   tenantA = (await seedTenant(migrator, { name: 'Test-Pizzeria Anlegen A (erfunden)' })).id;
   tenantB = (await seedTenant(migrator, { name: 'Test-Pizzeria Anlegen B (erfunden)' })).id;
   await seedAlwaysOpen(migrator, tenantA);
+  await seedIntakeTablet(migrator, tenantA);
   await seedAlwaysOpen(migrator, tenantB);
+  await seedIntakeTablet(migrator, tenantB);
   categoryA = (await seedMenuTree(migrator, tenantA)).categoryId;
   itemA = await seedOrderableItem(migrator, tenantA, categoryA, {
     name: 'Pizza Anlegen A (erfunden)',
@@ -528,6 +531,7 @@ describe('POST /api/voice/retell/functions — create_order after the business d
       await seedTenant(migrator, { name: 'Test-Pizzeria Anlegen Abschluss (erfunden)' })
     ).id;
     await seedAlwaysOpen(migrator, tenantId);
+    await seedIntakeTablet(migrator, tenantId);
     const item = await seedOrderableItem(
       migrator,
       tenantId,

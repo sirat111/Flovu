@@ -6,6 +6,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -46,6 +47,7 @@ describe('waiting for a lock while committing', () => {
     holder = await connectMigrator();
     tenantId = (await seedTenant(migrator, { name: 'Test-Pizzeria Festschreiben (erfunden)' })).id;
     await seedAlwaysOpen(migrator, tenantId);
+    await seedIntakeTablet(migrator, tenantId);
     const { categoryId } = await seedMenuTree(migrator, tenantId);
     item = await seedOrderableItem(migrator, tenantId, categoryId, {
       name: 'Pizza Festschreiben (erfunden)',

@@ -20,6 +20,7 @@ import { NonNegativeCentsSchema, PositiveCentsSchema } from './money.js';
 import { MAX_COMBO_PIECES } from './offer-combo.js';
 import { TimeOfDaySchema } from './opening-hours.js';
 import { OrderTypeSchema } from './order-type.js';
+import { QUOTE_HANDOVERS } from './quote-handovers.js';
 import { TimeZoneSchema } from './tenant.js';
 import { normalizeSearchText } from './search-normalize.js';
 import { NO_CONTROL_OR_FORMAT_CHARS, singleLineText } from './street.js';
@@ -808,11 +809,7 @@ const QUOTE_NOT_SAVED = [
     .strict(),
   // Fuer die gewuenschten Kombis fehlt mindestens ein Gericht.
   z.object({ outcome: z.literal('combo_incomplete'), next_step: z.literal('ask_choice') }).strict(),
-  z
-    .object({ outcome: z.literal('quote_limit_reached'), next_step: z.literal('hand_to_human') })
-    .strict(),
-  // Der Geschaeftstag ist abgeschlossen; eine Bestellung fuer heute nimmt der Kern nicht mehr an (Q50).
-  z.object({ outcome: z.literal('day_closed'), next_step: z.literal('hand_to_human') }).strict(),
+  ...QUOTE_HANDOVERS,
 ] as const;
 const QuoteNotSavedSchema = z.discriminatedUnion('outcome', [...QUOTE_NOT_SAVED]);
 export const SavedOrderQuoteCheckSchema = z.discriminatedUnion('outcome', [
@@ -825,7 +822,8 @@ export type SavedOrderQuoteCheck = z.infer<typeof SavedOrderQuoteCheckSchema>;
 // Wiederholung), mit Bestellart und vorgelesener Zeit, ohne Nummer und ohne Kennung der Bestellung. `total_changed`: der
 // Preis hat sich seit dem Vorlesen geaendert; der Server hat schon ein neues Angebot abgelegt, das die KI vorliest und
 // neu bestaetigen laesst. Sonst eine Uebergabe: schon bestellt (ein Anruf legt hoechstens eine Bestellung an), das
-// Angebot gilt nicht mehr oder ist unbekannt, oder der Tag ist abgeschlossen.
+// Angebot gilt nicht mehr oder ist unbekannt, der Tag ist abgeschlossen, oder kein Annahme-Tablet ist erreichbar
+// (`intake_unreachable`; das Angebot gilt dann weiter).
 const OrderedCheckSchema = z
   .object({
     outcome: z.literal('ordered'),
@@ -855,6 +853,7 @@ export const ORDER_NOT_CREATED_OUTCOMES = [
   'quote_unknown',
   'quote_expired',
   'day_closed',
+  'intake_unreachable',
 ] as const;
 const OrderNotCreatedSchema = z
   .object({

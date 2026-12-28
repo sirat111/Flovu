@@ -17,6 +17,7 @@ import {
   TenantContactChangedPayloadSchema,
   TenantCreatedPayloadSchema,
   TenantRetentionChangedPayloadSchema,
+  VoiceIntakeDeviceUnreachablePayloadSchema,
   VoiceIntakeSwitchedPayloadSchema,
   TenantTransferPhoneChangedPayloadSchema,
 } from '@fluvo/schemas';
@@ -218,6 +219,7 @@ export const EVENT_PAYLOAD_FIELDS = {
   'operator.entered': [],
   'operator.left': [],
   'voice_intake.switched': Object.keys(VoiceIntakeSwitchedPayloadSchema.shape),
+  'voice_intake.device_unreachable': Object.keys(VoiceIntakeDeviceUnreachablePayloadSchema.shape),
 } as const satisfies Record<OrderEventType, readonly string[]>;
 
 // Die Postleitzahl einer Lieferzone ist Stammdatum des Restaurants, keine Adresse einer Person (FA-17).

@@ -12,6 +12,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedDeliveryZone,
   seedDeliveryZonePostalCode,
   seedMenuTree,
@@ -66,6 +67,7 @@ async function seedShop(
 ): Promise<Shop> {
   const { id: tenantId } = await seedTenant(migrator, { name });
   await seedAlwaysOpen(migrator, tenantId);
+  await seedIntakeTablet(migrator, tenantId);
   const { categoryId } = await seedMenuTree(migrator, tenantId);
   const item = await seedOrderableItem(migrator, tenantId, categoryId, { priceCents: 1500 });
   const zoneId = await seedDeliveryZone(migrator, tenantId, {

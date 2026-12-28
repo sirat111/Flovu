@@ -11,6 +11,7 @@ import {
 import { rememberedStreetOf } from './customer.js';
 import { speakOrderQuoteCheck } from './order-quote.js';
 import { digitByDigit, euro, fitting, partsText, withLead } from './format.js';
+import { SAY_INTAKE_UNREACHABLE } from './intake-unreachable.js';
 
 type SavedQuote = Extract<SavedOrderQuoteCheck, { readonly quote_id: string }>;
 type SavedLine = SavedQuote['lines'][number];
@@ -27,6 +28,8 @@ export function speakSavedQuoteCheck(result: SavedOrderQuoteCheck, now: Date): s
       return 'Das kann ich so nicht aufnehmen. Ich verbinde Sie mit dem Restaurant.';
     case 'day_closed':
       return 'Wir nehmen heute leider keine Bestellungen mehr an. Ich verbinde Sie mit dem Restaurant.';
+    case 'intake_unreachable':
+      return SAY_INTAKE_UNREACHABLE;
     case 'phone_missing':
       return 'Unter welcher Rufnummer erreichen wir Sie, falls wir Sie nicht finden?';
     case 'combo_hint': {

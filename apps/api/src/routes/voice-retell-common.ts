@@ -1,6 +1,11 @@
 import type { ResolvedVoiceAgent } from '@fluvo/db';
 import type { VoiceProvider } from '@fluvo/module-voice';
-import { UNMATCHED_ROUTE, type ServerErrorKind, type VoiceProviderName } from '@fluvo/schemas';
+import {
+  UNMATCHED_ROUTE,
+  type IntakePauseTrigger,
+  type ServerErrorKind,
+  type VoiceProviderName,
+} from '@fluvo/schemas';
 import type { FastifyReply, FastifyRequest, onRequestAsyncHookHandler } from 'fastify';
 import { BlockList, isIP } from 'node:net';
 import type { ApiDeps } from '../deps.js';
@@ -168,6 +173,13 @@ export function createSourceGuard(
   };
 }
 
+// Haelt fest, dass die KI wegen eines stillen Annahme-Tablets einen Anruf abgab. `now` ist die Uhr der Entscheidung.
+export type RecordPause = (
+  tenantId: string,
+  trigger: IntakePauseTrigger,
+  now: Date,
+) => Promise<unknown>;
+
 // Was beide Eingaenge brauchen.
 export interface VoiceInputs {
   readonly deps: ApiDeps;
@@ -176,6 +188,7 @@ export interface VoiceInputs {
   readonly guard: SourceGuard;
   readonly report: ErrorReportPoint;
   readonly resolveAgent: ResolveVoiceAgent;
+  readonly recordPause: RecordPause;
 }
 
 const EMPTY_BODY = Buffer.alloc(0);

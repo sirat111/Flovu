@@ -10,6 +10,7 @@ import {
 import type { OrderCheckAnswer, OrderCheckReport, VoiceFunctionCall } from '@fluvo/schemas';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { KeyedThrottle } from '../throttle.js';
+import { noteIntakePause } from './voice-intake-pause.js';
 import {
   DEADLINE,
   noteUnknownAgent,
@@ -476,8 +477,14 @@ export async function receiveFunctionCall(
     if (pending === undefined) throw new Error('voice: 503 ohne wiederholte Funktion');
     return pending;
   }
+  if (progress.tenantId !== undefined && refusedForSilentTablet(first.answer))
+    void noteIntakePause(inputs, request, progress.tenantId, 'function_call', now);
   await reply.code(200).send(first.answer);
   return reply;
+}
+
+function refusedForSilentTablet(answer: OrderCheckAnswer): boolean {
+  return answer.ok && answer.result.outcome === 'intake_unreachable';
 }
 
 // Signiert, aber unlesbar: gedrosselte Warnzeile mit eigenem Tor, nicht dem der Ereignisse.

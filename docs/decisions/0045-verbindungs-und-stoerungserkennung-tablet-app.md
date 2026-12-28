@@ -42,7 +42,7 @@ ADR 0013 legt fest, dass der Pilot beim Internetausfall auf Papier arbeitet und 
 - ADR 0035 „Wann neu bewerten“: der Punkt „`/api/health` mit DB-Berührung“ ist damit erledigt; neu vor dem ersten Internet-Deployment: `trustProxy` eng auf die Proxy-Adresse (sonst ist `request.ip` die Proxy-IP bzw. fälschbar), Bremsschlüssel bei IPv6 auf das /64-Netz (Nachtrag in ADR 0035).
 - Die Anmeldeseite und „Tablet einrichten“ nutzen den Verbindungszustand noch nicht (zeigen bei Störung nur „Etwas ist schiefgelaufen“) → AP-070 Teil E.
 - Ein Fehler in einem Zuhörer des Transport-Signals landet nur in der Browser-Konsole (Fehlerart, keine Inhalte) → Q76.
-- Die automatische KI-Pause aus ADR 0013 Punkt 1 (Server erkennt, dass das Tablet nicht erreichbar ist) ist hiervon **nicht** gelöst; sie braucht einen Herzschlag vom Tablet zum Server und kommt mit der Voice-Scheibe.
+- Die automatische KI-Pause aus ADR 0013 Punkt 1 löst erst der Nachtrag 2026-12-28 (Lebenszeichen).
 - Skills nachgezogen: `fluvo-offline-pwa` (Verbindungszustand), `fluvo-multi-tenant` (Ausnahmen ohne Tenant-Kontext).
 
 ## Nachtrag 2026-10-31 (AP-070 Teil E-b2, Übersicht und „Heute")
@@ -56,9 +56,18 @@ Teil E-b2 wendet die Störungserkennung auf die Seiten mit Listen an (Übersicht
 
 Entschieden von Sirat am 2026-10-31 (fünf Punkte: Hinweis offline ausgeblendet, solange die Papier-Meldung steht; einmalige Ansage bei gescheitertem Neuladen per Hand; nur eine Ansage auf „Heute" bei „Neu laden" ohne Netz; „Liste bleibt" auch nach Befehlen wie Quittieren/Beenden/Stornieren; „Heute" im Ausfall ohne zweite Fehlerfläche) und Jarvis-Auslegungen im Sinne von „eine Ansage"; Einzelheiten in [AP-070](../arbeitspakete/AP-070-handannahme-oberflaeche.md), Abschnitt „E-b2 Paket 3".
 
+## Nachtrag 2026-12-28 (Lebenszeichen und Protokoll der KI-Pause, AP-230 S2–S4)
+
+**Status dieses Nachtrags:** vorgeschlagen (Jarvis, `architect`), gebaut im Entwurf; gilt mit Sirats Zustimmung.
+
+- **Lebenszeichen.** Das Annahme-Tablet meldet sich im Betrieb alle 30 Sekunden am Server (`devices.last_seen_at`), solange eine Person angemeldet, die App sichtbar und der Stand der Bestellungen abrufbar ist. „Erreichbar“ heißt: Mindestens ein nicht widerrufenes `annahme_tablet` hat sich in den letzten zwei Minuten gemeldet (`isIntakeDeviceReachable`). Damit ist die automatische KI-Pause aus ADR 0013 Punkt 1 gebaut: Ist das Tablet still, geht der Anruf vor dem Abheben an die zweite Nummer, mitten im Gespräch legt der Server weder Angebot noch Bestellung an und übergibt. Meldet es sich wieder, nimmt die KI von selbst wieder an.
+- **Protokoll.** Die Pause ist ein unveränderliches Ereignis (`voice_intake.device_unreachable`), nicht im Takt, sondern erst, wenn die Stille eine Folge hat: der erste Anruf vor dem Abheben oder der erste abgelehnte Funktionsaufruf. Je Stille genau einmal, über einen Idempotenz-Schlüssel aus dem letzten Lebenszeichen. Akteur ist `system`, die Payload trägt nur Auslöser und letztes Lebenszeichen, ohne Gerät, Person oder Bestellung.
+- **Kein Ende-Ereignis.** Das Lebenszeichen müsste dafür das Protokoll bei jedem Ruf lesen. Die Dauer einer Pause im Betreiber-Monitoring (FA-22) bleibt zurückgestellt.
+- **Grenze.** Das Zeichen heißt „App offen und angemeldet“, nicht „jemand sieht hin“: Ein liegen gelassenes Tablet gilt als besetzt.
+
 ## Wann neu bewerten
 
 - Vor dem ersten Internet-Deployment oder mit mehreren Server-Instanzen (Merker und Bremse sind prozesslokal; Reverse-Proxy bestimmt die echte Client-IP).
-- Wenn die KI-Pause gebaut wird (Herzschlag des Tablets könnte die Prüfung im Online-Betrieb ersetzen).
+- Ob das Lebenszeichen des Tablets die Prüfung der Verbindung im Online-Betrieb ersetzen kann.
 - Wenn eine Offline-Warteschlange als Arbeitsweg kommt (ADR 0013 neu bewertet).
 - Wenn sich im Pilotbetrieb Fehlalarme („gestört“ ohne echten Ausfall) oder zu späte Erkennung zeigen (Zeitlimits, Takt).

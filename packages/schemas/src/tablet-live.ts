@@ -15,3 +15,10 @@ export {
   SignOfLifeResponseSchema,
   type SignOfLifeResponse,
 } from './http/sign-of-life.js';
+// Die Pause der Telefon-KI, wenn es ausbleibt, im Ereignisprotokoll.
+export {
+  IntakePauseTriggerSchema,
+  VoiceIntakeDeviceUnreachablePayloadSchema,
+  type IntakePauseTrigger,
+  type VoiceIntakeDeviceUnreachablePayload,
+} from './intake-pause.js';

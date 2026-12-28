@@ -6,9 +6,11 @@ import {
   connectMigrator,
   fakeProviderId,
   runAsTenant,
+  seedIntakeTablet,
   seedOpeningHours,
   seedTenant,
   seedVoiceAgent,
+  setLastSeenAt,
   voiceCallDecisionOf,
   type DbClient,
 } from '@fluvo/db/testing';
@@ -37,8 +39,8 @@ import {
   postRetell,
 } from './helpers/retell.js';
 
-// Der Eingang vor dem Abheben, verdrahtet wie beim Start (`voiceInputsOf`): KI-Schalter, Oeffnungszeiten und zweite
-// Nummer kommen aus der Datenbank, gesetzt ueber die echten Befehle, nichts davon ist gestellt. Gestellt ist nur die Uhr
+// Der Eingang vor dem Abheben, verdrahtet wie beim Start (`voiceInputsOf`): KI-Schalter, Oeffnungszeiten, zweite
+// Nummer und das Lebenszeichen des Annahme-Tablets kommen aus der Datenbank, gesetzt ueber die echten Befehle, nichts davon ist gestellt. Gestellt ist nur die Uhr
 // und die Naht der Antwortfrist, damit der Ausgang nicht von der Laufzeit abhaengt. Was die Entscheidung im Einzelnen
 // tut, prueft voice-retell-call-inbound.db.test.ts. Erfundene Daten, Nummern aus `+49 30 23125 xxx`.
 
@@ -59,6 +61,7 @@ interface Shop {
   readonly tenantId: string;
   readonly orderAgent: string;
   readonly fallbackAgent: string;
+  readonly tablet: string;
 }
 
 // Mit `withOrderAgent: false` legt der Test den Bestell-Agenten selbst an.
@@ -72,6 +75,7 @@ async function newShop(opts: { readonly withOrderAgent?: boolean } = {}): Promis
   }
   return {
     tenantId,
+    tablet: await seedIntakeTablet(migrator, tenantId),
     orderAgent:
       opts.withOrderAgent === false
         ? ''
@@ -222,6 +226,41 @@ describe('the inbound call before pickup, wired as at the start of the server', 
     expect(await atTime(CLOSED, (app, clock) => callTo(app, clock, shop))).toEqual(
       byFallbackAgent(shop),
     );
+  });
+
+  it('the tablet silent for two minutes: the fallback agent takes the call until it is back', async () => {
+    const shop = await newShop();
+    await setNumber(shop, NUMBER_A);
+    await switchAi(shop, true);
+    const seen = (secondsAgo: number) =>
+      setLastSeenAt(
+        migrator,
+        shop.tenantId,
+        shop.tablet,
+        new Date(OPEN.getTime() - secondsAgo * 1000),
+      );
+    await atTime(OPEN, async (app, clock) => {
+      await seen(119);
+      expect(await callTo(app, clock, shop)).toEqual(byOrderAgent(shop));
+      await seen(120);
+      expect(await callTo(app, clock, shop)).toEqual(byFallbackAgent(shop));
+      await seen(0);
+      expect(await callTo(app, clock, shop)).toEqual(byOrderAgent(shop));
+    });
+  });
+
+  it('the silent tablet of A never pauses B', async () => {
+    const a = await newShop();
+    const b = await newShop();
+    for (const shop of [a, b]) {
+      await setNumber(shop, NUMBER_A);
+      await switchAi(shop, true);
+    }
+    await setLastSeenAt(migrator, a.tenantId, a.tablet, null);
+    await atTime(OPEN, async (app, clock) => {
+      expect(await callTo(app, clock, a)).toEqual(byFallbackAgent(a));
+      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b));
+    });
   });
 
   it.each([true, false])('without a second number the answer is empty (switch %s)', async (on) => {

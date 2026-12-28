@@ -6,6 +6,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedClosure,
   seedDeliveryZone,
   seedMenuTree,
@@ -242,7 +243,9 @@ beforeAll(async () => {
   tenantA = (await seedTenant(migrator, { name: 'Test-Pizzeria Angebot A (erfunden)' })).id;
   tenantB = (await seedTenant(migrator, { name: 'Test-Pizzeria Angebot B (erfunden)' })).id;
   await seedAlwaysOpen(migrator, tenantA);
+  await seedIntakeTablet(migrator, tenantA);
   await seedAlwaysOpen(migrator, tenantB);
+  await seedIntakeTablet(migrator, tenantB);
   const treeA = await seedMenuTree(migrator, tenantA);
   itemA = await seedOrderableItem(migrator, tenantA, treeA.categoryId, {
     name: 'Pizza Angebot A (erfunden)',
@@ -561,6 +564,7 @@ describe('POST /api/voice/retell/functions — a rejection of the core is answer
     app = buildVoiceApp();
     tenantC = (await seedTenant(migrator, { name: 'Test-Pizzeria Angebot Urlaub (erfunden)' })).id;
     await seedAlwaysOpen(migrator, tenantC);
+    await seedIntakeTablet(migrator, tenantC);
     itemC = await seedOrderableItem(
       migrator,
       tenantC,
@@ -669,6 +673,7 @@ describe('POST /api/voice/retell/functions — quote_order asks for the name as 
     tenantN = (await seedTenant(migrator, { name: 'Test-Pizzeria Angebot Name (erfunden)' })).id;
     await setRequireNameTakeaway(migrator, tenantN, true);
     await seedAlwaysOpen(migrator, tenantN);
+    await seedIntakeTablet(migrator, tenantN);
     itemN = await seedOrderableItem(
       migrator,
       tenantN,
@@ -860,6 +865,7 @@ describe('POST /api/voice/retell/functions — quote_order after the business da
     tenantD = (await seedTenant(migrator, { name: 'Test-Pizzeria Angebot Abschluss (erfunden)' }))
       .id;
     await seedAlwaysOpen(migrator, tenantD);
+    await seedIntakeTablet(migrator, tenantD);
     itemD = await seedOrderableItem(
       migrator,
       tenantD,

@@ -20,6 +20,7 @@ import {
   type IpThrottleConfig,
   type KeyedThrottleConfig,
 } from '../throttle.js';
+import { recordPauseOf } from './voice-intake-pause.js';
 import {
   createCountingGate,
   createKeyedCountingGate,
@@ -29,6 +30,7 @@ import {
   sleepUntilAborted,
   startDeadline,
   type Deadline,
+  type RecordPause,
   type ResolveVoiceAgent,
   type VoiceInputs,
 } from './voice-retell-common.js';
@@ -106,6 +108,8 @@ export interface VoiceOptions {
   readonly checkPortFor?: (tenantId: string, hooks: CheckPortHooks) => OrderCheckPort;
   // Zuordnung Agent → Restaurant; ohne Angabe `resolveVoiceAgent` der Datenbank.
   readonly resolveAgent?: ResolveVoiceAgent;
+  // Haelt die Pause bei stillem Annahme-Tablet fest; ohne Angabe das Modul `voice` unter dem Tenant des Agenten.
+  readonly recordPause?: RecordPause;
   // Harte Frist je Funktionsaufruf; ohne Angabe `DEFAULT_VOICE_FUNCTION_DEADLINE_MS`.
   readonly functionDeadlineMs?: number;
   // Harte Frist von `create_order`; ohne Angabe `DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS`.
@@ -147,6 +151,7 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
     guard: createSourceGuard(deps, gates, app.errorReport, voice.retellSourceIps),
     report: app.errorReport,
     resolveAgent: voice.resolveAgent ?? resolveVoiceAgent,
+    recordPause: voice.recordPause ?? recordPauseOf,
   };
   const callLog: VoiceCallLog = voice.callLog ?? {
     recordStarted: recordCallStarted,

@@ -26,6 +26,7 @@ export {
   type CheckCallDeps,
   type OrderCallPending,
 } from './handle-check-call.js';
+export { recordIntakePause, type RecordIntakePauseResult } from './record-intake-pause.js';
 export { speakCreateOrderCheck } from './speech/create-order.js';
 export { speakMenuItemCheck } from './speech/menu-item.js';
 export { speakOrderQuoteCheck } from './speech/order-quote.js';
@@ -75,6 +76,7 @@ export {
   acceptWithFallback,
   acceptWithOrder,
   decideInbound,
+  isPausedByDevice,
   type InboundState,
 } from './inbound-decision.js';
 export { registerVoiceAgent, type RegisterVoiceAgentInput } from './register-agent.js';
