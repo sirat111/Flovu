@@ -13,9 +13,12 @@ import { FUNGHI_NAME, SPINACI_NAME } from './owner-menu-data.test-support';
 import { openComboEdit, openNewCombo } from './owner-combos.test-support';
 import { openEdit, openNew } from './owner-offers.test-support';
 import {
+  CLOSING,
+  ownerApis,
   PERSON_NAME,
   pressEscape,
   renderOwnerArea,
+  type OwnerAreaApis,
   tapBeside,
   ZONE_NAME,
 } from './owner-area.test-support';
@@ -29,6 +32,8 @@ interface InputSheet {
   readonly name: string;
   readonly view: OwnerView;
   readonly open: () => Promise<HTMLElement>;
+  // Wenn das Blatt einen anderen Stand braucht als den üblichen.
+  readonly apis?: () => OwnerAreaApis;
   // Etwas ändern; liefert, woran man nach „Weiter bearbeiten“ erkennt, dass es noch dasteht.
   readonly change: (sheet: HTMLElement) => () => string | null;
 }
@@ -206,6 +211,32 @@ const SHEETS: readonly InputSheet[] = [
       return () => (note instanceof HTMLTextAreaElement && note.isConnected ? note.value : null);
     },
   },
+  {
+    name: 'Grund beim Wieder-Öffnen des Tages',
+    view: 'closing',
+    apis: () => {
+      const closing = {
+        ...CLOSING,
+        open_orders: [],
+        counts: { ...CLOSING.counts, open: 0 },
+        closed: {
+          closing_id: 'cccccccc-cccc-4ccc-8ccc-ccccccccc061',
+          closed_at: '2026-10-06T19:41:00.000Z',
+          closed_by_name: 'Inhaber Test (erfunden)',
+        },
+      };
+      const apis = ownerApis();
+      return {
+        ...apis,
+        closingApi: {
+          ...apis.closingApi,
+          getClosing: () => Promise.resolve({ status: 'ok', closing }),
+        },
+      };
+    },
+    open: () => openByButton('Tag wieder öffnen', /wieder öffnen\?$/),
+    change: pressed('Aus Versehen abgeschlossen'),
+  },
 ];
 
 const WAYS = [
@@ -234,9 +265,9 @@ function reachableBeside(dialog: HTMLElement | null): readonly (string | null)[]
 }
 
 // Je Blatt nur zwei Aufbauten des ganzen Bereichs: Die vier Wege laufen darin nacheinander.
-describe.each(SHEETS)('$name', ({ view, open, change }) => {
+describe.each(SHEETS)('$name', ({ view, open, change, apis }) => {
   it('schließt ohne Änderung auf jedem Weg sofort', async () => {
-    const { onLeave, path } = renderOwnerArea(view);
+    const { onLeave, path } = renderOwnerArea(view, apis?.());
     for (const { way, leave } of WAYS) {
       const sheet = await open();
       await historySettled();
@@ -252,7 +283,7 @@ describe.each(SHEETS)('$name', ({ view, open, change }) => {
   });
 
   it('fragt nach einer Änderung auf jedem Weg, behält sie und schließt nach „Verwerfen“', async () => {
-    const { onLeave, path } = renderOwnerArea(view);
+    const { onLeave, path } = renderOwnerArea(view, apis?.());
     expect(reachableBeside(null)).toContain('Übersicht');
     const sheet = await open();
     await historySettled();

@@ -2,7 +2,8 @@
 // Ohne Geld: Der Abschluss je Mitarbeiter ruht; der Tag lässt sich schließen, sobald keine heute fällige
 // Bestellung mehr offen ist. Offene Bestellungen beendet der Inhaber hier bewusst (geliefert/abgeholt,
 // nicht zugestellt/nie abgeholt mit Grund, storniert mit Grund) — nichts wird automatisch geschlossen.
-// Nach dem Abschluss ist der Tag zu: kein Storno mehr aus einem Endzustand (K3). Ein vergessener
+// Nach dem Abschluss ist der Tag zu: kein Storno mehr aus einem Endzustand (K3). Aus Versehen abgeschlossen: Der
+// Inhaber öffnet den laufenden Tag wieder, mit Grund (ADR 0082). Ein vergessener
 // Abschluss sperrt nie den Betrieb, wird aber am Folgetag deutlich gezeigt (Runde 63).
 (function () {
   const I = window.fluvoIcon;
@@ -17,6 +18,7 @@
     ['bereit', 'Bereit'],
     ['bestaetigen', 'Abschließen?'],
     ['abgeschlossen', 'Abgeschlossen'],
+    ['oeffnen', 'Wieder öffnen?'],
     ['vortag', 'Vortag offen'],
     ['offline', 'Offline'],
   ];
@@ -36,18 +38,19 @@
   const READY = { '0412': 'delivered', '0414': 'delivered', '0417': 'ended_unpaid' };
   const ov = {
     acked: ['0418'],
-    ended: { ...LATE, ...(['bereit', 'bestaetigen', 'abgeschlossen', 'vortag'].includes(preset) ? READY : {}) },
-    reasons: ['bereit', 'bestaetigen', 'abgeschlossen', 'vortag'].includes(preset) ? { '0417': 'Nicht abgeholt' } : {},
+    ended: { ...LATE, ...(['bereit', 'bestaetigen', 'abgeschlossen', 'oeffnen', 'vortag'].includes(preset) ? READY : {}) },
+    reasons: ['bereit', 'bestaetigen', 'abgeschlossen', 'oeffnen', 'vortag'].includes(preset) ? { '0417': 'Nicht abgeholt' } : {},
     amended: {},
     minutes: {},
   };
 
   const ui = {
     online: preset !== 'offline',
-    closed: preset === 'abgeschlossen' ? { at: '23:41', by: 'Sven' } : null,
+    closed: ['abgeschlossen', 'oeffnen'].includes(preset) ? { at: '23:41', by: 'Sven' } : null,
+    reopenReason: null,
     yesterdayOpen: preset === 'vortag',
     day: 'today',
-    sheet: preset === 'bestaetigen' ? 'confirm' : preset === 'beenden' ? 'end' : null,
+    sheet: { bestaetigen: 'confirm', beenden: 'end', oeffnen: 'reopen' }[preset] ?? null,
     end: preset === 'beenden' ? { no: '0414', how: null, reason: null, note: '' } : null,
     toast: null,
   };
@@ -110,7 +113,8 @@
         <section class="state state--closed" aria-labelledby="h-state">
           ${WAVE}
           <h2 id="h-state" tabindex="-1">${dayLabel()} ist abgeschlossen</h2>
-          <p>Um ${ui.closed.at} von ${esc(ui.closed.by)}. Die Zahlen stehen fest, kein Storno mehr.</p>
+          <p>Um ${ui.closed.at} von ${esc(ui.closed.by)}. Neue Bestellungen und Stornos sind für diesen Tag gesperrt.</p>
+          ${ui.day === 'today' ? '<button type="button" class="btn btn--big" data-act="reopen" data-focus-key="reopen" aria-haspopup="dialog">Tag wieder öffnen</button>' : ''}
         </section>`;
     const why = !ui.online
       ? 'Abschließen geht erst wieder mit Verbindung.'
@@ -240,15 +244,49 @@
         <button type="button" class="btn sheet__close" data-act="sheetclose" data-focus-key="sheetclose">Zurück</button>
       </div>
       <div id="confirm-text">
+        ${ui.day === 'today' ? `<div class="note note--warning">${I('alert')}<div><b>Laut Öffnungszeiten ist noch bis 00:00 geöffnet.</b></div></div>` : ''}
         <p>Danach gilt für diesen Tag:</p>
         <ul class="consequences">
-          <li>Die Zahlen des Tages stehen fest.</li>
           <li>Erledigte Bestellungen lassen sich nicht mehr stornieren.</li>
+          <li>Neue Bestellungen sind für diesen Tag nicht mehr möglich, auch nicht über die KI am Telefon.</li>
           <li>Kulanz läuft außerhalb von flovu.</li>
+          <li>${ui.day === 'today' ? 'Aus Versehen? Solange der Geschäftstag läuft, kannst du ihn wieder öffnen.' : 'Ein vergangener Tag lässt sich danach nicht wieder öffnen.'}</li>
         </ul>
       </div>
       <div class="sheet__actions">
         <button type="button" class="btn btn--primary btn--big" data-act="closeconfirm" data-focus-key="closeconfirm">${I('check')}Tag abschließen</button>
+      </div>
+    </aside>`;
+
+  const REOPEN_REASONS = [
+    ['closed_by_mistake', 'Aus Versehen abgeschlossen'],
+    ['more_orders', 'Es kommen noch Bestellungen'],
+    ['correction', 'Eine Bestellung muss korrigiert werden'],
+    ['other', 'Anderer Grund'],
+  ];
+  const reopenSheet = () => `
+    <button type="button" class="scrim" data-act="sheetclose" tabindex="-1" aria-hidden="true"></button>
+    <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="reopen-text">
+      <div class="sheet__head">
+        <h2 id="sheet-title">${dayLabel()} wieder öffnen?</h2>
+        <button type="button" class="btn sheet__close" data-act="sheetclose" data-focus-key="sheetclose">Zurück</button>
+      </div>
+      <div id="reopen-text">
+        <p>Danach gilt für diesen Tag:</p>
+        <ul class="consequences">
+          <li>Neue Bestellungen sind in euren Öffnungszeiten wieder möglich, auch über die KI am Telefon.</li>
+          <li>Erledigte Bestellungen lassen sich wieder stornieren.</li>
+          <li>Den Tag schließt du später noch einmal ab.</li>
+          <li>Der Abschluss bleibt im Protokoll stehen, das Öffnen kommt mit deinem Namen dazu.</li>
+        </ul>
+      </div>
+      <div class="endsheet">
+        <h3 class="form__title" id="reopen-reason">Grund</h3>
+        <div class="chips" role="group" aria-labelledby="reopen-reason">${REOPEN_REASONS.map(([k, l]) => `<button type="button" class="btn" data-act="reopenreason" data-key="${k}" data-focus-key="reopen-${k}" aria-pressed="${ui.reopenReason === k}">${l}</button>`).join('')}</div>
+      </div>
+      <div class="sheet__actions">
+        ${ui.reopenReason ? '' : '<p class="blocked" id="reopen-why">Erst einen Grund wählen.</p>'}
+        <button type="button" class="btn btn--primary btn--big" data-act="reopenconfirm" data-focus-key="reopenconfirm"${ui.reopenReason ? '' : ' aria-disabled="true" aria-describedby="reopen-why"'}>Tag wieder öffnen</button>
       </div>
     </aside>`;
 
@@ -294,7 +332,7 @@
         ${ui.day === 'yesterday' ? '<button type="button" class="btn" data-act="today" data-focus-key="today">Zurück zu Fr 16.10.</button>' : ''}
       </main>
       ${window.fluvoOwner.nav('abschluss')}
-      ${sheetOrder ? endSheet(sheetOrder) : ui.sheet === 'confirm' ? confirmSheet() : ''}
+      ${sheetOrder ? endSheet(sheetOrder) : ui.sheet === 'confirm' ? confirmSheet() : ui.sheet === 'reopen' ? reopenSheet() : ''}
       ${ui.toast ? `<div class="toast" aria-hidden="true">${esc(ui.toast)}</div>` : ''}`;
     const sheet = root.querySelector('.sheet');
     for (const el of root.children) el.inert = Boolean(sheet) && !el.matches('.sheet, .scrim, .toast');
@@ -307,8 +345,9 @@
     paint('how-done');
   };
   const closeSheet = () => {
-    const back = ui.sheet === 'end' ? `end-${ui.end.no}` : 'close';
+    const back = ui.sheet === 'end' ? `end-${ui.end.no}` : ui.sheet === 'reopen' ? 'reopen' : 'close';
     ui.sheet = null;
+    ui.reopenReason = null;
     ui.end = null;
     paint(back);
   };
@@ -354,7 +393,7 @@
         return;
       }
       ui.sheet = 'confirm';
-      paint('closeconfirm');
+      paint('sheetclose');
     } else if (act === 'closeconfirm') {
       ui.sheet = null;
       ui.closed = { at: '23:41', by: 'Sven' };
@@ -362,6 +401,23 @@
       paint('h-state');
       root.querySelector('#h-state')?.focus();
       say(`${dayLabel()} ist abgeschlossen.`);
+    } else if (act === 'reopen') {
+      ui.sheet = 'reopen';
+      paint('sheetclose');
+    } else if (act === 'reopenreason') {
+      ui.reopenReason = key;
+      paint();
+    } else if (act === 'reopenconfirm') {
+      if (!ui.reopenReason) {
+        say('Erst einen Grund wählen.');
+        return;
+      }
+      ui.sheet = null;
+      ui.reopenReason = null;
+      ui.closed = null;
+      paint();
+      root.querySelector('#h-state')?.focus();
+      say(`${dayLabel()} ist wieder geöffnet.`);
     } else if (act === 'yesterday') {
       ui.day = 'yesterday';
       ui.closed = null;
@@ -387,5 +443,5 @@
 
   paint();
   if (ui.sheet === 'end') root.querySelector('[data-focus-key="how-done"]')?.focus();
-  if (ui.sheet === 'confirm') root.querySelector('[data-focus-key="closeconfirm"]')?.focus();
+  if (ui.sheet === 'confirm' || ui.sheet === 'reopen') root.querySelector('[data-focus-key="sheetclose"]')?.focus();
 })();

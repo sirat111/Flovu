@@ -22,6 +22,7 @@ const OPEN_DAY: BusinessDayClosingResponse = {
   business_date: '2026-10-06',
   is_today: true,
   closed: null,
+  open_until: null,
   open_orders: [
     {
       id: ID_0417,
@@ -80,6 +81,7 @@ function closingApi(
       closes.push(day);
       return Promise.resolve(close);
     },
+    reopenDay: () => Promise.reject(new Error('not used here')),
   };
   return { api, requests, closes };
 }
@@ -208,14 +210,14 @@ describe('OwnerClosing: Stand des Tages', () => {
     expect(screen.getByText('Erst die offene Bestellung unten beenden.')).toBeDefined();
   });
 
-  it('zeigt einen abgeschlossenen Tag mit Zeit und Person, ohne Liste und ohne Knopf', async () => {
+  it('zeigt einen abgeschlossenen Tag mit Zeit und Person, ohne Liste und ohne „abschließen“', async () => {
     renderClosing(closingApi([{ status: 'ok', closing: CLOSED_DAY }]).api);
     const heading = await screen.findByRole('heading', {
       level: 2,
       name: 'Di., 6.10. ist abgeschlossen',
     });
     expect(heading.parentElement?.textContent).toContain(
-      'Um 23:41 von Inhaber Test (erfunden). Die Zahlen stehen fest, kein Storno mehr.',
+      'Um 23:41 von Inhaber Test (erfunden). Neue Bestellungen und Stornos sind für diesen Tag gesperrt.',
     );
     expect(screen.queryByRole('button', { name: /abschließen$/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Noch offen' })).toBeNull();
@@ -654,7 +656,6 @@ describe('OwnerClosing: Abschließen', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Di., 6.10. abschließen?' });
     expect(onSheetChange).toHaveBeenLastCalledWith(true);
-    expect(dialog.textContent).toContain('Die Zahlen des Tages stehen fest.');
     expect(dialog.textContent).toContain(
       'Erledigte Bestellungen lassen sich nicht mehr stornieren.',
     );
@@ -731,6 +732,7 @@ describe('OwnerClosing: Abschließen', () => {
           finish = () => resolve({ status: 'closed', changed: true });
         });
       },
+      reopenDay: () => Promise.reject(new Error('not used here')),
     };
     renderClosing(api);
     await screen.findByRole('heading', { level: 2, name: 'Alles beendet' });

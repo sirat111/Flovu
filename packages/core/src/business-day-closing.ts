@@ -12,6 +12,7 @@ import {
 import { businessDateFor, businessDayBoundsForDate } from './business-date.js';
 import { readUnclosedEarlier } from './business-day-reads.js';
 import { countDayEndsByActor, readDayFigures } from './day-orders.js';
+import { resolveOpeningNow } from './opening-state.js';
 import { toIso, type DayContext } from './order-list-rows.js';
 import {
   incompleteSourcesOf,
@@ -95,6 +96,11 @@ async function readClosed(tx: Tx, businessDate: string): Promise<ClosingClosed |
   };
 }
 
+async function readOpenUntil(tx: Tx, timezone: string, now: Date): Promise<string | null> {
+  const opening = await resolveOpeningNow(tx, timezone, now);
+  return opening.open ? opening.open_until : null;
+}
+
 // `businessDate` null: der laufende Geschaeftstag. Das Datum ist an der Grenze schon als Kalendertag geprueft.
 export async function readBusinessDayClosing(
   tx: Tx,
@@ -124,6 +130,7 @@ export async function readBusinessDayClosing(
       business_date: date,
       is_today: date === today,
       closed: await readClosed(tx, date),
+      open_until: date === today ? await readOpenUntil(tx, tenant.timezone, now) : null,
       open_orders: open.orders,
       open_orders_truncated: open.truncated,
       counts: figures.counts,

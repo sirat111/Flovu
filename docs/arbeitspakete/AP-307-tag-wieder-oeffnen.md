@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-28 (Plan freigegeben am 2026-12-28)
-- **Phase:** Prüfen
+- **Phase:** Verifizieren
 - **Rang:** 2.9542 — Risiko: Ein Fehlklick sperrt ein Restaurant bis 04:00 Uhr für jede neue Bestellung, am Telefon und von Hand, und es gibt keinen Rückweg
 - **Epic:** —
 - **In Arbeit seit:** 2026-12-28 · **Fertig am:** —
@@ -94,10 +94,10 @@ Zwei Pull Requests, beide als Entwurf. Der erste enthält eine Migration (Umbau 
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan mit `architect`, `compliance-guard` und `planner`; **Sirat hat freigegeben** am 2026-12-28 („Ja, so bauen“)
-- [x] 2 · Testen zuerst — Server (rot aus dem richtigen Grund); Oberfläche folgt mit PR 2
-- [x] 3 · Bauen — Server; Oberfläche folgt mit PR 2
-- [ ] 4 · Prüfen
-- [ ] 5 · Verifizieren
+- [x] 2 · Testen zuerst — Server und Oberfläche, je rot aus dem richtigen Grund
+- [x] 3 · Bauen — Server ([Flovu#457](https://github.com/sirat111/Flovu/pull/457)) und Oberfläche (zweiter Pull Request, baut darauf auf)
+- [x] 4 · Prüfen — Server: neun Prüfer, Oberfläche: sieben; kein Blocker. Behoben: Die Meldung nach dem Öffnen steht jetzt in einem dauerhaften Bereich, den ein Vorleser zuverlässig ansagt
+- [ ] 5 · Verifizieren — hier grün: `check:quick`, `test:affected`, die betroffenen Browser-Tests, `pnpm demo` Abschnitt 14 gegen eine Wegwerf-Datenbank; offen: volle Kette auf GitHub für beide Pull Requests
 - [ ] 6 · Vorführen und Sichern
 
 ## Entschieden von Sirat (2026-12-28, „Ja, so bauen“)
@@ -116,4 +116,6 @@ Zwei Pull Requests, beide als Entwurf. Der erste enthält eine Migration (Umbau 
 
 ## Ergebnis
 
-Offen.
+Gebaut, noch nicht vorgeführt und nicht gemergt. Offen: Vorleser-Durchgang (NVDA, VoiceOver) und 200 % Vergrößerung am Gerät.
+
+**Nebenbefund, nicht Teil dieses Pakets:** `pnpm demo` bricht in Abschnitt 61 ab (Teil 6, Betreiber liest die Durchstellnummer); vermutlich fehlt dort die Angabe des Zugriffs, die der Server seit dem 2026-12-25 verlangt. Die Abschnitte danach laufen deshalb nicht.
