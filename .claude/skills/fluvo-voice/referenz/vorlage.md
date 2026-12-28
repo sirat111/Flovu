@@ -11,19 +11,22 @@ Code: `packages/modules/voice/src/providers/retell/template/`. Welche Version gi
 - Jeder neue Knoten braucht einen festen Platz im Dashboard (`PLACES` in `build.ts`).
 - Ein Kanten-Prüfstand im Test fährt den Ablauf mit dem echten `handleFunctionCall`; er ersetzt den Web-Call bei Retell nicht. Was nur dort zu klären ist, bevor bei Retell etwas Echtes angelegt wird: [AP-202](../../../../docs/arbeitspakete/AP-202-voice-agent-aus-speisekarte.md), Abschnitt „Schritte“.
 - Abgebildet werden nur Antwortfelder, die zusammen mit `ok` sicher vorhanden sind.
-- Nicht in der Vorlage: `get_customer_by_phone` und `escalate_to_human` (Letzteres erst nach Anzeige und Ausrollen aller drei Images).
+- Nicht in der Vorlage: `get_customer_by_phone`.
 
 ## Ablauf
 
-KI-Ansage („KI-Assistent von …“) → Aufnahme (`check_menu_item`) → bei Lieferung Adresse (`validate_address`) → `quote_order` mit Name und voller Adresse → Zusammenfassung des Servers (fester Text, nicht unterbrechbar) → nur auf das ausdrückliche Ja `create_order` mit `quote_id` (über `const` aus der Variable, nie vom Modell) → genau ein fester Endsatz („aufgenommen“, „unklar“, „schon aufgenommen“). Ändern führt zurück in die Aufnahme, Nein ins Ende ohne Bestellung.
+KI-Ansage („KI-Assistent von …“) → Aufnahme (`check_menu_item`) → bei Lieferung Adresse (`validate_address`) → `quote_order` mit Name und voller Adresse → Zusammenfassung des Servers (fester Text, nicht unterbrechbar) → nur auf das ausdrückliche Ja `create_order` mit `quote_id` (über `const` aus der Variable, nie vom Modell) → „aufgenommen“ und Ende. Ändern führt zurück in die Aufnahme, Nein ins Ende ohne Bestellung.
 
 - **Reihenfolge der Aufnahme:** Ohne Gericht fragt die KI nur „Was möchten Sie bestellen?“, dann Gerichte → „sonst noch“ → Bestellart (nur wenn offen) → Name. Vor `quote_order` kommt kein Wartesatz.
 - **Jede Runde endet mit einer Frage**, weil Retell die Wege erst nach einem Wort des Gastes prüft.
 - `quote_ask` spricht die Rückfrage des Servers (Name, Straße) und legt danach neu an. `requote` liest nach `total_changed` die neue Zusammenfassung und holt ein neues Ja. `order_rejected` führt über `quote_rejected` („Bestellt ist noch nichts“) zu einem neuen Angebot, statt zu enden.
 - Nach `retry_call` berichtigt die KI `check_menu_item` sofort und still. Bei `quote_order` nach `invalid_arguments` genau eine stille Berichtigung (`quote_retry`), danach die Bitte, die Bestellung zu wiederholen (`quote_again`).
-- Nach dem Anlegen erst Ausführungsstatus `failure`, dann `ok == false`, dann die Ergebnisse; jeder unklare Ausgang endet in „unklar“, nie in „nicht angelegt“.
+- Nach dem Anlegen erst Ausführungsstatus `failure`, dann `ok == false`, dann die Ergebnisse; jeder unklare Ausgang führt zum Satz „unklar“, nie zu „nicht angelegt“, und dann in die Übergabe.
 - Ist die Aufzählung zu lang, kommt sie in `summary_parts` (`start`, `part_1` … `part_6`), je Teil ein Knoten mit eigenem Ja.
-- **Auswege:** Globale Knoten führen je Lage in ein eigenes Ende (`GLOBAL_ENDS`): Mensch verlangt, laufende Bestellung, Beschwerde, nicht verstanden. Ihre festen Sätze (`RETELL_WAY_OUT_TEXTS`) sagen, dass nichts bestellt ist. Bei `hand_to_human` spricht die KI den Server-Satz nicht. Kein Versprechen, zu verbinden oder zurückzurufen. Unvollständige Sätze zählen im globalen Ausweg nicht als unverständlich.
+- **Übergabe:** ein Weg für alle Lagen. `ticket` ist der einzige globale Knoten (Mensch verlangt, laufende Bestellung, Beschwerde, nicht verstanden; Bedingung und Beispiele `HANDOVER`) und Ziel jeder Kante mit `hand_to_human` oder gescheitertem Aufruf. Er spricht S11 und ruft `escalate_to_human` (4 s, 1 Wiederholung); danach stellt `transfer_callback` (S29, nur bei `ok` und `has_callback_number = ja`) oder `transfer_no_callback` (S30) kalt an `{{transfer_number}}` durch. Scheitert das: S14 bzw. S15, Ende. Kein Weg führt zurück.
+- **Nach dem Ja** gehen `ticket_unclear`, `ticket_ordered` und `ticket_not_ordered` denselben Weg, sagen aber statt S11, wie es um die Bestellung steht.
+- Bei `hand_to_human` spricht die KI den Server-Satz nicht. Frei sagt sie übers Verbinden nur die Frage „Soll ich Sie mit dem Restaurant verbinden?“. Unvollständige Sätze zählen nicht als unverständlich.
+- Prüfregeln der Übergabe: `check-handover.ts`. `transfer_number` steht nur als Ziel der Durchstell-Knoten (`transfer_number_scope`).
 
 ## Gerichte, Größen, Extras
 

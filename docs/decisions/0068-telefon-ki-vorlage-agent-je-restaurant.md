@@ -289,3 +289,18 @@ Gilt ab `TEMPLATE_VERSION = 11` (AP-253); der Notfall-Agent ändert sich nicht. 
 - **Schon veröffentlichte Agenten der Fassung 1** nennt der Server weiter mit ihrer veröffentlichten Version: Sie laufen ohne den letzten Satz weiter, bis `pnpm voice:publish-agent` die neue Fassung live schaltet. Der Abgleich legt nach dem Ausliefern von selbst den neuen Entwurf an und meldet ihn (`fallback_publish_pending`); bleibt er liegen, erinnert `fallback_publish_pending_stale` nach ein bis zwei Tagen, dann täglich. Ein aufgegebener Abgleich (`failed`) braucht zuerst `pnpm voice:sync-agent`.
 - **Ohne Antwort des Servers** gilt der Nachtrag 2026-12-25 unverändert (Fassung an der Rufnummer, AP-203).
 - **Grenze.** Nach unserer Annahme ändert ein Abgleich nur gesendete Felder. Steht bei Retell in einem der vier Felder etwas von Hand Eingetragenes, scheitert er laut mit `verify_mismatch`, bis es dort entfernt ist; so lange geht auch eine neue zweite Nummer nicht live.
+
+## Nachtrag 2026-12-28: Version 13 — Übergabe an einen Menschen (AP-221)
+
+**Status: angenommen (Sirat, 2026-12-28).** Gebaut und an der Attrappe geprüft, nie am echten Retell. Gilt ab `TEMPLATE_VERSION = 13`. Ersetzt die „Enden je Lage“ und das Ende „nicht weitergekommen“ aus Version 12.
+
+- **Ein Weg für alle Lagen.** Verlangt der Gast einen Menschen, fragt er nach einer aufgegebenen Bestellung, beschwert er sich, bleibt er unverstanden, will der Server übergeben (`hand_to_human`) oder scheitert ein Aufruf: Die KI sagt „Einen Moment bitte.“, legt mit `escalate_to_human` den Rückruf-Zettel an und stellt kalt an die zweite Nummer durch ([ADR 0074](0074-rueckruf-zettel-im-kern.md)). Zurück in die Bestellung führt nichts.
+- **Rückruf nur, wenn er stimmt.** S29 („… ruft man Sie zurück“) hört der Gast nur bei offenem Zettel mit Rückrufnummer, sonst S30. Bleibt die Antwort des Servers aus, stellt die KI trotzdem durch, ohne Versprechen.
+- **Nach dem Ja** hört der Gast zuerst, wie es um seine Bestellung steht: unklar, schon aufgenommen oder nichts bestellt. Dann folgt derselbe Weg.
+- **Anbieten statt versprechen.** Der einzige freie Satz übers Verbinden ist die Frage „Soll ich Sie mit dem Restaurant verbinden?“. Ein Rabatt, eine Ausnahme oder ein Storno wird weiter erst abgelehnt.
+- **Was die KI mitgibt:** Grund aus fester Liste ohne `allergy`, eine genannte Rufnummer, das bisher Aufgenommene in der Form von `quote_order`. Keine Notiz: Ein freies Feld könnte Gesundheitsangaben tragen.
+- **Zweite Nummer** nur als `{{transfer_number}}` und nur als Ziel der beiden Durchstell-Knoten; der Server gibt sie je Anruf vor dem Abheben mit ([ADR 0067](0067-telefonweg-twilio-retell.md)).
+- **Neue Prüfregeln:** `handover_ticket_first`, `handover_callback_honest`, `handover_from_anywhere`, `handover_args_fixed`. Strenger: Jedes Ende spricht und keines ist von überall erreichbar (`way_out_honest`); „verbinden“ und „zurückrufen“ stehen nur in den festen Sätzen.
+- **Gegen eine Endlos-Übergabe:** Nach der Übergabe sperrt Retell die globale Bedingung drei Knoten lang (`cool_down`). Ob das so wirkt, zeigt erst ein echter Anruf.
+- **Allergie-Sätze** bleiben (Q120).
+- **Ausrollen:** erst die drei Images, dann die Vorlage (ADR 0074 „Ausrollen“); live erst, wenn Q121, Q122 und Q125 geklärt sind.

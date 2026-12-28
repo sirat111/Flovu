@@ -122,11 +122,12 @@ Gestrichelt: geplant oder nicht angeschlossen.
 - *Druck-Modul:* KI-Bestellungen drucken beim **Quittieren**, spätestens nach 2 Minuten als **Notdruck**.
 - *Telefon-Modul:* `handle-check-call.ts` beantwortet **Funktionsaufrufe** der KI über den Kern mit Satz (`speech/`) und nächstem Schritt; `quote_order` legt das Angebot ab, `create_order` daraus die Bestellung (in der Annahme „· KI"); Rufnummer und Name bekommt die KI nie. `call-log.ts` schreibt das **Anruf-Protokoll** (`voice_calls`) mit „bestellt" oder „keine Bestellung"; `register-agent.ts` ordnet Agent und Restaurant zu (`voice_agents`). Retell-Eigenes liegt in `providers/retell/` hinter `VoiceProvider` und `VoiceAgentAdmin`.
 - *KI-Annahme* (`intake-state.ts`, `set-ai-intake.ts`): abgenommen wird nur bei „an“ **und** geöffnet.
-- *Vor dem Abheben* (`inbound-decision.ts`): KI aus, zu, Tag abgeschlossen oder zu viele Anrufe → Notfall-Agent; sonst Bestell-Agent, je in der veröffentlichten Fassung.
-- *Notfall-Agent* (`fallback-agent-spec.ts`, `template/fallback-*.ts`): stellt mit festem Satz an die **Durchstellnummer** durch, auch wenn unser Server schweigt.
+- *Vor dem Abheben* (`inbound-decision.ts`): KI aus, zu, Tag abgeschlossen, zu viele Anrufe → Notfall-Agent; sonst Bestell-Agent, je in der veröffentlichten Fassung.
+- *Übergabe* (gebaut, nicht live): Kommt die KI nicht weiter, legt sie den **Rückruf-Zettel** an und stellt durch; Rückruf verspricht sie nur mit Nummer.
+- *Notfall-Agent* (`fallback-agent-spec.ts`, `template/fallback-*.ts`): stellt an die **Durchstellnummer** durch, auch wenn unser Server schweigt.
 - *Einrichtung der Telefon-KI* ([ADR 0068](decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md)): `agent-spec.ts` baut je Restaurant den **Steckbrief** mit **Fingerabdruck**; daraus und aus der festen **Vorlage** (`providers/retell/template/`) entsteht die Retell-Einrichtung, die vor jedem Senden eine **Prüfliste** besteht (Bestellregeln in `check-order.ts`).
 - *Abgleich mit Retell* (`sync-*.ts`, `publish-agent.ts`): Ein geänderter Kartenname markiert den **Abgleich-Stand** (`voice_agent_syncs`), eine neue Durchstellnummer den des Notfall-Agenten. Je Agent schreibt ein **Takt** den **Entwurf** zu Retell, mit **Gegenprobe**; live per Befehl oder auf Wunsch selbst. `restore-agent.ts` holt die vorige Fassung zurück. Scheitern meldet flovu.
-- *Regeln:* Regel 2 (nie ein anderes Modul); Regel 5 (Preise und Zone nur aus dem Kern); Regel 8; Regel 9 (zu Retell nur Namen); Regel 10 (Anbieter austauschbar).
+- *Regeln:* 2, 5, 8, 9 (zu Retell nur Namen), 10.
 
 ### `apps/backup` — die Sicherung
 
@@ -168,7 +169,7 @@ Bewusst offen: Drosseln je Prozess (Q52), keine TSE (Q2), Rechtsfragen (Q10).
 
 ## 6. Was fehlt
 
-Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzhalter:** „KI und Annahmestopp" kann nur An/Aus; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Verlaufseintrag, Probe am echten Drucker. **Angebote:** Angebotspreis in der Annahme. **Telefon:** Rückruf-Zettel und „Adresse merken?“ (nur Server), gemerkte Adresse, Sperre bei stummem Tablet, Sperrliste, echter Notfall-Agent bei Retell (in Produktion Eingang aus), Seite für die Durchstellnummer; Löschfrist fürs Anruf-Protokoll; Extras und abgewählte Zutaten beim Prüfen. **Betreiber-Bereich:** Konto-Befehl im Paket, Kundenliste, Vertrag, Rechnungsdaten-Seite. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
+Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzhalter:** „KI und Annahmestopp" kann nur An/Aus; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Verlaufseintrag, Probe am echten Drucker. **Angebote:** Angebotspreis in der Annahme. **Telefon:** „Adresse merken?“ (nur Server), gemerkte Adresse, Sperre bei stummem Tablet, Sperrliste, echter Notfall-Agent bei Retell (in Produktion Eingang aus), Seite für die Durchstellnummer; Löschfrist fürs Anruf-Protokoll; Extras und abgewählte Zutaten beim Prüfen. **Betreiber-Bereich:** Konto-Befehl im Paket, Kundenliste, Vertrag, Rechnungsdaten-Seite. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
 
 ---
 

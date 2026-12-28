@@ -23,7 +23,7 @@ Status-Werte: `offen` · `als Nächstes` · `in Arbeit` · `fertig (geprüft)` �
 |---|---|---|
 | 0 | Fundament (Konzept): Architekturbild, K5-Ausschnitt, K3 | fertig (geprüft) |
 | 1 | Kern als Code mit Tests (Zustandsmaschine, Preise, `createOrder`, Mandantentrennung, Event-Log) | fertig (geprüft) — alle Scheiben von [AP-015](arbeitspakete/AP-015-kern-durchstich.md) abgenommen |
-| 2 | Telefon-KI gegen Retell; K4 entsteht im Bau | in Arbeit — Epic [AP-192](arbeitspakete/AP-192-anrufmanager-ki.md): Bestellung per Telefon samt Extras, Kombis und Nachkontrolle gebaut; offen: Vorführungen, Rückruf-Zettel, echte Testanrufe |
+| 2 | Telefon-KI gegen Retell; K4 entsteht im Bau | in Arbeit — Epic [AP-192](arbeitspakete/AP-192-anrufmanager-ki.md): Bestellung per Telefon samt Extras, Kombis, Nachkontrolle und Übergabe an einen Menschen gebaut; offen: Vorführungen, echte Testanrufe |
 | 3 | Annahme minimal + Bon-Druck | in Arbeit — Annahme gebaut; Druck samt Nachdruck, Störungsanzeige und geändertem Bon gebaut; offen: Probe am echten Drucker |
 | 4 | Zehn Testanrufe, danach Konzept nachziehen | offen |
 

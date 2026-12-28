@@ -40,7 +40,7 @@ Unklar bleibt die **fiskalische** Seite des Storno.
 **Wer:** Sirat (Rechte — erledigt) + **eigene** Steuerberaterin (fiskalisch; siehe Q2).
 
 ### Q4 · Eskalation, wenn niemand abnimmt
-**Stand:** Sechs Eskalationsgründe entschieden (ADR 0007, K1). Weg (Studio E6, E14): erst Rückruf-Zettel (AP-221), dann Durchstellen an die **zweite Nummer, die jedes Restaurant hat** (Pflicht beim Einrichten, Sirat 2026-12-17). Allergen-Fragen: KI bietet an zu verbinden (AP-230).
+**Stand:** Sechs Eskalationsgründe entschieden (ADR 0007, K1). Weg (Studio E6, E14; gebaut mit Vorlage 13, noch nicht live): erst Rückruf-Zettel (AP-221), dann Durchstellen an die **zweite Nummer, die jedes Restaurant hat** (Pflicht beim Einrichten, Sirat 2026-12-17). Allergen-Fragen: KI bietet an zu verbinden (AP-230).
 **Offen:** Schleifen-Test D4; sieht der Inhaber, dass eine neue Nummer im Notfall-Agenten noch nicht live ist (AP-239)?
 **Wer:** Sirat, mit dem Piloten.
 
@@ -482,7 +482,7 @@ Skill `karte-erfassen`: Öffentliche Karten künftiger Kunden gehen an den KI-An
 **Wer:** Anwalt.
 
 ### Q121 · Zweite Nummer zum Durchstellen
-Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`, Sicherungen und fest im Notfall-Agenten bei Retell (USA). Offen: Rolle von flovu, Frist nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-230, AP-239.
+Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`, Sicherungen und fest im Notfall-Agenten bei Retell (USA); Vorlage 13 (noch nicht live) gibt sie zusätzlich je Anruf als Variable an Retell. Offen: Rolle von flovu, Frist nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-230, AP-239.
 **Wer:** Anwalt.
 
 ### Q125 · Dienstleister der Telefon-KI und kurze Rohaufnahme bei Retell

@@ -150,7 +150,7 @@ Routen für Schichten und Abrechnung (`apps/api/src/routes/shifts.ts`, `apps/api
 2. Jede Anfrage: Signatur über den rohen Body (`apps/api/src/routes/voice-retell-common.ts:readSignedBody`), dann Agent → Tenant und Rolle (`packages/db/src/voice-agent-resolver.ts:resolveVoiceAgent`).
 3. Anrufbeginn: `apps/api/src/routes/voice-retell-events.ts:receiveCallEvent` → `packages/modules/voice/src/call-log.ts:recordCallStarted`.
 4. Funktionsaufruf: `apps/api/src/routes/voice-retell-functions.ts:receiveFunctionCall` nur für die Rolle `order`, mit Frist, sonst übergibt die KI an Menschen.
-5. `packages/modules/voice/src/handle-check-call.ts:handleFunctionCall` prüft Artikel, Adresse, Öffnung und bekannte Kunden, legt Angebot (`packages/core/src/saved-quotes.ts:saveOrderQuote`) und Bestellung an, über `packages/modules/voice/src/check-port.ts:tenantCheckPort` im Kern.
+5. `packages/modules/voice/src/handle-check-call.ts:handleFunctionCall` prüft Artikel, Adresse, Öffnung und bekannte Kunden, legt Angebot (`packages/core/src/saved-quotes.ts:saveOrderQuote`), Bestellung und Rückruf-Zettel an, über `packages/modules/voice/src/check-port.ts:tenantCheckPort` im Kern.
 6. Anrufende: `recordCallEndedDiscardingQuotes` verwirft die Angebote; hob der Notfall-Agent ab, ohne dass der Server ihn wählte, meldet `apps/api/src/routes/voice-retell-events.ts:reportWebhookFallback` `server.voice_webhook_fallback`.
 
 Daneben: Abgleich-Takte (`packages/modules/voice/src/register-voice-module.ts:registerVoiceModule`), Ausfall-Wächter (`apps/api/src/voice-provider-watch.ts:createVoiceProviderWatch`).
