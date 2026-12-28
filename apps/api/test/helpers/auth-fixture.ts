@@ -55,6 +55,8 @@ export async function seedSignedInSession(
     // Sitzungszeile intakt, aber Geraet widerrufen bzw. Person deaktiviert → serverseitig ungueltig.
     readonly deviceRevoked?: boolean;
     readonly userInactive?: boolean;
+    // Ohne Angabe das Annahme-Tablet.
+    readonly deviceKind?: 'annahme_tablet' | 'owner_phone';
   },
 ): Promise<SessionFixture> {
   const tenant = opts.tenant ?? (await freshOpenTenant(migrator));
@@ -64,7 +66,7 @@ export async function seedSignedInSession(
 
   const deviceToken = freshToken();
   const deviceId = await seedDevice(migrator, tenant.id, {
-    kind: 'annahme_tablet',
+    kind: opts.deviceKind ?? 'annahme_tablet',
     tokenHash: sha256Hex(deviceToken),
     revokedAt: opts.deviceRevoked ? now : null,
   });
