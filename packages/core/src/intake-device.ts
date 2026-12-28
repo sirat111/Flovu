@@ -26,18 +26,27 @@ export async function recordIntakeSignOfLife(
   return rowCountOf(res) > 0;
 }
 
+// `lastSeenAt`: das juengste Zeichen aller Annahme-Tablets, `null`, wenn es nie eines gab.
+export type IntakeStaffing =
+  | { readonly reachable: true; readonly lastSeenAt: Date }
+  | { readonly reachable: false; readonly lastSeenAt: Date | null };
+
 // Ein einziges Tablet mit frischem Zeichen genuegt. Liest nur und nimmt keine Sperre: Die Frage stellt sich waehrend eines
 // Anrufs.
-export async function isIntakeDeviceReachable(tx: Tx, now: Date): Promise<boolean> {
-  const silentSince = new Date(now.getTime() - INTAKE_DEVICE_SILENT_AFTER_MS).toISOString();
-  const res = await tx.execute<{ reachable: boolean }>(sql`
-    select exists (
-      select 1 from devices
-       where tenant_id = ${TENANT} and kind = 'annahme_tablet' and revoked_at is null
-         and last_seen_at > ${silentSince}::timestamptz
-    ) as reachable
+export async function readIntakeStaffing(tx: Tx, now: Date): Promise<IntakeStaffing> {
+  const res = await tx.execute<{ last_seen_ms: string | null }>(sql`
+    select floor(extract(epoch from max(last_seen_at)) * 1000)::text as last_seen_ms
+      from devices
+     where tenant_id = ${TENANT} and kind = 'annahme_tablet' and revoked_at is null
   `);
   const row = res.rows[0];
-  if (row === undefined) throw new Error('isIntakeDeviceReachable: Abfrage ohne Zeile');
-  return row.reachable;
+  if (row === undefined) throw new Error('readIntakeStaffing: Abfrage ohne Zeile');
+  if (row.last_seen_ms === null) return { reachable: false, lastSeenAt: null };
+  const lastSeenAt = new Date(Number(row.last_seen_ms));
+  const reachable = now.getTime() - lastSeenAt.getTime() < INTAKE_DEVICE_SILENT_AFTER_MS;
+  return { reachable, lastSeenAt };
+}
+
+export async function isIntakeDeviceReachable(tx: Tx, now: Date): Promise<boolean> {
+  return (await readIntakeStaffing(tx, now)).reachable;
 }

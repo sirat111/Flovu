@@ -300,7 +300,7 @@ Kein Retell-Text, aber hier festgelegt, weil Sirat sie im Sprachtest hören soll
 | # | Wann (Funktion, Ergebnis) | Wortlaut (Beispiel mit Testwerten) | Beleg |
 |---|---|---|---|
 | S17 | F4 `preorder_too_far` (E24) | „So weit im Voraus kann ich am Telefon leider nichts aufnehmen. Das macht das Restaurant gern selbst." → S5 Übergabe → S11 | E24; `funktionen.md` F4 |
-| S18 | F3 `found` (E21), je nach Vorlese-Stufe des Restaurants (E25, Q10) | **Vorgabe (b):** „Soll es wieder in die Teststraße gehen?" · einstellbar (a) „Soll es an dieselbe Adresse gehen wie beim letzten Mal?" · (c) „Soll es wieder in die Teststraße fünf gehen?" Nie der Name; nur nach „liefern". Das Modell bekommt nur diesen Satz und eine pseudonyme Kennung `address_ref`, keine Adressfelder. | E21; AP-194; `funktionen.md` F3 |
+| S18 | F3 `found` (E21), je nach Vorlese-Stufe des Restaurants (E25, Q10) | **Vorgabe (b):** „Soll es wieder in die Teststraße gehen?" · einstellbar (a) „Soll es an dieselbe Adresse gehen wie beim letzten Mal?" · (c) „Soll es wieder in die Teststraße fünf gehen?" Nie der Name; nur nach „liefern". Das Modell bekommt nur diesen Satz, keine Adressfelder; danach genügt das Merkmal `use_remembered_address` an F4 (ADR 0074 B5). | E21; AP-194; `funktionen.md` F3 |
 | S19 | F4 `large_order` (FA-01 9b) | „Eine so große Bestellung nimmt das Restaurant lieber selbst auf." → S5 Übergabe | FA-01 9b |
 | S20 | F2 `outside_area` (FA-01 7a) | „In die Beispielstraße liefern wir leider nicht. Möchten Sie die Bestellung abholen?" | FA-01 7a |
 | S21 | F1 `unavailable` (FA-01 5a) | „Die Pizza Tonno ist heute leider aus. Darf es etwas anderes sein?" | FA-01 5a |
@@ -448,12 +448,13 @@ Frag in dieser Reihenfolge, immer nur eine Frage. Hast du die Gerichte, frag ein
 Was die Vorlage Version 7 anders hat als das Studio:
 - **Nicht in der Vorlage:** Rufnummer, Wunschzeit und Notiz (die Vorlage nimmt keine Notizen und noch keine
   Wunschzeit an).
-- **Antwortregel (`ANSWER_RULE`):** In der Vorlage endet das Gespräch bei `hand_to_human` mit dem ehrlichen Endsatz,
-  weil sie nicht durchstellt. Im Studio führt dieselbe Lage per Gleichung zum Rückruf-Zettel (Ausgang 1 unten); „sprich
+- **Antwortregel (`ANSWER_RULE`):** Bis Version 12 endete das Gespräch in der Vorlage bei `hand_to_human` mit dem
+  ehrlichen Endsatz; seit Version 13 legt sie wie das Studio den Zettel an und stellt durch. Im Studio führt dieselbe Lage per Gleichung zum Rückruf-Zettel (Ausgang 1 unten); „sprich
   say nicht" passt auch dort, weil der Zettel-Knoten seinen eigenen Satz hat. Ob die Gleichung greift, bevor das Modell
   etwas sagt, ist nur in der Simulation zu sehen (`global-node.md` §When are global conditions evaluated).
 - **Allergene und Spuren:** Die Vorlage hat statt der beiden (Studio)-Absätze feste Sätze ohne Angebot zu verbinden,
-  weil sie nicht durchstellt und der Server noch keine Allergen-Angaben kennt (Q17, Q88):
+  auch seit sie durchstellt (Version 13): Was sie zu Allergien sagt, ist offen (Q120), und der Server kennt noch keine
+  Allergen-Angaben (Q17, Q88):
 
   ```text
   Fragt der Gast nach Allergenen oder Inhaltsstoffen eines Gerichts, sag: „Dazu habe ich leider keine Angabe." Fragt er danach zu Extras, sag: „Zu Extras habe ich keine Angabe."
@@ -828,7 +829,7 @@ die Einstellung je Restaurant ab (Q10).
 
 ## 10. Spannungen zu bestehenden Festlegungen (für Jarvis)
 
-- **FA-01 13a gegen E6/E14:** FA-01 13a: Scheitert das Anlegen und ist niemand erreichbar, sagt die KI „bitte in
+- ~~FA-01 13a gegen E6/E14~~: entschieden von Sirat am 2026-12-28, FA-01 13a ist nachgezogen. Bis dahin stand dort: Scheitert das Anlegen und ist niemand erreichbar, sagt die KI „bitte in
   wenigen Minuten erneut anrufen", **kein Rückruf-Versprechen**. Nach E6/E14 entsteht in diesem Fall ein Zettel mit der
   Bestellung, und S29 sagt vor dem Durchstellen „Falls gerade niemand abnimmt, ruft man Sie zurück". Mit Zettel und
   Nummer ist das Versprechen gedeckt; FA-01 13a braucht dann einen Nachtrag. Ohne Nummer gilt S30 bzw. S15 (V9).

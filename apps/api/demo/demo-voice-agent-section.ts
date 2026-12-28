@@ -231,5 +231,5 @@ export async function demoVoiceAgent(migrator: Migrator, ui: DemoUi): Promise<vo
     `B unverändert (Fingerabdruck ${short(fingerprintB)}), nur seine eigene Karte`,
   );
 
-  await demoVoiceFlow(migrator, ui, a, setup.flow, { query: 'Pizza Margherita', size: 'groß' });
+  await demoVoiceFlow(migrator, ui, a, b, setup.flow, { query: 'Pizza Margherita', size: 'groß' });
 }

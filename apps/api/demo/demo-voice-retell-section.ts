@@ -1,4 +1,5 @@
 import {
+  seedIntakeTablet,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -86,6 +87,7 @@ export async function demoVoiceRetell(migrator: Migrator, ui: DemoUi): Promise<v
   const key = `key_demo_${randomBytes(24).toString('hex')}`;
   const foreignKey = `key_demo_${randomBytes(24).toString('hex')}`;
   const shopA = await seedTenant(migrator, { name: 'Pizzeria Retell A (erfunden)' });
+  await seedIntakeTablet(migrator, shopA.id);
   const shopB = await seedTenant(migrator, { name: 'Pizzeria Retell B (erfunden)' });
   const tree = await seedMenuTree(migrator, shopA.id);
   const item = await seedOrderableItem(migrator, shopA.id, tree.categoryId, {

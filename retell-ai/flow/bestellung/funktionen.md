@@ -34,7 +34,7 @@ nie, sie liest vor.
 | F3 | `get_customer_by_phone` · Stammgast | Satz und Kennung der gemerkten Adresse zur übermittelten Nummer; nie der Name, keine Adressfelder an das Modell | Werkzeug in „Bestellung aufnehmen" | Werkzeug im „Lieferung-Zweig" | **teilweise** |
 | F4 | `quote_order` · Angebot rechnen | Summe, Zeit, Zusammenfassung, **Angebots-Nummer**; entscheidet Wunschpizza und Kombi-Zuordnung | Funktionsknoten „Angebot rechnen" | Funktionsknoten „Angebot rechnen" | **teilweise** |
 | F5 | `create_order` · Bestellung anlegen | Legt nach dem Ja genau das Angebot über `createOrder` an | Funktionsknoten „Bestellung anlegen" | Funktionsknoten „Bestellung anlegen" | **fehlt** |
-| F6 | `escalate_to_human` · Rückruf-Zettel | Zettel mit dem bisher Aufgenommenen aufs Tablet, dann kalt durchstellen | Funktionsknoten „Rückruf-Zettel", zugleich globaler Knoten | Funktionsknoten „Rückruf-Zettel", zugleich globaler Knoten | **fehlt** |
+| F6 | `escalate_to_human` · Rückruf-Zettel | Zettel mit dem bisher Aufgenommenen aufs Tablet, dann kalt durchstellen | Funktionsknoten „Rückruf-Zettel", zugleich globaler Knoten | Funktionsknoten „Rückruf-Zettel", zugleich globaler Knoten | gebaut |
 | — | `get_opening_state` | Öffnungszustand jetzt | **nicht im Ablauf** (§4) | — | gibt es |
 
 Die Namen F5 und F6 stehen so schon im Briefing §5.4 (`create_order`, `escalate_to_human`); F1–F4 gibt es im
@@ -547,7 +547,7 @@ test). Für die Tests in Phase 6 also Standardwerte setzen.
 - **Stand:** fehlt (Scheibe V4 in AP-192). `createOrder` mit Idempotenz gibt es im Kern
   (`packages/core/src/create-order.ts`, `concurrent-key-use.ts`); die erwartete Summe als Eingabe fehlt.
 
-### F6 `escalate_to_human` · Rückruf-Zettel — **fehlt**
+### F6 `escalate_to_human` · Rückruf-Zettel — gebaut
 
 - **Zweck:** Legt einen sichtbaren Rückruf-Zettel mit dem bisher Aufgenommenen an, **bevor** durchgestellt wird
   (E6, E14).
@@ -607,8 +607,9 @@ test). Für die Tests in Phase 6 also Standardwerte setzen.
   Abheben gesetzt ist (§2).
 - **Zettel bleibt offen** (E6 geändert, K26): Die KI kann nicht wissen, ob abgenommen wurde. Der Zettel bleibt
   „offen", bis ein Mensch ihn am Tablet mit einem Knopf „erledigt" schließt.
-- **Stand:** fehlt (V5). Der Zettel gehört in den **Kern**, nicht nach `modules/voice` (M7, K13). Vorhanden ist nur
-  das Ergebnis `escalated` am Anruf (Zweig AP-196, `packages/schemas/src/voice-call.ts` Z. 22).
+- **Stand:** gebaut (Vorlage 13, 2026-12-28; [ADR 0074](../../../docs/decisions/0074-rueckruf-zettel-im-kern.md), [ADR 0068](../../../docs/decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md) Nachtrag). Abweichend: `quote_id` geht
+  nicht mit (der Server findet das Angebot über das Gespräch), `allergy` fehlt in der Liste der Gründe, der Entwurf ist
+  ein Objekt wie bei F4, kein Text.
 
 ### Nach dem Anruf (keine Funktion der KI)
 

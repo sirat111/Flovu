@@ -10,6 +10,7 @@ import {
   seedDeliveryZone,
   seedDeliveryZonePostalCode,
   seedIngredient,
+  seedIntakeTablet,
   seedMenuTree,
   seedOption,
   seedOptionVariantPrice,
@@ -30,6 +31,8 @@ import {
   type Migrator,
 } from './demo-fixtures.js';
 import { starPrntLines } from './demo-starprnt-text.js';
+import { demoLargeOrderCall } from './demo-voice-large-order-section.js';
+import { demoRequestedTimeCall } from './demo-voice-requested-time-section.js';
 
 // Bestellung nach dem Ja über den Eingang von Retell (ADR 0070): Die KI schickt nach dem Ja nur die Angebotsnummer,
 // flovu legt genau das Vorgelesene als Telefonbestellung an, unquittiert, mit der vorgelesenen Zeit. Die Annahme sieht
@@ -86,6 +89,7 @@ export async function demoVoiceOrderCall(migrator: Migrator, ui: DemoUi, now: Da
   );
   const deps = clockAt(now);
   const tenant = await seedTenant(migrator, { name: 'Pizzeria Angenommen (erfunden)' });
+  await seedIntakeTablet(migrator, tenant.id);
   const tree = await seedMenuTree(migrator, tenant.id);
   const pizza = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
     name: 'Pizza Angenommen (erfunden)',
@@ -393,6 +397,22 @@ export async function demoVoiceOrderCall(migrator: Migrator, ui: DemoUi, now: Da
           return res.rows[0];
         }),
     });
+
+    const askForPizzas = (id: string, quantity: number, said: Record<string, unknown> = {}) =>
+      fn('quote_order', id, {
+        order_type: 'pickup',
+        items: [{ item_id: pizza.itemId, variant_id: pizza.variantId, quantity }],
+        contact_name: NAME,
+        ...said,
+      });
+    const orderQuoted = (id: string, quoteId: string) =>
+      fn('create_order', id, { quote_id: quoteId });
+    const phoneSteps = { tenantId: tenant.id, now, outcomeText, order: orderQuoted };
+    await demoRequestedTimeCall(migrator, ui, {
+      ...phoneSteps,
+      ask: (id, said) => askForPizzas(id, 2, said),
+    });
+    await demoLargeOrderCall(migrator, ui, { ...phoneSteps, ask: askForPizzas });
 
     ui.print(
       '\n   (z) Zwei Anrufe enden. Der erste hat bestellt; ein neuer legt nach einem Angebot ohne Ja auf.',

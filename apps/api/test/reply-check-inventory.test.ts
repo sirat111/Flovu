@@ -56,6 +56,7 @@ const CHECKED: readonly Key[] = [
   'GET /api/orders/outage-snapshot',
   'GET /api/owner-log',
   'GET /api/owner-log/orders/:id',
+  'GET /api/owner/large-order',
   'GET /api/owner/retention',
   'GET /api/owner/transfer-phone',
   'GET /api/printing/status',
@@ -150,6 +151,7 @@ const CHECKED: readonly Key[] = [
   'POST /api/users/:id/pin',
   'PUT /api/ai-intake',
   'PUT /api/operator/customers/:tenantId/billing-details',
+  'PUT /api/owner/large-order',
   'PUT /api/owner/retention',
   'PUT /api/owner/transfer-phone',
 ];

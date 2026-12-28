@@ -100,6 +100,7 @@ const SavedQuoteTotalsShape = {
   subtotal_cents: NonNegativeCentsSchema,
   // Der zahlbare Betrag, den die Anlage aus dem Angebot als erwartete Summe prueft.
   total_cents: NonNegativeCentsSchema,
+  // `null` auch bei einer Wunschzeit: Zugesagt ist dann die Uhrzeit.
   promised_minutes: PromisedMinutesSchema,
 } as const;
 
@@ -108,7 +109,8 @@ export const MAX_QUOTES_PER_CONVERSATION = 10;
 
 // Liefergebuehr nur bei Lieferung, dort immer; Abholen und Mitnehmen haben keine. Ohne erwartete Summe kann sich beim
 // Ablegen keine Summe aendern, `total_changed` gibt es hier nicht. `quote_limit_reached`: Das Gespraech hat schon
-// `MAX_QUOTES_PER_CONVERSATION` Angebote abgelegt.
+// `MAX_QUOTES_PER_CONVERSATION` Angebote abgelegt. `requested_time_too_soon`: Die Wunschzeit liegt vor der ueblichen
+// Abhol- oder Lieferzeit. `large_order`: mehr Artikel, als die KI selbst annimmt (FA-01 9b).
 export const SaveOrderQuoteResultSchema = z.union([
   z
     .object({
@@ -131,7 +133,10 @@ export const SaveOrderQuoteResultSchema = z.union([
   CreateOrderErrSchema,
   ComboRejectionSchema,
   z
-    .object({ ok: z.literal(false), error: z.literal('quote_limit_reached') })
+    .object({
+      ok: z.literal(false),
+      error: z.enum(['quote_limit_reached', 'requested_time_too_soon', 'large_order']),
+    })
     .strict()
     .readonly(),
 ]);
@@ -169,6 +174,11 @@ export const CreateOrderFromQuoteResultSchema = z.union([
   ...CreateOrderResultSchema.options,
   z
     .object({ ok: z.literal(false), error: OrderQuoteErrorSchema })
+    .strict()
+    .readonly(),
+  // Der Inhaber hat die Grenze gesenkt, seit das Angebot abgelegt wurde.
+  z
+    .object({ ok: z.literal(false), error: z.literal('large_order') })
     .strict()
     .readonly(),
 ]);

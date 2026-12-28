@@ -461,8 +461,10 @@ export { readCallbackTickets, type CallbackTicketLimits } from './read-callback-
 export { readLiveState } from './read-live-state.js';
 export {
   isIntakeDeviceReachable,
+  readIntakeStaffing,
   recordIntakeSignOfLife,
   type IntakeSignOfLife,
+  type IntakeStaffing,
 } from './intake-device.js';
 // Loeschweg fuer Personendaten: jede harte Loeschung samt Loeschregister und Ereignis
 export { ErasureOvertakenError, eraseCustomerData, replayErasures } from './erase-customer-data.js';
@@ -530,8 +532,19 @@ export { checkOrderQuote } from './check-order-quote.js';
 export { checkDeliveryZone, type DeliveryZoneCheck } from './delivery-zone-check.js';
 export { checkDeliveryAddress } from './check-delivery-address.js';
 export { checkOpeningState } from './check-opening-state.js';
+export {
+  checkRequestedTime,
+  requestedDateOf,
+  spokenClockOf,
+  type DatedDay,
+} from './check-requested-time.js';
 export { findKnownCustomer, rememberedAddressOf } from './find-known-customer.js';
 export { isRestaurantPhone } from './phone-key-rule.js';
 export { setTenantAreaCode } from './tenant-area-code.js';
 // Zweite Nummer zum Durchstellen (Nachtrag ADR 0013)
 export { readTenantTransferPhone, setTenantTransferPhone } from './tenant-transfer-phone.js';
+export {
+  readLargeOrderSettings,
+  setLargeOrderSettings,
+  type SetLargeOrderSettingsResult,
+} from './large-order-settings.js';

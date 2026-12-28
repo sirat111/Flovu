@@ -13,6 +13,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedDeliveryZone,
   seedMenuTree,
   seedOrderableItem,
@@ -108,6 +109,7 @@ beforeAll(async () => {
     migrator.query('update tenants set phone = $1 where id = $2', ['030 23125 484', tenantId]),
   );
   await seedAlwaysOpen(migrator, tenantId);
+  await seedIntakeTablet(migrator, tenantId);
   categoryId = (await seedMenuTree(migrator, tenantId)).categoryId;
   pizza = await seedOrderableItem(migrator, tenantId, categoryId, {
     name: 'Pizza Gesagt (erfunden)',

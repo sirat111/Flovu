@@ -67,7 +67,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 - *Routen:* Bestellungen samt Ausfall-Lesestand, Einrichtungs-Link, Kundensuche zur Übernahme; hinter der **Inhaber-Sperre** Pflege, Tageszahlen, Löschfristen; `ai-intake.ts` schaltet die **KI-Annahme**; `cloudprnt.ts` ist der **Abhol-Weg** des Druckers, dazu **Nachdruck**-Wunsch und Tablet-Fehler.
 - *Telefon-Eingang* (`routes/voice-retell*.ts`): Türen für **Anruf-Ereignisse** und **Funktionsaufrufe** von Retell, nur von der **Erlaubnisliste** mit **Signatur**, der **Agent** bestimmt das Restaurant; ohne Schlüssel und Absenderliste zu. Die Tür **vor dem Abheben** antwortet binnen einer Sekunde, sonst leer; eine **Flut-Bremse** deckelt gleichzeitige KI-Anrufe.
 - *Meldeweg* (`error-report/`, [ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)): Fehler von Server und Tablet gehen an einen **Meldepunkt**, hinaus nur feste Kennungen, gebündelt an den **Wächter**.
-- *Live-Meldung* ([ADR 0076](decisions/0076-live-meldung-sse-und-signal-aus-der-datenbank.md)): sagt dem Tablet „neu laden“. Das **Server-Log** (`logger.ts`) schwärzt Personendaten und Geheimnisse.
+- *Live-Meldung* ([ADR 0076](decisions/0076-live-meldung-sse-und-signal-aus-der-datenbank.md)): sagt dem Tablet „neu laden“. Schweigt das Annahme-Tablet zwei Minuten, pausiert die KI. Das **Server-Log** (`logger.ts`) schwärzt Personendaten und Geheimnisse.
 - *Betreiber-Befehle* (`ops/`): Restaurant anlegen (`tenant:create`, `--test` setzt die **Testmarke**) oder aus CSV einrichten, Drucker registrieren, Zustellungen anstoßen, Löschregister nachspielen, Telefon-KI verwalten, Straßen und Migrationen einspielen.
 - *Betreiber-Anmeldung* (`src/operator/`, [ADR 0071](decisions/0071-betreiber-zugang.md)): Der **Rechnername** trennt die Apps; Konten verwaltet nur `operator-account`.
 - *Betreiber-Zugriff* (`staff-access/`, [ADR 0075](decisions/0075-betreiber-zugriff-auf-kundenbetrieb.md)): Nach erneutem Einmal-Code arbeitet der Betreiber befristet als Inhaber eines Restaurants, ohne Personen, Geräte, Löschen, Kasse; er gilt erst nach Eintrag in beiden Protokollen und geht an den Wächter. In Produktion aus (Q116).
@@ -130,8 +130,9 @@ Gestrichelt: geplant oder nicht angeschlossen.
 - *Telefon-Modul:* beantwortet **Funktionsaufrufe** der KI über den Kern mit Satz und nächstem Schritt; `quote_order` legt das Angebot ab, `create_order` daraus die Bestellung (Annahme „· KI"); Rufnummer und Name bekommt die KI nie. Das **Anruf-Protokoll** (`voice_calls`) hält jeden Anruf, `register-agent.ts` ordnet Agent und Restaurant zu. Retell-Eigenes liegt hinter `VoiceProvider` und `VoiceAgentAdmin`.
 - *KI-Annahme:* abgenommen wird nur bei „an“ **und** geöffnet.
 - *Vor dem Abheben* (`inbound-decision.ts`): KI aus, zu, Tag abgeschlossen oder zu viele Anrufe → **Notfall-Agent**, der mit festem Satz an die **Durchstellnummer** durchstellt, auch wenn unser Server schweigt; sonst **Bestell-Agent**, in veröffentlichter Fassung.
+- *Übergabe* (gebaut, nicht live): Kommt die KI nicht weiter, **Rückruf-Zettel**, dann Durchstellen; Rückruf-Zusage nur mit Nummer.
 - *Einrichtung und Abgleich* ([ADR 0068](decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md)): `agent-spec.ts` baut je Restaurant den **Steckbrief** mit **Fingerabdruck**; daraus und aus der festen **Vorlage** entsteht die Retell-Einrichtung, die vor jedem Senden eine **Prüfliste** besteht. Ein geänderter Kartenname markiert den **Abgleich-Stand** (`voice_agent_syncs`), eine neue Durchstellnummer den des Notfall-Agenten; je Agent schreibt ein **Takt** den **Entwurf** zu Retell, mit **Gegenprobe**, live per Befehl oder selbst; die vorige Fassung lässt sich zurückholen. Scheitern meldet flovu.
-- *Regeln:* Regel 2 (nie ein anderes Modul); Regel 5 (Preise und Zone nur aus dem Kern); Regel 8; Regel 9 (zu Retell nur Namen); Regel 10 (Anbieter austauschbar).
+- *Regeln:* 2, 5, 8, 9 (zu Retell nur Namen), 10.
 
 ### `apps/backup` — die Sicherung
 
@@ -167,7 +168,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 
 ## 6. Was fehlt
 
-Stand und Reihenfolge stehen in der [Roadmap](roadmap.md) und der [AP-Übersicht](arbeitspakete/README.md); dort auch die vielen kleinen Lücken. Erst Platzhalter oder Anfang sind der Annahmestopp (nur An/Aus), das Bestellen über die Website, der echte Notfall-Agent bei Retell und der Betreiber-Bereich. Nur geplant: Prüfung von außen, Küche/unterwegs, Mail-Dienst.
+Stand: [Roadmap](roadmap.md) und [AP-Übersicht](arbeitspakete/README.md), dort auch die kleinen Lücken. Erst Platzhalter oder Anfang sind der Annahmestopp (nur An/Aus), das Bestellen über die Website, der echte Notfall-Agent bei Retell und der Betreiber-Bereich. Nur geplant: Prüfung von außen, Küche/unterwegs, Mail-Dienst.
 
 ---
 

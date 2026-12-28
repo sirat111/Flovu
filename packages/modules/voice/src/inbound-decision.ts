@@ -95,6 +95,14 @@ function intendedOutcome(state: InboundState): Intended {
   return { type: 'order' };
 }
 
+// Nimmt die KI nur deshalb nicht an, weil kein Annahme-Tablet erreichbar ist? Der Grund der Entscheidung sagt es nicht
+// immer: Fehlt dazu die zweite Nummer oder der Notfall-Agent, nennt sie das.
+export function isPausedByDevice(state: InboundState): boolean {
+  if (state.blocked) return false;
+  const outcome = intendedOutcome(state);
+  return outcome.type === 'fallback' && outcome.reason === 'intake_device_unreachable';
+}
+
 export function decideInbound(state: InboundState): VoiceInboundDecision {
   // Eine gesperrte Nummer (K38, heute immer false) wird vor allem anderen abgelehnt, ohne Agent und ohne zweite Nummer.
   if (state.blocked) return { kind: 'reject', reason: 'blocked' };

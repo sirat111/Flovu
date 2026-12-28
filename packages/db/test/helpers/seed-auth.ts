@@ -84,6 +84,38 @@ export async function seedDevice(
   return deviceId;
 }
 
+// Ein Annahme-Tablet mit letztem Lebenszeichen: Ohne eines nimmt die Telefon-KI keine Bestellung an. Ohne Angabe liegt
+// das Zeichen so weit in der Zukunft, dass es fuer jede Testuhr frisch ist; fuer Tests, in denen die Annahme schlicht
+// besetzt sein soll.
+const ALWAYS_REACHABLE = new Date('2099-01-01T00:00:00.000Z');
+
+export async function seedIntakeTablet(
+  migrator: Client,
+  tenantId: string,
+  lastSeenAt: Date | null = ALWAYS_REACHABLE,
+): Promise<string> {
+  const deviceId = await seedDevice(migrator, tenantId, {
+    kind: 'annahme_tablet',
+    tokenHash: sha256Hex(freshToken()),
+  });
+  await setLastSeenAt(migrator, tenantId, deviceId, lastSeenAt);
+  return deviceId;
+}
+
+export async function setLastSeenAt(
+  migrator: Client,
+  tenantId: string,
+  deviceId: string,
+  lastSeenAt: Date | null,
+): Promise<void> {
+  await runAsTenant(migrator, tenantId, async () => {
+    await migrator.query('update devices set last_seen_at = $1 where id = $2', [
+      lastSeenAt,
+      deviceId,
+    ]);
+  });
+}
+
 // Seedt eine `invitations`-Zeile als Eigentuemer-Rolle UNTER Tenant-Kontext (RLS bleibt aktiv).
 // Roher SQL-Pfad (Produktions-Pfad ist `createInvitation`).
 export async function seedInvitation(

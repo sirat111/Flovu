@@ -1,6 +1,7 @@
 import {
   acceptWithOrder,
   decideInbound,
+  isPausedByDevice,
   RETELL_TEMPLATE_VERSION,
   type InboundState,
 } from '@fluvo/module-voice';
@@ -196,6 +197,31 @@ describe('decideInbound — fixed order of the checks', () => {
       reason: 'flood_limit',
     });
   });
+});
+
+describe('isPausedByDevice — whether the silent tablet alone keeps the AI from the call', () => {
+  it('names the silence also when the decision names a gap of the setup', () => {
+    const silent = { intakeDeviceReachable: false } as const;
+    expect(isPausedByDevice(state(silent))).toBe(true);
+    expect(isPausedByDevice(state({ ...silent, transferPhone: null }))).toBe(true);
+    expect(isPausedByDevice(state({ ...silent, agents: { order: ORDER, fallback: null } }))).toBe(
+      true,
+    );
+    expect(isPausedByDevice(state({ ...silent, activeOrderCalls: 5 }))).toBe(true);
+  });
+
+  it.each([
+    ['the tablet is there', {}],
+    ['blocked', { intakeDeviceReachable: false, blocked: true }],
+    ['switched off', { intakeDeviceReachable: false, aiIntakeActive: false }],
+    ['closed', { intakeDeviceReachable: false, opening: CLOSED }],
+    ['only the flood limit', { activeOrderCalls: 5 }],
+  ] satisfies ReadonlyArray<readonly [string, Partial<InboundState>]>)(
+    'is not said when another check comes first: %s',
+    (_label, overrides) => {
+      expect(isPausedByDevice(state(overrides))).toBe(false);
+    },
+  );
 });
 
 describe('decideInbound — switched to rejecting when off or closed', () => {

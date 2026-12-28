@@ -12,6 +12,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -148,6 +149,7 @@ beforeAll(async () => {
   migrator = await connectMigrator();
   tenantA = (await seedTenant(migrator, { name: 'Test-Pizzeria Ende belegt (erfunden)' })).id;
   await seedAlwaysOpen(migrator, tenantA);
+  await seedIntakeTablet(migrator, tenantA);
   itemA = await seedOrderableItem(
     migrator,
     tenantA,
@@ -157,6 +159,7 @@ beforeAll(async () => {
   agentA = (await seedVoiceAgent(migrator, tenantA)).providerAgentId;
   tenantB = (await seedTenant(migrator, { name: 'Test-Pizzeria Ende belegt B (erfunden)' })).id;
   await seedAlwaysOpen(migrator, tenantB);
+  await seedIntakeTablet(migrator, tenantB);
   itemB = await seedOrderableItem(
     migrator,
     tenantB,

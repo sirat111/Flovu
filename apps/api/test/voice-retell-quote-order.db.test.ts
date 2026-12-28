@@ -6,6 +6,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedClosure,
   seedDeliveryZone,
   seedMenuTree,
@@ -242,7 +243,9 @@ beforeAll(async () => {
   tenantA = (await seedTenant(migrator, { name: 'Test-Pizzeria Angebot A (erfunden)' })).id;
   tenantB = (await seedTenant(migrator, { name: 'Test-Pizzeria Angebot B (erfunden)' })).id;
   await seedAlwaysOpen(migrator, tenantA);
+  await seedIntakeTablet(migrator, tenantA);
   await seedAlwaysOpen(migrator, tenantB);
+  await seedIntakeTablet(migrator, tenantB);
   const treeA = await seedMenuTree(migrator, tenantA);
   itemA = await seedOrderableItem(migrator, tenantA, treeA.categoryId, {
     name: 'Pizza Angebot A (erfunden)',
@@ -305,6 +308,29 @@ describe('POST /api/voice/retell/functions — quote_order saves the quote', () 
       result: { outcome: 'ok', order_type: 'delivery', total_cents: DELIVERY_TOTAL },
     });
     expect(summaryOf(res)).toContain(`${STREET} ${HOUSE_NUMBER}`);
+  });
+
+  it('a pickup at a requested time answers 200 with the date the server worked out', async () => {
+    const app = buildVoiceApp();
+    try {
+      const callId = fakeProviderId('call_requested');
+      const res = await ask(app, callId, {
+        ...pickupArgs(),
+        requested_day: 'freitag',
+        requested_time: '19 Uhr',
+      });
+      expect(summaryOf(res)).toContain('am Freitag, dem vierten Dezember, um 19:00 Uhr');
+      const [stored] = await quotesOfCall(tenantA, callId);
+      expect(stored?.draft).toMatchObject({
+        requested_time: { date: '2026-12-04', time: '19:00' },
+      });
+
+      const far = await ask(app, callId, { ...pickupArgs(), requested_day: 'later' });
+      expectHandOver(far);
+      expect(far.json()).toMatchObject({ result: { outcome: 'preorder_too_far' } });
+    } finally {
+      await app.close();
+    }
   });
 
   it('files the quote under the id of the call row, never under the call id of Retell', async () => {
@@ -561,6 +587,7 @@ describe('POST /api/voice/retell/functions — a rejection of the core is answer
     app = buildVoiceApp();
     tenantC = (await seedTenant(migrator, { name: 'Test-Pizzeria Angebot Urlaub (erfunden)' })).id;
     await seedAlwaysOpen(migrator, tenantC);
+    await seedIntakeTablet(migrator, tenantC);
     itemC = await seedOrderableItem(
       migrator,
       tenantC,
@@ -669,6 +696,7 @@ describe('POST /api/voice/retell/functions — quote_order asks for the name as 
     tenantN = (await seedTenant(migrator, { name: 'Test-Pizzeria Angebot Name (erfunden)' })).id;
     await setRequireNameTakeaway(migrator, tenantN, true);
     await seedAlwaysOpen(migrator, tenantN);
+    await seedIntakeTablet(migrator, tenantN);
     itemN = await seedOrderableItem(
       migrator,
       tenantN,
@@ -860,6 +888,7 @@ describe('POST /api/voice/retell/functions — quote_order after the business da
     tenantD = (await seedTenant(migrator, { name: 'Test-Pizzeria Angebot Abschluss (erfunden)' }))
       .id;
     await seedAlwaysOpen(migrator, tenantD);
+    await seedIntakeTablet(migrator, tenantD);
     itemD = await seedOrderableItem(
       migrator,
       tenantD,

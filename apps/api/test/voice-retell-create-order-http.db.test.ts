@@ -7,6 +7,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -71,6 +72,7 @@ async function seedShop(label: string): Promise<Shop> {
   const tenantId = (await seedTenant(migrator, { name: `Test-Pizzeria HTTP ${label} (erfunden)` }))
     .id;
   await seedAlwaysOpen(migrator, tenantId);
+  await seedIntakeTablet(migrator, tenantId);
   const categoryId = (await seedMenuTree(migrator, tenantId)).categoryId;
   const item = await seedOrderableItem(migrator, tenantId, categoryId, {
     name: `Pizza HTTP ${label} (erfunden)`,

@@ -109,6 +109,9 @@ export const OrderEventTypeSchema = z.enum([
   // Zweite Nummer zum Durchstellen gesetzt oder ersetzt (Nachtrag ADR 0013); Payload
   // `TenantTransferPhoneChangedPayloadSchema`, nie die Nummer.
   'tenant.transfer_phone_changed',
+  // Grossbestellung am Telefon: Grenze oder Vorlauf geaendert (FA-01 9b); Payload `TenantLargeOrderChangedPayloadSchema`,
+  // nur alte und neue Werte.
+  'tenant.large_order_changed',
   // Sammel-Eintrag eines Speisekarten-Imports (ADR 0057), nur Anzahlen; die Einzelereignisse stehen daneben.
   'menu.imported',
   // Tagespreis-Angebot angelegt (ADR 0065); Payload `OfferCreatedPayloadSchema`, nur IDs und Preis.
@@ -129,6 +132,9 @@ export const OrderEventTypeSchema = z.enum([
   // KI-Annahme des Restaurants ein- oder ausgeschaltet (FA-13); Payload `VoiceIntakeSwitchedPayloadSchema`, nur alter
   // und neuer Wert, ohne Bestellbezug.
   'voice_intake.switched',
+  // Die KI gab einen Anruf ab, weil kein Annahme-Tablet erreichbar war (ADR 0013), je Stille einmal; Payload
+  // `VoiceIntakeDeviceUnreachablePayloadSchema`, ohne Bestellbezug.
+  'voice_intake.device_unreachable',
 ]);
 export type OrderEventType = z.infer<typeof OrderEventTypeSchema>;
 

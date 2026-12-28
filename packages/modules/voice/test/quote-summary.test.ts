@@ -382,10 +382,14 @@ describe('the read-back with a note', () => {
     expect(summaryOf(PICKUP_QUOTE, pickupArgs())).not.toContain('Notiz');
   });
 
-  it('fits with the longest name, number, address and note at once', () => {
+  it.each([
+    ['minutes', {}],
+    ['a requested time', { requested_time: { date: '2026-12-31', time: '19:00' } }],
+  ])('fits with the longest name, number, address and note at once, with %s', (_when, time) => {
     const { parts, summary } = speakReadBack(
       DELIVERY_QUOTE,
       deliveryArgs({
+        ...time,
         contact_name: 'N'.repeat(100),
         contact_phone: `+${'1'.repeat(17)}`,
         note: 'H'.repeat(MAX_SPOKEN_NOTE_LENGTH),

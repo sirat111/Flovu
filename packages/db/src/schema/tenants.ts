@@ -56,6 +56,10 @@ export const tenants = pgTable(
     orderCustomerDataRetentionMonths: integer('order_customer_data_retention_months')
       .notNull()
       .default(24),
+    // Grossbestellung am Telefon (FA-01 9b): Ueber so vielen Artikeln uebergibt die KI an einen Menschen, ausser bis zur
+    // Wunschzeit bleiben mindestens so viele Stunden. Nur der Inhaber aendert sie.
+    largeOrderThresholdItems: integer('large_order_threshold_items').notNull().default(30),
+    largeOrderLeadHours: integer('large_order_lead_hours').notNull().default(24),
     // Testmarke (ADR 0069, ADR 0070 Punkt 6): Bestellungen und Anrufe eines Test-Restaurants zaehlen nicht fuer
     // Provision und Kennzahlen. Gesetzt nur ausserhalb der Laufzeit; die Laufzeitrolle liest sie nur, sonst naehme sich
     // ein Restaurant selbst aus der Abrechnung.
@@ -93,5 +97,8 @@ export const tenants = pgTable(
       'tenants_order_customer_data_retention_ck',
       sql`order_customer_data_retention_months between 1 and 24`,
     ),
+    // Zweites Netz hinter `LargeOrderSettingsSchema`.
+    check('tenants_large_order_threshold_ck', sql`large_order_threshold_items between 1 and 200`),
+    check('tenants_large_order_lead_ck', sql`large_order_lead_hours between 1 and 168`),
   ],
 );

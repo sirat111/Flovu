@@ -89,13 +89,13 @@ Zwei Pull Requests, beide als Entwurf. Der erste enthält eine Migration (Umbau 
 3. **PR 2, Oberfläche.** Tests zuerst rot. Dann: Knopf und Rückfrage auf der Seite Tagesabschluss, berichtigte Texte, Hinweis „noch bis … geöffnet“ vor dem Abschließen, `pnpm demo` Abschnitt 14 erweitert.
 4. `/review`, `/verify` (volle Kette auf GitHub), Vorführung, `/handoff`.
 
-**Überschneidung:** AP-221 und AP-230 ändern keine Datei des Tagesabschlusses, aber dieselben Sammellisten (Ereignisarten, Rechte-Tabelle, Exporte). Beide tragen die Migration 0078, weil Nummern lückenlos sein müssen: Wer als Zweites gemergt wird, erzeugt seine neu und führt die Listen zusammen.
+**Überschneidung:** AP-221 und AP-230 ändern keine Datei des Tagesabschlusses, aber dieselben Sammellisten (Ereignisarten, Rechte-Tabelle, Exporte). Der Umbau von AP-230 ging als Migration 0078 zuerst in `main`; dieser trägt deshalb 0079.
 
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan mit `architect`, `compliance-guard` und `planner`; **Sirat hat freigegeben** am 2026-12-28 („Ja, so bauen“)
 - [x] 2 · Testen zuerst — Server und Oberfläche, je rot aus dem richtigen Grund
-- [x] 3 · Bauen — Server ([Flovu#457](https://github.com/sirat111/Flovu/pull/457)) und Oberfläche (zweiter Pull Request, baut darauf auf)
+- [x] 3 · Bauen — Server ([Flovu#457](https://github.com/sirat111/Flovu/pull/457)) und Oberfläche ([Flovu#463](https://github.com/sirat111/Flovu/pull/463), baut darauf auf)
 - [x] 4 · Prüfen — Server: neun Prüfer, Oberfläche: sieben; kein Blocker. Behoben: Die Meldung nach dem Öffnen steht jetzt in einem dauerhaften Bereich, den ein Vorleser zuverlässig ansagt
 - [ ] 5 · Verifizieren — hier grün: `check:quick`, `test:affected`, die betroffenen Browser-Tests, `pnpm demo` Abschnitt 14 gegen eine Wegwerf-Datenbank; offen: volle Kette auf GitHub für beide Pull Requests
 - [ ] 6 · Vorführen und Sichern
