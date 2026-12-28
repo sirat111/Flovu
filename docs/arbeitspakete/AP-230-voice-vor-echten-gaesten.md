@@ -5,7 +5,7 @@
 - **Herkunft:** Teilscheibe V4.6 aus [AP-210](AP-210-voice-angebot-anlegen.md), eigenes Paket, weil V4.5b dort noch läuft
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17
-- **Phase:** Verifizieren (S2–S4 stilles Tablet, Entwurfs-PRs); S5–S9 folgen
+- **Phase:** Prüfen (S7 Wunschzeit, von Sirat am 2026-12-28 vorgezogen); S2–S4 liegen als Entwurfs-PRs; S5, S6, S8, S9 folgen
 - **Rang:** 2.99597 — Risiko: ohne diese Regeln sagt die KI Bestellungen zu, die der Laden nicht schafft oder nicht sieht; Pflicht vor echten Anrufen
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
@@ -99,7 +99,18 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 - [ ] 5 · Verifizieren — betroffene Tests grün (17 790 ohne, 815 mit Datenbank); volle Kette auf GitHub: Stand am jeweiligen Pull Request
 - [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-inbound:throwaway`, Abschnitt „Tablet still“
 
+**S7 Wunschzeit (2026-12-28):**
+
+- [x] 1 · Planen — Plan vom 2026-12-17 gilt; Sirat hat S7 vor S5 und S6 gezogen, weil S5 auf zwei fremde Migrationen wartet
+- [x] 2 · Testen zuerst — alle neuen Tests waren rot
+- [x] 3 · Bauen — grün, keine Hook-Blockade
+- [ ] 4 · Prüfen
+- [ ] 5 · Verifizieren
+- [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-order:throwaway`, Abschnitt (y5)
+
 ## Braucht von Sirat
+
+- S7: Passt die Zusatzregel „nicht früher als die übliche Abhol- oder Lieferzeit“? Und soll die KI nach dreimal derselben Zeitfrage an einen Menschen übergeben (heute so, wie bei jeder Rückfrage), obwohl FA-01 3b-i dafür ein freundliches Ende vorsieht?
 
 Zustimmung zum Nachtrag 2026-12-28 in ADR 0045 und die Probe am echten Tablet (bleibt es einen Abend lang wach und meldet es sich?). Die konkrete zweite Nummer des Piloten nur beim Einrichten, nicht im Repo.
 
@@ -119,3 +130,14 @@ Zustimmung zum Nachtrag 2026-12-28 in ADR 0045 und die Probe am echten Tablet (b
 - Ein liegen gelassenes Tablet gilt als besetzt. Ein Handy, das eine Inhaber-Einladung einlöst, zählt heute als Annahme-Tablet.
 - Das Personal sieht am Tablet nicht, dass Sperren oder Verbergen der App nach zwei Minuten alle Anrufe umleitet.
 - FA-13 und FA-14 sagen noch „KI sagt ab“; Nachtrag in S9.
+
+**S7 Wunschzeit am Telefon (Entwurf, noch nicht vorgeführt):** `quote_order` nimmt Tag und Uhrzeit an, das Datum rechnet der Server nach der Uhr des Restaurants, höchstens sieben Tage voraus. Fehlt etwas, ist der Tag ein Ruhetag oder die Uhrzeit geschlossen, vorbei oder zu knapp, fragt die KI nach und nennt, was geht. Die Zusammenfassung und der Abschlusssatz nennen Wochentag, Datum und Uhrzeit statt Minuten; es entsteht eine Vorbestellung, die die Annahme quittiert. Keine Migration.
+
+**Für S8 (Vorlage), aus S7:**
+- Argumente `requested_day` und `requested_time` an `quote_order`; der Satz `RETELL_NO_DESIRED_TIME_TEXT` entfällt.
+- Weg für `ask_time` (Satz des Servers, dann neu fragen) und Übergabe bei `preorder_too_far`.
+- Ausnahmen für die Wunschzeit in `retell-template.test.ts`, `retell-template-parts.test.ts` und `retell-template-edges.test.ts` zurücknehmen.
+
+**Offene Reste S7:**
+- Solange geschlossen ist, nimmt die KI keine Vorbestellung an (Q15, Q83 offen). Ein Angebot von kurz vor Ladenschluss gilt nach dem Ja weiter.
+- Uhrzeiten in Worten („halb acht“) liest der Server nicht, er fragt nach; in S8 schickt die KI sie als `19:30`.

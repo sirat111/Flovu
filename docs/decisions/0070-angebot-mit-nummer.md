@@ -119,3 +119,11 @@ Den unter „Abgrenzung“ ausgenommenen Zettel regelt [ADR 0074](0074-rueckruf-
 - Das Festschreiben zählt als letzte Wartestelle. Es bekommt, was von der Frist des Aufrufs ab Eingang übrig ist (ohne 0,1 s für die Antwort), mindestens die Frist je Stelle. Das gilt auch für den Rückruf-Zettel (ADR 0074).
 - Die Fristen der übrigen Stellen bleiben. „Höchstens neun Stellen“ stimmt nicht: Es gibt mehr, die Liste steht in `check-port.ts`. Neun gleichzeitig belegte, das Festschreiben eingeschlossen, bleiben unter 6 s. Sind mehr belegt, bleibt es bei 503, und die Wiederholung findet die Bestellung oder legt sie an.
 - Der Kern bleibt unverändert; die Frist kennt nur das Telefon-Modul.
+
+## Nachtrag 2026-12-28 · Wunschzeit im Angebot (AP-230)
+
+**Status: vorgeschlagen.**
+
+- `quote_order` nimmt Tag (als Wort) und Uhrzeit an; Datum und Prüfung liegen beim Server. Das Angebot trägt die Wunschzeit im Entwurf und keine zugesagten Minuten.
+- Liegt die Wunschzeit vor der üblichen Abhol- oder Lieferzeit, entsteht kein Angebot (`requested_time_too_soon`). Ohne gepflegte Zeit gibt es keine Grenze.
+- Nach dem Ja prüft der Kern wie bei jeder Vorbestellung, ob die Zeit noch kommt und dann geöffnet ist. „Zu kurzfristig“ prüft er nicht noch einmal: Der Gast hat das Angebot rechtzeitig gehört.

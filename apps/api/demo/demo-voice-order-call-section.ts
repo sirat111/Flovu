@@ -31,6 +31,7 @@ import {
   type Migrator,
 } from './demo-fixtures.js';
 import { starPrntLines } from './demo-starprnt-text.js';
+import { demoRequestedTimeCall } from './demo-voice-requested-time-section.js';
 
 // Bestellung nach dem Ja über den Eingang von Retell (ADR 0070): Die KI schickt nach dem Ja nur die Angebotsnummer,
 // flovu legt genau das Vorgelesene als Telefonbestellung an, unquittiert, mit der vorgelesenen Zeit. Die Annahme sieht
@@ -394,6 +395,20 @@ export async function demoVoiceOrderCall(migrator: Migrator, ui: DemoUi, now: Da
           );
           return res.rows[0];
         }),
+    });
+
+    await demoRequestedTimeCall(migrator, ui, {
+      tenantId: tenant.id,
+      now,
+      outcomeText,
+      ask: (id, said) =>
+        fn('quote_order', id, {
+          order_type: 'pickup',
+          items: [{ item_id: pizza.itemId, variant_id: pizza.variantId, quantity: 2 }],
+          contact_name: NAME,
+          ...said,
+        }),
+      order: (id, quoteId) => fn('create_order', id, { quote_id: quoteId }),
     });
 
     ui.print(

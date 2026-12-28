@@ -560,7 +560,7 @@ describe('quote_order arguments', () => {
     ).toBe(false);
   });
 
-  it('rejects a requested time', () => {
+  it('rejects a requested time as a date: the day is a word, the server computes the date', () => {
     expect(
       QuoteOrderArgsSchema.safeParse({
         order_type: 'pickup',
@@ -619,12 +619,14 @@ describe('quote_order arguments', () => {
     }
   });
 
-  // Gewünschte Kombis ordnet der Server erst Positionen zu; alles andere ist schon der Entwurf.
-  it('is, apart from the wished combos, a draft the one quote of the core accepts unchanged', () => {
-    const { combos, combo_answer, ...rest }: QuoteOrderArgs = QuoteOrderArgsSchema.parse(DELIVERY);
+  // Gewünschte Kombis ordnet der Server erst Positionen zu, aus Tag und Uhrzeit rechnet er das Datum; alles andere
+  // ist schon der Entwurf.
+  it('is, apart from the wished combos and time, a draft the one quote of the core accepts unchanged', () => {
+    const { combos, combo_answer, requested_day, requested_time, ...rest }: QuoteOrderArgs =
+      QuoteOrderArgsSchema.parse(DELIVERY);
     const draft: OrderQuoteDraft = rest;
     expect(draft.order_type).toBe('delivery');
-    expect([combos, combo_answer]).toEqual([undefined, undefined]);
+    expect([combos, combo_answer, requested_day, requested_time]).toEqual(Array(4).fill(undefined));
   });
 
   describe('combos', () => {

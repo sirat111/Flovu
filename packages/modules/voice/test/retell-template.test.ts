@@ -1127,11 +1127,13 @@ describe('the quote and its arguments', () => {
   }
 
   // Name und Lieferadresse kommen mit dem Angebot (ADR 0070); was der Server setzt, nie.
-  // Die gemerkte Adresse nimmt der Server schon an; die Vorlage fragt nicht nach ihr und schickt das Merkmal nicht.
-  it('lets quote_order send every argument its schema allows but the remembered address', () => {
+  // Die gemerkte Adresse und die Wunschzeit nimmt der Server schon an; die Vorlage fragt nicht danach und schickt sie
+  // nicht.
+  it('lets quote_order send every argument its schema allows but the remembered address and the requested time', () => {
     const tree = parameterTree(toolNamed('quote_order').parameters);
-    expect(tree).not.toHaveProperty('use_remembered_address');
-    expect({ ...(tree === true ? {} : tree), use_remembered_address: true }).toEqual(
+    const notSentYet = { use_remembered_address: true, requested_day: true, requested_time: true };
+    for (const name of Object.keys(notSentYet)) expect(tree).not.toHaveProperty(name);
+    expect({ ...(tree === true ? {} : tree), ...notSentYet }).toEqual(
       argumentTree(QuoteOrderArgsSchema),
     );
     expect(tree).toMatchObject({

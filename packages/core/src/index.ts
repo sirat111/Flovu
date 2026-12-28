@@ -529,6 +529,12 @@ export { checkOrderQuote } from './check-order-quote.js';
 export { checkDeliveryZone, type DeliveryZoneCheck } from './delivery-zone-check.js';
 export { checkDeliveryAddress } from './check-delivery-address.js';
 export { checkOpeningState } from './check-opening-state.js';
+export {
+  checkRequestedTime,
+  requestedDateOf,
+  spokenClockOf,
+  type DatedDay,
+} from './check-requested-time.js';
 export { findKnownCustomer, rememberedAddressOf } from './find-known-customer.js';
 export { isRestaurantPhone } from './phone-key-rule.js';
 export { setTenantAreaCode } from './tenant-area-code.js';

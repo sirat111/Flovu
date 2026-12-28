@@ -21,6 +21,8 @@ import { MAX_COMBO_PIECES } from './offer-combo.js';
 import { TimeOfDaySchema } from './opening-hours.js';
 import { OrderTypeSchema } from './order-type.js';
 import { QUOTE_HANDOVERS } from './quote-handovers.js';
+import { RequestedTimeSchema } from './order-time.js';
+import { QUOTE_QUESTIONS, REQUESTED_TIME_ARGS } from './requested-time-check.js';
 import { TimeZoneSchema } from './tenant.js';
 import { normalizeSearchText } from './search-normalize.js';
 import { NO_CONTROL_OR_FORMAT_CHARS, singleLineText } from './street.js';
@@ -83,6 +85,8 @@ export const NextStepSchema = z.enum([
   'ask_street',
   // Ohne uebermittelte Nummer: nach einer Rufnummer fragen.
   'ask_phone',
+  // Tag oder Uhrzeit der Wunschzeit fehlt oder geht nicht: danach fragen.
+  'ask_time',
   // Die Bestellung waere als Kombi guenstiger: den Hinweis sagen und fragen, ob der Gast das Angebot nimmt.
   'offer_combo',
   'offer_alternative',
@@ -155,10 +159,10 @@ export const CheckMenuItemArgsSchema = z
 export type CheckMenuItemArgs = z.infer<typeof CheckMenuItemArgsSchema>;
 
 // Aus dem Entwurf der Rechnung abgeleitet: Positionen nur als IDs. Ohne Handsumme (die darf nur eine Person setzen,
-// ADR 0048), ohne Positionen einer Kombi (die ordnet der Server zu, ADR 0065) und ohne Wunschzeit (Vorbestellung gehoert
-// nicht zum ersten Gespraechsumfang). Das Ablegen eines Angebots (ADR 0070) braucht dazu den Namen und bei Lieferung die
-// volle Adresse; nie eine Summe oder eine Kennung des Servers. Die Rufnummer setzt der Server; nur wenn keine
-// uebermittelt ist, zaehlt die genannte (`contact_phone`).
+// ADR 0048), ohne Positionen einer Kombi (die ordnet der Server zu, ADR 0065) und ohne das Datum einer Wunschzeit (die
+// KI nennt nur Tag und Uhrzeit). Das Ablegen eines Angebots (ADR 0070) braucht dazu den Namen und bei Lieferung die volle
+// Adresse; nie eine Summe oder eine Kennung des Servers. Die Rufnummer setzt der Server; nur wenn keine uebermittelt
+// ist, zaehlt die genannte (`contact_phone`).
 const PERSON_ONLY = { manual_total_cents: true, combos: true, requested_time: true } as const;
 // Wahlen, Extras und Zutaten, die weg sollen, kommen als ID aus `check_menu_item` (Treffer oder Rueckfrage) bzw.
 // `ask_choice`. Einen Freitext gibt es nur einmal je Bestellung (`SpokenNoteSchema`), nie an der Position.
@@ -198,6 +202,7 @@ const VOICE_FIELDS = {
   note: SpokenNoteSchema.optional(),
   combos: z.array(WishedComboSchema).max(MAX_WISHED_COMBOS).readonly().optional(),
   combo_answer: ComboAnswerSchema.optional(),
+  ...REQUESTED_TIME_ARGS,
 };
 // `use_remembered_address`: Der Gast will wieder an die gemerkte Adresse beliefert werden. Die KI kennt sie nicht; der
 // Server schlaegt sie zur uebermittelten Nummer nach. Eine genannte Adresse geht vor.
@@ -704,8 +709,7 @@ export type OrderQuoteCheck = z.infer<typeof OrderQuoteCheckSchema>;
 
 // Ergebnis von `quote_order`, das ein Angebot ablegt (ADR 0070): die Rechnung mit Nummer des Angebots, den gewaehlten
 // Optionen je Position und der zugesagten Zeit in Minuten (`null`, wenn keine gepflegt ist). Sonst eine Ablehnung wie
-// bei der Rechnung, eine Rueckfrage nach Name oder Strasse (die KI hat sie nicht genannt) oder die Obergrenze je
-// Gespraech bzw. der abgeschlossene Geschaeftstag, die an einen Menschen uebergeben.
+// bei der Rechnung, eine Rueckfrage (`QUOTE_QUESTIONS`) oder die Uebergabe an einen Menschen (`QUOTE_HANDOVERS`).
 // Wahlen, Extras und weggelassene Zutaten einer Zeile mit dem Namen ihres eingefrorenen Stands, zum Vorlesen.
 export const SavedQuoteLineSchema = QuoteCheckLineSchema.extend({
   choice_names: z.array(Name).max(MAX_CHOICE_GROUPS).readonly(),
@@ -783,11 +787,7 @@ const ComboIndexSchema = z
   .max(MAX_WISHED_COMBOS - 1);
 const QUOTE_NOT_SAVED = [
   ...QUOTE_REJECTIONS,
-  z.object({ outcome: z.literal('name_missing'), next_step: z.literal('ask_name') }).strict(),
-  z.object({ outcome: z.literal('street_missing'), next_step: z.literal('ask_street') }).strict(),
-  // Eine Lieferung ohne uebermittelte und ohne brauchbare genannte Rufnummer. Die KI fragt hoechstens zweimal; danach
-  // geht die Bestellung ohne Nummer durch.
-  z.object({ outcome: z.literal('phone_missing'), next_step: z.literal('ask_phone') }).strict(),
+  ...QUOTE_QUESTIONS,
   // Statt des Angebots, hoechstens einmal je Gespraech: Als Kombi kosteten dieselben Gerichte `saving_cents` weniger.
   // Bestellen laesst sich daraus nichts; nach der Antwort des Gastes ruft die KI `quote_order` noch einmal auf.
   z
@@ -830,14 +830,13 @@ const OrderedCheckSchema = z
     next_step: z.literal('proceed'),
     order_type: OrderTypeSchema,
     quoted_minutes: PromisedMinutesSchema,
+    // Nur bei einer Vorbestellung, statt der Minuten: Datum und Uhrzeit des Restaurants.
+    requested_time: RequestedTimeSchema.optional(),
   })
   .strict();
 // Was ein Kanal nach dem Anlegen aus einem Angebot vorliest, gelesen aus der Bestellung selbst: dieselben Felder wie im
 // Ergebnis `ordered`, eine Definition.
-export const QuotedTermsSchema = OrderedCheckSchema.pick({
-  order_type: true,
-  quoted_minutes: true,
-});
+export const QuotedTermsSchema = OrderedCheckSchema.omit({ outcome: true, next_step: true });
 export type QuotedTerms = z.infer<typeof QuotedTermsSchema>;
 const RequoteCheckSchema = z
   .object({
@@ -867,6 +866,7 @@ const OrderNotCreatedSchema = z
 export const ORDER_REJECTION_REASONS = [
   ...CreateOrderErrorSchema.exclude(['total_changed', 'day_closed']).options,
   'quote_limit_reached',
+  'requested_time_too_soon',
 ] as const;
 export const OrderRejectionReasonSchema = z.enum(ORDER_REJECTION_REASONS);
 export type OrderRejectionReason = z.infer<typeof OrderRejectionReasonSchema>;
