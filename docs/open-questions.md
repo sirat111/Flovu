@@ -478,7 +478,7 @@ Skill `karte-erfassen`: Öffentliche Karten künftiger Kunden gehen an den KI-An
 **Wer:** Anwalt.
 
 ### Q121 · Zweite Nummer zum Durchstellen
-Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`, Sicherungen und fest im Notfall-Agenten bei Retell (USA); Vorlage 13 (noch nicht live) gibt sie zusätzlich je Anruf als Variable an Retell. Offen: Rolle von flovu, Frist nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-230, AP-239.
+Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`, Sicherungen und fest im Notfall-Agenten bei Retell (USA); je Anruf geht sie als Variable an Retell, sobald Vorlage 13 veröffentlicht ist (noch nirgends). Offen: Rolle von flovu, Frist nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-230, AP-239.
 **Wer:** Anwalt.
 
 ### Q125 · Dienstleister der Telefon-KI und kurze Rohaufnahme bei Retell

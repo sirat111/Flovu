@@ -1,14 +1,14 @@
 # AP-190 · Wackeliger Test des Packers reparieren
 
-- **Status:** in Arbeit (wartet auf Merge und Bestätigung)
-- **Angelegt:** 2026-11-27 · **Zuletzt geändert:** 2026-11-30
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-27 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-27
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.9495 — Notwendigkeit: der Test macht `pnpm check` auf Sirats Rechner rot, danach laufen die Datenbank-Tests nicht mehr; blockiert den Commit von AP-086
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-27 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-27 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -51,7 +51,7 @@
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen (beide Dateien: 19 grün)
 - [x] 4 · Prüfen — `/review` durch `code-reviewer` (ohne Vorwissen), Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (13117 Tests, 4881 Datenbank-Tests); kein Schreibweg, keine Personendaten berührt
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; nichts vorzuführen, Beleg ist die grüne Prüfkette
 
 ## Braucht von Sirat
 
@@ -61,4 +61,4 @@ Nichts.
 
 **Stand 2026-11-27 (committet 2026-11-27, #269):** Der Test hängt nicht, er ist langsam. Er startet den Packer als eigenen Prozess, und dessen Start kostet reine Rechenzeit: allein 1,7 Sekunden, unter künstlicher Volllast 47 Sekunden, bei immer richtigem Ergebnis. Mehr als die Hälfte davon entfiel auf das Datenbank-Paket, das der Packer über `ops-process.ts` mitlud, obwohl er keine Datenbank braucht. Jetzt liegen die Ausgabe-Hilfen in `apps/api/ops/ops-output.ts` ohne weitere Pakete; der Packer startet allein in 1,1 Sekunden. Die eigene Zeitgrenze des Tests (60 Sekunden) und das Beenden eines hängenden Packers kommen aus AP-188 auf `main`; beides ergänzt sich.
 
-**Geprüft:** `code-reviewer` ohne Blocker; `pnpm check:throwaway` grün, ein voller Lauf. **Nicht geprüft:** Warum der Test erst am 2026-11-27 so oft kippte, ist nicht belegt; mehrere volle Läufe hintereinander. **Hinweise der Prüfung:** Der Test zur Datenbank erkennt nur Importe mit einfachen Anführungszeichen im Ordner `ops`, kein nachträgliches Laden. **Stand:** committet 2026-11-27, im Pull Request 269 (offen); wartet auf Merge durch Sirat und auf Sirats Bestätigung.
+**Geprüft:** `code-reviewer` ohne Blocker; `pnpm check:throwaway` grün, ein voller Lauf. **Nicht geprüft:** Warum der Test erst am 2026-11-27 so oft kippte, ist nicht belegt; mehrere volle Läufe hintereinander. **Hinweise der Prüfung:** Der Test zur Datenbank erkennt nur Importe mit einfachen Anführungszeichen im Ordner `ops`, kein nachträgliches Laden. **Stand:** gemergt am 2026-11-30 (Flovu#269), in Produktion. Die Prüfkette lief am 2026-12-02 dreimal hintereinander grün.

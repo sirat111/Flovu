@@ -74,12 +74,12 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 - **Rabatt, Ausnahme, Storno:** erst „Das kann ich leider nicht zusagen.“, auf Nachdruck „Soll ich Sie mit dem Restaurant verbinden?“ (Studio P6). Dieselbe Frage nutzt AP-230 S8 bei Allergien; die Allergie-Sätze ändert V5.6 nicht (Q120).
 - **Was die KI mitgibt:** Grund aus fester Liste ohne `allergy`, genannte Rufnummer, die aufgenommene Bestellung in der Form von `quote_order` ohne Notizen. Ohne sie bliebe der Zettel vor dem ersten Angebot leer (E14).
 
-**Schritte, je ein Entwurfs-PR; alle Stufe hoch, Sirat mergt**
+**Schritte, je ein Entwurfs-PR, alle Stufe hoch.** Gemergt wird auf Sirats Ansage vom 2026-12-28 durch die Hauptsitzung, je Pull Request nach seinem Ja zu den Sätzen über seine Entscheidungen.
 
 | Nr. | Inhalt | Zuerst rot |
 |---|---|---|
 | 1 | Server, für heutige Anrufe ohne Wirkung: eigene Drossel für die Übergabe; eigene Meldung, wenn auch der zweite Versuch scheitert; erledigter Zettel → `has_callback_number = nein` | Verbrauchte Drossel der Prüfungen sperrt die Übergabe; zweiter Fehlschlag sieht aus wie der erste; erledigter Zettel verspricht Rückruf |
-| 2 | Vorlage Version 13 samt `transfer_number` in der Antwort vor dem Abheben (sie trägt nur, was die Vorlage benutzt, ADR 0067), Prüfliste und Prüfstand-Fällen: W6, W10, W11, G4, G5, G8, G18 neu; V10a, V10b, Z5 frei; C4, C10, C11 ohne „gilt bis“; C9 wartet auf AP-230 S8 | Je Regel ein absichtlich falscher Ablauf: Durchstellen ohne Zettel davor, Rückruf-Versprechen ohne Nummer, Rückweg in die Bestellung, „verbinden“ an falscher Stelle; Variable fehlt; Nummer nie in Log oder Meldung |
+| 2 | Vorlage Version 13 samt `transfer_number` in der Antwort vor dem Abheben, erst sobald beim Restaurant Vorlage 13 oder neuer veröffentlicht ist (sie trägt nur, was die Vorlage benutzt, ADR 0067; P3), Prüfliste und Prüfstand-Fällen: W6, W10, W11, G4, G5, G8, G18 neu; V10a, V10b, Z5 frei; C4, C10, C11 ohne „gilt bis“; C9 wartet auf AP-230 S8 | Je Regel ein absichtlich falscher Ablauf: Durchstellen ohne Zettel davor, Rückruf-Versprechen ohne Nummer, Rückweg in die Bestellung, „verbinden“ an falscher Stelle; Variable fehlt; Nummer nie in Log oder Meldung |
 | 3 | Vorführung an der Attrappe, Doku (ADR 0007, 0067, 0068, 0069, 0074, FA-01, FA-03, Studio, Skill `fluvo-voice`) | Der Gang durch den Ablauf kennt Durchstellen nicht |
 
 **Abnahmekriterien**
@@ -143,15 +143,15 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 - [x] 2 · Testen zuerst (V5.6, Schritt 1 · Server) — sechs Datenbank- und zwei Unit-Tests rot, weil Drossel, Meldung und Antwort fehlten
 - [x] 3 · Bauen (V5.6, Schritt 1) — grün, dazu die Nachbartests der Route
 - [x] 4 · Prüfen (V5.6, Schritt 1) — acht Prüfer ohne Vorwissen, kein Blocker. Bekannt und so gelassen: Startet der Server genau zwischen Erstversuch und Wiederholung neu, fehlt die zweite Meldung; die erste kommt
-- [x] 5 · Verifizieren (V5.6, Schritt 1) — Kurzprüfung und betroffene Tests hier grün, volle Kette auf GitHub grün ([Flovu#447](https://github.com/sirat111/Flovu/pull/447), Entwurf); voller Ende-zu-Ende-Lauf nicht gelaufen
-- [ ] 6 · Vorführen (V5.6, Schritt 1) — zusammen mit Schritt 3
+- [x] 5 · Verifizieren (V5.6, Schritt 1) — hier grün: Kurzprüfung, betroffene Tests (327 Dateien ohne, 16 mit Datenbank); volle Kette auf GitHub grün auf `bc0c08b9`, danach nur Doku
+- [ ] 6 · Vorführen (V5.6, Schritt 1) — zusammen mit Schritt 3. **Abkürzung:** Sirat hat am 2026-12-28 in der Hauptsitzung angesagt, vor der Vorführung zu mergen; sie bleibt offen und wird nachgeholt. Risiko: Was ihm dort missfällt, braucht einen eigenen Pull Request. Live geht dadurch nichts
 - [x] 2 · Testen zuerst (V5.6, Schritt 2 · Vorlage und Prüfstand) — rot: Vorlage, 74 von 75 neuen Prüfregel-Tests, Eingang (1 Unit-, 9 Datenbank-Tests), Prüfstand (19)
 - [x] 3 · Bauen (V5.6, Schritt 2) — Vorlage 13, vier neue Prüfregeln, `transfer_number` vor dem Abheben (bewusst hier statt in Schritt 1: ADR 0067 erlaubt nur Angaben, die die Vorlage nutzt), Prüfstand mit Zettel-Erwartung und neuem Fall Z9
 - [x] 4 · Prüfen (V5.6, Schritt 2) — acht Prüfer ohne Vorwissen, kein Blocker. Bekannt: Ein gescheiterter Zettel sieht im Prüfstand aus wie ein Zettel ohne Nummer, den Unterschied decken nur Unit-Tests und Prüfliste; fehlt die zweite Nummer, steht das nur im Log (Frage 10)
-- [ ] 5 · Verifizieren (V5.6, Schritt 2) — hier grün: Kurzprüfung, betroffene Tests (351 Dateien ohne, 21 mit Datenbank), Prüfstand im Trockenlauf; offen: volle Kette auf GitHub
+- [ ] 5 · Verifizieren (V5.6, Schritt 2) — volle Kette auf GitHub grün auf `2b44b352`. Danach nachgebessert, weil die zweite Nummer auch bei älterer Vorlage mitging (gegen P3): acht Tests zuerst rot, dann grün; acht Prüfer erneut, kein Blocker; betroffene Tests grün (370 Dateien ohne, 22 mit Datenbank). Offen: volle Kette auf dem neuen Stand
 - [ ] 6 · Vorführen (V5.6, Schritt 2) — zusammen mit Schritt 3
 - [x] 2 bis 4 (V5.6, Schritt 3 · Vorführung und Doku) — vier neue Gänge an der Attrappe; `transfer_number` im Log geschwärzt (Test zuerst rot); sechs Prüfer ohne Vorwissen, kein Blocker
-- [ ] 5 · Verifizieren (V5.6, Schritt 3) — hier grün auf dem Stand von `main`: Kurzprüfung, betroffene Tests (366 Dateien ohne, 21 mit Datenbank), Vorführung; offen: volle Kette auf GitHub
+- [ ] 5 · Verifizieren (V5.6, Schritt 3) — volle Kette und voller Ende-zu-Ende-Lauf auf GitHub grün auf `6bfd80dc`; offen: volle Kette nach dem Einmischen der Nachbesserung aus Schritt 2
 - [ ] 6 · Vorführen (V5.6) — Sirat sieht `pnpm demo:voice-agent:throwaway`
 
 ## Braucht von Sirat
@@ -170,6 +170,8 @@ Entschieden am 2026-12-14: [ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.
 | 8 | Ist die Bestellung zu einem Rückruf angelegt und niemand tippt „Erledigt“, sieht der Zettel unberührt aus; jemand könnte ein zweites Mal anrufen | Im Piloten beobachten. Nachbauen ließe sich „schon übernommen“ am Zettel; dafür müsste der Server die Übernahme kennen |
 | 9 | „Rückgängig“ wartet nur bei Bedienung mit der Tastatur; mit Vorleser am Tablet bleiben fünf Sekunden (Barrierefreiheit, WCAG 2.2.1) | Am echten Tablet mit TalkBack prüfen; reicht es nicht, einen Weg „wieder öffnen“ bauen (berührt ADR 0074 B4) |
 | 10 | Fehlt die zweite Nummer, hebt die KI nicht ab, der Notfall-Agent nimmt an. Das steht heute nur im Log, niemand wird benachrichtigt | Vor dem Live-Schalten eine Meldung bauen, zusammen mit der Pflege der Nummer (AP-239) |
+| 11 | `pnpm voice:publish-agent` veröffentlicht Bestell- und Notfall-Agent zusammen. Wer nach der Auslieferung nur eine neue zweite Nummer live schalten will, schaltet Vorlage 13 mit ein; eine Sperre wegen Q121, Q122 und Q125 gibt es nicht | Bis zur Klärung den Befehl bei echten Restaurants nicht ausführen; ob es einen Weg nur für den Notfall-Agenten braucht, entscheidet Sirat |
+| 12 | Nach der Auslieferung gehen geänderte Gerichtnamen nicht mehr von selbst live, auch nicht mit `data_only`, bis Vorlage 13 veröffentlicht ist; steht das länger als einen Tag aus, kommt täglich eine Meldung | So lassen: Preise und Verfügbarkeit kommen je Anruf vom Server, betroffen ist nur die Hörhilfe |
 
 **An den Anwalt:** Frist · muss die Auskunft die gewünschten Gerichte nennen · Grund „Allergie“ als Gesundheitsdatum · Anrufer, die nie bestellt haben · Einwilligung am Telefon ohne Audio · Vorlesen der Straße. Eine erste Einschätzung liegt im Business Brain („Rechtsfragen Telefon-KI“); was daraus am Zettel vor dem ersten echten Anruf zu ändern ist, wird eine eigene Scheibe.
 

@@ -48,10 +48,11 @@ export type VoiceInboundReading =
 
 // Die Variablen fuer den Bestell-Agenten, alles Texte: nur, was die Vorlage benutzt (Datensparsamkeit). `quote_id`
 // beginnt leer, damit nie eine Nummer aus einem frueheren Stand bestellt wird. `transfer_number` ist die zweite Nummer
-// des Restaurants (E.164) zum Durchstellen; sie gehoert nie in Log oder Meldung.
+// des Restaurants (E.164) zum Durchstellen; sie fehlt, solange die veroeffentlichte Vorlage nicht selbst durchstellt, und
+// gehoert nie in Log oder Meldung.
 export interface VoiceInboundVariables {
   readonly quote_id: '';
-  readonly transfer_number: string;
+  readonly transfer_number?: string;
 }
 
 // Jede Annahme nennt Agent und Version: die zuletzt gebuchte veroeffentlichte. Hat ein Agent keine

@@ -2,16 +2,16 @@
 
 ## Offen / blockiert
 
-- **Drei Entwürfe, in dieser Reihenfolge zusammenführen (nur Sirat):** [Flovu#447](https://github.com/sirat111/Flovu/pull/447) Server, [Flovu#449](https://github.com/sirat111/Flovu/pull/449) Vorlage 13, [Flovu#452](https://github.com/sirat111/Flovu/pull/452) Vorführung und Doku. Jeder enthält die Commits der vorigen. Alle Prüfer ohne Blocker; die volle Kette läuft nach dem Nachziehen von `main` neu, Stand am Pull Request.
-- **Wartet auf Sirat:** Vorführung, dann Zusammenführen.
+- **Drei Pull Requests, in dieser Reihenfolge; die Hauptsitzung führt sie auf Sirats Ansage zusammen:** [Flovu#447](https://github.com/sirat111/Flovu/pull/447) Server, [Flovu#449](https://github.com/sirat111/Flovu/pull/449) Vorlage 13, [Flovu#452](https://github.com/sirat111/Flovu/pull/452) Vorführung und Doku. Jeder enthält die Commits der vorigen. Alle Prüfer ohne Blocker; nach jedem Nachziehen läuft die volle Kette neu, Stand am Pull Request.
+- **Wartet auf Sirat:** die Vorführung; sie wird nach dem Zusammenführen nachgeholt.
 - **Live schalten wartet auf** Q121, Q122 und Q125 (Anwalt), auf die Auslieferung aller drei Images und einen Testanruf.
-- **Ungeprüft:** alles am echten Retell (Durchstellen über Twilio, angezeigte Nummer, Klingeldauer, Mailbox, Wiederholung nach 503, Wirkung von `cool_down`); der volle Ende-zu-Ende-Lauf.
+- **Ungeprüft:** alles am echten Retell (Durchstellen über Twilio, angezeigte Nummer, Klingeldauer, Mailbox, Wiederholung nach 503, Wirkung von `cool_down`).
 
 ## Nächster Schritt
 
 1. Sirat sieht `pnpm demo:voice-agent:throwaway`, Gänge 4 bis 8. Danach Phase 6 in AP-221 abhaken.
 2. Eigene Scheibe planen: Änderungen am Rückruf-Zettel vor dem ersten echten Anruf (AP-221, „An den Anwalt“).
-3. Frage 10 in AP-221: Meldung, wenn die zweite Nummer fehlt (mit AP-239).
+3. Vor dem Live-Schalten: Fragen 10 bis 12 in AP-221 (Meldung bei fehlender zweiter Nummer, mit AP-239; Veröffentlichen nur zusammen; Gerichtnamen warten auf Vorlage 13).
 4. AP-230 S8 baut auf Vorlage 13 auf, erst nach Flovu#449.
 
 ## Entscheidungen

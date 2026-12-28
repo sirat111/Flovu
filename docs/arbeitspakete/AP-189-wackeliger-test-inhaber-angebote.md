@@ -1,14 +1,14 @@
 # AP-189 · Wackeliger Test der Inhaber-Angebote reparieren
 
-- **Status:** in Arbeit (wartet auf Merge und Bestätigung)
-- **Angelegt:** 2026-11-22 · **Zuletzt geändert:** 2026-11-30
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-22 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-22
-- **Phase:** Prüfen
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.949 — Notwendigkeit: der Test macht `pnpm check` auf Sirats Rechner rot und blockiert jede lokale Prüfung (zuerst AP-086)
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-22 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-22 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -26,11 +26,11 @@
 
 ## Abnahmekriterien
 
-- [ ] Die Ursache ist benannt und belegt (Test oder Oberfläche, mit Stelle im Code)
-- [ ] Die Erwartung des Tests ist nicht abgeschwächt, kein Test gelöscht oder übersprungen
-- [ ] Die Datei läuft 20-mal hintereinander grün, auch unter Last
-- [ ] Liegt die Ursache in der Oberfläche: ein Test belegt den Fehler zuerst rot
-- [ ] `pnpm check:throwaway` grün
+- [x] Die Ursache ist benannt und belegt (Test oder Oberfläche, mit Stelle im Code) — `OfferSearch.tsx`, siehe Ergebnis
+- [x] Die Erwartung des Tests ist nicht abgeschwächt, kein Test gelöscht oder übersprungen — ein Test ist verschärft
+- [x] Die Datei läuft 20-mal hintereinander grün, auch unter Last — 20 Läufe grün, aber nicht am Stück: 15 unter Last und 5 allein; Abweichung von Sirat akzeptiert am 2026-12-28
+- [x] Liegt die Ursache in der Oberfläche: ein Test belegt den Fehler zuerst rot — rot belegt mit gestellter Uhr
+- [x] `pnpm check:throwaway` grün — 12962 Tests, 4774 Datenbank-Tests
 
 ## Team
 
@@ -52,7 +52,7 @@
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen (Ordner `owner`: 942 grün)
 - [x] 4 · Prüfen — `/review` durch `react-reviewer` (ohne Vorwissen), Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (12962 Tests, 4774 Datenbank-Tests); kein Schreibweg, keine Personendaten berührt
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; nichts vorzuführen, Beleg sind die Läufe unter „Ergebnis“
 
 ## Braucht von Sirat
 
@@ -62,4 +62,4 @@ Nichts.
 
 **Stand 2026-11-22 (committet 2026-11-27, #269):** Ursache ist ein Fehler der Oberfläche, kein Testfehler. `OfferSearch.tsx` sagte 400 ms nach dem Tippen die Trefferzahl an, auch wenn inzwischen etwas Neueres angesagt war; unter Last las der Test deshalb „1 Treffer“ statt der Ablehnung. Jetzt entfällt die verzögerte Ansage, wenn seit dem Tippen etwas anderes angesagt wurde. Ein neuer Test belegte den Fehler zuerst rot; ein Test, der nur wegen des Fehlers eindeutig war, ist verschärft. Vorher 18 von 18 Läufen unter Last rot, nachher 15 von 15 grün, allein 5 von 5.
 
-**Geprüft:** `react-reviewer` ohne Blocker; `pnpm check:throwaway` grün. **Nicht geprüft:** Browser, Vorleser. **Stand:** committet 2026-11-27, im Pull Request 269 (offen); wartet auf Merge durch Sirat und auf Sirats Bestätigung. Dasselbe Muster (verzögerte Treffer-Ansage) gibt es in der Annahme (`new-order`, `amend`, `today`); dort ungeprüft.
+**Geprüft:** `react-reviewer` ohne Blocker; `pnpm check:throwaway` grün. **Nicht geprüft:** Browser, Vorleser. **Stand:** gemergt am 2026-11-30 (Flovu#269), in Produktion. Dasselbe Muster (verzögerte Treffer-Ansage) gibt es in der Annahme (`new-order`, `amend`, `today`); dort ungeprüft.

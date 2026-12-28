@@ -299,7 +299,7 @@ Gilt ab `TEMPLATE_VERSION = 11` (AP-253); der Notfall-Agent ändert sich nicht. 
 - **Nach dem Ja** hört der Gast zuerst, wie es um seine Bestellung steht: unklar, schon aufgenommen oder nichts bestellt. Dann folgt derselbe Weg.
 - **Anbieten statt versprechen.** Der einzige freie Satz übers Verbinden ist die Frage „Soll ich Sie mit dem Restaurant verbinden?“. Ein Rabatt, eine Ausnahme oder ein Storno wird weiter erst abgelehnt.
 - **Was die KI mitgibt:** Grund aus fester Liste ohne `allergy`, eine genannte Rufnummer, das bisher Aufgenommene in der Form von `quote_order`. Keine Notiz: Ein freies Feld könnte Gesundheitsangaben tragen.
-- **Zweite Nummer** nur als `{{transfer_number}}` und nur als Ziel der beiden Durchstell-Knoten; der Server gibt sie je Anruf vor dem Abheben mit ([ADR 0067](0067-telefonweg-twilio-retell.md)).
+- **Zweite Nummer** nur als `{{transfer_number}}` und nur als Ziel der beiden Durchstell-Knoten; der Server gibt sie je Anruf vor dem Abheben mit, sobald beim Restaurant Vorlage 13 oder neuer veröffentlicht ist ([ADR 0067](0067-telefonweg-twilio-retell.md)).
 - **Neue Prüfregeln:** `handover_ticket_first`, `handover_callback_honest`, `handover_from_anywhere`, `handover_args_fixed`. Strenger: Jedes Ende spricht und keines ist von überall erreichbar (`way_out_honest`); „verbinden“ und „zurückrufen“ stehen nur in den festen Sätzen.
 - **Gegen eine Endlos-Übergabe:** Nach der Übergabe sperrt Retell die globale Bedingung drei Knoten lang (`cool_down`). Ob das so wirkt, zeigt erst ein echter Anruf.
 - **Allergie-Sätze** bleiben (Q120).

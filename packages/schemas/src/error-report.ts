@@ -155,6 +155,9 @@ export const CLIENT_ERROR_KINDS = [
   'client.sound_unavailable',
   // Das Tablet haelt den Bildschirm nicht an (kann es nicht oder lehnt ab, etwa bei schwachem Akku).
   'client.wake_lock_failed',
+  // Der Server nimmt das Lebenszeichen des Tablets trotz Verbindung nicht an. Haelt das an, gilt das Restaurant als
+  // nicht erreichbar, und die Telefon-KI gibt jeden Anruf weiter, obwohl jemand da ist.
+  'client.sign_of_life_failed',
 ] as const;
 
 export const ServerErrorKindSchema = z.enum(SERVER_ERROR_KINDS);
@@ -244,6 +247,7 @@ export const CLIENT_API_ROUTES = [
   '/api/delivery-zones/:id/archive',
   '/api/devices',
   '/api/devices/:id/revoke',
+  '/api/devices/sign-of-life',
   '/api/health',
   '/api/incomplete-orders/review',
   '/api/invitations/redeem',
