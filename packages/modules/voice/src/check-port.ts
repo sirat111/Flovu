@@ -187,7 +187,8 @@ export interface TenantCheckPortOptions {
 
 // Wie lange das Ablegen auf eine Sperre wartet, je Wartestelle: Anlegen der Zeile des Anrufs (wartet auch, wenn es sie
 // schon gibt und jemand sie gerade aendert), Sperren dieser Zeile (`for update`), Gespraech, Tagesabschluss, das
-// Ungueltigmachen in `order_quotes` (dort ggf. hinter dem Aufraeum-Takt) und der Verweis des Angebots auf `tenants`
+// Ungueltigmachen in `order_quotes` (dort ggf. hinter dem Aufraeum-Takt), Lesen des Lebenszeichens in `devices` (nur
+// hinter einer Sperre der ganzen Tabelle, etwa durch eine Migration) und der Verweis des Angebots auf `tenants`
 // (hinter einer Aenderung von Zeiten oder Stammdaten). Bis zu fuenf belegte Stellen bleiben unter der harten Frist des
 // Funktionsaufrufs (2 s), damit die Uebergabe den Anrufer noch erreicht; danach uebergibt die Route bei Fristablauf.
 // Der Rueckruf-Zettel wartet an Anlegen und Sperren der Zeile des Anrufs, Gespraech, Rufnummern-Regel in `tenants` und
@@ -195,7 +196,8 @@ export interface TenantCheckPortOptions {
 const QUOTE_LOCK_TIMEOUT_MS = 350;
 
 // Wie lange das Anlegen auf eine Sperre wartet, je Wartestelle: Lesen der Testmarke in `tenants` (nur hinter einer Sperre
-// der ganzen Tabelle, etwa durch eine Migration), Anlegen und Sperren der Zeile des Anrufs, Gespraech, Tagesabschluss,
+// der ganzen Tabelle, etwa durch eine Migration), Anlegen und Sperren der Zeile des Anrufs, Lesen des Lebenszeichens in
+// `devices` (ebenso nur hinter einer Sperre der ganzen Tabelle), Gespraech, Tagesabschluss,
 // Zaehler der Bestellnummern (Anlegen und Hochzaehlen), Verweis der Bestellung auf `tenants` (hinter einer Aenderung von
 // Zeiten oder Stammdaten), Rufnummern-Regel in `tenants` (hinter dem Setzen der Ortsvorwahl) und Rueckruf-Zettel; bei
 // einer Lieferung dazu der Verweis auf ihre Zone und der Kundeneintrag (hinter einer Loeschung derselben Nummer). Nach

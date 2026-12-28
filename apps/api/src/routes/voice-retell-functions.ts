@@ -452,6 +452,7 @@ export async function receiveFunctionCall(
     void settled
       .then((late) => {
         if (late.kind === 'failed') noteFailure(inputs, request, callId, late.error, true);
+        else noteSilentTablet(inputs, request, progress.tenantId, late.answer, now);
       })
       .catch((error: unknown) => {
         request.log.error(
@@ -477,14 +478,23 @@ export async function receiveFunctionCall(
     if (pending === undefined) throw new Error('voice: 503 ohne wiederholte Funktion');
     return pending;
   }
-  if (progress.tenantId !== undefined && refusedForSilentTablet(first.answer))
-    void noteIntakePause(inputs, request, progress.tenantId, 'function_call', now);
+  noteSilentTablet(inputs, request, progress.tenantId, first.answer, now);
   await reply.code(200).send(first.answer);
   return reply;
 }
 
-function refusedForSilentTablet(answer: OrderCheckAnswer): boolean {
-  return answer.ok && answer.result.outcome === 'intake_unreachable';
+// Lehnte die Funktion ab, weil kein Annahme-Tablet erreichbar ist, kommt die Pause ins Protokoll, auch wenn die Antwort
+// erst nach der Frist fertig wurde. Laeuft neben der Antwort her und haelt sie nie auf.
+function noteSilentTablet(
+  inputs: VoiceInputs,
+  request: FastifyRequest,
+  tenantId: string | undefined,
+  answer: OrderCheckAnswer | RetryLater,
+  now: Date,
+): void {
+  if (tenantId === undefined || 'retry' in answer || !answer.ok) return;
+  if (answer.result.outcome !== 'intake_unreachable') return;
+  void noteIntakePause(inputs, request, tenantId, 'function_call', now);
 }
 
 // Signiert, aber unlesbar: gedrosselte Warnzeile mit eigenem Tor, nicht dem der Ereignisse.

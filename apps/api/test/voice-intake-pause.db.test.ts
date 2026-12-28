@@ -13,6 +13,7 @@ import {
   type DbClient,
   type OrderableItem,
 } from '@fluvo/db/testing';
+import { tenantCheckPort, type OrderCheckPort } from '@fluvo/module-voice';
 import type { ErrorReport } from '@fluvo/schemas';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -78,6 +79,7 @@ async function newShop(lastSeenAt: Date): Promise<Shop> {
 let recordings: Promise<unknown>[] = [];
 
 interface AppOptions {
+  readonly checkPortFor?: (tenantId: string) => OrderCheckPort;
   readonly inbound?: Partial<VoiceInboundOptions>;
   readonly record?: RecordPause;
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -104,6 +106,7 @@ function pauseApp(opts: AppOptions = {}): FastifyInstance {
         return recording;
       },
       sleep: opts.sleep ?? manualDeadline().sleep,
+      ...(opts.checkPortFor === undefined ? {} : { checkPortFor: opts.checkPortFor }),
     },
     ...(opts.lines === undefined ? {} : { log: collectingLog(opts.lines) }),
     ...(opts.reports === undefined
@@ -252,6 +255,41 @@ describe('a call that meets a silent intake tablet', () => {
       await recorded;
     });
     expect(await pausesOf(shop.tenantId)).toEqual([pause('inbound', SILENT)]);
+  });
+
+  it('is recorded also when the function was refused after the deadline', async () => {
+    const shop = await newShop(SILENT);
+    const deadline = manualDeadline();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let noted: () => void = () => undefined;
+    const recorded = new Promise<void>((resolve) => {
+      noted = resolve;
+    });
+    const checkPortFor = (tenantId: string): OrderCheckPort => {
+      const port = tenantCheckPort(tenantId);
+      return {
+        ...port,
+        saveQuote: async (...args) => {
+          deadline.expire();
+          await held;
+          return port.saveQuote(...args);
+        },
+      };
+    };
+    const record: RecordPause = async (...args) => {
+      await recordPauseOf(...args);
+      noted();
+    };
+    await withApp({ checkPortFor, record, sleep: deadline.sleep }, async (app) => {
+      expect(await quote(app, shop)).toMatchObject({ next_step: 'hand_to_human' });
+      expect(recordings).toEqual([]);
+      release();
+      await recorded;
+    });
+    expect(await pausesOf(shop.tenantId)).toEqual([pause('function_call', SILENT)]);
   });
 
   it('is recorded for its own restaurant only', async () => {
