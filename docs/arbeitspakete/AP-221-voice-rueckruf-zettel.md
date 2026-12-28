@@ -14,9 +14,9 @@
 
 > Als Mitarbeiter will ich sehen, wenn die KI nicht weiterkommt, damit ich zurückrufen kann.
 
-Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zettel anlegen, er steht am Tablet unter „Zurückrufen“, lässt sich dort in eine neue Eingabe übernehmen oder erledigen und löscht sich nach seiner Frist. Im Inhaber-Bereich steht er in der Datenauskunft und wird mit „Alles löschen“ mitgelöscht. Die Retell-Vorlage ruft es noch nicht auf; das baut V5.6.
+Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zettel anlegen, er steht am Tablet unter „Zurückrufen“, lässt sich dort in eine neue Eingabe übernehmen oder erledigen und löscht sich nach seiner Frist. Im Inhaber-Bereich steht er in der Datenauskunft und wird mit „Alles löschen“ mitgelöscht. Seit V5.6 ruft die Vorlage (Version 13) es auf und stellt danach durch; live ist sie nicht.
 
-**Vorführung** (nur bei Code): `pnpm serve:callbacks:throwaway` startet die App mit drei offenen und einem erledigten Rückruf (erfundene Daten).
+**Vorführung** (nur bei Code): `pnpm serve:callbacks:throwaway` startet die App mit drei offenen und einem erledigten Rückruf (erfundene Daten). `pnpm demo:voice-agent:throwaway` spielt die Übergabe an der Attrappe durch, Gänge 4 bis 8.
 
 ## Einordnung
 
@@ -36,7 +36,7 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 | V5.5b | Routen für Annahme und Inhaber: Zettel lesen, erledigen | gebaut | — |
 | V5.5c | Anzeige in der Annahme | gebaut, vorgeführt 2026-12-14 | — |
 | V5.5d | Texte im Inhaber-Bereich: 503 beim Löschen, Hinweis auf die Bestellnummer, Zettel in Auskunft, Datei und Löschblatt | gebaut, vorgeführt 2026-12-14 | — |
-| V5.6 | Übergabe an einen Menschen in der Retell-Vorlage: Zettel, Satz, Durchstellen (Plan unten) | im Bau | Live schalten: siehe „Bauen und live schalten“ |
+| V5.6 | Übergabe an einen Menschen in der Retell-Vorlage: Zettel, Satz, Durchstellen (Plan unten) | gebaut, drei Entwürfe; Vorführung offen | Live schalten: siehe „Bauen und live schalten“ |
 | V5.7 | Frage „Soll ich mir … merken?“ in der Vorlage | wartet | Wortlaut vom Anwalt (Q10) |
 
 **Anzeige (V5.5c):** Der Entwurf liegt im Prototyp, `annahme-uebersicht/index.html?state=rueckruf` (eigener Pull Request). Abschnitt „Zurückrufen“ zwischen Jetzt-Leiste und Bestellungen, Einzelheiten im Seitenblatt, „Erledigt“ mit fünf Sekunden „Rückgängig“. Über den Entwurf hinaus: ein Hinweis, wenn die Liste nicht abrufbar ist; eine Meldung nach der Übernahme, was nicht mitkam; ein zweites Übernehmen führt zur selben Eingabe. Wer vor Ablauf von „Rückgängig“ die Ansicht wechselt, den nächsten Zettel öffnet oder die App schließt, hat sich entschieden: „Erledigt“ geht dann sofort hinaus.
@@ -150,7 +150,9 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 - [x] 4 · Prüfen (V5.6, Schritt 2) — acht Prüfer ohne Vorwissen, kein Blocker. Bekannt: Ein gescheiterter Zettel sieht im Prüfstand aus wie ein Zettel ohne Nummer, den Unterschied decken nur Unit-Tests und Prüfliste; fehlt die zweite Nummer, steht das nur im Log (Frage 10)
 - [ ] 5 · Verifizieren (V5.6, Schritt 2) — volle Kette auf GitHub grün auf `2b44b352`. Danach nachgebessert, weil die zweite Nummer auch bei älterer Vorlage mitging (gegen P3): acht Tests zuerst rot, dann grün; acht Prüfer erneut, kein Blocker; betroffene Tests grün (370 Dateien ohne, 22 mit Datenbank). Offen: volle Kette auf dem neuen Stand
 - [ ] 6 · Vorführen (V5.6, Schritt 2) — zusammen mit Schritt 3
-- [ ] 2 bis 6 (V5.6), Schritt 3 · Vorführung und Doku
+- [x] 2 bis 4 (V5.6, Schritt 3 · Vorführung und Doku) — vier neue Gänge an der Attrappe; `transfer_number` im Log geschwärzt (Test zuerst rot); sechs Prüfer ohne Vorwissen, kein Blocker
+- [ ] 5 · Verifizieren (V5.6, Schritt 3) — volle Kette und voller Ende-zu-Ende-Lauf auf GitHub grün auf `6bfd80dc`; offen: volle Kette nach dem Einmischen der Nachbesserung aus Schritt 2
+- [ ] 6 · Vorführen (V5.6) — Sirat sieht `pnpm demo:voice-agent:throwaway`
 
 ## Braucht von Sirat
 

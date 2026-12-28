@@ -138,6 +138,8 @@ export const REDACTED_FIELDS = [
   'to_number',
   'user_number',
   'agent_number',
+  // Die zweite Nummer des Restaurants; sie kann ein privates Handy sein.
+  'transfer_number',
   'transcript',
   'transcript_object',
   'transcript_with_tool_calls',
@@ -289,6 +291,7 @@ const REDACTED_ENDINGS = [
   'fromnumber',
   'tonumber',
   'usernumber',
+  'transfernumber',
   // Namen und Empfaenger
   ...PERSON_NAME_OWNERS.map((owner) => `${owner}name`),
   'recipient',

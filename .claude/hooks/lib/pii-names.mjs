@@ -25,6 +25,7 @@ export const PII_NAMES = [
   'from_number',
   'to_number',
   'user_number',
+  'transfer_number',
   'customer_name',
   'contact_name',
   'first_name',

@@ -1,9 +1,9 @@
 # FA-03: KI übergibt an einen Menschen (Eskalation)
 
 - **Status:** Entwurf — der Normalablauf hängt an **Q4 / Risikotest AP-001**
-- **Stand:** 2026-12-14
+- **Stand:** 2026-12-28
 
-> **Entschieden für die Telefon-KI (Studio E6, E14, E22; [ADR 0074](../../decisions/0074-rueckruf-zettel-im-kern.md), Sirat 2026-12-14):** Beide Varianten zusammen, Zettel zuerst: Die KI legt **vor** dem Durchstellen einen Rückruf-Zettel an, höchstens einen je Gespräch; danach stellt sie durch. Nimmt niemand ab, bleibt der Zettel. Weiterer Grund: Vorbestellung zu weit voraus. Wo die Varianten unten abweichen, gilt der ADR. Offen bleibt die zweite Nummer (Q4).
+> **Entschieden für die Telefon-KI (Studio E6, E14, E22; [ADR 0074](../../decisions/0074-rueckruf-zettel-im-kern.md), Sirat 2026-12-14):** Beide Varianten zusammen, Zettel zuerst: Die KI legt **vor** dem Durchstellen einen Rückruf-Zettel an, höchstens einen je Gespräch; danach stellt sie durch. Nimmt niemand ab, bleibt der Zettel. Weiterer Grund: Vorbestellung zu weit voraus. Wo die Varianten unten abweichen, gilt der ADR. Gebaut in der Vorlage 13 ([ADR 0068](../../decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md), Nachtrag), noch nicht live. Offen bleibt die rechtliche Seite der zweiten Nummer (Q121).
 
 > **Abhängigkeit:** Der **Normalablauf ist offen** und hängt an **Q4 / AP-001**. Die KI ist rangegangen, **weil niemand abgenommen hat** ([FEST 10], Overflow) — eine Weiterleitung zurück ins Restaurant läuft deshalb oft ins Leere. Solange Q4 nicht mit dem Piloten geklärt ist, sind unten **zwei Varianten** beschrieben — (A) Rückruf-Ticket und (B) direkte Weiterleitung —, beide mit benanntem Ende; nach der Klärung ist zu wählen bzw. zu kombinieren. Der Einstieg hängt zusätzlich an **Q1 / AP-001** (Rufnummer im Rückruf-Ticket, FA-02). Löschfrist eines Rückruf-Tickets: **Q10** (Anwalt) und K5.
 
@@ -31,7 +31,7 @@
 8. **Ausnahme vom Liefergebiet** — will ein Anrufer an eine Adresse **außerhalb des Liefergebiets** beliefert werden (FA-01, Ausnahme 7a), sagt die KI das **nicht selbst** zu, sondern verbindet an die Annahme; **die Annahme entscheidet** ([ENTSCHIEDEN Sirat 2026-09-22]).
 9. **Adresse nicht auflösbar** — der Geocoder findet die Adresse nach dem zweiten Anlauf nicht, kein bekannter Lieferort (FA-01 7b / FA-24) ([ENTSCHIEDEN Sirat 2026-09-23]).
 10. **Großbestellung über der Schwelle** — Sofort-Bestellung über der Artikelanzahl-Schwelle; ist niemand erreichbar, steht sie als „Rückruf nötig", **kein Bon bis ein Mensch bestätigt** (FA-01 9b) ([ENTSCHIEDEN Sirat 2026-09-23]).
-11. **Technischer Fehler** — Anlegen scheitert nach der Bestätigung; ehrliche Absage, **kein Rückruf-Versprechen** (FA-01 13a) ([ENTSCHIEDEN Sirat 2026-09-23]).
+11. **Technischer Fehler** — Anlegen scheitert nach der Bestätigung; ehrliche Auskunft; einen Rückruf verspricht die KI nur mit offenem Zettel samt Rückrufnummer (FA-01 13a) ([ENTSCHIEDEN Sirat 2026-09-23, Rückruf 2026-12-28]).
 12. **Sprache** — Anrufer spricht weder Deutsch noch Englisch, nach dem zweiten Missverständnis (FA-01 2b) ([ENTSCHIEDEN Sirat 2026-09-23]).
 13. **Allergen-/Gesundheitsfrage, die die KI nicht aus der Karte beantworten darf** ([ENTSCHIEDEN Sirat 2026-10-06]): Allergen-Fragen beantwortet die KI **aus der Karte** (FA-12/FA-01) und eskaliert dafür **nicht**. Sie **verbindet an einen Menschen**, wenn (a) zum Artikel **keine Allergene hinterlegt** sind oder (b) der Anrufer nach **Spuren/Kreuzkontakt** fragt bzw. eine **„schwere Allergie"** nennt. Die KI sagt dabei **keine** Spurenfreiheit zu und **erfragt nie selbst** Gesundheitsdaten. Haftung → Q17 (Anwalt). **Gebauter Stand (2026-12-26):** Die KI nennt noch keine Allergene, auch keine hinterlegten. Auf die Frage, was in einem Gericht ist, sagt sie „Dazu habe ich leider keine Angabe“, zu Spuren „Spuren kann ich leider nicht ausschließen“ (`packages/modules/voice/src/providers/retell/template/texts.ts`). Dafür verbindet sie auch nicht an einen Menschen.
 
@@ -80,7 +80,7 @@
 | Normalweg im MVP „vermutlich Rückruf-Ticket" | `[VORSCHLAG]` / [OFFEN] Q4 | open-questions Q4 |
 | Ziel der direkten Weiterleitung je Tenant konfigurierbar (`escalate_to_human`) | [OFFEN] | Briefing §8 |
 | Rückruf-Ticket enthält Rufnummer nur, wenn übermittelt | [OFFEN] Q1 | open-questions Q1 / AP-001 |
-| Rückruf-Ticket ist Klasse (a); gelöscht 7 Tage nach „erledigt“, spätestens 30 Tage nach Anlage | [ENTSCHIEDEN Sirat 2026-12-14], Anwalt bestätigt (Q10) | Briefing §5.2/§6; open-questions Q10 |
+| Rückruf-Ticket ist Klasse (a); gelöscht 7 Tage nach „erledigt“, spätestens 30 Tage nach Anlage | [ENTSCHIEDEN Sirat 2026-12-14], Bestätigung des Anwalts steht aus (Q10) | Briefing §5.2/§6; open-questions Q10 |
 | Allergen-/Gesundheitsfrage: aus der Karte beantworten (keine Eskalation); ohne hinterlegte Allergene oder bei Spuren/schwerer Allergie an einen Menschen, keine Spurenfreiheit zusagen; Haftung Q17 | [ENTSCHIEDEN Sirat 2026-10-06] | FA-12/FA-01; open-questions Q17 |
 
 ## Testszenarien

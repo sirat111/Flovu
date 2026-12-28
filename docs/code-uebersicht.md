@@ -130,8 +130,9 @@ Gestrichelt: geplant oder nicht angeschlossen.
 - *Telefon-Modul:* beantwortet **Funktionsaufrufe** der KI über den Kern mit Satz und nächstem Schritt; `quote_order` legt das Angebot ab, `create_order` daraus die Bestellung (Annahme „· KI"); Rufnummer und Name bekommt die KI nie. Das **Anruf-Protokoll** (`voice_calls`) hält jeden Anruf, `register-agent.ts` ordnet Agent und Restaurant zu. Retell-Eigenes liegt hinter `VoiceProvider` und `VoiceAgentAdmin`.
 - *KI-Annahme:* abgenommen wird nur bei „an“ **und** geöffnet.
 - *Vor dem Abheben* (`inbound-decision.ts`): KI aus, zu, Tag abgeschlossen oder zu viele Anrufe → **Notfall-Agent**, der mit festem Satz an die **Durchstellnummer** durchstellt, auch wenn unser Server schweigt; sonst **Bestell-Agent**, in veröffentlichter Fassung.
+- *Übergabe* (gebaut, nicht live): Kommt die KI nicht weiter, **Rückruf-Zettel**, dann Durchstellen; Rückruf-Zusage nur mit Nummer.
 - *Einrichtung und Abgleich* ([ADR 0068](decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md)): `agent-spec.ts` baut je Restaurant den **Steckbrief** mit **Fingerabdruck**; daraus und aus der festen **Vorlage** entsteht die Retell-Einrichtung, die vor jedem Senden eine **Prüfliste** besteht. Ein geänderter Kartenname markiert den **Abgleich-Stand** (`voice_agent_syncs`), eine neue Durchstellnummer den des Notfall-Agenten; je Agent schreibt ein **Takt** den **Entwurf** zu Retell, mit **Gegenprobe**, live per Befehl oder selbst; die vorige Fassung lässt sich zurückholen. Scheitern meldet flovu.
-- *Regeln:* Regel 2 (nie ein anderes Modul); Regel 5 (Preise und Zone nur aus dem Kern); Regel 8; Regel 9 (zu Retell nur Namen); Regel 10 (Anbieter austauschbar).
+- *Regeln:* 2, 5, 8, 9 (zu Retell nur Namen), 10.
 
 ### `apps/backup` — die Sicherung
 
