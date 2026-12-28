@@ -5,8 +5,9 @@ import {
   installClientErrorReporter,
   type ClientErrorReporter,
 } from './error-report/client-error-report';
-import { fakeLiveApi } from './live/live.test-support';
+import { fakeLiveApi, liveState } from './live/live.test-support';
 import { goTo, renderLiveShell, settle } from './live/shell-live.test-support';
+import { LIVE_POLL_MS, LIVE_UNKNOWN_AFTER_MS } from './live/use-shell-live';
 import { SIGN_OF_LIFE_MS } from './live/use-sign-of-life';
 import { resetSheetHistoryState } from './new-order/use-sheet-history';
 
@@ -81,6 +82,31 @@ describe('Takt des Lebenszeichens', () => {
     expect(live.signs()).toBe(0);
     await setConnection('online');
     expect(live.signs()).toBe(1);
+  });
+
+  // Der Server ist erreichbar, aber das Tablet bekommt keine Bestellungen mehr: Es klingelt nichts, also ist die Annahme
+  // nicht besetzt.
+  it('schweigt, solange der Stand der Bestellungen nicht abrufbar ist', async () => {
+    const { live } = await renderLiveShell();
+    live.set({ status: 'error' });
+    await settle(LIVE_POLL_MS + LIVE_UNKNOWN_AFTER_MS + LIVE_POLL_MS);
+    const before = live.signs();
+    await settle(10 * 60_000);
+    expect(live.signs()).toBe(before);
+    expect(unheard()).toHaveLength(0);
+
+    live.set(liveState());
+    await settle(LIVE_POLL_MS);
+    expect(live.signs()).toBe(before + 1);
+  });
+
+  it('meldet sich bei einem kurzen Aussetzer des Stands weiter', async () => {
+    const { live } = await renderLiveShell();
+    await settle(SIGN_OF_LIFE_MS - 2 * LIVE_POLL_MS);
+    const before = live.signs();
+    live.set({ status: 'timeout' });
+    await settle(3 * LIVE_POLL_MS);
+    expect(live.signs()).toBe(before + 1);
   });
 
   it('hört mit dem Verlassen der Hülle auf', async () => {

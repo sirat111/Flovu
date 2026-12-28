@@ -9,9 +9,9 @@ import { reportClientError } from '../error-report/client-error-report';
 import type { LiveSetup } from './live-setup';
 
 // Lebenszeichen des Annahme-Tablets (ADR 0013): Solange die Annahme angemeldet und sichtbar offen steht, sagt das Gerät
-// dem Server alle 30 s, dass hier jemand Bestellungen sehen kann. Bei verborgenem Tab, gesperrtem Bildschirm und ohne
-// Verbindung schweigt es, denn dann sieht sie niemand. Zählt das Zeichen dieses Geräts nicht (kein Annahme-Tablet),
-// hört es auf.
+// dem Server alle 30 s, dass hier jemand Bestellungen sehen kann. Bei verborgenem Tab, gesperrtem Bildschirm, ohne
+// Verbindung und solange der Stand der Bestellungen nicht abrufbar ist, schweigt es, denn dann sieht sie niemand. Zählt
+// das Zeichen dieses Geräts nicht (kein Annahme-Tablet), hört es auf; ein gesperrtes Gerät hat keine Anmeldung mehr.
 
 export const SIGN_OF_LIFE_MS = BACKGROUND_POLL_MS;
 
@@ -19,12 +19,14 @@ const ROUTE = '/api/devices/sign-of-life';
 
 export interface SignOfLifeOptions {
   readonly offline: boolean;
+  // Der Stand der Bestellungen ist nicht abrufbar: Es klingelt nichts.
+  readonly blind: boolean;
   readonly onSessionExpired: () => void;
 }
 
 export function useSignOfLife(
   live: LiveSetup | undefined,
-  { offline, onSessionExpired }: SignOfLifeOptions,
+  { offline, blind, onSessionExpired }: SignOfLifeOptions,
 ): void {
   const [counts, setCounts] = useState(true);
   const send = useMemo(
@@ -42,6 +44,7 @@ export function useSignOfLife(
     onValue: useCallback((value: boolean) => setCounts(value), []),
     onSessionExpired,
     offline,
+    paused: blind,
     intervalMs: SIGN_OF_LIFE_MS,
     unknownAfterFailingMs: BACKGROUND_UNKNOWN_AFTER_MS,
   });

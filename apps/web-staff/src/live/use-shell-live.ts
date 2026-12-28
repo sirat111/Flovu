@@ -111,7 +111,7 @@ export function useShellLive(
   const tone = live?.tone;
   const sound = useSound(tone);
   useWakeLock(live?.wakeLock);
-  useSignOfLife(live, { offline, onSessionExpired });
+  useSignOfLife(live, { offline, blind: staleSince !== null, onSessionExpired });
 
   const connected = !offline && !signals.expired;
   const valid = connected && signals.answered && staleSince === null;
