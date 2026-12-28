@@ -262,6 +262,7 @@ const POTS = [
   'cloudPrntDeviceThrottle',
   'cloudPrntConfirmDeviceThrottle',
   'clientErrorThrottle',
+  'signOfLifeThrottle',
   'voiceIpThrottle',
   'voiceTenantThrottle',
 ] as const satisfies readonly (keyof BuildAppOptions)[];
@@ -345,6 +346,7 @@ const EXPECTED: readonly string[] = [
   'POST /api/delivery-zones/:id/archive | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | delivery_zones',
   'POST /api/devices | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | -',
   'POST /api/devices/:id/revoke | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | -',
+  'POST /api/devices/sign-of-life | 401 | Sitzung > signOfLifeThrottle | std | -',
   'POST /api/incomplete-orders/review | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | orders',
   'POST /api/invitations | 401 | operatorKeyThrottle | std | -',
   'POST /api/invitations/redeem | frei | signInIpThrottle > throttle | std | -',
@@ -462,6 +464,7 @@ const EXPECTED_SIZES: readonly string[] = [
   'reprintThrottle | 60 | 600 | 6000 | 60',
   'searchThrottle | 30 | 300 | 6000 | 60',
   'signInIpThrottle | 120 | - | - | 60',
+  'signOfLifeThrottle | 20 | 200 | 6000 | 60',
   'streetSearchThrottle | 60 | 600 | 6000 | 60',
   'throttle | 60 | - | 6000 | 60',
   'voiceIpThrottle | 60000 | - | - | 60',
