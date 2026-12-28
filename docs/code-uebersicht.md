@@ -63,9 +63,9 @@ Gestrichelt: geplant oder nicht angeschlossen.
 - *Wofür:* Einziger Weg zu den Daten: prüft jede Anfrage, nimmt Restaurant und Rolle aus der Sitzung.
 - *Was drin ist:* Start (`pnpm serve`) mit **Startprüfung**, Sicherheits-Header, **Drosseln**, Verteiler, **Takte**.
 - *Routen:* Bestellungen samt Ausfall-Lesestand; Einrichtungs-Link; Kundensuche zur Übernahme; hinter der **Inhaber-Sperre** Pflege, Tageszahlen, Löschfristen; `ai-intake.ts` liest und schaltet die **KI-Annahme**. `cloudprnt.ts` ist der **Abhol-Weg** des Druckers; dazu **Nachdruck**-Wunsch und Tablet-Fehler.
-- *Telefon-Eingang* (`routes/voice-retell*.ts`): Türen für **Anruf-Ereignisse** und **Funktionsaufrufe** von Retell, nur von der **Erlaubnisliste** mit **Signatur**; der **Agent** bestimmt das Restaurant. Ohne Schlüssel und Absenderliste zu. Die Tür **vor dem Abheben** (`voice-retell-inbound.ts`) antwortet binnen einer Sekunde, sonst leer; eine **Flut-Bremse** lässt höchstens 5 Anrufe zugleich zur KI.
+- *Telefon-Eingang* (`routes/voice-retell*.ts`): Türen für **Anruf-Ereignisse** und **Funktionsaufrufe** Retells, nur von der **Erlaubnisliste** mit **Signatur**; der **Agent** bestimmt das Restaurant. Ohne Schlüssel und Absenderliste zu. Die Tür **vor dem Abheben** (`voice-retell-inbound.ts`) antwortet binnen einer Sekunde, sonst leer; eine **Flut-Bremse** lässt höchstens 5 Anrufe zugleich zur KI.
 - *Meldeweg* (`error-report/`, [ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)): Fehler von Server und Tablet gehen an einen **Meldepunkt**, hinaus nur feste Kennungen, gebündelt an den **Wächter**.
-- *Live-Meldung* (`live-lines.ts`, [ADR 0076](decisions/0076-live-meldung-sse-und-signal-aus-der-datenbank.md)): sagt dem Tablet „neu laden“.
+- *Live-Meldung* (`live-lines.ts`, [ADR 0076](decisions/0076-live-meldung-sse-und-signal-aus-der-datenbank.md)): sagt dem Tablet „neu laden“. Schweigt das Annahme-Tablet zwei Minuten (`sign-of-life.ts`), pausiert die KI.
 - *Server-Log* (`logger.ts`, `log-sanitize.ts`): schwärzt Personendaten, Freitext und Geheimnisse.
 - *Betreiber-Befehle* (`ops/`): Restaurant anlegen (`tenant:create`, `--test` setzt die **Testmarke**) oder aus CSV einrichten (`onboard`), Drucker registrieren, Zustellungen anstoßen, Löschregister nachspielen, Telefon-KI verwalten (`voice:…`), Straßen und Migrationen einspielen.
 - *Betreiber-Anmeldung* (`src/operator/`, [ADR 0071](decisions/0071-betreiber-zugang.md)): Der **Rechnername** trennt Betreiber- und Restaurant-App. Konten verwaltet nur `operator-account`.
@@ -168,7 +168,7 @@ Bewusst offen: Drosseln je Prozess (Q52), keine TSE (Q2), Rechtsfragen (Q10).
 
 ## 6. Was fehlt
 
-Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzhalter:** „KI und Annahmestopp" kann nur An/Aus; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Verlaufseintrag, Probe am echten Drucker. **Angebote:** Angebotspreis in der Annahme. **Telefon:** Rückruf-Zettel und „Adresse merken?“ (nur Server), gemerkte Adresse, Sperre bei stummem Tablet, Sperrliste, echter Notfall-Agent bei Retell (in Produktion Eingang aus), Seite für die Durchstellnummer; Löschfrist fürs Anruf-Protokoll; Extras und abgewählte Zutaten beim Prüfen. **Betreiber-Bereich:** Konto-Befehl im Paket, Kundenliste, Vertrag, Rechnungsdaten-Seite. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
+Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzhalter:** „KI und Annahmestopp" kann nur An/Aus; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Verlaufseintrag, Probe am echten Drucker. **Angebote:** Angebotspreis in der Annahme. **Telefon:** Rückruf-Zettel und „Adresse merken?“ (nur Server), gemerkte Adresse, Sperrliste, echter Notfall-Agent bei Retell (in Produktion Eingang aus), Seite für die Durchstellnummer; Löschfrist fürs Anruf-Protokoll; Extras und abgewählte Zutaten beim Prüfen. **Betreiber-Bereich:** Konto-Befehl im Paket, Kundenliste, Vertrag, Rechnungsdaten-Seite. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
 
 ---
 
