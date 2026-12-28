@@ -143,9 +143,13 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 - [x] 2 · Testen zuerst (V5.6, Schritt 1 · Server) — sechs Datenbank- und zwei Unit-Tests rot, weil Drossel, Meldung und Antwort fehlten
 - [x] 3 · Bauen (V5.6, Schritt 1) — grün, dazu die Nachbartests der Route
 - [x] 4 · Prüfen (V5.6, Schritt 1) — acht Prüfer ohne Vorwissen, kein Blocker. Bekannt und so gelassen: Startet der Server genau zwischen Erstversuch und Wiederholung neu, fehlt die zweite Meldung; die erste kommt
-- [ ] 5 · Verifizieren (V5.6, Schritt 1) — hier grün: Kurzprüfung, betroffene Tests (327 Dateien ohne, 16 mit Datenbank); offen: volle Kette auf GitHub
+- [x] 5 · Verifizieren (V5.6, Schritt 1) — Kurzprüfung und betroffene Tests hier grün, volle Kette auf GitHub grün ([Flovu#447](https://github.com/sirat111/Flovu/pull/447), Entwurf); voller Ende-zu-Ende-Lauf nicht gelaufen
 - [ ] 6 · Vorführen (V5.6, Schritt 1) — zusammen mit Schritt 3
-- [ ] 2 bis 6 (V5.6), Schritt 2 · Vorlage und Prüfstand
+- [x] 2 · Testen zuerst (V5.6, Schritt 2 · Vorlage und Prüfstand) — rot: Vorlage, 74 von 75 neuen Prüfregel-Tests, Eingang (1 Unit-, 9 Datenbank-Tests), Prüfstand (19)
+- [x] 3 · Bauen (V5.6, Schritt 2) — Vorlage 13, vier neue Prüfregeln, `transfer_number` vor dem Abheben (bewusst hier statt in Schritt 1: ADR 0067 erlaubt nur Angaben, die die Vorlage nutzt), Prüfstand mit Zettel-Erwartung und neuem Fall Z9
+- [x] 4 · Prüfen (V5.6, Schritt 2) — acht Prüfer ohne Vorwissen, kein Blocker. Bekannt: Ein gescheiterter Zettel sieht im Prüfstand aus wie ein Zettel ohne Nummer, den Unterschied decken nur Unit-Tests und Prüfliste; fehlt die zweite Nummer, steht das nur im Log (Frage 10)
+- [ ] 5 · Verifizieren (V5.6, Schritt 2) — hier grün: Kurzprüfung, betroffene Tests (351 Dateien ohne, 21 mit Datenbank), Prüfstand im Trockenlauf; offen: volle Kette auf GitHub
+- [ ] 6 · Vorführen (V5.6, Schritt 2) — zusammen mit Schritt 3
 - [ ] 2 bis 6 (V5.6), Schritt 3 · Vorführung und Doku
 
 ## Braucht von Sirat
@@ -163,6 +167,7 @@ Entschieden am 2026-12-14: [ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.
 | 7 | Womit wird im Laden zurückgerufen? Am Tablet ohne Telefonfunktion bewirkt ein Tipp auf die Nummer nichts | Beim Piloten fragen. Der Entwurf zeigt die Nummer deshalb groß zum Abtippen |
 | 8 | Ist die Bestellung zu einem Rückruf angelegt und niemand tippt „Erledigt“, sieht der Zettel unberührt aus; jemand könnte ein zweites Mal anrufen | Im Piloten beobachten. Nachbauen ließe sich „schon übernommen“ am Zettel; dafür müsste der Server die Übernahme kennen |
 | 9 | „Rückgängig“ wartet nur bei Bedienung mit der Tastatur; mit Vorleser am Tablet bleiben fünf Sekunden (Barrierefreiheit, WCAG 2.2.1) | Am echten Tablet mit TalkBack prüfen; reicht es nicht, einen Weg „wieder öffnen“ bauen (berührt ADR 0074 B4) |
+| 10 | Fehlt die zweite Nummer, hebt die KI nicht ab, der Notfall-Agent nimmt an. Das steht heute nur im Log, niemand wird benachrichtigt | Vor dem Live-Schalten eine Meldung bauen, zusammen mit der Pflege der Nummer (AP-239) |
 
 **An den Anwalt:** Frist · muss die Auskunft die gewünschten Gerichte nennen · Grund „Allergie“ als Gesundheitsdatum · Anrufer, die nie bestellt haben · Einwilligung am Telefon ohne Audio · Vorlesen der Straße. Eine erste Einschätzung liegt im Business Brain („Rechtsfragen Telefon-KI“); was daraus am Zettel vor dem ersten echten Anruf zu ändern ist, wird eine eigene Scheibe.
 
