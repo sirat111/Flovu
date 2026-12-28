@@ -51,7 +51,7 @@ const RULE_LABELS: Readonly<Record<RetellSetupRule, string>> = {
   function_timeout: 'Frist und Wiederholung je Funktion',
   guardrails: 'Schutzregeln an',
   webhook: 'nur das Ereignis „Anruf beendet“ an eine feste Adresse',
-  transfer_number_scope: 'Durchstell-Nummer nur im Durchstell-Knoten',
+  transfer_number_scope: 'Durchstell-Nummer nur im Durchstell-Knoten und nur vom Server',
   boosted_keywords: 'Hörhilfe-Wörter in der Grenze, ohne Platzhalter',
   menu_names: 'Namen der Karte nur im Aufnahme-Knoten, ohne geschweifte Klammern',
   language: 'Deutsch',
@@ -66,17 +66,21 @@ const RULE_LABELS: Readonly<Record<RetellSetupRule, string>> = {
   order_after_yes: 'Bestellung erst nach dem Ja auf die Zusammenfassung',
   order_summary_after_quote: 'Zusammenfassung nur direkt nach einem gelungenen Angebot',
   order_read_in_full: 'große Bestellung in Teilen vollständig vorgelesen',
-  way_out_honest:
-    'Wer einen Menschen will, sich beschwert oder nach seinem Essen fragt, hört ehrlich, dass nichts bestellt ist',
+  way_out_honest: 'Kein Ende legt stumm auf, und keines nimmt den Gast mitten aus dem Gespräch',
   desired_time_refused: 'Wunschzeit mit festem Satz abgelehnt, solange es sie nicht gibt',
   order_args_fixed: 'Bestellung nur mit der festen Nummer des Angebots',
-  order_outcome_honest: 'nach dem Anlegen nur freigegebene Sätze, dann Ende',
+  order_outcome_honest: 'nach dem Anlegen nur freigegebene Sätze, dann Ende oder Übergabe',
   order_sentences_after_order: 'Sätze nach dem Anlegen nur hinter dem Anlegen',
   quote_variables_from_server: 'Nummer und Zusammenfassung des Angebots nur zusammen vom Server',
   order_variables_from_server: 'Ergebnis der Bestellung nur aus der Antwort des Servers',
   combo_hint_after_quote: 'Kombi-Hinweis nur direkt nach dem Server, wörtlich',
   combo_args_fixed: 'Kombi nur mit ihrer Kennung, Antwort auf den Hinweis fest eingesetzt',
   combo_answer_from_guest: 'Antwort auf den Kombi-Hinweis nur vom Gast, „ja“ oder „nein“',
+  handover_ticket_first: 'vor jedem Durchstellen erst der Rückruf-Zettel, danach nie zurück',
+  handover_callback_honest: 'Rückruf nur versprochen, wenn Zettel und Nummer da sind',
+  handover_from_anywhere: 'zu einem Menschen von jeder Stelle, und immer, wenn es nicht weitergeht',
+  handover_args_fixed:
+    'auf dem Zettel nur fester Grund, Nummer und Bestellung, keine Notiz, keine Allergie',
 };
 
 async function seedShopA(migrator: Migrator): Promise<string> {
