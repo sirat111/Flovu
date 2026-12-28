@@ -74,10 +74,11 @@ export interface ThrottleOptions {
   readonly clientErrorThrottle?: KeyedThrottleConfig;
   // Drossel des Lebenszeichens vom Annahme-Tablet, eigene Instanz. Ohne Angabe gilt der Standard unten.
   readonly signOfLifeThrottle?: KeyedThrottleConfig;
-  // Drosseln dieser Eingaenge: je Quell-IP fuer beide, je Anruf und Restaurant fuer die Funktionsaufrufe. Ohne Angabe
-  // gelten die Standards der Route.
+  // Drosseln dieser Eingaenge: je Quell-IP fuer beide, je Anruf und Restaurant fuer die Funktionsaufrufe, dort die
+  // Uebergabe an einen Menschen eigens. Ohne Angabe gelten die Standards der Route.
   readonly voiceIpThrottle?: IpThrottleConfig;
   readonly voiceTenantThrottle?: KeyedThrottleConfig;
+  readonly voiceEscalationThrottle?: KeyedThrottleConfig;
 }
 
 // Standard-Drossel (ein Serverprozess, ADR 0035): grosszuegig genug fuer legitime Anmeldefolgen am

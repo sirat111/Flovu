@@ -12,15 +12,16 @@ import { edgesOf, generated } from './retell-setup.js';
 // Die Vorlage nimmt die Bestellung bis zum Anlegen auf: Nach dem Ja auf die Zusammenfassung ruft ein Funktionsknoten
 // `create_order` mit der festen Nummer des Angebots. Seine Kanten stehen in fester Reihenfolge (Ausführungsstatus,
 // `ok == false`, schon bestellt, angelegt, neues Angebot, abgelehnt, Übergabe, Auffangkante auf `success`, sonst) und
-// führen je auf ein Ende mit einem festen Satz; nur das neue Angebot und die Ablehnung, nach der neu gerechnet wird,
-// gehen weiter. Die Hilfe kennt die Kennungen der Knoten und Kanten, an denen die Tests der Prüfliste genau eine Stelle
-// verderben; die gültige Form selbst baut die Vorlage.
+// führen je zu einem festen Satz: angelegt ins Ende, das neue Angebot und die Ablehnung weiter im Gespräch, alles andere
+// zum Rückruf-Zettel vor der Übergabe an einen Menschen (ADR 0074). Die Hilfe kennt die Kennungen der Knoten und Kanten,
+// an denen die Tests der Prüfliste genau eine Stelle verderben; die gültige Form selbst baut die Vorlage.
 
 export const CREATE_ORDER_TOOL_ID = 't_create_order';
 
 // Knoten der Vorlage.
 export const NODE = {
   take: 'take',
+  delivery: 'delivery',
   quote: 'quote',
   quoteCheck: 'quote_check',
   quoteRetry: 'quote_retry',
@@ -40,26 +41,38 @@ export const NODE = {
   part6: 'part_6',
   endCancel: 'end_cancel',
   endClosed: 'end_closed',
-  endHuman: 'end_human',
-  endExistingOrder: 'end_existing_order',
-  endComplaint: 'end_complaint',
-  endNotUnderstood: 'end_not_understood',
-  endNotCompleted: 'end_not_completed',
   order: 'order',
   endOrdered: 'end_ordered',
   requote: 'requote',
-  endUnclear: 'end_unclear',
-  endAlreadyOrdered: 'end_already_ordered',
+  // Rückruf-Zettel vor der Übergabe: von überall, und nach dem Anlegen je Ausgang mit eigenem Satz.
+  ticket: 'ticket',
+  ticketNotOrdered: 'ticket_not_ordered',
+  ticketOrdered: 'ticket_ordered',
+  ticketUnclear: 'ticket_unclear',
+  transferCallback: 'transfer_callback',
+  transferNoCallback: 'transfer_no_callback',
+  endTransferCallback: 'end_transfer_callback',
+  endTransferNoCallback: 'end_transfer_no_callback',
 } as const;
 
-// Die Knoten hinter dem Funktionsknoten, die nur nach dem Anlegen sprechen.
-const BEHIND_ORDER: ReadonlySet<string> = new Set([
+// Die Knoten, die den Rückruf-Zettel anlegen.
+export const TICKET_NODES = [
+  NODE.ticket,
+  NODE.ticketNotOrdered,
+  NODE.ticketOrdered,
+  NODE.ticketUnclear,
+] as const;
+export const HANDOVER_TOOL_ID = 't_escalate_to_human';
+
+// Der Funktionsknoten und die Knoten hinter ihm, die nur nach dem Anlegen sprechen.
+export const BEHIND_ORDER: ReadonlySet<string> = new Set([
   NODE.order,
   NODE.quoteRejected,
   NODE.endOrdered,
   NODE.requote,
-  NODE.endUnclear,
-  NODE.endAlreadyOrdered,
+  NODE.ticketNotOrdered,
+  NODE.ticketOrdered,
+  NODE.ticketUnclear,
 ]);
 
 // Kanten des Funktionsknotens in ihrer Reihenfolge; Retell prüft sie der Reihe nach, die erste zutreffende gewinnt.
@@ -144,6 +157,13 @@ export function toolNamed(setup: RetellSetup, name: string): RetellCustomTool {
   return tool;
 }
 
+// Ein eigener Zettel-Knoten in der Form der Vorlage, mit diesem Satz.
+export function ticketNodeWith(setup: RetellSetup, id: string, text: string): RetellNode {
+  const node = structuredClone(nodeById(setup.flow, NODE.ticketUnclear));
+  for (const edge of edgesOf(node)) edge.id = `${id}_${edge.id}`;
+  return { ...node, id, name: `Rückruf-Zettel (${id})`, instruction: fixed(text) };
+}
+
 export const orderNode = (setup: RetellSetup): RetellNode => nodeById(setup.flow, NODE.order);
 export const createOrderTool = (setup: RetellSetup): RetellCustomTool =>
   toolNamed(setup, 'create_order');
@@ -162,15 +182,15 @@ export function orderEdge(setup: RetellSetup, id: string): RetellEdge {
 export function orderEdges(): RetellEdge[] {
   const v = RETELL_ORDER_VARIABLES;
   return [
-    byValues(ORDER_EDGE.failure, [[v.status, 'failure']], NODE.endUnclear),
-    byValues(ORDER_EDGE.error, [[v.ok, 'false']], NODE.endUnclear),
+    byValues(ORDER_EDGE.failure, [[v.status, 'failure']], NODE.ticketUnclear),
+    byValues(ORDER_EDGE.error, [[v.ok, 'false']], NODE.ticketUnclear),
     byValues(
       ORDER_EDGE.alreadyOrdered,
       [
         [v.ok, 'true'],
         [v.outcome, 'already_ordered'],
       ],
-      NODE.endAlreadyOrdered,
+      NODE.ticketOrdered,
     ),
     byValues(
       ORDER_EDGE.proceed,
@@ -202,9 +222,9 @@ export function orderEdges(): RetellEdge[] {
         [v.ok, 'true'],
         [v.next, 'hand_to_human'],
       ],
-      NODE.endNotCompleted,
+      NODE.ticketNotOrdered,
     ),
-    byValues(ORDER_EDGE.success, [[v.status, 'success']], NODE.endUnclear),
+    byValues(ORDER_EDGE.success, [[v.status, 'success']], NODE.ticketUnclear),
   ];
 }
 
@@ -222,7 +242,7 @@ export function brokenOrder(mutate: (setup: RetellSetup) => void): RetellSetup {
 
 // Die Einrichtung der Vorlage ohne die Strecke des Anlegens: kein Funktionsknoten und kein Werkzeug `create_order`,
 // keine Sätze dahinter, und `quote_order` legt weder Nummer noch Zusammenfassung ab. Das Ja auf die Zusammenfassung
-// endet im ehrlichen Endsatz. Für die Regeln, die nur gelten, solange kein Knoten anlegt, und für die, die auch dann
+// führt zur Übergabe. Für die Regeln, die nur gelten, solange kein Knoten anlegt, und für die, die auch dann
 // gelten.
 export function withoutCreateOrder(): RetellSetup {
   const setup = withCreateOrder();
@@ -231,7 +251,7 @@ export function withoutCreateOrder(): RetellSetup {
   flow.tools = flow.tools.filter((t) => t.name !== 'create_order');
   const summary = nodeById(flow, NODE.summary);
   summary.edges = (summary.edges ?? []).map((edge) =>
-    edge.id === SUMMARY_YES_EDGE ? { ...edge, destination_node_id: NODE.endNotCompleted } : edge,
+    edge.id === SUMMARY_YES_EDGE ? { ...edge, destination_node_id: NODE.ticket } : edge,
   );
   const quote = toolNamed(setup, 'quote_order');
   quote.response_variables = Object.fromEntries(

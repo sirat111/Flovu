@@ -129,17 +129,8 @@ describe('the safety list both agents share', () => {
       'transfer_mode',
       (s) => {
         const transfer = s.flow.nodes.find((node) => node.type === 'transfer_call');
-        const option = { type: 'cold_transfer', cold_transfer_mode: 'sip_invite' };
-        if (transfer !== undefined) {
-          transfer.transfer_option = option;
-          return;
-        }
-        s.flow.nodes.push({
-          id: 'transfer_probe',
-          name: 'Durchstellen (Probe)',
-          type: 'transfer_call',
-          transfer_option: option,
-        });
+        if (transfer === undefined) throw new Error('Testaufbau: kein Durchstell-Knoten');
+        transfer.transfer_option = { type: 'cold_transfer', cold_transfer_mode: 'sip_invite' };
       },
     ],
     [

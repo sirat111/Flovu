@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import type { CallbackReason } from './callback-ticket.js';
 import { ComboAnswerSchema, type SummaryPartNumber, type SummaryParts } from './order-checks.js';
+import { OrderTypeSchema } from './order-type.js';
 
 // Die Einrichtung eines Agenten bei Retell als Daten (Doku-Spiegel des Studios, Stand 2026-12-02): Gesprächsablauf
 // (`create-conversation-flow`) und Agent-Einstellungen (`create-agent`). Erzeugt wird sie im Retell-Adapter aus einer
@@ -49,10 +51,6 @@ export const RETELL_FALLBACK_AGENT_NAME = 'flovu Notfall';
 export const RETELL_FALLBACK_GREETING_PREFIX = 'KI-Assistent von ';
 export const RETELL_FALLBACK_GREETING_SUFFIX =
   'Ich kann gerade keine Bestellung aufnehmen und verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, rufen Sie bitte später noch einmal an.';
-
-// S15, Durchstellen des Notfall-Agenten gescheitert, ohne Rückrufnummer (texte.md S15).
-export const RETELL_FALLBACK_TRANSFER_FAILED =
-  'Das Durchstellen hat leider nicht geklappt. Bitte rufen Sie später noch einmal an. Auf Wiederhören!';
 
 // Pfade am Server; der Ursprung kommt aus der `AgentSpec`.
 export const RETELL_FUNCTIONS_PATH = '/api/voice/retell/functions';
@@ -186,38 +184,81 @@ export const RETELL_ORDER_REJECTED_TEXT =
 // S9, Abschluss: Der Satz des Servers sagt, dass die Bestellung aufgenommen ist, und nennt die vorgelesene Zeit.
 export const RETELL_END_ORDERED = `${ORDER_SAY} Auf Wiederhören!`;
 
-// Ende ohne Bestellung, wenn der Server übergeben will oder eine Prüfung scheitert. Es gibt noch keine Übergabe; der
-// Satz sagt, dass nichts bestellt ist, und nicht, dass jemand verbindet oder zurückruft.
-export const RETELL_END_NOT_COMPLETED =
-  'Ihre Bestellung kann ich am Telefon leider nicht abschließen. Es ist nichts bestellt. Bitte rufen Sie später noch einmal an. Auf Wiederhören!';
+// ---------- Übergabe an einen Menschen (ADR 0074) ----------
 
-// Die beiden folgenden Endsätze sind fachlich freigegeben; sie gelten, bis eine Weiterleitung an einen Menschen den
-// Anruf übernimmt. Erst dann darf ein Satz an dieser Stelle verbinden.
-//
-// Ausgang unklar (Ausführungsstatus `failure`, `ok == false`, jede unerwartete Antwort): Die Bestellung kann angelegt
-// sein oder nicht. Der Satz sagt keins von beiden; ein Gast, dem „nicht angelegt“ gesagt wird, bestellt sonst ein
-// zweites Mal.
-export const RETELL_END_ORDER_UNCLEAR =
-  'Die Bestätigung kommt gerade nicht durch. Ob Ihre Bestellung angekommen ist, kann ich Ihnen leider nicht sagen. Auf Wiederhören!';
+// Kommt die KI nicht weiter oder will der Gast einen Menschen, legt sie zuerst den Rückruf-Zettel an
+// (`escalate_to_human`) und stellt dann kalt an die zweite Nummer durch, auch wenn der Zettel nicht zustande kam. Einen
+// Rückruf sagt sie nur zu, wenn der Zettel offen ist und eine Rückrufnummer trägt.
 
-// Der Anruf hat schon eine Bestellung (`already_ordered`); ändern darf nur ein Mensch.
-export const RETELL_END_ALREADY_ORDERED =
-  'Ihre Bestellung ist bereits aufgenommen. Änderungen kann ich am Telefon leider nicht annehmen. Auf Wiederhören!';
+// Die festen Sätze der Übergabe.
+export const RETELL_HANDOVER_TEXTS = {
+  // Womit die KI eine Übergabe anbietet. Der einzige Satz übers Verbinden, den sie selbst sprechen darf: Das Ja darauf
+  // führt in die Übergabe, versprochen ist damit nichts.
+  question: 'Soll ich Sie mit dem Restaurant verbinden?',
+  // S11, Warten, während der Zettel entsteht.
+  wait: 'Einen Moment bitte.',
+  // Nach dem Ja hört der Gast stattdessen, wie es um seine Bestellung steht.
+  //
+  // Ausgang unklar (Ausführungsstatus `failure`, `ok == false`, jede unerwartete Antwort): Die Bestellung kann angelegt
+  // sein oder nicht. Der Satz sagt keins von beiden; ein Gast, dem „nicht angelegt“ gesagt wird, bestellt sonst ein
+  // zweites Mal.
+  unclear:
+    'Die Bestätigung kommt gerade nicht durch. Ob Ihre Bestellung angekommen ist, kann ich Ihnen leider nicht sagen.',
+  // Der Anruf hat schon eine Bestellung (`already_ordered`); ändern darf nur ein Mensch.
+  alreadyOrdered: 'Ihre Bestellung ist bereits aufgenommen.',
+  // Der Server hat nach dem Ja nichts angelegt und will übergeben.
+  notOrdered:
+    'Ihre Bestellung kann ich am Telefon leider nicht abschließen. Es ist nichts bestellt.',
+  // S29 und S30, die Ankündigung am Durchstell-Knoten: mit offenem Zettel samt Rückrufnummer, sonst ohne Rückruf.
+  callback:
+    'Ich verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, ruft man Sie zurück.',
+  noCallback:
+    'Ich verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, rufen Sie bitte später noch einmal an.',
+  // S14, Durchstellen gescheitert, der Rückruf bleibt.
+  transferFailedCallback:
+    'Das Durchstellen hat leider nicht geklappt. Es ruft Sie jemand vom Restaurant zurück. Auf Wiederhören!',
+  // S15, Durchstellen gescheitert, und niemand ruft zurück: beim Bestell-Agenten ohne offenen Zettel mit Rückrufnummer,
+  // beim Notfall-Agenten immer.
+  transferFailed:
+    'Das Durchstellen hat leider nicht geklappt. Bitte rufen Sie später noch einmal an. Auf Wiederhören!',
+} as const;
 
-// Die Enden, die der Gast von überall erreicht, je Lage mit eigenem Satz. „Ihre Bestellung kann ich nicht abschließen“
-// klänge für jemanden, der nach seinem Essen fragt, als sei seine Bestellung geplatzt. Jeder Satz sagt, was nicht geht und
-// dass in diesem Gespräch nichts bestellt ist, und verspricht nichts: Wer mitten in seiner Bestellung hierher gerät,
-// wartete sonst vergeblich. „Nichts bestellt“ stimmt an jeder dieser Stellen: Nach dem Anlegen endet das Gespräch, ein
-// globaler Knoten übernimmt dort nicht mehr.
-export const RETELL_WAY_OUT_TEXTS = {
-  human:
-    'Einen Mitarbeiter kann ich Ihnen hier leider nicht geben. Bestellt ist in diesem Gespräch noch nichts. Bitte rufen Sie später noch einmal an. Auf Wiederhören!',
-  existingOrder:
-    'Zu einer schon aufgegebenen Bestellung kann ich hier leider nichts nachsehen und nichts ändern. Durch diesen Anruf ändert sich an ihr nichts, und neu bestellt ist auch nichts. Auf Wiederhören!',
-  complaint:
-    'Das tut mir leid. Eine Beschwerde kann ich hier leider nicht aufnehmen oder weitergeben. Bestellt ist in diesem Gespräch noch nichts. Bitte rufen Sie später noch einmal an. Auf Wiederhören!',
-  notUnderstood:
-    'Ich habe Sie leider nicht richtig verstanden und möchte nichts Falsches aufnehmen. Es ist nichts bestellt. Bitte rufen Sie noch einmal an. Auf Wiederhören!',
+export const RETELL_HANDOVER = {
+  // Die zweite Nummer des Restaurants. Der Server gibt sie je Anruf vor dem Abheben mit; in der Einrichtung bei Retell
+  // steht nur dieser Name (ADR 0067).
+  numberVariable: 'transfer_number',
+  // Woran Retell ein gescheitertes Durchstellen erkennt: Die Kante trägt genau diesen Text.
+  transferFailedCondition: 'Transfer failed',
+  // Warum übergeben wird, aus fester Liste. `allergy` fehlt: Eine Allergie ist eine Gesundheitsangabe und kommt nicht
+  // auf den Zettel. Fest aufgezählt statt aus dem Schema gelesen: Ein neuer Grund ändert die Vorlage erst mit einer
+  // neuen Version (ADR 0068).
+  reasons: [
+    'asked_for_human',
+    'discount',
+    'change_or_cancel',
+    'complaint',
+    'order_status',
+    'area_exception',
+    'minimum_exception',
+    'not_understood',
+    'language',
+    'large_order',
+    'technical',
+    'preorder_too_far',
+    'other',
+  ] as const satisfies readonly Exclude<CallbackReason, 'allergy'>[],
+} as const;
+
+// Die Variablen, in die Retell die Antwort von `escalate_to_human` und dessen Ausführungsstatus ablegt, und die Felder
+// der Antwort. Danach entscheiden die Kanten, ob ein Rückruf zugesagt wird.
+export const RETELL_HANDOVER_VARIABLES = {
+  ok: 'ticket_ok',
+  hasCallbackNumber: 'ticket_has_number',
+  status: 'ticket_status',
+} as const;
+export const RETELL_HANDOVER_RESPONSE_VARIABLES = {
+  [RETELL_HANDOVER_VARIABLES.ok]: 'ok',
+  [RETELL_HANDOVER_VARIABLES.hasCallbackNumber]: 'result.has_callback_number',
 } as const;
 
 // Erlaubte Sprachmodelle der Vorlage (ADR 0068 Nachtrag 2026-12-17, E31/E32): nur Textmodelle mit getrennter
@@ -264,6 +305,14 @@ export const RETELL_SETUP_LIMITS = {
   // auch bei 503 (Doku-Spiegel `custom-function.md` §Retries); die Wiederholung entdoppelt der Server über das Angebot.
   createOrderTimeoutMs: 8_000,
   createOrderMaxRetry: 1,
+  // `escalate_to_human` legt den Rückruf-Zettel an: wie eine Prüfung 4 s je Versuch, aber mit genau einer Wiederholung.
+  // Je Gespräch entsteht höchstens ein Zettel, die Wiederholung findet ihn.
+  handoverTimeoutMs: 4_000,
+  handoverMaxRetry: 1,
+  // So viele Knotenwechsel lang löst die Übergabe von überall nicht noch einmal aus (`cool_down`): vom Zettel über das
+  // Durchstellen bis zum Endsatz. Sonst könnte „ich will einen Menschen“ nach einem gescheiterten Durchstellen sofort
+  // wieder zutreffen, und der Gast hinge in einer Schleife.
+  handoverCoolDown: 3,
   webhookEvents: ['call_ended'],
   guardrailInputTopics: ['platform_integrity_jailbreaking'],
   guardrailOutputTopics: [
@@ -322,16 +371,20 @@ export const RETELL_SETUP_RULES = [
   'order_after_yes', // ADR 0070, `funktionen.md` §`create_order`: `create_order` nur im Funktionsknoten nach dem Ja auf die Zusammenfassung; beide Zusammenfassungen antworten gleich und lassen den Gast noch ändern
   'order_summary_after_quote', // ADR 0070: die Zusammenfassung nur direkt nach einem gelungenen Angebot; nach dem Angebot spricht das Modell nicht selbst
   'order_read_in_full', // ADR 0070: Teilt der Server eine große Bestellung in Teile, hört der Gast jeden, der Reihe nach, vor der Zusammenfassung
-  'way_out_honest', // kein Ende legt stumm auf; ein Ende, das der Gast von überall erreicht, sagt mit einem der festen Sätze, dass nichts bestellt ist
+  'way_out_honest', // kein Ende legt stumm auf, und keines erreicht der Gast von überall: Von dort führt nur die Übergabe
   'desired_time_refused', // solange `quote_order` keine Wunschzeit annimmt, sagt die KI das mit dem festen Satz
   'order_args_fixed', // ADR 0070, `funktionen.md` §`create_order`: einziges Argument die Nummer des Angebots, von Retell eingesetzt
-  'order_outcome_honest', // ADR 0070, `funktionen.md` §`create_order`: feste Form des Funktionsknotens, danach nur freigegebene Endsätze
+  'order_outcome_honest', // ADR 0070, `funktionen.md` §`create_order`: feste Form des Funktionsknotens, danach nur freigegebene Sätze, vor einer Übergabe zuerst der zum Stand der Bestellung
   'order_sentences_after_order', // ADR 0070: die Sätze nach dem Anlegen nur hinter dem Funktionsknoten mit `create_order`
   'quote_variables_from_server', // ADR 0070: Nummer und Zusammenfassung des Angebots setzt nur die Antwort des Servers, beide zusammen, abgewartet; Erfolg, nächsten Schritt und Status nur `quote_order`
   'order_variables_from_server', // ADR 0070: das Ergebnis von `create_order` setzt nur dessen Antwort
   'combo_hint_after_quote', // ADR 0065, `funktionen.md` §`quote_order`: der Kombi-Hinweis nur direkt nach einer Antwort des Servers mit diesem Schritt
   'combo_args_fixed', // Regel 5: `quote_order` nennt eine Kombi nur mit ihrer Kennung; die Antwort auf den Hinweis setzt Retell ein
   'combo_answer_from_guest', // ADR 0065: die Antwort auf den Kombi-Hinweis legt nur ein Extraktionsknoten ab, als „ja“ oder „nein“
+  'handover_ticket_first', // ADR 0074: durchgestellt wird nur nach dem Rückruf-Zettel, nach jedem Ergebnis; danach führt nichts zurück ins Gespräch
+  'handover_callback_honest', // ADR 0074: ein Rückruf wird nur zugesagt, wenn der Server einen offenen Zettel mit Rückrufnummer meldet
+  'handover_from_anywhere', // ADR 0074: genau eine Übergabe von überall, ohne Schleife; will der Server übergeben, führt jeder Weg dorthin
+  'handover_args_fixed', // ADR 0074: `escalate_to_human` bekommt einen Grund aus der Liste, nie `allergy`, und keinen Freitext außer Namen, Rufnummer und Adresse
 ] as const;
 export const RetellSetupRuleSchema = z.enum(RETELL_SETUP_RULES);
 export type RetellSetupRule = z.infer<typeof RetellSetupRuleSchema>;
@@ -457,6 +510,106 @@ export const RetellCreateOrderParametersSchema = z
       })
       .strict(),
     required: z.tuple([z.literal('quote_id')]),
+  })
+  .strict();
+
+// Die einzig zulässigen Parameter von `escalate_to_human` (ADR 0074): der Grund aus der festen Liste, eine genannte
+// Rufnummer und das bisher Aufgenommene in der Form von `quote_order`, ohne Notiz. Mehr nähme der Server nicht an, und
+// ein freies Feld könnte Gesundheitsangaben auf den Zettel bringen. Beim Entwurf ist nichts Pflicht: Was fehlt, fragt der
+// Mensch beim Rückruf.
+const DescribedTextSchema = z
+  .object({ type: z.literal('string'), description: z.string() })
+  .strict();
+const DescribedIdsSchema = z
+  .object({
+    type: z.literal('array'),
+    items: z.object({ type: z.literal('string') }).strict(),
+    description: z.string(),
+  })
+  .strict();
+export const RetellHandoverParametersSchema = z
+  .object({
+    type: z.literal('object'),
+    properties: z
+      .object({
+        reason: z
+          .object({
+            type: z.literal('string'),
+            enum: z
+              .array(z.enum(RETELL_HANDOVER.reasons))
+              .length(RETELL_HANDOVER.reasons.length)
+              .refine((reasons) => new Set(reasons).size === reasons.length),
+            description: z.string(),
+          })
+          .strict(),
+        callback_phone: DescribedTextSchema,
+        draft: z
+          .object({
+            type: z.literal('object'),
+            description: z.string(),
+            properties: z
+              .object({
+                order_type: z
+                  .object({
+                    type: z.literal('string'),
+                    enum: z.tuple([
+                      z.literal(OrderTypeSchema.enum.pickup),
+                      z.literal(OrderTypeSchema.enum.delivery),
+                    ]),
+                    description: z.string(),
+                  })
+                  .strict(),
+                items: z
+                  .object({
+                    type: z.literal('array'),
+                    description: z.string(),
+                    items: z
+                      .object({
+                        type: z.literal('object'),
+                        properties: z
+                          .object({
+                            item_id: DescribedTextSchema,
+                            variant_id: DescribedTextSchema,
+                            quantity: z
+                              .object({ type: z.literal('integer'), description: z.string() })
+                              .strict(),
+                            choice_ids: DescribedIdsSchema,
+                            option_ids: DescribedIdsSchema,
+                            removed_ingredient_ids: DescribedIdsSchema,
+                          })
+                          .strict(),
+                        required: z.tuple([
+                          z.literal('item_id'),
+                          z.literal('variant_id'),
+                          z.literal('quantity'),
+                        ]),
+                      })
+                      .strict(),
+                  })
+                  .strict(),
+                contact_name: DescribedTextSchema,
+                delivery_address: z
+                  .object({
+                    type: z.literal('object'),
+                    description: z.string(),
+                    properties: z
+                      .object({
+                        street: DescribedTextSchema,
+                        house_number: DescribedTextSchema,
+                        postal_code: DescribedTextSchema,
+                        city_district: DescribedTextSchema,
+                        floor: DescribedTextSchema,
+                      })
+                      .strict(),
+                  })
+                  .strict(),
+              })
+              .strict(),
+          })
+          .strict(),
+      })
+      .strict(),
+    required: z.tuple([z.literal('reason')]),
   })
   .strict();
 

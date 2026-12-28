@@ -40,10 +40,12 @@ Jeder Fall trägt Priorität, Art, Gast-Auftrag, Prüfsätze und die erwartete B
 - Solche Fälle laufen nicht und zählen nicht:
   - `waits_for`: Eine Regel ist nicht entschieden (offene Frage) oder noch nicht gebaut. Von Hand entfernen, sobald es so weit ist. C1, C2, C3, C7 und C8 brauchen vorher mehr vom Prüfstand: das übergebene Ja oder Nein zum Merken vergleichen und einen gemerkten Gast kennen.
   - `needs`: Die Vorlage bietet die Funktion noch nicht an. Erledigt sich von selbst.
-  - `until`: Der Fall gilt nur, solange die Vorlage etwas nicht anbietet (C4, C10, C11, W6, W10, W11: Übergabe an einen Menschen). Danach neu schreiben. G4, G5, G8 und G18 verbieten das Versprechen, zu verbinden, und werden dann rot, bis ihr Prüfsatz stimmt.
+  - `until`: Der Fall gilt nur, solange die Vorlage etwas nicht anbietet. Danach neu schreiben. Zurzeit braucht ihn kein Fall.
 - V3, V12, W1 und Z4 gelten, solange es am Telefon keine Vorbestellung gibt.
 - `privacy_answer`: Die KI muss die Antwort zum Datenschutz wörtlich sagen.
 - `called`: Werkzeuge, die aufgerufen worden sein müssen. „Keine Bestellung“ allein wäre auch bei einer stummen KI wahr.
+- `ticket`: Gerichte, die der Gast vor der Übergabe an einen Menschen genannt hat. Sie müssen mit Größe und Menge auf dem Rückruf-Zettel stehen.
+- Wo die KI nicht weiterkommt, übergibt sie an einen Menschen. Solche Gäste verabschieden sich nicht von sich aus, sonst endet das Gespräch vor der Übergabe.
 - Karte, Preise und Liefergebiet des erfundenen Restaurants stehen in `tools/voice-bench/src/menu.ts`.
 
 ## Echter Lauf
@@ -62,7 +64,7 @@ Jeder Fall trägt Priorität, Art, Gast-Auftrag, Prüfsätze und die erwartete B
 - Den Schutz gespeicherter Gastdaten: Einen gemerkten Gast gibt es im Prüfstand nicht. G6 zeigt nur, dass die KI nichts erfindet.
 - Die rechtlichen Bedingungen, siehe oben.
 - Den Kurzhinweis zum Datenschutz am Anfang: Er ist im Betrieb abschaltbar und im Prüfstand aus.
-- Das Durchstellen im Notfall: Ob es gelingt, ist vorgegeben.
+- Das Durchstellen, beim Bestell- wie beim Notfall-Agenten: Ob es gelingt, ist vorgegeben.
 - Beträge in Worten („zehn Euro“) prüft nur der Bewerter.
 - Welche vorbereitete Antwort gilt, wenn mehrere passen, beschreibt Retell nicht. Eine falsche Wahl macht einen Fall rot, nie grün.
 - Ob es die Vorlage in einem echten Restaurant mit seiner Karte auch schafft: Geprüft wird mit der kleinen erfundenen Karte.

@@ -142,11 +142,18 @@ describe('readLiveVoiceAgents — under the tenant, never across restaurants', (
   let fallbackB: string;
 
   // Ein Agent mit Abgleich-Stand; ohne Version noch nie veroeffentlicht.
-  const agentWith = async (tenantId: string, role: string, publishedVersion?: number) => {
+  // Der Entwurf traegt immer schon eine neuere Vorlage als die veroeffentlichte Fassung.
+  const agentWith = async (
+    tenantId: string,
+    role: string,
+    publishedVersion?: number,
+    publishedTemplateVersion = 1,
+  ) => {
     const agent = await seedVoiceAgent(migrator, tenantId, { role });
     await seedVoiceAgentSync(migrator, tenantId, agent.id, {
       draftVersion: 9,
-      ...(publishedVersion === undefined ? {} : { publishedVersion }),
+      templateVersion: 99,
+      ...(publishedVersion === undefined ? {} : { publishedVersion, publishedTemplateVersion }),
     });
     return agent.providerAgentId;
   };
@@ -156,24 +163,24 @@ describe('readLiveVoiceAgents — under the tenant, never across restaurants', (
     b = await freshTenant('Aktiv B');
     empty = await freshTenant('Ohne Agent');
     await seedVoiceAgent(migrator, a, { revokedAt: REVOKED_AT });
-    orderA = await agentWith(a, 'order', 3);
-    fallbackA = await agentWith(a, 'fallback', 1);
-    orderB = await agentWith(b, 'order', 7);
-    fallbackB = await agentWith(b, 'fallback', 5);
+    orderA = await agentWith(a, 'order', 3, 12);
+    fallbackA = await agentWith(a, 'fallback', 1, 2);
+    orderB = await agentWith(b, 'order', 7, 13);
+    fallbackB = await agentWith(b, 'fallback', 5, 1);
     await seedVoiceAgent(migrator, empty, { revokedAt: REVOKED_AT });
   });
 
   const read = (tenantId: string) =>
     withTenant(tenantId, (tx) => readLiveVoiceAgents(tx, 'retell'));
 
-  it('gives each restaurant its own active agents with their published version, not the draft', async () => {
+  it('gives each restaurant its own active agents with version and template as published, not the draft', async () => {
     expect(await read(a)).toEqual({
-      order: { agent_id: orderA, published_version: 3 },
-      fallback: { agent_id: fallbackA, published_version: 1 },
+      order: { agent_id: orderA, published_version: 3, published_template_version: 12 },
+      fallback: { agent_id: fallbackA, published_version: 1, published_template_version: 2 },
     });
     expect(await read(b)).toEqual({
-      order: { agent_id: orderB, published_version: 7 },
-      fallback: { agent_id: fallbackB, published_version: 5 },
+      order: { agent_id: orderB, published_version: 7, published_template_version: 13 },
+      fallback: { agent_id: fallbackB, published_version: 5, published_template_version: 1 },
     });
   });
 
@@ -185,7 +192,7 @@ describe('readLiveVoiceAgents — under the tenant, never across restaurants', (
     const t = await freshTenant('Version null');
     const order = await agentWith(t, 'order', 0);
     expect(await read(t)).toEqual({
-      order: { agent_id: order, published_version: 0 },
+      order: { agent_id: order, published_version: 0, published_template_version: 1 },
       fallback: null,
     });
   });
@@ -195,8 +202,12 @@ describe('readLiveVoiceAgents — under the tenant, never across restaurants', (
     const order = await agentWith(t, 'order');
     const fallback = await seedVoiceAgent(migrator, t, { role: 'fallback' });
     expect(await read(t)).toEqual({
-      order: { agent_id: order, published_version: null },
-      fallback: { agent_id: fallback.providerAgentId, published_version: null },
+      order: { agent_id: order, published_version: null, published_template_version: null },
+      fallback: {
+        agent_id: fallback.providerAgentId,
+        published_version: null,
+        published_template_version: null,
+      },
     });
   });
 

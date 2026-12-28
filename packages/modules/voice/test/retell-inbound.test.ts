@@ -95,12 +95,13 @@ describe('readRetellInboundCall', () => {
 });
 
 describe('retellInboundResponse', () => {
+  const RESTAURANT_SECOND_NUMBER = '+493023125077';
   const ACCEPT_ORDER: VoiceInboundDecision = {
     kind: 'accept_order',
     reason: 'open',
     agent_id: 'agent_unecht_bestellung',
     agent_version: 4,
-    variables: { quote_id: '' },
+    variables: { quote_id: '', transfer_number: RESTAURANT_SECOND_NUMBER },
   };
 
   it('accepting with the order agent names it with its version and passes the variables', () => {
@@ -109,10 +110,21 @@ describe('retellInboundResponse', () => {
       call_inbound: {
         override_agent_id: 'agent_unecht_bestellung',
         override_agent_version: 4,
-        dynamic_variables: { quote_id: '' },
+        dynamic_variables: { quote_id: '', transfer_number: RESTAURANT_SECOND_NUMBER },
       },
     });
     expect(raw).not.toContain('agent_override');
+  });
+
+  it('without a second number the answer has no such field, not an empty one', () => {
+    const raw = retellInboundResponse({ ...ACCEPT_ORDER, variables: { quote_id: '' } });
+    expect(JSON.parse(raw)).toEqual({
+      call_inbound: {
+        override_agent_id: 'agent_unecht_bestellung',
+        override_agent_version: 4,
+        dynamic_variables: { quote_id: '' },
+      },
+    });
   });
 
   it('every variable sent before the pickup is used by the template', () => {
