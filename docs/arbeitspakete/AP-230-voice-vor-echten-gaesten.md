@@ -5,7 +5,7 @@
 - **Herkunft:** Teilscheibe V4.6 aus [AP-210](AP-210-voice-angebot-anlegen.md), eigenes Paket, weil V4.5b dort noch läuft
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17
-- **Phase:** Prüfen (S6 Regel für die Großbestellung); S2–S5 und S7 liegen als Entwurfs-PRs; S8, S9 folgen
+- **Phase:** Verifizieren (S3–S7 als Entwurfs-PRs mit Ziel `main`; S2 ist gemergt); S8, S9 folgen
 - **Rang:** 2.99597 — Risiko: ohne diese Regeln sagt die KI Bestellungen zu, die der Laden nicht schafft oder nicht sieht; Pflicht vor echten Anrufen
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
@@ -114,7 +114,7 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 - [x] 2 · Testen zuerst — alle neuen Tests waren rot
 - [x] 3 · Bauen — grün, keine Hook-Blockade
 - [x] 4 · Prüfen — fünf Prüfer ohne Vorwissen, Blocker: keine
-- [ ] 5 · Verifizieren
+- [ ] 5 · Verifizieren — betroffene Tests über S3 bis S7 zusammen grün (18 810 ohne, 1 669 mit Datenbank); volle Kette auf GitHub: Stand am Pull Request
 - [ ] 6 · Vorführen und Sichern — zusammen mit S6, ohne die Regel ist nichts zu sehen
 
 **S6 Regel für die Großbestellung (2026-12-28):**
@@ -122,8 +122,8 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 - [x] 1 · Planen — Plan vom 2026-12-17 gilt, keine wesentliche Abweichung
 - [x] 2 · Testen zuerst — alle neuen Tests waren rot
 - [x] 3 · Bauen — grün, keine Hook-Blockade
-- [ ] 4 · Prüfen
-- [ ] 5 · Verifizieren
+- [x] 4 · Prüfen — acht Prüfer ohne Vorwissen, Blocker: keine
+- [ ] 5 · Verifizieren — betroffene Tests grün, Zahlen wie S5; volle Kette auf GitHub: Stand am Pull Request
 - [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-order:throwaway`, Abschnitt (y6)
 
 ## Braucht von Sirat
