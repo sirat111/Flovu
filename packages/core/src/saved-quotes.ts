@@ -29,7 +29,10 @@ import { createOrderUnderQuoteKey, findByIdempotencyKey, priceOrderDraft } from 
 import type { Clock, IdSource } from './deps.js';
 import { LOCK_TENANT_ID } from './closing-lock.js';
 import { readSpokenItemNames } from './spoken-item-names.js';
+import { businessDateFor } from './business-date.js';
+import { clockIn } from './order-time.js';
 import { rowCountOf, TENANT } from './sql-helpers.js';
+import { readTenantClock } from './tenant-clock.js';
 
 // Angebot mit Nummer (ADR 0070). Ablegen rechnet den Entwurf mit derselben Rechnung und demselben Urteil wie
 // `createOrder` (`priceOrderDraft`) und speichert ihn nur bei angenommenem Urteil, mit dem zahlbaren Betrag als Summe.
@@ -41,6 +44,8 @@ import { rowCountOf, TENANT } from './sql-helpers.js';
 // Gespraech hat hoechstens `MAX_QUOTES_PER_CONVERSATION` gueltige bzw. gespeicherte Angebote; das naechste wird
 // abgelehnt und macht wie jede Ablehnung die aelteren ungueltig. Abgelaufene loescht der Aufraeum-Takt
 // (`deleteExpiredOrderQuotes`); sie zaehlen danach nicht mehr, die Grenze gilt also je Gueltigkeitsfenster.
+
+const MS_PER_MINUTE = 60_000;
 
 type StoredQuoteRow = {
   draft: unknown;
@@ -151,7 +156,12 @@ export async function saveOrderQuote(
   await markConversationQuotesSuperseded(tx, conversationRef, now);
   if (!priced.ok) return priced;
 
-  const { verdict, promisedMinutes, combos } = priced;
+  const { verdict, requestedAt, combos } = priced;
+  if (requestedAt !== null && isTooSoon(requestedAt, priced.promisedMinutes, now)) {
+    return { ok: false, error: 'requested_time_too_soon' };
+  }
+  // Zu einer Wunschzeit ist die Uhrzeit zugesagt, keine Dauer (FA-01 3b).
+  const promisedMinutes = requestedAt === null ? priced.promisedMinutes : null;
   const quoteId = deps.newId();
   const expiresAt = new Date(now.getTime() + ORDER_QUOTE_VALIDITY_SECONDS * 1000);
   await tx.execute(sql`
@@ -205,6 +215,13 @@ export async function saveOrderQuote(
     };
   }
   return { ...totals, order_type: verdict.order_type, delivery_fee_cents: null };
+}
+
+// Frueher, als das Restaurant gewoehnlich fertig ist oder liefert, laesst sich nichts zusagen; ohne gepflegte Zeit gibt es
+// keine Grenze.
+function isTooSoon(requestedAt: Date, usualMinutes: number | null, now: Date): boolean {
+  if (usualMinutes === null) return false;
+  return requestedAt.getTime() < now.getTime() + usualMinutes * MS_PER_MINUTE;
 }
 
 // Reihenfolge nach ADR 0070 Punkt 3: bestehende Bestellung zum Schluessel → unbekannt → ungueltig gemacht → abgelaufen →
@@ -316,18 +333,31 @@ export async function readQuoteDraft(
   return draft.data;
 }
 
-// Was ein Kanal nach dem Anlegen aus einem Angebot vorliest: Bestellart und vorgelesene Zeit, aus der Bestellung selbst
-// gelesen, ohne Name, Adresse oder Rufnummer (ADR 0070 Punkt 3). `undefined`: keine Bestellung dieses Restaurants mit
-// dieser ID (RLS und Tenant-Filter). Schreibt nichts.
+// Was ein Kanal nach dem Anlegen aus einem Angebot vorliest: Bestellart und vorgelesene Zeit, bei einer Vorbestellung die
+// Wunschzeit nach der Uhr des Restaurants, aus der Bestellung selbst gelesen, ohne Name, Adresse oder Rufnummer
+// (ADR 0070 Punkt 3). `undefined`: keine Bestellung dieses Restaurants mit dieser ID (RLS und Tenant-Filter). Schreibt
+// nichts.
 export async function readQuotedTerms(tx: Tx, orderId: string): Promise<QuotedTerms | undefined> {
   const id = OrderIdSchema.safeParse(orderId);
   if (!id.success) return undefined;
-  const res = await tx.execute<{ order_type: unknown; quoted_minutes: unknown }>(sql`
-    select order_type, quoted_minutes from orders where tenant_id = ${TENANT} and id = ${id.data}
+  const res = await tx.execute<{
+    order_type: unknown;
+    quoted_minutes: unknown;
+    requested_time: Date | string | null;
+  }>(sql`
+    select order_type, quoted_minutes, requested_time from orders
+     where tenant_id = ${TENANT} and id = ${id.data}
   `);
   const row = res.rows[0];
   if (row === undefined) return undefined;
-  return QuotedTermsSchema.parse(row);
+  const { requested_time: requestedAt, ...terms } = row;
+  if (requestedAt === null) return QuotedTermsSchema.parse(terms);
+  const { timezone } = await readTenantClock(tx);
+  const at = new Date(requestedAt);
+  return QuotedTermsSchema.parse({
+    ...terms,
+    requested_time: { date: businessDateFor(at, timezone, '00:00'), time: clockIn(at, timezone) },
+  });
 }
 
 // Wie viele Angebote eines Gespraechs noch gelten: nicht ungueltig gemacht und nach der hereingereichten Uhr nicht

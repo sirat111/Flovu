@@ -52,7 +52,7 @@ function one(item: { itemId: string; variantId: string }, quantity = 1) {
 }
 
 async function both(
-  args: OrderQuoteDraft,
+  args: OrderQuoteDraft & { readonly requested_time?: undefined },
   now: Date = TUESDAY_NOON_BERLIN,
 ): Promise<{ readonly check: OrderQuoteCheck; readonly preview: OrderPreview }> {
   const check = await withTenant(f.tenantId, (tx) => checkOrderQuote(tx, args, { now }));

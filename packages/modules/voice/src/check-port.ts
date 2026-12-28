@@ -4,6 +4,7 @@ import {
   checkMenuItem,
   checkOpeningState,
   checkOrderQuote,
+  checkRequestedTime,
   createOrderFromQuote,
   findKnownCustomer,
   isIntakeDeviceReachable,
@@ -35,6 +36,8 @@ import {
   type OrderRejectionReason,
   type OrderType,
   type QuoteOrderArgs,
+  type RequestedTime,
+  type RequestedTimeCheck,
   type RememberCustomerConsent,
   type SavedOrderQuoteCheck,
   type SavedQuoteDraft,
@@ -189,8 +192,10 @@ export interface TenantCheckPortOptions {
 // schon gibt und jemand sie gerade aendert), Sperren dieser Zeile (`for update`), Gespraech, Tagesabschluss, das
 // Ungueltigmachen in `order_quotes` (dort ggf. hinter dem Aufraeum-Takt), Lesen des Lebenszeichens in `devices` (nur
 // hinter einer Sperre der ganzen Tabelle, etwa durch eine Migration) und der Verweis des Angebots auf `tenants`
-// (hinter einer Aenderung von Zeiten oder Stammdaten). Bis zu fuenf belegte Stellen bleiben unter der harten Frist des
-// Funktionsaufrufs (2 s), damit die Uebergabe den Anrufer noch erreicht; danach uebergibt die Route bei Fristablauf.
+// (hinter einer Aenderung von Zeiten oder Stammdaten). Nennt der Gast eine Wunschzeit, liest der Server dazu
+// Oeffnungszeiten und Schliesstage, ebenfalls nur hinter einer Sperre der ganzen Tabelle. Bis zu fuenf belegte Stellen
+// bleiben unter der harten Frist des Funktionsaufrufs (2 s), damit die Uebergabe den Anrufer noch erreicht; danach
+// uebergibt die Route bei Fristablauf.
 // Der Rueckruf-Zettel wartet an Anlegen und Sperren der Zeile des Anrufs, Gespraech, Rufnummern-Regel in `tenants` und
 // am Zettel selbst oder am Verweis auf seine Bestellung; zuletzt kommt sein Festschreiben (`allowCommitWait`).
 const QUOTE_LOCK_TIMEOUT_MS = 350;
@@ -358,8 +363,9 @@ async function supersedeQuotesOfCall(tx: Tx, call: LockedCall, now: Date): Promi
 // es keine Luecke, in der `create_order` ein altes Angebot noch anlegt, und kein zweiter Schritt macht ein gleichzeitig
 // abgelegtes neues mit ungueltig. Ein Wurf geht nach dem Festschreiben weiter an den Aufrufer.
 //
-// Ohne erreichbares Annahme-Tablet entsteht kein Angebot (ADR 0013). Die Frage danach liest nur und kommt nach dem
-// Ungueltigmachen: Auch dann gilt nicht mehr, was der Gast gerade geaendert hat.
+// Ohne erreichbares Annahme-Tablet entsteht kein Angebot (ADR 0013), ebenso wenig mit einer Wunschzeit, die fehlt oder
+// nicht geht. Beides liest nur und kommt nach dem Ungueltigmachen: Auch dann gilt nicht mehr, was der Gast gerade
+// geaendert hat.
 async function saveQuote(
   tenantId: string,
   provider: VoiceProviderName,
@@ -371,6 +377,7 @@ async function saveQuote(
     | { readonly quote: ConversationQuote; readonly addressed: Addressed }
     | typeof ADDRESS_MISSING
     | typeof INTAKE_UNREACHABLE
+    | Exclude<RequestedTimeAnswer, { readonly outcome: 'ok' }>
     | QuoteCallUnavailable;
   const result = await withUsableCall<Saved>(tenantId, provider, ctx.callId, async (tx, call) => {
     await supersedeQuotesOfCall(tx, call, ctx.now);
@@ -379,7 +386,9 @@ async function saveQuote(
       return await tx.transaction(async (sp) => {
         const addressed = await addressedOf(sp, args, ctx);
         if (addressed === undefined) return ADDRESS_MISSING;
-        const draft = draftOf(addressed, ctx.callerPhone);
+        const requested = await requestedTimeOf(sp, args, ctx);
+        if (requested !== undefined && requested.outcome !== 'ok') return requested;
+        const draft = draftOf(addressed, ctx.callerPhone, requested?.requested_time);
         const saved = await saveConversationQuote(
           sp,
           {
@@ -409,9 +418,13 @@ async function saveQuote(
   if (saved.error === 'quote_limit_reached' || saved.error === 'day_closed') {
     return { outcome: saved.error, next_step: 'hand_to_human' };
   }
-  // Mit den Positionen und Kombis, die abgelehnt wurden: Ohne die Kombi kann dieselbe Bestellung angenommen sein.
+  if (saved.error === 'requested_time_too_soon') {
+    return { outcome: 'time_too_soon', next_step: 'ask_time' };
+  }
+  // Mit den Positionen, Kombis und der Wunschzeit, die abgelehnt wurden: Ohne sie kann dieselbe Bestellung angenommen
+  // sein.
   const fine = await withTenant(tenantId, (tx) =>
-    checkOrderQuote(tx, { ...addressed.args, items: resolved.items }, ctx, resolved.combos),
+    checkOrderQuote(tx, { ...addressed.args, items: resolved.items }, ctx, resolved),
   );
   // Die Ortsteile zur Auswahl nennten die Postleitzahl der gemerkten Adresse, die der Anrufer nicht gesagt hat. Und passt
   // ihr Ortsteil zu keiner Zone mehr, genuegt die Frage nach der Adresse; dafuer braucht es keinen Menschen.
@@ -484,15 +497,37 @@ async function addressedOf(
   return { args: { ...args, delivery_address: address }, remembered: true };
 }
 
-// Der Entwurf des Angebots: Positionen, Name, Notiz und Adresse aus den Argumenten, die Rufnummer vom Server; nur ohne
-// uebermittelte zaehlt die genannte. Eine genannte Adresse ohne Strasse oder Hausnummer kommt hier
+type RequestedTimeAnswer =
+  RequestedTimeCheck | Extract<OpeningCheck, { readonly outcome: 'closed' }>;
+
+// Die Wunschzeit des Gastes; `undefined`: keine genannt. Ob die KI Vorbestellungen annimmt, waehrend geschlossen ist, ist
+// offen (Q15, Q83). Bis dahin gilt fuer sie dasselbe wie fuer eine Bestellung „sofort“: nur, solange geoeffnet ist.
+async function requestedTimeOf(
+  tx: Tx,
+  args: QuoteOrderArgs,
+  ctx: CheckCallContext,
+): Promise<RequestedTimeAnswer | undefined> {
+  const said = { day: args.requested_day, time: args.requested_time };
+  const requested = await checkRequestedTime(tx, said, ctx);
+  if (requested === undefined) return undefined;
+  const opening = await checkOpeningState(tx, ctx);
+  return opening.outcome === 'closed' ? opening : requested;
+}
+
+// Der Entwurf des Angebots: Positionen, Name, Notiz und Adresse aus den Argumenten, Rufnummer und Wunschzeit vom Server;
+// nur ohne uebermittelte Nummer zaehlt die genannte. Eine genannte Adresse ohne Strasse oder Hausnummer kommt hier
 // nicht an; der Handler fragt vorher nach. Gewuenschte Kombis stehen nicht darin, der Kern ordnet sie zu.
-function draftOf({ args, remembered }: Addressed, callerPhone: string | null): ConversationDraft {
+function draftOf(
+  { args, remembered }: Addressed,
+  callerPhone: string | null,
+  requestedTime: RequestedTime | undefined,
+): ConversationDraft {
   const phone = callerPhone ?? args.contact_phone;
   const contact = {
     ...(args.contact_name === undefined ? {} : { contact_name: args.contact_name }),
     ...(phone === undefined ? {} : { contact_phone: phone }),
     ...(args.note === undefined ? {} : { note: args.note }),
+    ...(requestedTime === undefined ? {} : { requested_time: requestedTime }),
   };
   if (args.order_type !== 'delivery') {
     return { order_type: args.order_type, items: args.items, ...contact };
@@ -718,19 +753,14 @@ async function requote(
   return check;
 }
 
-// Das Ergebnis einer angelegten Bestellung: Bestellart und vorgelesene Zeit, nie Nummer oder Kennung. Gelesen aus der
-// Bestellung selbst, damit eine Wiederholung nach dem Gespraechsende (die Angebote sind dann verworfen) dasselbe sagt;
-// nur diese beiden Felder, ohne Name, Adresse oder Positionen.
+// Das Ergebnis einer angelegten Bestellung: Bestellart und vorgelesene Zeit bzw. Wunschzeit, nie Nummer oder Kennung.
+// Gelesen aus der Bestellung selbst, damit eine Wiederholung nach dem Gespraechsende (die Angebote sind dann verworfen)
+// dasselbe sagt; nur diese Felder, ohne Name, Adresse oder Positionen.
 async function orderedCheckOf(
   tx: Tx,
   orderId: string,
 ): Promise<Extract<CreateOrderCheck, { readonly outcome: 'ordered' }>> {
   const terms = await readQuotedTerms(tx, orderId);
   if (terms === undefined) throw new Error('create_order: angelegte Bestellung nicht lesbar');
-  return {
-    outcome: 'ordered',
-    next_step: 'proceed',
-    order_type: terms.order_type,
-    quoted_minutes: terms.quoted_minutes,
-  };
+  return { outcome: 'ordered', next_step: 'proceed', ...terms };
 }

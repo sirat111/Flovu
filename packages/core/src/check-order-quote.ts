@@ -19,15 +19,19 @@ import { readSpokenItemNames } from './spoken-item-names.js';
 import { readTenantClock } from './tenant-clock.js';
 
 // Angebot rechnen: dieselbe Rechnung und dasselbe Urteil wie die Vorschau (`previewOrder`) mit dem Akteur `voice`.
-// `combos`: die Kombis, die der Server den Positionen in `args` zugeordnet hat; was `args` selbst wuenscht, zaehlt hier
-// nicht. Nur als einziger Aufruf einer eigenen Transaktion verwenden, wie `previewOrder`.
+// `resolved`: die Kombis und die Wunschzeit, die der Server aus `args` bestimmt hat; was `args` selbst dazu sagt, zaehlt
+// hier nicht. Nur als einziger Aufruf einer eigenen Transaktion verwenden, wie `previewOrder`.
 export async function checkOrderQuote(
   tx: Tx,
   args: QuoteOrderArgs,
   ctx: Pick<OrderCheckContext, 'now'>,
-  combos?: SavedQuoteDraft['combos'],
+  { combos, requested_time }: Pick<SavedQuoteDraft, 'combos' | 'requested_time'> = {},
 ): Promise<OrderQuoteCheck> {
-  const draft = { ...quoteDraftOf(args), ...(combos === undefined ? {} : { combos }) };
+  const draft = {
+    ...quoteDraftOf(args),
+    ...(combos === undefined ? {} : { combos }),
+    ...(requested_time === undefined ? {} : { requested_time }),
+  };
   const preview = await previewOrder(tx, draft, ctx.now, { actor: 'voice', suggestCombos: false });
   const { quote, verdict } = preview;
 
@@ -36,8 +40,8 @@ export async function checkOrderQuote(
     if (verdict.incomplete === 'delivery_place_missing') {
       return { outcome: 'address_missing', next_step: 'ask_postal_code' };
     }
-    // Ohne Wunschzeit in den Argumenten fehlt nie eine Uhrzeit.
-    throw new Error('checkOrderQuote: Urteil unvollstaendig ohne Wunschzeit');
+    // Die Wunschzeit eines Entwurfs hat immer eine Uhrzeit.
+    throw new Error('checkOrderQuote: Urteil unvollstaendig trotz Uhrzeit');
   }
 
   const { error } = verdict;

@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+// Eine Wunschzeit weiter im Voraus, als die KI am Telefon annimmt: Das nimmt das Restaurant selbst auf.
+export const PREORDER_TOO_FAR = z
+  .object({ outcome: z.literal('preorder_too_far'), next_step: z.literal('hand_to_human') })
+  .strict();
+
 // Warum `quote_order` kein Angebot ablegt und die KI den Gast an einen Menschen uebergibt, ohne nachzufragen: Nichts, was
 // er am Telefon noch sagen kann, aendert daran etwas.
 export const QUOTE_HANDOVERS = [
@@ -13,4 +18,5 @@ export const QUOTE_HANDOVERS = [
   z
     .object({ outcome: z.literal('intake_unreachable'), next_step: z.literal('hand_to_human') })
     .strict(),
+  PREORDER_TOO_FAR,
 ] as const;

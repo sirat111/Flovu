@@ -5,7 +5,7 @@
 - **Herkunft:** Teilscheibe V4.6 aus [AP-210](AP-210-voice-angebot-anlegen.md), eigenes Paket, weil V4.5b dort noch läuft
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17
-- **Phase:** Verifizieren (S2–S4 stilles Tablet, Entwurfs-PRs); S5–S9 folgen
+- **Phase:** Prüfen (S7 Wunschzeit, von Sirat am 2026-12-28 vorgezogen); S2–S4 liegen als Entwurfs-PRs; S5, S6, S8, S9 folgen
 - **Rang:** 2.99597 — Risiko: ohne diese Regeln sagt die KI Bestellungen zu, die der Laden nicht schafft oder nicht sieht; Pflicht vor echten Anrufen
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
@@ -25,9 +25,12 @@
 | Was tut die KI, wenn das Annahme-Gerät nicht erreichbar ist? | **an die zweite Nummer durchstellen** statt absagen (Sirat 2026-12-14; Nachtrag ADR 0013) |
 | Ab wann gilt das Annahme-Gerät als nicht erreichbar? | **nach 2 Minuten** ohne Lebenszeichen (Sirat 2026-12-14) |
 | Welche zweite Nummer? (Q4, Studio E6; Empfehlung: ein Handy, das Festnetz kann mit dem Internet ausfallen) | **Jedes Restaurant hat immer eine zweite Nummer zum Durchstellen** (Sirat 2026-12-17) — Pflichtangabe beim Einrichten; welche Nummer es beim Piloten konkret ist, wird beim Einrichten eingetragen |
+| Der Gast nennt eine Wunschzeit vor der üblichen Abhol- oder Lieferzeit? | **kein Angebot** (Sirat 2026-12-28; Nachtrag ADR 0070) |
+| Dreimal dieselbe Frage zur Wunschzeit? | **Übergabe an einen Menschen** statt freundlichem Ende (Sirat 2026-12-28; FA-01 3b-i) |
+| Wie weit im Voraus geht eine Vorbestellung am Telefon? | **höchstens sieben Tage** (Sirat 2026-12-28) |
 | Was tut die KI bei Allergie-Fragen? | Sie behält die festen Sätze und bietet zusätzlich **„Soll ich Sie verbinden?“** an, sobald das Durchstellen gebaut ist (AP-221 V5.6); **Pflicht vor echten Gästen** (Sirat 2026-12-14). Eine Notiz wie „ohne Nüsse“ ersetzt das nicht. |
 
-Schon früher entschieden: Vorbestellungen am Telefon ja, etwa eine Woche weit, weiter im Voraus ein Rückruf-Zettel (Studio E24). Zahlweise als Einstellung je Restaurant (Sirat 2026-12-08).
+Schon früher entschieden: Vorbestellungen am Telefon ja, weiter im Voraus ein Rückruf-Zettel (Studio E24). Zahlweise als Einstellung je Restaurant (Sirat 2026-12-08).
 
 ## Einordnung
 
@@ -99,6 +102,15 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 - [ ] 5 · Verifizieren — betroffene Tests grün (17 790 ohne, 815 mit Datenbank); volle Kette auf GitHub: Stand am jeweiligen Pull Request
 - [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-inbound:throwaway`, Abschnitt „Tablet still“. **Abkürzung für S3 bis S7:** Sirat hat am 2026-12-28 angesagt, die offenen Pull Requests nach und nach zu mergen. Die Vorführung stand da noch aus; die Hauptsitzung hat ihm das Risiko genannt. Sie wird nachgeholt. Risiko: Was erst beim Vorführen auffällt, ist dann schon in `main`
 
+**S7 Wunschzeit (2026-12-28):**
+
+- [x] 1 · Planen — Plan vom 2026-12-17 gilt; Sirat hat S7 vor S5 und S6 gezogen, weil S5 auf zwei fremde Migrationen wartet
+- [x] 2 · Testen zuerst — alle neuen Tests waren rot
+- [x] 3 · Bauen — grün, keine Hook-Blockade
+- [x] 4 · Prüfen — acht Prüfer ohne Vorwissen, Blocker: keine; Befunde behoben oder unter „Für S8“ notiert
+- [ ] 5 · Verifizieren — betroffene Tests grün (18 146 ohne, 864 mit Datenbank); volle Kette auf GitHub: Stand am Pull Request
+- [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-order:throwaway`, Abschnitt (y5)
+
 ## Braucht von Sirat
 
 Die Probe am echten Tablet (bleibt es einen Abend lang wach und meldet es sich?). Die konkrete zweite Nummer des Piloten nur beim Einrichten, nicht im Repo.
@@ -119,3 +131,15 @@ Die Probe am echten Tablet (bleibt es einen Abend lang wach und meldet es sich?)
 - Ein liegen gelassenes Tablet gilt als besetzt. Ein Handy, das eine Inhaber-Einladung einlöst, zählt heute als Annahme-Tablet.
 - Das Personal sieht am Tablet nicht, dass Sperren oder Verbergen der App nach zwei Minuten alle Anrufe umleitet.
 - FA-13 und FA-14 sagen noch „KI sagt ab“; Nachtrag in S9.
+
+**S7 Wunschzeit am Telefon (Entwurf, noch nicht vorgeführt):** `quote_order` nimmt Tag und Uhrzeit an, das Datum rechnet der Server nach der Uhr des Restaurants, höchstens sieben Tage voraus. Fehlt etwas, ist der Tag ein Ruhetag oder die Uhrzeit geschlossen, vorbei oder zu knapp, fragt die KI nach und nennt, was geht. Die Zusammenfassung und der Abschlusssatz nennen Wochentag, Datum und Uhrzeit statt Minuten; es entsteht eine Vorbestellung, die die Annahme quittiert. Keine Migration.
+
+**Für S8 (Vorlage), aus S7:**
+- Argumente `requested_day` und `requested_time` an `quote_order`; der Satz `RETELL_NO_DESIRED_TIME_TEXT` entfällt.
+- Weg für `ask_time` (Satz des Servers, dann neu fragen) und Übergabe bei `preorder_too_far`.
+- Die KI schickt beide Angaben bei **jedem** `quote_order` mit, auch nach einer Rückfrage zu Name oder Straße; sonst wird daraus „sofort“. Hörbar ist das nur, wenn das Restaurant eine Abhol- oder Lieferzeit gepflegt hat. Die Kennwörter für den Tag schreibt sie klein, sonst sind die Argumente ungültig.
+- Ausnahmen für die Wunschzeit in `retell-template.test.ts`, `retell-template-parts.test.ts` und `retell-template-edges.test.ts` zurücknehmen.
+
+**Offene Reste S7:**
+- Solange geschlossen ist, nimmt die KI keine Vorbestellung an (Q15, Q83 offen). Ein Angebot von kurz vor Ladenschluss gilt nach dem Ja weiter.
+- Uhrzeiten in Worten („halb acht“) liest der Server nicht, er fragt nach; in S8 schickt die KI sie als `19:30`.
