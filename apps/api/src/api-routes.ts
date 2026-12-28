@@ -35,6 +35,7 @@ import { incompleteOrderRoutes } from './routes/incomplete-orders.js';
 import { ownerLogRoutes } from './routes/owner-log.js';
 import { ownerOpeningHoursRoutes } from './routes/owner-opening-hours.js';
 import { sessionRoutes } from './routes/session.js';
+import { signOfLifeRoutes } from './routes/sign-of-life.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
 import {
   DEFAULT_VOICE_IP_THROTTLE,
@@ -156,6 +157,7 @@ export function registerApiRoutes(
     lines: context.liveLines,
     allowedOrigins: context.allowedOrigins,
   });
+  api.register(signOfLifeRoutes, { deps, throttle: throttles.signOfLifeThrottle });
   api.register(customerRoutes, { deps, searchThrottle: throttles.customerSearchThrottle });
   api.register(privacyRoutes, { deps, throttle: throttles.privacyThrottle });
   // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt

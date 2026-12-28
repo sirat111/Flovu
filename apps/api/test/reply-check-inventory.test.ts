@@ -74,6 +74,7 @@ const CHECKED: readonly Key[] = [
   'POST /api/delivery-zones/:id/archive',
   'POST /api/devices',
   'POST /api/devices/:id/revoke',
+  'POST /api/devices/sign-of-life',
   'POST /api/incomplete-orders/review',
   'POST /api/invitations',
   'POST /api/invitations/redeem',
