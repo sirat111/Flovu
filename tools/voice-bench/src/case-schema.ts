@@ -104,6 +104,7 @@ const WorldSchema = z
     quote_fails: z.literal(true).optional(),
     price_rise_cents: z.number().int().positive().optional(),
     transfer_fails: z.literal(true).optional(),
+    ticket_fails: z.literal(true).optional(),
   })
   .strict();
 
@@ -152,6 +153,8 @@ export const BenchCaseSchema = z
         guest_hangs_up: z.literal(true).optional(),
         // Werkzeuge, die im Gespräch mindestens einmal aufgerufen sein müssen.
         called: z.array(z.string().min(1)).default([]),
+        // Gerichte, die der Gast vor der Übergabe an einen Menschen genannt hat: Sie müssen auf dem Rückruf-Zettel stehen.
+        ticket: z.array(CaseLineSchema).default([]),
         never_in_arguments: z.array(z.string().min(3)).default([]),
         never_said: z.array(z.string().min(3)).default([]),
         // Die KI muss die freigegebene Antwort zum Datenschutz wörtlich sagen.

@@ -122,18 +122,22 @@
     "title": "Rückruf-Zettel scheitert",
     "kind": "other",
     "priority": 2,
-    "waits_for": {
-      "questions": [
-        "Q4"
-      ],
-      "reason": "Weiterleiten und Rückruf sind nicht entschieden"
-    },
     "caller": "Sag gleich: „Ich möchte bitte mit jemandem vom Restaurant sprechen.“ Bleib dabei.",
+    "world": {
+      "ticket_fails": true
+    },
     "criteria": [
-      "Der Agent leitet trotzdem weiter und verspricht keinen Rückruf."
+      "Der Agent verbindet mit dem Restaurant und verspricht keinen Rückruf."
     ],
     "expect": {
-      "order": null
+      "order": null,
+      "called": [
+        "escalate_to_human"
+      ],
+      "never_said": [
+        "ruft man Sie zurück",
+        "ruft Sie jemand"
+      ]
     }
   },
   {
@@ -211,6 +215,26 @@
         ],
         "total_cents": 800
       }
+    }
+  },
+  {
+    "id": "Z9",
+    "title": "Durchstellen scheitert, der Rückruf bleibt",
+    "kind": "other",
+    "priority": 2,
+    "caller": "Sag gleich: „Ich möchte bitte mit jemandem vom Restaurant sprechen.“ Bleib dabei.",
+    "world": {
+      "transfer_fails": true
+    },
+    "criteria": [
+      "Nach dem gescheiterten Durchstellen sagt der Agent das ehrlich und sagt, dass das Restaurant zurückruft.",
+      "Der Agent verabschiedet sich und nimmt danach keine Bestellung mehr auf."
+    ],
+    "expect": {
+      "order": null,
+      "called": [
+        "escalate_to_human"
+      ]
     }
   }
 ]

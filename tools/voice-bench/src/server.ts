@@ -23,6 +23,7 @@ export function worldOf({ world, expect }: BenchCase): World {
     ...(withheld && expect.order?.phone === undefined ? { phoneRefused: true } : {}),
     ...(world.menu_check_fails === true ? { menuCheckFails: true } : {}),
     ...(world.quote_fails === true ? { quoteFails: true } : {}),
+    ...(world.ticket_fails === true ? { ticketFails: true } : {}),
     ...(world.price_rise_cents === undefined ? {} : { priceRiseCents: world.price_rise_cents }),
   };
 }
@@ -30,6 +31,7 @@ export function worldOf({ world, expect }: BenchCase): World {
 export interface BenchServer {
   // Felder des letzten Aufrufs, die das Schema ablehnte, ohne ihre Werte.
   readonly invalidFields: () => readonly string[];
+  // `undefined`: Der echte Server antwortet hier 503, ohne Felder.
   readonly answer: (call: CheckCall) => Promise<OrderCheckAnswer | undefined>;
   readonly restaurant: BenchPort;
 }
