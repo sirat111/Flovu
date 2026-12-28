@@ -15,6 +15,7 @@ import {
 import {
   createVoiceAgent,
   publishVoiceAgent,
+  RETELL_TEMPLATE_VERSION,
   restoreVoiceAgent,
   setAiIntake,
   syncVoiceAgent,
@@ -75,7 +76,12 @@ async function newShop(opts: { readonly withOrderAgent?: boolean } = {}): Promis
     orderAgent:
       opts.withOrderAgent === false
         ? ''
-        : (await seedVoiceAgent(migrator, tenantId, { publishedVersion: 3 })).providerAgentId,
+        : (
+            await seedVoiceAgent(migrator, tenantId, {
+              publishedVersion: 3,
+              publishedTemplateVersion: RETELL_TEMPLATE_VERSION,
+            })
+          ).providerAgentId,
     fallbackAgent: (
       await seedVoiceAgent(migrator, tenantId, { role: 'fallback', publishedVersion: 1 })
     ).providerAgentId,
@@ -162,12 +168,12 @@ async function atTime<T>(
   }
 }
 
-const byOrderAgent = (shop: Shop, version = 3) => ({
+const byOrderAgent = (shop: Shop, transferNumber: string, version = 3) => ({
   answer: {
     call_inbound: {
       override_agent_id: shop.orderAgent,
       override_agent_version: version,
-      dynamic_variables: { quote_id: '' },
+      dynamic_variables: { quote_id: '', transfer_number: transferNumber },
     },
   },
   decision: 'accept_order',
@@ -192,7 +198,7 @@ describe('the inbound call before pickup, wired as at the start of the server', 
     await setNumber(shop, NUMBER_A);
     await switchAi(shop, true);
     expect(await atTime(OPEN, (app, clock) => callTo(app, clock, shop))).toEqual(
-      byOrderAgent(shop),
+      byOrderAgent(shop, NUMBER_A),
     );
   });
 
@@ -201,7 +207,7 @@ describe('the inbound call before pickup, wired as at the start of the server', 
     await setNumber(shop, NUMBER_A);
     await switchAi(shop, true);
     await atTime(OPEN, async (app, clock) => {
-      expect(await callTo(app, clock, shop)).toEqual(byOrderAgent(shop));
+      expect(await callTo(app, clock, shop)).toEqual(byOrderAgent(shop, NUMBER_A));
       await switchAi(shop, false);
       expect(await callTo(app, clock, shop)).toEqual(byFallbackAgent(shop));
     });
@@ -240,17 +246,17 @@ describe('the inbound call before pickup, wired as at the start of the server', 
     await switchAi(a, true);
     await atTime(OPEN, async (app, clock) => {
       // B hat noch nichts gesetzt.
-      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a));
+      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a, NUMBER_A));
       expect(await callTo(app, clock, b)).toEqual({ answer: EMPTY, decision: 'empty' });
 
       await setNumber(b, NUMBER_B);
-      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a));
+      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a, NUMBER_A));
       expect(await callTo(app, clock, b)).toEqual(byFallbackAgent(b));
 
       await switchAi(b, true);
       await switchAi(a, false);
       expect(await callTo(app, clock, a)).toEqual(byFallbackAgent(a));
-      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b));
+      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b, NUMBER_B));
     });
   });
 
@@ -275,7 +281,7 @@ describe('the inbound call before pickup, wired as at the start of the server', 
       // Noch nie veroeffentlicht: Der Notfall-Agent nimmt an.
       expect(await callTo(app, clock, managed)).toEqual(byFallbackAgent(managed));
       expect(await publishVoiceAgent(deps, a.tenantId)).toMatchObject({ published_version: 0 });
-      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, 0));
+      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, NUMBER_A, 0));
 
       await runAsTenant(migrator, a.tenantId, () =>
         migrator.query('update tenants set name = $1 where id = $2', [
@@ -287,11 +293,11 @@ describe('the inbound call before pickup, wired as at the start of the server', 
         ok: true,
       });
       expect(await publishVoiceAgent(deps, a.tenantId)).toMatchObject({ published_version: 1 });
-      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, 1));
+      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, NUMBER_A, 1));
 
       expect(await restoreVoiceAgent(deps, a.tenantId)).toMatchObject({ restored_version: 0 });
-      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, 0));
-      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b));
+      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, NUMBER_A, 0));
+      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b, NUMBER_A));
     });
   });
 

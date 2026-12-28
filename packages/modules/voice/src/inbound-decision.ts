@@ -37,19 +37,30 @@ export function acceptWithFallback(
   };
 }
 
+// Ab dieser Vorlagen-Version stellt der Bestell-Agent selbst an einen Menschen durch und braucht dafuer die zweite
+// Nummer. Massgeblich ist die veroeffentlichte Fassung: Bis sie live ist, bleibt die Nummer beim Server (ADR 0067).
+const TRANSFERS_SINCE_TEMPLATE_VERSION = 13;
+
 // Annehmen mit dem Bestell-Agenten in seiner veroeffentlichten Version. Ohne eine hoerte der Gast womoeglich einen
-// ungeprueften Entwurf; dann nimmt der Notfall-Agent an.
-export function acceptWithOrder(agents: LiveVoiceAgents): VoiceInboundDecision {
+// ungeprueften Entwurf; dann nimmt der Notfall-Agent an. Stellt seine Vorlage selbst durch, geht die zweite Nummer mit;
+// ohne sie nimmt er dann nicht an.
+export function acceptWithOrder(
+  agents: LiveVoiceAgents,
+  transferPhone: string | null,
+): VoiceInboundDecision {
   const agent = agents.order;
   if (agent === null) return { kind: 'empty', reason: 'agent_missing' };
   if (agent.published_version === null) return acceptWithFallback(agents, 'agent_unpublished');
-  return {
+  const accepted = {
     kind: 'accept_order',
     reason: 'open',
     agent_id: agent.agent_id,
     agent_version: agent.published_version,
-    variables: { quote_id: '' },
-  };
+  } as const;
+  if ((agent.published_template_version ?? 0) < TRANSFERS_SINCE_TEMPLATE_VERSION)
+    return { ...accepted, variables: { quote_id: '' } };
+  if (transferPhone === null) return { kind: 'empty', reason: 'transfer_phone_missing' };
+  return { ...accepted, variables: { quote_id: '', transfer_number: transferPhone } };
 }
 
 // Was in fester Reihenfolge gegen die Annahme durch den Bestell-Agenten spricht. `reject` lehnt ab, `fallback` stellt
@@ -96,5 +107,5 @@ export function decideInbound(state: InboundState): VoiceInboundDecision {
 
   return outcome.type === 'fallback'
     ? acceptWithFallback(state.agents, outcome.reason)
-    : acceptWithOrder(state.agents);
+    : acceptWithOrder(state.agents, state.transferPhone);
 }

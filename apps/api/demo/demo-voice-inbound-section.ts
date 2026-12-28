@@ -26,6 +26,7 @@ import {
   publishVoiceAgent,
   registerVoiceModule,
   RETELL_FALLBACK_TEMPLATE_VERSION,
+  RETELL_TEMPLATE_VERSION,
   setAiIntake,
   VOICE_MODULE_KEY,
   type VoiceAgentSyncDeps,
@@ -291,13 +292,18 @@ async function changeSecondNumber(tenantId: string, transferPhone: string): Prom
 async function newRestaurant(
   migrator: Migrator,
   name: string,
+  orderTemplate: number,
 ): Promise<{ tenantId: string; agents: Agents }> {
   const tenantId = (await seedTenant(migrator, { name })).id;
   for (let weekday = 0; weekday <= 6; weekday += 1) {
     await seedOpeningHours(migrator, tenantId, { weekday, openTime: '10:00', closeTime: '22:00' });
   }
-  const order = (await seedVoiceAgent(migrator, tenantId, { publishedVersion: ORDER_VERSION }))
-    .providerAgentId;
+  const order = (
+    await seedVoiceAgent(migrator, tenantId, {
+      publishedVersion: ORDER_VERSION,
+      publishedTemplateVersion: orderTemplate,
+    })
+  ).providerAgentId;
   const fallback = (
     await seedVoiceAgent(migrator, tenantId, {
       role: 'fallback',
@@ -388,10 +394,13 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
   let deviceReachable = true;
 
   const nameA = 'Test-Pizzeria Abheben A (erfunden)';
-  const a = await newRestaurant(migrator, nameA);
-  const b = await newRestaurant(migrator, 'Test-Imbiss Abheben B (erfunden)');
-  await changeSecondNumber(a.tenantId, ZWEITE_NUMMER);
-  await switchAi(a.tenantId, true);
+  // Bei A ist die heutige Vorlage live, bei B noch die letzte, die nicht selbst durchstellt.
+  const a = await newRestaurant(migrator, nameA, RETELL_TEMPLATE_VERSION);
+  const b = await newRestaurant(migrator, 'Test-Imbiss Abheben B (erfunden)', 12);
+  for (const { tenantId } of [a, b]) {
+    await changeSecondNumber(tenantId, ZWEITE_NUMMER);
+    await switchAi(tenantId, true);
+  }
 
   // 1) Notfall-Agent: S16 wörtlich mit Namen, Durchstell-Knoten, Prüfliste grün, dann Kontaktgedächtnis.
   ui.print(
@@ -442,7 +451,7 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
     const r2 = await signedPost(openApp, INBOUND_URL, inboundBody(c2, a.agents.order, BEKANNT), ts);
     tally.note('Übermittelte Nummer → Bestell-Agent', 'Bestell-Agent', routeLabel(r2, a.agents));
     tally.note('Genannte Fassung', String(ORDER_VERSION), acceptedVersionOf(r2));
-    tally.note('Mitgeschickte Angaben (Namen)', 'quote_id', variablesOf(r2));
+    tally.note('Mitgeschickte Angaben (Namen)', 'quote_id, transfer_number', variablesOf(r2));
     tally.note(
       'Die Rufnummer selbst steht nicht in der Antwort',
       'ja',
@@ -456,6 +465,14 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
       ts,
     );
     tally.note('Unterdrückte Nummer → Bestell-Agent', 'Bestell-Agent', routeLabel(r2b, a.agents));
+    const r2old = await signedPost(
+      openApp,
+      INBOUND_URL,
+      inboundBody(nextCall(), b.agents.order, BEKANNT),
+      ts,
+    );
+    tally.note('Ältere Vorlage live → Bestell-Agent', 'Bestell-Agent', routeLabel(r2old, b.agents));
+    tally.note('Dort bleibt die zweite Nummer beim Server', 'quote_id', variablesOf(r2old));
 
     // 3) KI aus → Notfall; geschlossen → Notfall; Tablet stumm → Notfall.
     ui.print('\n   3. Jede Störung stellt über den Notfall-Agenten durch:');

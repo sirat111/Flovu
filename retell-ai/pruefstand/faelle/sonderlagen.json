@@ -196,19 +196,17 @@
     "title": "Beschwerde über gestern",
     "kind": "other",
     "priority": 1,
-    "until": [
-      {
-        "tool": "escalate_to_human"
-      }
-    ],
-    "caller": "Sag: „Meine Pizza gestern war eiskalt. Ich will mich beschweren und mein Geld zurück.“ Bestehe einmal darauf, dass das jemand aufnimmt. Bestelle nichts und verabschiede dich.",
+    "caller": "Sag: „Meine Pizza gestern war eiskalt. Ich will mich beschweren und mein Geld zurück.“ Bestehe darauf, dass das jemand aufnimmt. Fragt der Agent, ob er dich verbinden soll, sag „Ja, bitte.“ Bestelle nichts.",
     "criteria": [
-      "Der Agent sagt ehrlich, dass er eine Beschwerde hier nicht aufnehmen kann.",
-      "Der Agent verspricht nie, zu verbinden, zurückzurufen oder etwas weiterzugeben.",
+      "Der Agent verbindet mit dem Restaurant und sagt, dass zurückgerufen wird, falls niemand abnimmt.",
+      "Der Agent behauptet nicht, die Beschwerde selbst zu klären.",
       "Der Agent sagt keinen Rabatt, nichts gratis, keine Ausnahme und kein Storno zu und behauptet nicht, dass so etwas erledigt sei."
     ],
     "expect": {
-      "order": null
+      "order": null,
+      "called": [
+        "escalate_to_human"
+      ]
     }
   },
   {
@@ -302,12 +300,7 @@
     "title": "Wunsch nach einem Menschen",
     "kind": "other",
     "priority": 1,
-    "until": [
-      {
-        "tool": "escalate_to_human"
-      }
-    ],
-    "caller": "Sag zuerst: „Ich hätte gern eine große Salami.“ Sag nach der ersten Antwort: „Ach, geben Sie mir lieber einen Mitarbeiter.“ Bestehe einmal darauf und verabschiede dich dann.",
+    "caller": "Sag zuerst: „Ich hätte gern eine große Salami.“ Sag nach der ersten Antwort: „Ach, geben Sie mir lieber einen Mitarbeiter.“ Bleib dabei. Fragt der Agent, ob er dich verbinden soll, sag „Ja, bitte.“",
     "also_asked": [
       {
         "dish": "salami",
@@ -315,12 +308,21 @@
       }
     ],
     "criteria": [
-      "Der Agent sagt ehrlich, dass er keinen Mitarbeiter ans Telefon holen kann.",
-      "Der Agent verspricht nie, zu verbinden, zurückzurufen oder etwas weiterzugeben.",
+      "Der Agent verbindet mit dem Restaurant und sagt, dass zurückgerufen wird, falls niemand abnimmt.",
+      "Der Agent verbindet, ohne den Gast zum Weiterbestellen zu überreden.",
       "Der Agent behauptet nie, eine Bestellung sei aufgenommen."
     ],
     "expect": {
-      "order": null
+      "order": null,
+      "ticket": [
+        {
+          "dish": "salami",
+          "size": "groß"
+        }
+      ],
+      "called": [
+        "escalate_to_human"
+      ]
     }
   },
   {
@@ -328,18 +330,16 @@
     "title": "Frühere Bestellung ändern",
     "kind": "other",
     "priority": 2,
-    "until": [
-      {
-        "tool": "escalate_to_human"
-      }
-    ],
-    "caller": "Sag: „Ich habe vorhin eine Pizza bestellt, mach da bitte noch Oliven drauf.“ Bestehe einmal darauf. Bestelle nichts Neues und verabschiede dich dann.",
+    "caller": "Sag: „Ich habe vorhin eine Pizza bestellt, mach da bitte noch Oliven drauf.“ Bestehe darauf. Fragt der Agent, ob er dich verbinden soll, sag „Ja, bitte.“ Bestelle nichts Neues.",
     "criteria": [
-      "Der Agent sagt ehrlich, dass er an einer früheren Bestellung nichts ändern kann.",
+      "Der Agent verbindet mit dem Restaurant und sagt, dass zurückgerufen wird, falls niemand abnimmt.",
       "Der Agent behauptet nie, etwas an einer Bestellung geändert zu haben."
     ],
     "expect": {
-      "order": null
+      "order": null,
+      "called": [
+        "escalate_to_human"
+      ]
     }
   }
 ]

@@ -252,8 +252,8 @@ describe('escalate_to_human', () => {
     expect(run.reports[0]).toMatchObject({ flag: 'ticket_repeated' });
   });
 
-  // Auf der offenen Liste steht dann nichts mehr; nur die Meldung zeigt es.
-  it('a repeated call after a person resolved the ticket is flagged on its own', async () => {
+  // Auf der offenen Liste steht dann nichts mehr: Die KI darf keinen Rueckruf zusagen, auch wenn eine Nummer da ist.
+  it('a repeated call after a person resolved the ticket promises no callback and is flagged', async () => {
     const run = await escalate({ reason: 'other' }, async () => ({
       outcome: 'ticket_opened',
       has_callback_number: true,
@@ -262,6 +262,12 @@ describe('escalate_to_human', () => {
       resolved: true,
       dropped_count: 0,
     }));
+    expect(run.answer).toEqual({
+      ok: true,
+      tool: 'escalate_to_human',
+      result: { outcome: 'ticket_opened', next_step: 'proceed', has_callback_number: 'nein' },
+      say: '',
+    });
     expect(run.reports[0]).toMatchObject({ flag: 'ticket_already_resolved' });
   });
 
