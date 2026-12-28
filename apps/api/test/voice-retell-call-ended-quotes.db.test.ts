@@ -8,6 +8,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -180,7 +181,9 @@ beforeAll(async () => {
   tenantA = (await seedTenant(migrator, { name: 'Test-Pizzeria Ende A (erfunden)' })).id;
   tenantB = (await seedTenant(migrator, { name: 'Test-Pizzeria Ende B (erfunden)' })).id;
   await seedAlwaysOpen(migrator, tenantA);
+  await seedIntakeTablet(migrator, tenantA);
   await seedAlwaysOpen(migrator, tenantB);
+  await seedIntakeTablet(migrator, tenantB);
   itemA = await seedOrderableItem(
     migrator,
     tenantA,

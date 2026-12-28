@@ -780,6 +780,10 @@ const QUOTE_CASES: readonly QuoteCase[] = [
     ...quoteRejected({ outcome: 'day_closed', next_step: 'hand_to_human' }, NODE.ticket),
   },
   {
+    label: 'the intake tablet silent',
+    ...quoteRejected({ outcome: 'intake_unreachable', next_step: 'hand_to_human' }, NODE.ticket),
+  },
+  {
     label: 'invalid arguments',
     args: { ...PICKUP, total_cents: 2400 },
     options: {},

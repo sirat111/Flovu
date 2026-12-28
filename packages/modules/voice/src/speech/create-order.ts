@@ -1,4 +1,5 @@
 import type { CreateOrderCheck, OrderRejectionReason } from '@fluvo/schemas';
+import { SAY_INTAKE_UNREACHABLE } from './intake-unreachable.js';
 
 // Der Satz zu einem Ergebnis von `create_order`. Der Abschlusssatz nennt keine Bestellnummer und nichts zur Person
 // (ADR 0070): nur, dass die Bestellung aufgenommen ist, und die vorgelesene Zeit, wenn es eine gibt.
@@ -13,6 +14,8 @@ export function speakCreateOrderCheck(result: CreateOrderCheck): string {
       return 'Ihre Bestellung ist bereits aufgenommen. Für Änderungen verbinde ich Sie mit dem Restaurant.';
     case 'day_closed':
       return 'Wir nehmen heute leider keine Bestellungen mehr an. Ich verbinde Sie mit dem Restaurant.';
+    case 'intake_unreachable':
+      return SAY_INTAKE_UNREACHABLE;
     case 'quote_superseded':
     case 'quote_unknown':
     case 'quote_expired':

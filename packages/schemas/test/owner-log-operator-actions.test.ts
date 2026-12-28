@@ -26,6 +26,7 @@ const NEVER_BY_OPERATOR: Readonly<Partial<Record<OrderEventType, string>>> = {
   'invitation.redeemed': 'Geräte und Personen, für den Betreiber gesperrt',
   'consent.revoked': 'Löschung, für den Betreiber gesperrt',
   'customer_data.erased': 'Löschung, für den Betreiber gesperrt',
+  'voice_intake.device_unreachable': 'schreibt der Server selbst, keine Handlung einer Person',
   'tenant.created': 'Befehl auf dem Server, kein Zugriff auf den Betrieb',
   'tenant.area_code_changed': 'Befehl auf dem Server, kein Zugriff auf den Betrieb',
   'tenant.transfer_phone_changed': 'für den Betreiber gesperrt',

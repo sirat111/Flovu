@@ -13,6 +13,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedDeliveryZone,
   seedMenuTree,
   seedOrderableItem,
@@ -47,6 +48,7 @@ let b: Shop;
 async function shopOf(name: string): Promise<Shop> {
   const tenantId = (await seedTenant(migrator, { name })).id;
   await seedAlwaysOpen(migrator, tenantId);
+  await seedIntakeTablet(migrator, tenantId);
   await seedDeliveryZone(migrator, tenantId, {
     name: 'Zettelviertel (erfunden)',
     postalCode: POSTAL,

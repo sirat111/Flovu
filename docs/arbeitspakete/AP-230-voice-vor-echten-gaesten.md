@@ -1,11 +1,11 @@
 # AP-230 · Anrufmanager KI V4.6: Regeln vor echten Gästen
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-25
+- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Teilscheibe V4.6 aus [AP-210](AP-210-voice-angebot-anlegen.md), eigenes Paket, weil V4.5b dort noch läuft
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17
-- **Phase:** Vorführen und Sichern (S1 zweite Nummer); S2–S9 folgen
+- **Phase:** Verifizieren (S2–S4 stilles Tablet, Entwurfs-PRs); S5–S9 folgen
 - **Rang:** 2.99597 — Risiko: ohne diese Regeln sagt die KI Bestellungen zu, die der Laden nicht schafft oder nicht sieht; Pflicht vor echten Anrufen
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
@@ -40,7 +40,7 @@ Schon früher entschieden: Vorbestellungen am Telefon ja, etwa eine Woche weit, 
 - [ ] 30 Artikel: Die KI legt an. 31 Artikel sofort: kein Angebot, keine Bestellung, sondern Übergabe mit dem Grund „Großbestellung“
 - [ ] 31 Artikel mit Wunschzeit in 24 Stunden oder später: Die KI nimmt selbst an; bei weniger Vorlauf Übergabe (Uhr hereingereicht)
 - [ ] Der Server prüft die Grenze beim Rechnen und noch einmal beim Anlegen
-- [ ] Annahme-Gerät seit 2 Minuten ohne Lebenszeichen: Die KI legt nichts an und stellt durch; meldet sich das Gerät wieder, nimmt sie von selbst wieder an
+- [ ] Annahme-Gerät seit 2 Minuten ohne Lebenszeichen: Die KI legt nichts an und stellt durch; meldet sich das Gerät wieder, nimmt sie von selbst wieder an — S2–S4 gebaut, am Server mit Tests und Vorführung belegt; im laufenden Gespräch stellt Vorlage 13 (AP-221) durch, sobald sie beim Restaurant veröffentlicht ist
 - [ ] Am echten Tablet geprüft: Es bleibt während der Öffnungszeit wach und meldet sich, auch wenn es niemand berührt
 - [ ] Bei einer Frage nach Allergenen oder einer genannten Allergie bietet die KI einen Menschen an; sie sagt nie etwas als „frei von“ zu (mit V5.6, per Web-Call geprüft)
 - [ ] Testanruf über eine echte Leitung: „KI-Assistent“ kommt vollständig an; sonst Startverzögerung setzen und erneut prüfen (Auflage aus AP-233, Q71)
@@ -90,9 +90,18 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 - [x] 5 · Verifizieren — S1: `pnpm check:throwaway` grün (19 047 Unit, 7 787 DB); `pnpm audit --prod`: nur bekannter `semver`-Fund aus Fastify
 - [x] 6 · Vorführen und Sichern — S1: Sirat hat die Vorführung bestätigt am 2026-12-17 (`pnpm demo:onboarding:throwaway`, Abschnitt 61); `/handoff`, Doku und Skills nachgezogen
 
+**S2–S4 stilles Tablet (2026-12-28):**
+
+- [x] 1 · Planen — Plan vom 2026-12-17 mit dem heutigen Code abgeglichen, keine wesentliche Abweichung; Code erneut angesagt am 2026-12-28
+- [x] 2 · Testen zuerst — alle neuen Tests waren rot
+- [x] 3 · Bauen — grün, keine Hook-Blockade
+- [x] 4 · Prüfen — je Scheibe Prüfer ohne Vorwissen (S4: acht), Blocker: keine
+- [ ] 5 · Verifizieren — betroffene Tests grün (17 790 ohne, 815 mit Datenbank); volle Kette auf GitHub: Stand am jeweiligen Pull Request
+- [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-inbound:throwaway`, Abschnitt „Tablet still“. **Abkürzung für S3 bis S7:** Sirat hat am 2026-12-28 angesagt, die offenen Pull Requests nach und nach zu mergen. Die Vorführung stand da noch aus; die Hauptsitzung hat ihm das Risiko genannt. Sie wird nachgeholt. Risiko: Was erst beim Vorführen auffällt, ist dann schon in `main`
+
 ## Braucht von Sirat
 
-Planfreigabe und Code-Ansage. Die konkrete zweite Nummer des Piloten nur beim Einrichten, nicht im Repo.
+Die Probe am echten Tablet (bleibt es einen Abend lang wach und meldet es sich?). Die konkrete zweite Nummer des Piloten nur beim Einrichten, nicht im Repo.
 
 ## Ergebnis
 
@@ -102,3 +111,11 @@ Planfreigabe und Code-Ansage. Die konkrete zweite Nummer des Piloten nur beim Ei
 - Keine Benachrichtigung des Inhabers bei Änderung, keine PIN-Abfrage (Übernahme eines unbeaufsichtigten Inhaber-Geräts).
 - Pilot: vor V3c einmal `onboard --tenant … --apply` mit seiner zweiten Nummer; endet gewollt mit Code 1 (Karte nicht neu eingespielt).
 - Q121 beim Anwalt; Oberfläche für den Inhaber fehlt noch (nur Route).
+
+**S2–S4 stilles Tablet (Entwürfe, noch nicht vorgeführt):** Das Annahme-Tablet meldet sich alle 30 Sekunden (`POST /api/devices/sign-of-life`), solange jemand angemeldet, die App sichtbar und der Stand der Bestellungen abrufbar ist. Nach zwei Minuten Stille nimmt vor dem Abheben der Notfall-Agent ab, und `quote_order`/`create_order` antworten `intake_unreachable` mit Übergabe. Eine Wiederholung bekommt weiter die schon angelegte Bestellung. Die Pause steht je Stille einmal im Ereignisprotokoll. Keine Migration.
+
+**Offene Reste S2–S4:**
+- **Beim Ausliefern:** Das Tablet braucht zuerst die neue Fassung der App. Bis es sich zum ersten Mal meldet, geht jeder Anruf an den Notfall-Agenten.
+- Ein liegen gelassenes Tablet gilt als besetzt. Ein Handy, das eine Inhaber-Einladung einlöst, zählt heute als Annahme-Tablet.
+- Das Personal sieht am Tablet nicht, dass Sperren oder Verbergen der App nach zwei Minuten alle Anrufe umleitet.
+- FA-13 und FA-14 sagen noch „KI sagt ab“; Nachtrag in S9.

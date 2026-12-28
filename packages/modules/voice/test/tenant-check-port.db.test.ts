@@ -6,6 +6,7 @@ import {
   connectMigrator,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedDeliveryZone,
   seedMenuTree,
   seedOrderableItem,
@@ -38,8 +39,10 @@ beforeAll(async () => {
   a = (await seedTenant(migrator, { name: 'Restaurant A Port (erfunden)' })).id;
   b = (await seedTenant(migrator, { name: 'Restaurant B Port (erfunden)' })).id;
   await seedAlwaysOpen(migrator, a);
+  await seedIntakeTablet(migrator, a);
   bOpen = (await seedTenant(migrator, { name: 'Restaurant B Port geöffnet (erfunden)' })).id;
   await seedAlwaysOpen(migrator, bOpen);
+  await seedIntakeTablet(migrator, bOpen);
   const treeBOpen = await seedMenuTree(migrator, bOpen);
   await seedOrderableItem(migrator, bOpen, treeBOpen.categoryId, { name: 'Pasta Port B' });
   const tree = await seedMenuTree(migrator, a);
@@ -145,6 +148,7 @@ describe('tenantCheckPort: the test mark when creating an order', () => {
 
   beforeAll(async () => {
     marked = (await seedTenant(migrator, { name: 'Restaurant Testmarke Port (erfunden)' })).id;
+    await seedIntakeTablet(migrator, marked);
     await runAsTenant(migrator, marked, () =>
       migrator.query('update tenants set is_test = true where id = $1', [marked]),
     );

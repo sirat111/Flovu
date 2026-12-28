@@ -5,6 +5,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -139,7 +140,9 @@ beforeAll(async () => {
   tenantA = (await seedTenant(migrator, { name: 'Test-Pizzeria Funktionen A (erfunden)' })).id;
   tenantB = (await seedTenant(migrator, { name: 'Test-Pizzeria Funktionen B (erfunden)' })).id;
   await seedAlwaysOpen(migrator, tenantA);
+  await seedIntakeTablet(migrator, tenantA);
   await seedAlwaysOpen(migrator, tenantB);
+  await seedIntakeTablet(migrator, tenantB);
   const treeA = await seedMenuTree(migrator, tenantA);
   itemA = await seedOrderableItem(migrator, tenantA, treeA.categoryId, {
     name: 'Pizza Telefon A',
@@ -353,6 +356,7 @@ describe('POST /api/voice/retell/functions — rejections', () => {
       await seedTenant(migrator, { name: 'Test-Pizzeria Funktionen Notfall (erfunden)' })
     ).id;
     await seedAlwaysOpen(migrator, tenantF);
+    await seedIntakeTablet(migrator, tenantF);
     const treeF = await seedMenuTree(migrator, tenantF);
     const itemF = await seedOrderableItem(migrator, tenantF, treeF.categoryId, {
       name: 'Pizza Notfall',

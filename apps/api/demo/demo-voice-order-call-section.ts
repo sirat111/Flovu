@@ -10,6 +10,7 @@ import {
   seedDeliveryZone,
   seedDeliveryZonePostalCode,
   seedIngredient,
+  seedIntakeTablet,
   seedMenuTree,
   seedOption,
   seedOptionVariantPrice,
@@ -86,6 +87,7 @@ export async function demoVoiceOrderCall(migrator: Migrator, ui: DemoUi, now: Da
   );
   const deps = clockAt(now);
   const tenant = await seedTenant(migrator, { name: 'Pizzeria Angenommen (erfunden)' });
+  await seedIntakeTablet(migrator, tenant.id);
   const tree = await seedMenuTree(migrator, tenant.id);
   const pizza = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
     name: 'Pizza Angenommen (erfunden)',

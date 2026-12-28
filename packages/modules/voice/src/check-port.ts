@@ -6,6 +6,7 @@ import {
   checkOrderQuote,
   createOrderFromQuote,
   findKnownCustomer,
+  isIntakeDeviceReachable,
   isRestaurantPhone,
   openCallbackTicket,
   orderForQuote,
@@ -186,7 +187,8 @@ export interface TenantCheckPortOptions {
 
 // Wie lange das Ablegen auf eine Sperre wartet, je Wartestelle: Anlegen der Zeile des Anrufs (wartet auch, wenn es sie
 // schon gibt und jemand sie gerade aendert), Sperren dieser Zeile (`for update`), Gespraech, Tagesabschluss, das
-// Ungueltigmachen in `order_quotes` (dort ggf. hinter dem Aufraeum-Takt) und der Verweis des Angebots auf `tenants`
+// Ungueltigmachen in `order_quotes` (dort ggf. hinter dem Aufraeum-Takt), Lesen des Lebenszeichens in `devices` (nur
+// hinter einer Sperre der ganzen Tabelle, etwa durch eine Migration) und der Verweis des Angebots auf `tenants`
 // (hinter einer Aenderung von Zeiten oder Stammdaten). Bis zu fuenf belegte Stellen bleiben unter der harten Frist des
 // Funktionsaufrufs (2 s), damit die Uebergabe den Anrufer noch erreicht; danach uebergibt die Route bei Fristablauf.
 // Der Rueckruf-Zettel wartet an Anlegen und Sperren der Zeile des Anrufs, Gespraech, Rufnummern-Regel in `tenants` und
@@ -194,7 +196,8 @@ export interface TenantCheckPortOptions {
 const QUOTE_LOCK_TIMEOUT_MS = 350;
 
 // Wie lange das Anlegen auf eine Sperre wartet, je Wartestelle: Lesen der Testmarke in `tenants` (nur hinter einer Sperre
-// der ganzen Tabelle, etwa durch eine Migration), Anlegen und Sperren der Zeile des Anrufs, Gespraech, Tagesabschluss,
+// der ganzen Tabelle, etwa durch eine Migration), Anlegen und Sperren der Zeile des Anrufs, Lesen des Lebenszeichens in
+// `devices` (ebenso nur hinter einer Sperre der ganzen Tabelle), Gespraech, Tagesabschluss,
 // Zaehler der Bestellnummern (Anlegen und Hochzaehlen), Verweis der Bestellung auf `tenants` (hinter einer Aenderung von
 // Zeiten oder Stammdaten), Rufnummern-Regel in `tenants` (hinter dem Setzen der Ortsvorwahl) und Rueckruf-Zettel; bei
 // einer Lieferung dazu der Verweis auf ihre Zone und der Kundeneintrag (hinter einer Loeschung derselben Nummer). Nach
@@ -354,6 +357,9 @@ async function supersedeQuotesOfCall(tx: Tx, call: LockedCall, now: Date): Promi
 // danach), rollt nur der Savepoint zurueck; das Ungueltigmachen wird in derselben Transaktion festgeschrieben. So gibt
 // es keine Luecke, in der `create_order` ein altes Angebot noch anlegt, und kein zweiter Schritt macht ein gleichzeitig
 // abgelegtes neues mit ungueltig. Ein Wurf geht nach dem Festschreiben weiter an den Aufrufer.
+//
+// Ohne erreichbares Annahme-Tablet entsteht kein Angebot (ADR 0013). Die Frage danach liest nur und kommt nach dem
+// Ungueltigmachen: Auch dann gilt nicht mehr, was der Gast gerade geaendert hat.
 async function saveQuote(
   tenantId: string,
   provider: VoiceProviderName,
@@ -364,9 +370,11 @@ async function saveQuote(
   type Saved =
     | { readonly quote: ConversationQuote; readonly addressed: Addressed }
     | typeof ADDRESS_MISSING
+    | typeof INTAKE_UNREACHABLE
     | QuoteCallUnavailable;
   const result = await withUsableCall<Saved>(tenantId, provider, ctx.callId, async (tx, call) => {
     await supersedeQuotesOfCall(tx, call, ctx.now);
+    if (!(await isIntakeDeviceReachable(tx, ctx.now))) return INTAKE_UNREACHABLE;
     try {
       return await tx.transaction(async (sp) => {
         const addressed = await addressedOf(sp, args, ctx);
@@ -413,6 +421,9 @@ async function saveQuote(
   // nur noch eine Aenderung der Pflege zwischen beiden Transaktionen; der Wurf bleibt als Absicherung.
   throw new QuoteRejectionMismatchError('saveQuote: Ablehnung ohne Gegenstueck in der Rechnung');
 }
+
+// Seit zwei Minuten meldet sich kein Annahme-Tablet: Die Bestellung saehe niemand.
+const INTAKE_UNREACHABLE = { outcome: 'intake_unreachable', next_step: 'hand_to_human' } as const;
 
 const REMEMBERED_OUTDATED: ReadonlySet<string> = new Set(['ambiguous', 'zone_unavailable']);
 
@@ -528,6 +539,9 @@ const QUOTE_UNKNOWN: CreateOrderCheck = { outcome: 'quote_unknown', next_step: '
 // steht in derselben Transaktion am Anruf (`order_id`, `outcome = 'ordered'`) und an seinem Rueckruf-Zettel, falls es
 // einen gibt. Hat sich der Preis geaendert, legt der
 // Port aus demselben Entwurf sofort ein neues Angebot ab; eine Bestellung entsteht dann nicht.
+//
+// Ohne erreichbares Annahme-Tablet entsteht nichts Neues (ADR 0013). Gefragt wird erst nach der Wiederholung: Was schon
+// angelegt ist, bleibt bestellt, auch wenn das Tablet seither schweigt. Das Angebot gilt weiter.
 async function createOrderOfCall(
   tenantId: string,
   provider: VoiceProviderName,
@@ -549,6 +563,7 @@ async function createOrderOfCall(
       if (call.order_id !== null) return ALREADY_ORDERED;
       // Die Bestellung eines anderen Anrufs zu dieser Nummer: fuer diesen Anruf ein unbekanntes Angebot.
       if (existing !== undefined) return QUOTE_UNKNOWN;
+      if (!(await isIntakeDeviceReachable(tx, ctx.now))) return INTAKE_UNREACHABLE;
       const created = await createOrderFromQuote(
         tx,
         {

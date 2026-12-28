@@ -460,8 +460,10 @@ export { readCallbackTickets, type CallbackTicketLimits } from './read-callback-
 export { readLiveState } from './read-live-state.js';
 export {
   isIntakeDeviceReachable,
+  readIntakeStaffing,
   recordIntakeSignOfLife,
   type IntakeSignOfLife,
+  type IntakeStaffing,
 } from './intake-device.js';
 // Loeschweg fuer Personendaten: jede harte Loeschung samt Loeschregister und Ereignis
 export { ErasureOvertakenError, eraseCustomerData, replayErasures } from './erase-customer-data.js';

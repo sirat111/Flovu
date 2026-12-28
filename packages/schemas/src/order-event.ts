@@ -127,6 +127,9 @@ export const OrderEventTypeSchema = z.enum([
   // KI-Annahme des Restaurants ein- oder ausgeschaltet (FA-13); Payload `VoiceIntakeSwitchedPayloadSchema`, nur alter
   // und neuer Wert, ohne Bestellbezug.
   'voice_intake.switched',
+  // Die KI gab einen Anruf ab, weil kein Annahme-Tablet erreichbar war (ADR 0013), je Stille einmal; Payload
+  // `VoiceIntakeDeviceUnreachablePayloadSchema`, ohne Bestellbezug.
+  'voice_intake.device_unreachable',
 ]);
 export type OrderEventType = z.infer<typeof OrderEventTypeSchema>;
 
