@@ -100,7 +100,7 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 - [x] 3 · Bauen — grün, keine Hook-Blockade
 - [x] 4 · Prüfen — je Scheibe Prüfer ohne Vorwissen (S4: acht), Blocker: keine
 - [ ] 5 · Verifizieren — betroffene Tests grün (17 790 ohne, 815 mit Datenbank); volle Kette auf GitHub: Stand am jeweiligen Pull Request
-- [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-inbound:throwaway`, Abschnitt „Tablet still“. **Abkürzung für S3 bis S7:** Sirat hat am 2026-12-28 das Mergen vor der Vorführung angesagt; sie wird nachgeholt. Risiko: Was erst beim Vorführen auffällt, ist dann schon in `main`
+- [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-inbound:throwaway`, Abschnitt „Tablet still“. **Abkürzung für S3 bis S7:** Sirat hat am 2026-12-28 angesagt, die offenen Pull Requests nach und nach zu mergen. Die Vorführung stand da noch aus; die Hauptsitzung hat ihm das Risiko genannt. Sie wird nachgeholt. Risiko: Was erst beim Vorführen auffällt, ist dann schon in `main`
 
 **S7 Wunschzeit (2026-12-28):**
 
