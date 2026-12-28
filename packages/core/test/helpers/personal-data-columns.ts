@@ -277,8 +277,14 @@ export const PERSONAL_DATA_COLUMNS: Classification = {
     staff: ['collected_by'],
   },
   business_day_closings: {
-    none: ['id', 'tenant_id', 'business_date', 'closed_at'],
+    none: ['id', 'tenant_id', 'business_date', 'closing_no', 'closed_at'],
     staff: ['closed_by'],
+  },
+  // Der Grund ist ein Code aus fester Liste, kein Freitext (ADR 0082 Punkt 4), sagt aber etwas ueber das Handeln der
+  // Person.
+  business_day_reopenings: {
+    none: ['id', 'tenant_id', 'closing_id', 'reopened_at'],
+    staff: ['reopened_by', 'reason_code'],
   },
   deletion_log: { none: ['seq', 'tenant_id', 'target_kind', 'target_id', 'occurred_at'] },
   event_dispatch: {

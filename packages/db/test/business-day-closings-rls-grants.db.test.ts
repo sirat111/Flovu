@@ -42,13 +42,22 @@ describe('business_day_closings table, RLS and grants (fluvo_app)', () => {
     expect(Number(res.rows[0]?.n ?? '0')).toBe(1);
   });
 
-  it('has a unique index over (tenant_id, business_date)', async () => {
-    const res = await migrator.query<{ indexdef: string }>(
-      `select indexdef from pg_indexes
-        where schemaname = 'public' and tablename = 'business_day_closings'`,
+  // Ein Tag kann nach dem Wieder-Oeffnen erneut abgeschlossen werden (ADR 0082): eindeutig ist der Abschluss je Nummer,
+  // nicht mehr je Tag. Ein eindeutiger Index allein ueber (tenant_id, business_date) liesse den zweiten nie zu.
+  it('has a unique index over (tenant_id, business_date, closing_no) and none over the day alone', async () => {
+    const res = await migrator.query<{ cols: string[] }>(
+      `select array_agg(a.attname::text order by k.ord) as cols
+         from pg_index i
+         join pg_class t on t.oid = i.indrelid
+         join pg_namespace n on n.oid = t.relnamespace
+         cross join lateral unnest(i.indkey) with ordinality as k(attnum, ord)
+         join pg_attribute a on a.attrelid = t.oid and a.attnum = k.attnum
+        where n.nspname = 'public' and t.relname = 'business_day_closings' and i.indisunique
+        group by i.indexrelid`,
     );
-    const defs = res.rows.map((r) => r.indexdef.toLowerCase()).filter((d) => d.includes('unique'));
-    expect(defs.some((d) => d.includes('tenant_id') && d.includes('business_date'))).toBe(true);
+    const uniques = res.rows.map((r) => [...r.cols].sort().join(','));
+    expect(uniques).toContain('business_date,closing_no,tenant_id');
+    expect(uniques).not.toContain('business_date,tenant_id');
   });
 });
 
@@ -74,7 +83,8 @@ describe('business_day_closings is append-only and tenant-isolated at runtime (f
   });
 
   it('allows INSERT of a closing at runtime (Tagesabschluss writes)', async () => {
-    // Anderer Geschaeftstag als der Seed (DATE), damit die Unique (tenant_id, business_date) nicht greift.
+    // Anderer Geschaeftstag als der Seed (DATE): Ohne Nummer bekaeme der Abschluss die 1 des Seeds und verstiesse
+    // gegen die Eindeutigkeit je Tag und Nummer.
     await expect(
       runAsTenant(app, tenantA.id, () =>
         app.query(

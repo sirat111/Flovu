@@ -96,6 +96,8 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   invitations: { SELECT: true, INSERT: true, DELETE: false },
   // Tagesabschluss (business-day-closings-rls-grants.db.test.ts + cash-data-append-only.db.test.ts)
   business_day_closings: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Wieder geoeffneter Abschluss (ADR 0082, business-day-reopenings.db.test.ts): nur anfuegen.
+  business_day_reopenings: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Fassungs-Kopf (order-revisions-append-only.db.test.ts)
   order_revisions: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Kassendaten (cash-data-append-only.db.test.ts): append-only; staff_shifts UPDATE nur spaltenweise.

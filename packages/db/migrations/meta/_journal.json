@@ -547,6 +547,13 @@
       "when": 1798376148491,
       "tag": "0077_site_hosts",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798481741196,
+      "tag": "0078_reopen_business_day",
+      "breakpoints": true
     }
   ]
 }
