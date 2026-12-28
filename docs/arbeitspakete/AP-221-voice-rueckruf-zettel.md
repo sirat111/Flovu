@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11 und 2026-12-12; B1, B5, B6, B7 und die Routen nach seinem Ja vom 2026-12-14. Anzeige in `apps/web-staff` nach seinem „Ja, so bauen“ vom 2026-12-14 zum Entwurf, ohne Ton und Zähler; Texte im Inhaber-Bereich nach seinem „Ja, bauen“ vom 2026-12-14; V5.6 angesagt am 2026-12-28, Plan mit P1 bis P4 am selben Tag freigegeben („Ja, so bauen“)
-- **Phase:** Prüfen
+- **Phase:** Verifizieren
 - **Rang:** 2.99594 — Notwendigkeit: ohne Zettel geht ein abgebrochenes Gespräch verloren (ADR 0018)
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-12 · **Fertig am:** —
@@ -142,7 +142,9 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 - [x] 1 · Planen (V5.6) — von Sirat freigegeben am 2026-12-28
 - [x] 2 · Testen zuerst (V5.6, Schritt 1 · Server) — sechs Datenbank- und zwei Unit-Tests rot, weil Drossel, Meldung und Antwort fehlten
 - [x] 3 · Bauen (V5.6, Schritt 1) — grün, dazu die Nachbartests der Route
-- [ ] 4 bis 6 (V5.6, Schritt 1)
+- [x] 4 · Prüfen (V5.6, Schritt 1) — acht Prüfer ohne Vorwissen, kein Blocker. Bekannt und so gelassen: Startet der Server genau zwischen Erstversuch und Wiederholung neu, fehlt die zweite Meldung; die erste kommt
+- [ ] 5 · Verifizieren (V5.6, Schritt 1) — hier grün: Kurzprüfung, betroffene Tests (327 Dateien ohne, 16 mit Datenbank); offen: volle Kette auf GitHub
+- [ ] 6 · Vorführen (V5.6, Schritt 1) — zusammen mit Schritt 3
 - [ ] 2 bis 6 (V5.6), Schritt 2 · Vorlage und Prüfstand
 - [ ] 2 bis 6 (V5.6), Schritt 3 · Vorführung und Doku
 
