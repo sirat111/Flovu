@@ -28,7 +28,7 @@ const TYPES_EVERYWHERE =
   /(?:^|\/)package\.json$|^pnpm-(?:lock|workspace)\.yaml$|(?:^|\/)tsconfig[^/]*\.json$/;
 const GRAPH = /^(?:apps|packages|tools)\/|^\.dependency-cruiser\.cjs$/;
 const NO_TYPES = /^(?:docs|retell-ai|\.claude(?!\/hooks\/)|\.github)\//;
-const OWN_PROGRAM = /^(?:apps\/(?:web-staff|web-operator|backup)|\.claude\/hooks)\//;
+const OWN_PROGRAM = /^(?:apps\/(?:web-staff|web-operator|backup|site)|\.claude\/hooks)\//;
 /**
  * Was die eigenständigen Typ-Teile lesen. Ein unbekannter Teil läuft bei jeder Änderung.
  * @type {Map<string, (path: string) => boolean>}
@@ -42,6 +42,7 @@ const READS = new Map([
     (path) => /^(?:apps\/web-operator|packages\/schemas)\//.test(path),
   ],
   ['apps/backup/tsconfig.json', (path) => path.startsWith('apps/backup/')],
+  ['apps/site/tsconfig.json', (path) => /^(?:apps\/site|packages\/schemas)\//.test(path)],
   ['tsconfig.tools.json', (path) => /^(?:tools|\.claude\/hooks)\//.test(path)],
 ]);
 

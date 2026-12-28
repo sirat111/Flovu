@@ -86,9 +86,10 @@ describe('throttleOptionsFor', () => {
     expect(options.masterDataThrottle?.limit).toBe(6_000);
   });
 
-  it('leaves the printer, the phone AI and the operator key at their standard', () => {
+  it('leaves the printer, the phone AI, the operator key and the public menu at their standard', () => {
     const options = throttleOptionsFor('e2e');
     for (const name of [
+      'publicMenuIpThrottle',
       'operatorKeyThrottle',
       'healthThrottle',
       'cloudPrntIpThrottle',

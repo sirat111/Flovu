@@ -26,6 +26,15 @@ overrides:
   # workbox-build ruft nur globSync auf. Nutzt die minimatch-Regel darüber mit. Entfernen, sobald
   # workbox-build selbst mindestens glob 14.0.6 verlangt.
   'workbox-build>glob': '^14.0.6'
+  # domutils-Lücken GHSA-42h4-gpjh-8xhf und GHSA-67qx-9g9r-35qr (beide hoch) und vier mittlere
+  # (bis 4.0.2) sowie css-what-Lücken GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942 und
+  # GHSA-9j36-46c5-8qff (mittel, bis 8.0.x) über astro > svgo > css-select (Produktivpfad der
+  # Website). svgo läuft nur, wenn die Konfiguration den SVG-Optimierer einschaltet; die
+  # Website tut das nicht. Auf eine Hauptversion begrenzt. Entfernen, sobald svgo und
+  # css-select selbst mindestens domutils 4.1.0 und css-what 8.1.0 verlangen.
+  'css-select@6>domutils': '^4.1.0'
+  'css-select@6>css-what': '^8.1.0'
+  'svgo@4>css-what': '^8.1.0'
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:

@@ -1,0 +1,8 @@
+---
+// Unerwarteter Fehler beim Zeichnen: dieselbe neutrale Fehlseite, ohne Fehlertext.
+import NeutraleSeite from '../bausteine/NeutraleSeite.astro';
+
+Astro.response.status = 500;
+---
+
+<NeutraleSeite />

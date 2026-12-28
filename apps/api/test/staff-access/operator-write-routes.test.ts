@@ -139,6 +139,8 @@ const BLOCKED: readonly Key[] = [
   'POST /api/users/:id/deactivate',
   'POST /api/devices/:id/revoke',
   'POST /api/devices',
+  // routes/sign-of-life.ts: Lebenszeichen des Annahme-Tablets; der Betreiber hält die Annahme nicht besetzt
+  'POST /api/devices/sign-of-life',
   // routes/client-errors.ts: Fehler-Meldeweg der Tablets
   'POST /api/client-errors',
   // routes/owner-offer-holidays.ts: Feiertage der Angebote
