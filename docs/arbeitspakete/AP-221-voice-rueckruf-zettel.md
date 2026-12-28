@@ -143,8 +143,8 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 - [x] 2 · Testen zuerst (V5.6, Schritt 1 · Server) — sechs Datenbank- und zwei Unit-Tests rot, weil Drossel, Meldung und Antwort fehlten
 - [x] 3 · Bauen (V5.6, Schritt 1) — grün, dazu die Nachbartests der Route
 - [x] 4 · Prüfen (V5.6, Schritt 1) — acht Prüfer ohne Vorwissen, kein Blocker. Bekannt und so gelassen: Startet der Server genau zwischen Erstversuch und Wiederholung neu, fehlt die zweite Meldung; die erste kommt
-- [x] 5 · Verifizieren (V5.6, Schritt 1) — Kurzprüfung und betroffene Tests hier grün, volle Kette auf GitHub grün ([Flovu#447](https://github.com/sirat111/Flovu/pull/447), Entwurf); voller Ende-zu-Ende-Lauf nicht gelaufen
-- [ ] 6 · Vorführen (V5.6, Schritt 1) — zusammen mit Schritt 3
+- [x] 5 · Verifizieren (V5.6, Schritt 1) — hier grün: Kurzprüfung, betroffene Tests (327 Dateien ohne, 16 mit Datenbank); volle Kette auf GitHub grün auf `bc0c08b9`, danach nur Doku
+- [ ] 6 · Vorführen (V5.6, Schritt 1) — zusammen mit Schritt 3. **Abkürzung:** Sirat hat am 2026-12-28 in der Hauptsitzung angesagt, vor der Vorführung zu mergen; sie bleibt offen und wird nachgeholt. Risiko: Was ihm dort missfällt, braucht einen eigenen Pull Request. Live geht dadurch nichts
 - [x] 2 · Testen zuerst (V5.6, Schritt 2 · Vorlage und Prüfstand) — rot: Vorlage, 74 von 75 neuen Prüfregel-Tests, Eingang (1 Unit-, 9 Datenbank-Tests), Prüfstand (19)
 - [x] 3 · Bauen (V5.6, Schritt 2) — Vorlage 13, vier neue Prüfregeln, `transfer_number` vor dem Abheben (bewusst hier statt in Schritt 1: ADR 0067 erlaubt nur Angaben, die die Vorlage nutzt), Prüfstand mit Zettel-Erwartung und neuem Fall Z9
 - [x] 4 · Prüfen (V5.6, Schritt 2) — acht Prüfer ohne Vorwissen, kein Blocker. Bekannt: Ein gescheiterter Zettel sieht im Prüfstand aus wie ein Zettel ohne Nummer, den Unterschied decken nur Unit-Tests und Prüfliste; fehlt die zweite Nummer, steht das nur im Log (Frage 10)

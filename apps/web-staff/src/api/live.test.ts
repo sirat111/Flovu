@@ -67,6 +67,49 @@ describe('getLiveState', () => {
   });
 });
 
+describe('sendSignOfLife', () => {
+  it('schickt das Zeichen same-origin per POST ohne Inhalt und sagt, ob es zählt', async () => {
+    const fetchImpl = reply(200, { counts: true });
+    expect(await createLiveApi(fetchImpl, 1000).sendSignOfLife()).toEqual({
+      status: 'ok',
+      counts: true,
+    });
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    expect(url).toBe('/api/devices/sign-of-life');
+    expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin' });
+    expect(init?.body).toBeUndefined();
+    expect(await createLiveApi(reply(200, { counts: false }), 1000).sendSignOfLife()).toEqual({
+      status: 'ok',
+      counts: false,
+    });
+  });
+
+  it.each([
+    [401, 'session_expired'],
+    [403, 'error'],
+    [429, 'error'],
+    [503, 'error'],
+  ] as const)('macht aus %i „%s“', async (status, expected) => {
+    expect(await createLiveApi(reply(status, {}), 1000).sendSignOfLife()).toEqual({
+      status: expected,
+    });
+  });
+
+  it('meldet eine Antwort, die nicht zum Schema passt', async () => {
+    const result = await createLiveApi(reply(200, { counts: 'ja' }), 1000).sendSignOfLife();
+    expect(result).toEqual({ status: 'error' });
+    expect(report).toHaveBeenCalledWith(
+      'client.schema_mismatch',
+      expect.objectContaining({ route: '/api/devices/sign-of-life' }),
+    );
+  });
+
+  it('sagt ohne Netz `network`', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(() => Promise.reject(new TypeError('offline')));
+    expect(await createLiveApi(fetchImpl, 1000).sendSignOfLife()).toEqual({ status: 'network' });
+  });
+});
+
 describe('openLiveStream', () => {
   it('öffnet die Leitung des Servers', () => {
     const urls: string[] = [];

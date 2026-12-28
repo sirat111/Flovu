@@ -1,6 +1,11 @@
 import { vi } from 'vitest';
 import type { LiveState } from '@fluvo/schemas';
-import type { GetLiveStateResult, LiveApi, LiveStreamSource } from '../api/live';
+import type {
+  GetLiveStateResult,
+  LiveApi,
+  LiveStreamSource,
+  SendSignOfLifeResult,
+} from '../api/live';
 import type { SoundState, ToneBuffer, ToneContext, TonePlayer, ToneSource } from './tone-player';
 import type { WakeLockDevice, WakeLockSentinelLike } from './use-wake-lock';
 
@@ -30,6 +35,8 @@ export function fakeLiveApi(first: LiveState | GetLiveStateResult = liveState())
   let answer = resultOf(first);
   let calls = 0;
   let held: ((result: GetLiveStateResult) => void)[] | null = null;
+  let signAnswer: SendSignOfLifeResult = { status: 'ok', counts: true };
+  let signs = 0;
   const api: LiveApi = {
     getLiveState() {
       calls += 1;
@@ -38,10 +45,19 @@ export function fakeLiveApi(first: LiveState | GetLiveStateResult = liveState())
         ? Promise.resolve(answer)
         : new Promise((resolve) => waiting.push(resolve));
     },
+    sendSignOfLife() {
+      signs += 1;
+      return Promise.resolve(signAnswer);
+    },
   };
   return {
     api,
     calls: () => calls,
+    // So viele Lebenszeichen sind beim Server angekommen, und so antwortet er auf die nächsten.
+    signs: () => signs,
+    answerSigns(next: SendSignOfLifeResult) {
+      signAnswer = next;
+    },
     set(next: LiveState | GetLiveStateResult) {
       answer = resultOf(next);
     },

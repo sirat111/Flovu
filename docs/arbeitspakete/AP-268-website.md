@@ -51,7 +51,7 @@ Abweichend von der Empfehlung: E8 (Empfehlung: zuerst nur Zahlung bei Übergabe)
 
 | # | Paket | Inhalt | Vorführung |
 |---|---|---|---|
-| S1 | [AP-269](AP-269-website-schaufenster.md) | Schaufenster: `apps/site`, erfundene Beispiel-Auftritte, Karte live aus flovu, Plätze für Rechtstexte, Vertrags-Test. Kein Bestellen. Fertig (geprüft) am 2026-12-28, noch nicht gemergt | Zwei Beispiel-Websites im Browser; Preisänderung im Inhaber-Bereich erscheint nach dem Neuladen |
+| S1 | [AP-269](AP-269-website-schaufenster.md) | Schaufenster: `apps/site`, erfundene Beispiel-Auftritte, Karte live aus flovu, Plätze für Rechtstexte, Vertrags-Test. Kein Bestellen. Fertig (geprüft) am 2026-12-28 | Zwei Beispiel-Websites im Browser; Preisänderung im Inhaber-Bereich erscheint nach dem Neuladen |
 | S2 | folgt | Bestellen bis zum Bon: Warenkorb, Checkout mit „Zahlen bei Übergabe“, Kanal `website`, Grenzen gegen Missbrauch, Bestätigungsseite | Bestellung auf der Website, Bon am Drucker |
 | S3 | folgt | Betrieb ohne Tablet: Einstellung „ohne Bestätigen drucken“, Website schließt bei nicht bereitem Drucker | Bon ohne Tablet; Drucker aus, Website zeigt den Hinweis |
 | S4 | folgt | Online-Zahlung mit Mollie: Konto verbinden, Zahlschritt, Meldung „bezahlt“, Bon-Angabe, Zahlarten je Restaurant | Testzahlung, Bon mit „bezahlt“ |
