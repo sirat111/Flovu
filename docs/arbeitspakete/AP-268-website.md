@@ -1,7 +1,7 @@
 # AP-268 · Website: Bestell-Website je Restaurant (Epic)
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-27
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 6
 - **Entsteht Code?** ja — je Scheibe; S1 von Sirat angesagt am 2026-12-24
@@ -51,7 +51,7 @@ Abweichend von der Empfehlung: E8 (Empfehlung: zuerst nur Zahlung bei Übergabe)
 
 | # | Paket | Inhalt | Vorführung |
 |---|---|---|---|
-| S1 | [AP-269](AP-269-website-schaufenster.md) | Schaufenster: `apps/site`, erfundene Beispiel-Auftritte, Karte live aus flovu, Plätze für Rechtstexte, Vertrags-Test. Kein Bestellen | Zwei Beispiel-Websites im Browser; Preisänderung im Inhaber-Bereich erscheint nach dem Neuladen |
+| S1 | [AP-269](AP-269-website-schaufenster.md) | Schaufenster: `apps/site`, erfundene Beispiel-Auftritte, Karte live aus flovu, Plätze für Rechtstexte, Vertrags-Test. Kein Bestellen. Fertig (geprüft) am 2026-12-28, noch nicht gemergt | Zwei Beispiel-Websites im Browser; Preisänderung im Inhaber-Bereich erscheint nach dem Neuladen |
 | S2 | folgt | Bestellen bis zum Bon: Warenkorb, Checkout mit „Zahlen bei Übergabe“, Kanal `website`, Grenzen gegen Missbrauch, Bestätigungsseite | Bestellung auf der Website, Bon am Drucker |
 | S3 | folgt | Betrieb ohne Tablet: Einstellung „ohne Bestätigen drucken“, Website schließt bei nicht bereitem Drucker | Bon ohne Tablet; Drucker aus, Website zeigt den Hinweis |
 | S4 | folgt | Online-Zahlung mit Mollie: Konto verbinden, Zahlschritt, Meldung „bezahlt“, Bon-Angabe, Zahlarten je Restaurant | Testzahlung, Bon mit „bezahlt“ |
@@ -63,7 +63,7 @@ Reihenfolge S1 → S2 → S3. S4 braucht den Risikotest und die Antwort der Steu
 ## Abnahmekriterien
 
 - [ ] S1 bis S6 sind einzeln vorgeführt und von Sirat bestätigt
-- [ ] ADR „eine Bestellstrecke, Auftritt je Restaurant“ liegt vor und ist von Sirat angenommen
+- [x] ADR „eine Bestellstrecke, Auftritt je Restaurant“ liegt vor und ist von Sirat angenommen — [ADR 0077](../decisions/0077-website-eine-bestellstrecke-auftritt-je-restaurant.md), 2026-12-24
 - [ ] ADR zur Online-Zahlung (Mollie, eigenes Konto, Zahlarten) samt Nachtrag zu ADR 0033 ist angenommen
 - [ ] ADR zu den zwei Repos bei einer Auslieferung ist angenommen
 - [ ] ADR zum Türsteher für Kundendomains ist angenommen
