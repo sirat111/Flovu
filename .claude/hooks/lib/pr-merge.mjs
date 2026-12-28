@@ -143,9 +143,6 @@ export function decide(pr) {
   return pr.mergeStateStatus === 'CLEAN' ? { action: 'merge' } : { action: 'wait', green: true };
 }
 
-// Hier beginnt in PowerShell ein neuer Aufruf: `{ … }`, `$url = …`; ohne Leerzeichen klebt beides am Namen.
-const STARTS_CALL = /^[{}=]$/;
-const GLUED_TO_CALL = /^(?:\{|\$[\w:]+=)+/;
 const WITHOUT_EFFECT = /^--(?:help|dry-run|web|undo)$/;
 
 /** @param {string[]} words */
@@ -155,14 +152,14 @@ function skipOptions(words) {
 
 /**
  * Der Unterbefehl eines wirksamen Aufrufs von `gh pr`, etwa `create`; sonst null.
- * @param {string[]} words
+ * @param {string[]} args
  */
-function ghPullRequestCommand([first = '', ...words]) {
-  if (first.replace(GLUED_TO_CALL, '').replace(/\.exe$/i, '') !== 'gh') return null;
+function ghPullRequestCommand(args) {
+  const words = [...args];
   skipOptions(words);
   if (words.shift() !== 'pr' || words.some((word) => WITHOUT_EFFECT.test(word))) return null;
   skipOptions(words);
-  return words[0]?.replace(/\}+$/, '') ?? null;
+  return words[0] ?? null;
 }
 
 /**
@@ -171,15 +168,9 @@ function ghPullRequestCommand([first = '', ...words]) {
  * @param {boolean} powershell
  */
 function ghPullRequestCommands(command, powershell) {
-  return parseCommand(command, null, powershell).flatMap(({ name, args }) => {
-    /** @type {string[][]} */
-    const calls = [[]];
-    for (const word of [name, ...args]) {
-      if (STARTS_CALL.test(word)) calls.push([]);
-      else calls.at(-1)?.push(word);
-    }
-    return calls.map(ghPullRequestCommand);
-  });
+  return parseCommand(command, null, powershell)
+    .filter(({ name }) => name === 'gh')
+    .map(({ args }) => ghPullRequestCommand(args));
 }
 
 /**

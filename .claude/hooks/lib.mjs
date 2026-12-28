@@ -17,14 +17,43 @@ import { dirname, join, resolve, sep } from 'node:path';
  */
 let lastInput = {};
 
-/** @returns {HookInput} */
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** @returns {HookInput} Leer, wenn die Eingabe nicht lesbar ist; Sperren nehmen `readGuardInput`. */
 export function readInput() {
   try {
-    lastInput = JSON.parse(readFileSync(0, 'utf8') || '{}');
+    const input = JSON.parse(readFileSync(0, 'utf8'));
+    lastInput = isRecord(input) ? input : {};
   } catch {
     lastInput = {};
   }
   return lastInput;
+}
+
+const UNCHECKED = 'Der Aufruf ist ungeprüft. Einmal wiederholen; kommt es wieder, Sirat melden.';
+
+/**
+ * Eingabe für eine Sperre (PreToolUse). Eine Sperre, die nicht prüfen kann, hält an: bei unlesbarer Eingabe und wenn sie
+ * danach abstürzt. Jeder andere Ausgang als Exit 2 ließe den Aufruf ohne ein Wort durch.
+ * @param {'command' | 'file_path'} [required] Angabe, ohne die es nichts zu beurteilen gibt
+ * @returns {HookInput & { tool_input: ToolInput }}
+ */
+export function readGuardInput(required) {
+  process.once('uncaughtException', (error) =>
+    reject('Angehalten: Die Sperre selbst ist abgestürzt', [
+      UNCHECKED,
+      String(error?.stack ?? error),
+    ]),
+  );
+  const input = readInput();
+  const { tool_input: toolInput } = input;
+  if (!isRecord(toolInput) || (required && typeof toolInput[required] !== 'string'))
+    reject('Angehalten: Die Eingabe der Sperre ist nicht lesbar', [UNCHECKED]);
+  return { ...input, tool_input: toolInput };
 }
 
 // Ereignis-Log für das Cockpit: eine JSON-Zeile je Ereignis in .claude/state/events.jsonl (nicht im Git).

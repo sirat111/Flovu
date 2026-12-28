@@ -636,6 +636,7 @@ Struktur von `apps/` und `packages/`: Briefing §5.1 und [code-uebersicht.md](co
 | `pnpm test:e2e` bricht nach Sekunden ab | `pnpm exec playwright install chromium` |
 | Start-Text: „ACHTUNG: Hauptordner“ | Der Start-Hook konnte den Hauptordner nicht nachziehen, der Grund steht dabei. Datei im Weg: dort sichern oder entfernen (Sirat entscheidet), offene Programme schließen; die nächste Sitzung zieht nach. Bleibt `index.lock` liegen, obwohl kein Git mehr läuft: die Datei löschen |
 | Start-Text: „ACHTUNG: Hooks ausgefallen“ | Ein eingetragener Hook fehlt oder ist kaputt, seine Sperre wirkt nicht. Nichts einchecken, bis er wieder lädt |
+| „Angehalten: Die Eingabe der Sperre ist nicht lesbar“ oder „… selbst ist abgestürzt“ | Ein Schutz-Hook konnte nicht prüfen und hält deshalb an. Einmal wiederholen; kommt es wieder, Ursache im genannten Hook beheben. Trifft es jeden Befehl, kommt die Sitzung dort nicht mehr selbst heraus: Sirat setzt den Hauptordner auf den Stand davor |
 
 ---
 

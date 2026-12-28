@@ -99,6 +99,138 @@ describe('parseCommand', () => {
     expect(calls.map((call) => call.args)).toEqual([['reset', '--hard']]);
   });
 
+  // Die Aufteilung ist mit PowerShells eigenem Zerleger abgeglichen ([Parser]::ParseInput).
+  it.each([
+    '$out = git reset --hard',
+    '$out=git reset --hard',
+    '$a = $b = git reset --hard',
+    '$a, $b = git reset --hard',
+    '[string]$out = git reset --hard',
+    '$env:X=git reset --hard',
+    '${env:X}=git reset --hard',
+    '$list["a b"] += git reset --hard',
+    '$list[(1)] = git reset --hard',
+    '$list[(1)] = $a = git reset --hard',
+    '($out) = git reset --hard',
+    'if ($ok) { ls } else { git reset --hard }',
+    'if($?){git reset --hard}',
+    'try{ls}catch{git reset --hard}',
+    '&{git reset --hard}',
+    '1..3 | %{git reset --hard}',
+    'if ($?) { $out = git reset --hard }',
+    '@{ out = git reset --hard }',
+  ])('findet in PowerShell den Befehl hinter Zuweisung und Block: %s', (text) => {
+    const calls = parseCommand(text, 'C:/repo', true).filter((call) => call.name === 'git');
+    expect(calls.map((call) => call.args)).toEqual([['reset', '--hard']]);
+  });
+
+  it.each([
+    ['git push origin $(git branch --show-current) --force', false],
+    ['git push origin $(echo ")") --force', false],
+    ['foo() { git push origin $(echo x) --force; }', false],
+    ['git push origin (git branch --show-current) --force', true],
+    ['git push origin $(echo x)/y --force', true],
+    ['git push origin (echo x) $y --force --push-option=z', true],
+    ['git push origin x@{0} --force', true],
+    ['if ($?) { ls } git push origin x --force', true],
+    ['foreach ($i in 1) { ls } git push (echo x) --force', true],
+    ['$out = git push origin (echo x) --force', true],
+  ])('liest den Aufruf hinter einer Klammer oder einem Block weiter: %s', (text, powershell) => {
+    const pushes = parseCommand(text, 'C:/repo', powershell).filter(
+      ({ name, args }) => name === 'git' && args[0] === 'push',
+    );
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0].args).toContain('--force');
+  });
+
+  it('hält den Rest eines Pfads hinter `$(…)` nicht für einen eigenen Pfad', () => {
+    const calls = parseCommand('rm -rf $(mktemp -d)/', '/r').filter(({ name }) => name === 'rm');
+    expect(calls.map(({ args }) => args)).toEqual([['-rf', '$', '$/']]);
+  });
+
+  it('zählt das Ziel einer Zuweisung nicht als Befehl', () => {
+    expect(parseCommand('$out = git status', '/r', true).map((call) => call.name)).toEqual(['git']);
+  });
+
+  it.each([
+    ['git log --format=%H a = b', ['log', '--format=%H', 'a', '=', 'b']],
+    ['git push origin ${zweig} --force', ['push', 'origin', '${zweig}', '--force']],
+    ['git log `{git reset --hard`}', ['log', '{git', 'reset', '--hard}']],
+    ["git stash drop 'stash@{0}'", ['stash', 'drop', 'stash@{0}']],
+  ])('trennt in PowerShell nicht mitten im Aufruf: %s', (text, args) => {
+    expect(parseCommand(text, '/r', true).map((call) => call.args)).toEqual([args]);
+  });
+
+  it.each([
+    ['git status`\r\ngit reset --hard', [['status'], ['reset', '--hard']]],
+    [
+      'git push $ziel`\r\ngit reset --hard',
+      [
+        ['push', '$ziel'],
+        ['reset', '--hard'],
+      ],
+    ],
+    [
+      'git push a"b"`\r\ngit reset --hard',
+      [
+        ['push', 'ab'],
+        ['reset', '--hard'],
+      ],
+    ],
+    ['git push "origin"`\r\n--force', [['push', 'origin', '--force']]],
+    ["git push 'origin'`\r\n--force", [['push', 'origin', '--force']]],
+    ['git push $x.ziel`\r\n--force', [['push', '$x.ziel', '--force']]],
+    ['git push $x[0]`\r\n--force', [['push', '$x[0]', '--force']]],
+    ['git push `\r\n--force', [['push', '--force']]],
+  ])('trennt am Backtick vor dem Zeilenende wie PowerShell: %j', (text, expected) => {
+    const calls = parseCommand(text, '/r', true).filter((call) => call.name === 'git');
+    expect(calls.map((call) => call.args)).toEqual(expected);
+  });
+
+  describe.each([
+    ['Bash', false],
+    ['PowerShell', true],
+  ])('cmd aus %s', (_, powershell) => {
+    const gitArgs = (text) =>
+      parseCommand(text, 'C:/repo', powershell)
+        .filter((call) => call.name === 'git')
+        .map((call) => call.args);
+
+    it.each([
+      'cmd /c "git reset --hard"',
+      'cmd.exe /d /s /c "cd x && git reset --hard"',
+      'cmd //c "git reset --hard"',
+      'cmd /q/c git reset --hard',
+      'cmd /K git reset --hard',
+      'cmd /c"git reset --hard"',
+      'cmd "/c git reset --hard"',
+      'C:/Windows/System32/cmd.exe /c "git reset --hard"',
+      'cmd /c "git reset" --hard',
+      'cmd /c "C:/Program Files/Git/bin/git.exe" reset --hard',
+      'cmd /c "echo it\'s done & git reset --hard"',
+      'cmd /c "echo # 1 & git reset --hard"',
+      'cmd /c "git ^reset --hard"',
+    ])('findet den Befehl: %s', (text) => {
+      expect(gitArgs(text)).toEqual([['reset', '--hard']]);
+    });
+
+    it('liest Text in Anführungszeichen nicht als Befehl', () => {
+      expect(gitArgs('cmd /c git commit -m "docs: a & git reset --hard"')).toEqual([
+        ['commit', '-m', 'docs: a & git reset --hard'],
+      ]);
+    });
+  });
+
+  it.each(['powershell.exe -Command -', 'pwsh -NoProfile -c -'])(
+    'liest einen Heredoc an %s in der Schreibweise von PowerShell',
+    (shell) => {
+      const script = 'cd "C:\\ordner\\"\nif ($?) {git reset --hard}';
+      expect(gitCalls(`${shell} <<'EOF'\n${script}\nEOF`).map((call) => call.args)).toEqual([
+        ['reset', '--hard'],
+      ]);
+    },
+  );
+
   it('hält in PowerShell Anführungszeichen im Text nicht für das Ende des Textes', () => {
     const text = 'git commit -m "Siehe `"git reset --hard`""';
     expect(parseCommand(text, '/r', true).map((call) => call.args)).toEqual([
@@ -138,6 +270,7 @@ describe('immer gesperrt', () => {
     'git stash drop',
     'git stash pop',
     'cd apps; git stash drop',
+    'git push origin $(git branch --show-current) --force',
   ])('%s', (command) => {
     expect(guard(command).status).toBe(2);
     expect(guard(command, { tool: 'PowerShell' }).status).toBe(2);
@@ -147,6 +280,31 @@ describe('immer gesperrt', () => {
 it('sperrt in PowerShell auch hinter einem Pfad, der auf \\ endet', () => {
   const command = 'cd "C:\\ordner\\"; git push --force origin x';
   expect(guard(command, { tool: 'PowerShell' }).status).toBe(2);
+});
+
+describe('gesperrt in PowerShell, gleich wie der Befehl eingebettet ist', () => {
+  it.each([
+    '$out = git push --force origin x',
+    '$out=git push --force origin x',
+    'if ($ok) { git status } else { git reset --hard }',
+    'if($?){git reset --hard}',
+    '&{git clean -fdx}',
+    '1..3 | %{git stash pop}',
+    'cmd /c "git push --force origin x"',
+    'git status`\r\ngit reset --hard',
+    'git push "origin"`\r\n--force',
+    '$text = Get-Content .env',
+    'if ($?) {Remove-Item -Recurse -Force .git}',
+  ])('%j', (command) => expect(guard(command, { tool: 'PowerShell' }).status).toBe(2));
+});
+
+it.each([
+  'cmd /c "git push --force origin x"',
+  'cmd //c "git reset --hard"',
+  'cmd //c "git push --force origin x" 2>&1 | tail -5',
+  'powershell -Command - <<\'EOF\'\ncd "C:\\x\\"\ngit reset --hard\nEOF',
+])('sperrt in Bash, was eine andere Shell ausführt: %j', (command) => {
+  expect(guard(command).status).toBe(2);
 });
 
 describe('gesperrt nur, wenn Arbeit verloren ginge', () => {
@@ -220,6 +378,26 @@ describe('erlaubt', () => {
   });
 });
 
+describe('erlaubt in PowerShell: Text, der gesperrte Befehle nur nennt', () => {
+  const text =
+    'docs: explain\n$out = git push --force\nif ($?) { git reset --hard }\ncmd /c "git clean -f"';
+  it.each([
+    `git commit -m @'\n${text}\n'@`,
+    `git commit -m @"\n${text}\n"@`,
+    `$text = @'\n${text}\n'@\ngit commit -m $text`,
+    '$text = "docs: git push --force"; git commit -m $text',
+    '$text="git reset --hard"',
+    'git commit -m "docs: $out = git push --force; if ($?) {git reset --hard}"',
+    "git commit -m 'docs: &{git reset --hard}'",
+    'if ($?) { git commit -m "docs: explain git reset --hard" }',
+    '$url = gh pr create --title "x" --body "nie: cmd /c git push --force"',
+    'git log --format="%H {git reset --hard}"',
+  ])('%j', (command) => {
+    const result = guard(command, { tool: 'PowerShell' });
+    expect([result.status, result.stderr]).toEqual([0, '']);
+  });
+});
+
 describe('Ordner löschen', () => {
   it.each([
     'rm -rf .',
@@ -248,6 +426,7 @@ describe('Ordner löschen', () => {
     'rm -rf "$TMP/x"',
     'rm -rf dist',
     'rm -rf ../gibt-es-nicht',
+    'rm -rf $(mktemp -d)/',
   ])('erlaubt %s, wenn nichts verloren geht', (command) => expect(guard(command).status).toBe(0));
 });
 
@@ -290,6 +469,64 @@ describe('Eintrag in den Einstellungen', () => {
     expect(toolsFor('PostToolUse', 'post-edit-checks.mjs')).toEqual(
       expect.arrayContaining(['Write', 'Edit']),
     );
+  });
+});
+
+describe('eine Sperre, die nicht prüfen kann', () => {
+  const { hooks } = JSON.parse(readFileSync(join(dirname(HOOKS), 'settings.json'), 'utf8'));
+  const run = (script, input) =>
+    spawnSync(process.execPath, [join(HOOKS, script)], {
+      input,
+      env: { ...process.env, CLAUDE_PROJECT_DIR: project },
+      encoding: 'utf8',
+    });
+  const guards = hooks.PreToolUse.flatMap((entry) => entry.hooks).map(
+    ({ command }) => /([\w-]+\.mjs)"$/.exec(command)[1],
+  );
+
+  it('kennt alle Sperren aus den Einstellungen', () => {
+    expect(guards).toEqual(
+      expect.arrayContaining(['pre-bash-guard.mjs', 'pre-push-check.mjs', 'pre-write-guard.mjs']),
+    );
+  });
+
+  describe.each(guards)('%s hält an und sagt es', (script) => {
+    it.each([
+      '',
+      '{"tool_input": {"command": "git push',
+      'null',
+      '[]',
+      '"text"',
+      '{}',
+      '{"tool_input": "text"}',
+    ])('bei %j', (input) => {
+      const result = run(script, input);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('nicht lesbar');
+    });
+  });
+
+  it.each(['pre-bash-guard.mjs', 'pre-push-check.mjs'])(
+    '%s hält auch an, wenn nur der Befehl fehlt',
+    (script) => {
+      const result = run(script, JSON.stringify({ tool_name: 'Bash', tool_input: {} }));
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('nicht lesbar');
+    },
+  );
+
+  // Ein Ordner, der kein Text ist, bringt jede Sperre beim Auflösen des Pfads zum Absturz.
+  it.each(guards)('%s hält auch an, wenn sie selbst abstürzt', (script) => {
+    const input = { cwd: 5, tool_input: { command: 'cd x && git push', file_path: 'a.md' } };
+    const result = run(script, JSON.stringify(input));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toMatch(/abgestürzt|gescheitert/);
+    expect(result.stderr).toContain('Sirat melden');
+  });
+
+  it('ein Hook, der nichts sperrt, bleibt still', () => {
+    const result = run('log-event.mjs', '{"tool_input":');
+    expect([result.status, result.stderr]).toEqual([0, '']);
   });
 });
 

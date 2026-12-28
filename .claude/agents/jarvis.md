@@ -23,7 +23,7 @@ Den aktuellen Stand gibt dir der Start-Hook. Den Rest nachsehen, nicht raten.
 
 **Nur auf ausdrückliche Ansage von Sirat:**
 - Produktionscode schreiben lassen, je Arbeitspaket, nie pauschal (Kopfzeile „Entsteht Code?“ mit Datum);
-- committen, pushen, Zweige anlegen;
+- ohne Paket-Freigabe: Commit, Push, Zweig;
 - Abhängigkeiten installieren, ausliefern, externe Dienste oder Konten berühren;
 - eine [STACK]-Entscheidung (mit `architect` und ADR) oder `docs/briefing.md` ändern;
 - neue Agenten oder Skills anlegen (nach Rückfrage, nur bei mehrfach aufgetretenem Bedarf).

@@ -15,4 +15,4 @@ Schließe die Sitzung sauber ab.
 3. Verschiebe alle Notizen außer den letzten drei mit `git mv` nach `docs/archiv/handoffs/`.
 4. Zeige mir die Notiz in Kurzform im Chat.
 
-Kein Commit, außer ich sage es.
+Einchecken und hochladen nur als Teil eines freigegebenen Pakets (`.claude/rules/git.md` „Einchecken“), sonst erst, wenn ich es sage.

@@ -76,7 +76,7 @@ Grüne CI sagt nichts darüber, ob ein Prüfer die Änderung gesehen hat und ob 
 ## Nachtrag 2026-12-27 — Volle Kette auf GitHub, auf dem PC nur Betroffenes
 
 - **Status:** angenommen (Sirat, 2026-12-27)
-- **Entschieden hat Sirat:** die volle Kette läuft auf GitHub, auf dem PC laufen die Kurzprüfung und die betroffenen Tests. Die Ausnahme in Nr. 2 sowie Nr. 3 und 4 sind die Umsetzung (Vorschlag Jarvis). Nr. 5 ist eine Empfehlung; Sirat entscheidet sie mit dem Merge dieses Nachtrags.
+- **Entschieden hat Sirat:** die volle Kette läuft auf GitHub, auf dem PC laufen die Kurzprüfung und die betroffenen Tests. Die Ausnahme in Nr. 2 sowie Nr. 3 und 4 sind die Umsetzung (Vorschlag Jarvis). Nr. 5 ist eine Empfehlung; Sirat entscheidet sie mit dem Merge dieses Nachtrags. Den ersten Satz von Nr. 6 hat er am selben Tag entschieden, der Rest von Nr. 6 ist Umsetzung.
 
 Die volle Kette braucht auf dem PC gut 15 Minuten und sperrt ihn so lange für alle anderen Sitzungen. GitHub fährt dieselbe Kette vor jedem Merge ohnehin. Punkt 3 und Nr. 2 im Nachtrag „Billiges zuerst, beide Testgruppen, Kurzprüfung vor dem Hochladen“ ändern sich so:
 
@@ -85,6 +85,11 @@ Die volle Kette braucht auf dem PC gut 15 Minuten und sperrt ihn so lange für a
 3. **Auswahl:** ohne Datenbank, was laut Importen abhängt und im selben Paket liegt oder den Namen einer geänderten Einstellung nennt; mit Datenbank, was nach der geänderten Datei heißt. Für welche Server-Dateien es keinen solchen Test gibt, sagt der Befehl. Verworfen: alles, was laut Importen abhängt. An 16 früheren Änderungen gemessen war das bei jeder zweiten fast der ganze Bestand, weil über die Sammeldateien von `schemas` und `core` alles zusammenhängt und eine geänderte `package.json` alles startet.
 4. **Rot meldet sich:** Der Merge-Wächter beobachtet auch Entwürfe und weckt die Sitzung bei Rot und bei Grün. Mergen tut er sie nie. Damit „grün“ stimmt, laufen Image, Türsteher und Server-Aufstellung jetzt auch bei Entwürfen statt erst nach der Freigabe.
 5. **Abdeckung (Empfehlung):** nur noch wöchentlich auf GitHub, auf dem PC bei Verdacht auf eine Lücke. Der Lauf fährt alle Tests ein zweites Mal.
+6. **Hochladen:** Die Freigabe eines Pakets umfasst das Einchecken und das Hochladen als Entwurf. Das gilt für Freigaben ab dem 2026-12-27, beginnend mit AP-302 und AP-303; bei älteren vorher fragen. Sonst müsste jede Sitzung einzeln nachfragen oder die volle Kette doch auf dem PC fahren.
+   - Eingeschlossen: eigener Zweig, Korrekturen am Entwurf und der Prüf-Nachweis. Ein Wegwerf-Zweig zum Messen braucht eine Ansage.
+   - Nicht eingeschlossen: den Entwurf freigeben, mergen, ausliefern. Dafür gelten die Regeln wie bisher.
+   - Vorher fragen, wenn Sirat das Hochladen für das Paket ausgeschlossen hat, wenn unklar ist, ob etwas Vertrauliches mitgeht, oder wenn die Änderung eine Sicherheitslücke zeigt, die in Produktion noch offen ist: Das Repo ist öffentlich.
+   - Ohne freigegebenes Paket bleibt es bei der Ansage im Einzelfall.
 
 **Browser-Tests** bleiben vor „fertig“ Pflicht ([ADR 0035](0035-betriebsschale-auslieferung-https-csp-logger.md) Punkt 8).
 
