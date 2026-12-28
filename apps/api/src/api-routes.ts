@@ -40,6 +40,7 @@ import { sessionRoutes } from './routes/session.js';
 import { signOfLifeRoutes } from './routes/sign-of-life.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
 import {
+  DEFAULT_VOICE_ESCALATION_THROTTLE,
   DEFAULT_VOICE_IP_THROTTLE,
   DEFAULT_VOICE_TENANT_THROTTLE,
   voiceRetellRoutes,
@@ -89,6 +90,7 @@ function voiceRoutesOptions(options: ApiRoutesOptions, deps: ApiDeps): VoiceRete
     voice: options.voice,
     ipThrottle: options.voiceIpThrottle ?? DEFAULT_VOICE_IP_THROTTLE,
     tenantThrottle: options.voiceTenantThrottle ?? DEFAULT_VOICE_TENANT_THROTTLE,
+    escalationThrottle: options.voiceEscalationThrottle ?? DEFAULT_VOICE_ESCALATION_THROTTLE,
   };
 }
 

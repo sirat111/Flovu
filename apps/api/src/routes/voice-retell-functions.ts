@@ -3,6 +3,7 @@ import {
   errorClassOf,
   handleFunctionCall,
   handOverAnswer,
+  type CallRepeats,
   type CallRepeatsStore,
   type OrderCheckPort,
   type TenantCheckPortOptions,
@@ -43,7 +44,11 @@ export type CheckPortHooks = Pick<TenantCheckPortOptions, 'onTestMark'> &
 export interface FunctionWork {
   readonly checkPortFor: (tenantId: string, hooks: CheckPortHooks) => OrderCheckPort;
   readonly byCall: KeyedThrottle;
+  // Eigene Drossel der Uebergabe: Verbrauchte Pruefungen nehmen dem Gast nicht den Rueckruf-Zettel.
+  readonly escalationsByCall: KeyedThrottle;
   readonly repeats: CallRepeatsStore;
+  // Wie oft `escalate_to_human` in einem Anruf hintereinander 503 bekam.
+  readonly failedEscalations: CallRepeatsStore;
   readonly elapsedMs: () => number;
   readonly deadlineMs: number;
   readonly createOrderDeadlineMs: number;
@@ -172,7 +177,7 @@ async function answerFunctionCall(
   request: FastifyRequest,
   call: VoiceFunctionCall,
   handOver: OrderCheckAnswer,
-  retried: boolean,
+  retried: RetriedFunction | undefined,
   now: Date,
   progress: CallProgress,
   arrivedMs: number,
@@ -184,10 +189,11 @@ async function answerFunctionCall(
   // Aufruf mit seiner ID bis hin zu `create_order` fuer das Restaurant angenommen werden.
   if (agent === null || agent.role !== 'order') {
     noteUnknownAgent(inputs, request, call.provider_call_id);
-    return retried ? { retry: 'unknown_agent' } : handOver;
+    return retried === undefined ? handOver : { retry: 'unknown_agent' };
   }
   progress.tenantId = agent.tenant_id;
-  const decision = work.byCall.hit(
+  const throttle = retried === 'escalate_to_human' ? work.escalationsByCall : work.byCall;
+  const decision = throttle.hit(
     { tenantId: agent.tenant_id, deviceId: call.provider_call_id },
     now,
   );
@@ -198,7 +204,7 @@ async function answerFunctionCall(
         'throttle: voice function limit reached, handed to a human',
       );
     }
-    return retried ? { retry: 'throttled' } : handOver;
+    return retried === undefined ? handOver : { retry: 'throttled' };
   }
   const answer = await handleFunctionCall(
     { name: call.name, args: call.args },
@@ -233,6 +239,7 @@ const UNASSIGNED_TENANT_KEY = 'unassigned';
 // Frist in Millisekunden.
 async function replyUnavailable(
   inputs: VoiceInputs,
+  work: FunctionWork,
   tool: RetriedFunction,
   request: FastifyRequest,
   reply: FastifyReply,
@@ -267,8 +274,45 @@ async function replyUnavailable(
       ...(fields.tenantId === undefined ? {} : { tenantId: fields.tenantId }),
     });
   }
+  if (tool === 'escalate_to_human') noteLostTicket(inputs, work, request, fields);
   await reply.code(503).send({ error: 'unavailable' });
   return reply;
+}
+
+const FAILED_ESCALATION = 'failed';
+
+// Gezaehlt je Anruf, ohne Restaurant: Beim ersten Versuch kann es noch unbekannt sein.
+const failedEscalationsOf = (work: FunctionWork, callId: string): CallRepeats =>
+  work.failedEscalations.of(UNASSIGNED_TENANT_KEY, callId);
+
+// Retell wiederholt `escalate_to_human` einmal. Scheitert auch das, stellt die KI ohne bestaetigten Zettel durch: Nimmt
+// dort niemand ab, weiss es sonst keiner. Genau beim zweiten Mal eine eigene Warnzeile und Meldung, ohne Drossel.
+function noteLostTicket(
+  inputs: VoiceInputs,
+  work: FunctionWork,
+  request: FastifyRequest,
+  fields: {
+    readonly tenantId: string | undefined;
+    readonly callId: string;
+    readonly reason: UnavailableReason;
+  },
+): void {
+  if (failedEscalationsOf(work, fields.callId).count(FAILED_ESCALATION) !== 2) return;
+  const tenant = fields.tenantId;
+  request.log.warn(
+    {
+      event: 'voice.ticket_lost',
+      ...(tenant === undefined ? {} : { tenant_id: tenant }),
+      call_id: fields.callId,
+      reason: fields.reason,
+    },
+    'voice: escalate_to_human failed twice, caller handed over without a confirmed ticket',
+  );
+  inputs.report.server('server.voice_ticket_lost', null, {
+    route: routeOf(request),
+    errorType: fields.reason,
+    ...(tenant === undefined ? {} : { tenantId: tenant }),
+  });
 }
 
 // Die Frist des Aufrufs: zuerst die der Pruefungen ab Eingang; `restart` ersetzt sie durch eine andere, ebenfalls ab
@@ -413,7 +457,7 @@ export async function receiveFunctionCall(
   const replyFailed = (reason: UnavailableReason): Promise<FastifyReply> | undefined =>
     retried === undefined
       ? undefined
-      : replyUnavailable(inputs, retried, request, reply, {
+      : replyUnavailable(inputs, work, retried, request, reply, {
           tenantId: progress.tenantId,
           callId,
           reason,
@@ -435,7 +479,7 @@ export async function receiveFunctionCall(
     request,
     call,
     handOver.answer,
-    retried !== undefined,
+    retried,
     now,
     progress,
     timing.arrivedMs,
@@ -479,6 +523,9 @@ export async function receiveFunctionCall(
     return pending;
   }
   noteSilentTablet(inputs, request, progress.tenantId, first.answer, now);
+  if (retried === 'escalate_to_human') {
+    failedEscalationsOf(work, callId).forget(FAILED_ESCALATION);
+  }
   await reply.code(200).send(first.answer);
   return reply;
 }

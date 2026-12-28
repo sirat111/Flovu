@@ -3,7 +3,7 @@ import {
   RETELL_FALLBACK_AGENT_NAME,
   RETELL_FALLBACK_GREETING_PREFIX,
   RETELL_FALLBACK_GREETING_SUFFIX,
-  RETELL_FALLBACK_TRANSFER_FAILED,
+  RETELL_HANDOVER_TEXTS,
   RETELL_PRIVACY_TEXT,
   RETELL_SETUP_LIMITS,
   type FallbackAgentSpec,
@@ -85,7 +85,7 @@ function flowOf(spec: FallbackAgentSpec): RetellSharedSetup['flow'] {
         type: 'end',
         // Sonst legte Retell sofort auf, und der Gast hörte S15 nicht.
         speak_during_execution: true,
-        instruction: { type: 'static_text', text: RETELL_FALLBACK_TRANSFER_FAILED },
+        instruction: { type: 'static_text', text: RETELL_HANDOVER_TEXTS.transferFailed },
       },
     ],
   };

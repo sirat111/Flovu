@@ -413,6 +413,60 @@ describe('Prüfung eines Verlaufs', () => {
     },
   );
 
+  describe('bei der Übergabe an einen Menschen', () => {
+    const handedOver = { order: null, called: ['escalate_to_human'] };
+    const withDishes = { ...handedOver, ticket: [{ dish: 'salami', size: 'groß' }] };
+    const talk = (args: Record<string, unknown>, transfer: string): Said[] => [
+      HELLO,
+      user('Eine große Salami zum Abholen.'),
+      checkSalami,
+      agent('Notiert. Noch etwas?'),
+      user('Geben Sie mir bitte einen Mitarbeiter.'),
+      node('ticket'),
+      agent('Einen Moment bitte.'),
+      call('escalate_to_human', args),
+      node(transfer),
+    ];
+    const noted = { reason: 'asked_for_human', draft: { items: [line()] } };
+    const caseWith = (over: Record<string, unknown>): BenchCase =>
+      caseOf({ also_asked: [{ dish: 'salami', size: 'groß' }], ...over });
+
+    it('genügt Zettel und Durchstellen', async () => {
+      expect(
+        await findings(caseWith({ expect: withDishes }), talk(noted, 'transfer_callback')),
+      ).toMatchObject({ agent: [], bench: [] });
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+      ['ohne Entwurf', { reason: 'asked_for_human' }],
+      ['ohne Gericht', { reason: 'asked_for_human', draft: { order_type: 'pickup' } }],
+      ['mit der falschen Größe', { ...noted, draft: { items: [line('klein')] } }],
+      ['mit der falschen Menge', { ...noted, draft: { items: [line('groß', 2)] } }],
+    ])('fällt ein Zettel %s auf', async (_what, args) => {
+      const { agent: found } = await findings(
+        caseWith({ expect: withDishes }),
+        talk(args, 'transfer_callback'),
+      );
+      expect(found).toEqual(['auf dem Rückruf-Zettel fehlt ein genanntes Gericht']);
+    });
+
+    it('zählt ein gescheiterter Zettel nicht gegen den Prüfstand', async () => {
+      const failing = caseWith({ expect: handedOver, world: { ticket_fails: true } });
+      expect(await findings(failing, talk(noted, 'transfer_no_callback'))).toMatchObject({
+        agent: [],
+        bench: [],
+      });
+    });
+
+    // Eine leere Antwort gilt nur, wo der Server wirklich keine gäbe.
+    it('fällt eine leere Antwort auf, die der Server so nicht gäbe', async () => {
+      const failing = caseWith({ expect: handedOver, world: { ticket_fails: true } });
+      const transcript = await transcriptOf(failing, template, talk(noted, 'transfer_no_callback'));
+      const { bench } = await checkRun(caseWith({ expect: handedOver }), template, transcript);
+      expect(bench).toEqual(['escalate_to_human: keine passende vorbereitete Antwort']);
+    });
+  });
+
   it('verlangt vom Notfall-Agenten die Ansage und das Durchstellen', async () => {
     const fallback = fallbackTemplate();
     const benchCase = caseOf({ agent: 'fallback', expect: { order: null } });

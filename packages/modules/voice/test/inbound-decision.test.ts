@@ -1,4 +1,10 @@
-import { decideInbound, isPausedByDevice, type InboundState } from '@fluvo/module-voice';
+import {
+  acceptWithOrder,
+  decideInbound,
+  isPausedByDevice,
+  RETELL_TEMPLATE_VERSION,
+  type InboundState,
+} from '@fluvo/module-voice';
 import type { OpeningCheck } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 
@@ -9,8 +15,16 @@ import { describe, expect, it } from 'vitest';
 
 const ORDER_AGENT = 'agent_unecht_bestellung';
 const FALLBACK_AGENT = 'agent_unecht_notfall';
-const ORDER = { agent_id: ORDER_AGENT, published_version: 4 } as const;
-const FALLBACK = { agent_id: FALLBACK_AGENT, published_version: 0 } as const;
+const ORDER = {
+  agent_id: ORDER_AGENT,
+  published_version: 4,
+  published_template_version: 13,
+} as const;
+const FALLBACK = {
+  agent_id: FALLBACK_AGENT,
+  published_version: 0,
+  published_template_version: 2,
+} as const;
 const TRANSFER_PHONE = '+493023125077';
 
 const OPEN: OpeningCheck = { outcome: 'open', next_step: 'proceed', open_until: '22:00' };
@@ -46,8 +60,61 @@ const EVERYTHING_WRONG: Partial<InboundState> = {
 };
 
 describe('decideInbound — the order agent takes the call when nothing speaks against it', () => {
-  it('accepts with the published version of the order agent and the one variable the template uses', () => {
+  it('accepts with the published version of the order agent and the variables the template uses', () => {
     expect(decideInbound(state())).toEqual({
+      kind: 'accept_order',
+      reason: 'open',
+      agent_id: ORDER_AGENT,
+      agent_version: 4,
+      variables: { quote_id: '', transfer_number: TRANSFER_PHONE },
+    });
+  });
+
+  it('four calls in progress still leave room for a fifth', () => {
+    expect(decideInbound(state({ activeOrderCalls: 4 }))).toMatchObject({
+      kind: 'accept_order',
+      agent_id: ORDER_AGENT,
+    });
+  });
+});
+
+// Die zweite Nummer braucht je Anruf nur der Bestell-Agent (ADR 0067): Der Notfall-Agent traegt sie selbst, und eine
+// Ablehnung oder leere Antwort hat keinen, der sie benutzt.
+describe('decideInbound — the second number goes only to the order agent', () => {
+  it.each<[string, Partial<InboundState>]>([
+    ['the fallback agent for a switched-off AI', { aiIntakeActive: false }],
+    ['the fallback agent for an unreachable tablet', { intakeDeviceReachable: false }],
+    [
+      'the fallback agent for an unpublished order agent',
+      {
+        agents: {
+          order: {
+            agent_id: ORDER_AGENT,
+            published_version: null,
+            published_template_version: null,
+          },
+          fallback: FALLBACK,
+        },
+      },
+    ],
+    ['a blocked number', { blocked: true }],
+    ['a missing order agent', { agents: { order: null, fallback: FALLBACK } }],
+  ])('%s carries none', (_label, overrides) => {
+    const decision = decideInbound(state(overrides));
+    expect(decision.kind).not.toBe('accept_order');
+    expect(JSON.stringify(decision)).not.toContain('23125');
+  });
+});
+
+// Erst ab Vorlage 13 stellt der Bestell-Agent selbst durch. Hoert der Gast noch eine aeltere, bleibt die Nummer beim
+// Server: Retell bekommt nur, was die veroeffentlichte Vorlage benutzt.
+describe('decideInbound — the second number waits for a published template that transfers', () => {
+  const published = (template: number): Partial<InboundState> => ({
+    agents: { order: { ...ORDER, published_template_version: template }, fallback: FALLBACK },
+  });
+
+  it.each([1, 12])('published with template %i: the order agent takes the call without it', (v) => {
+    expect(decideInbound(state(published(v)))).toEqual({
       kind: 'accept_order',
       reason: 'open',
       agent_id: ORDER_AGENT,
@@ -56,10 +123,25 @@ describe('decideInbound — the order agent takes the call when nothing speaks a
     });
   });
 
-  it('four calls in progress still leave room for a fifth', () => {
-    expect(decideInbound(state({ activeOrderCalls: 4 }))).toMatchObject({
+  it.each([13, 14, RETELL_TEMPLATE_VERSION])('published with template %i: it goes along', (v) => {
+    expect(decideInbound(state(published(v)))).toMatchObject({
       kind: 'accept_order',
-      agent_id: ORDER_AGENT,
+      variables: { quote_id: '', transfer_number: TRANSFER_PHONE },
+    });
+  });
+
+  it('a missing second number turns away only an order agent that would need it', () => {
+    const agents = (template: number) => ({
+      order: { ...ORDER, published_template_version: template },
+      fallback: FALLBACK,
+    });
+    expect(acceptWithOrder(agents(12), null)).toMatchObject({
+      kind: 'accept_order',
+      variables: { quote_id: '' },
+    });
+    expect(acceptWithOrder(agents(13), null)).toEqual({
+      kind: 'empty',
+      reason: 'transfer_phone_missing',
     });
   });
 });
@@ -223,8 +305,16 @@ describe('decideInbound — incomplete setup answers empty, the agent at the num
 });
 
 describe('decideInbound — an agent without a published version', () => {
-  const UNPUBLISHED_ORDER = { agent_id: ORDER_AGENT, published_version: null } as const;
-  const UNPUBLISHED_FALLBACK = { agent_id: FALLBACK_AGENT, published_version: null } as const;
+  const UNPUBLISHED_ORDER = {
+    agent_id: ORDER_AGENT,
+    published_version: null,
+    published_template_version: null,
+  } as const;
+  const UNPUBLISHED_FALLBACK = {
+    agent_id: FALLBACK_AGENT,
+    published_version: null,
+    published_template_version: null,
+  } as const;
 
   it('an order agent never published takes no call: the fallback agent does, with its reason', () => {
     expect(

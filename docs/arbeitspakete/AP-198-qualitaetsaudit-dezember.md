@@ -1,14 +1,14 @@
 # AP-198 · Qualitätsaudit Dezember: Qualitätsziele und Proben an der laufenden Software
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-02 · **Zuletzt geändert:** 2026-12-02
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-02 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** nein
 - **Phase:** —
 - **Rang:** 2.9 — Risiko: Produktion läuft mit echten Daten, wurde aber nie von außen angegriffen, unter Last gesetzt oder am Gerät geprüft
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-02 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-02 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -47,8 +47,8 @@ Rangfolge der Ziele 1 bis 9 von Sirat bestätigt am 2026-12-02, Ziel 10 von ihm 
 - [x] Jede Probe der Tabelle ist gelaufen oder mit Grund als „nicht geprüft“ geführt
 - [x] Angriffs-, Last- und Ausfallproben liefen nur gegen eine Wegwerf-Kopie, nicht gegen die Produktion
 - [x] Befunde der Schwere Hoch und Kritisch sind von einem frischen Agenten gegengeprüft
-- [ ] Prüflisten für Gerät und Pilot-Beobachtung liegen vor; Sirats Ergebnisse sind im Bericht nachgetragen oder als offen geführt
-- [ ] Verbesserungsplan unter [PLAN-2026-12-02.md](../quality/PLAN-2026-12-02.md) ; Sirat hat am 2026-12-02 entschieden (Antworten im Plan), welche Befunde Arbeitspakete werden
+- [x] Prüflisten für Gerät und Pilot-Beobachtung liegen vor; Sirats Ergebnisse sind im Bericht nachgetragen oder als offen geführt — beide Listen stehen im Bericht; Gerät und Pilot sind dort als nicht geprüft geführt
+- [x] Verbesserungsplan unter [PLAN-2026-12-02.md](../quality/PLAN-2026-12-02.md) ; Sirat hat am 2026-12-02 entschieden (Antworten im Plan), welche Befunde Arbeitspakete werden — der Plan liegt vor
 
 ## Team
 
@@ -74,15 +74,8 @@ Rangfolge der Ziele 1 bis 9 von Sirat bestätigt am 2026-12-02, Ziel 10 von ihm 
 
 ## Braucht von Sirat
 
-Angefragt am 2026-12-02.
-
-1. Freigegeben von Sirat am 2026-12-02, Gearbeitet wird im eigenen Arbeitsordner auf dem Zweig `docs/ap-198-qualitaetsaudit`, geprüft wird der Stand des Hauptzweigs vom 2026-12-02.
-2. Zielwert für Ziel 3 beantwortet am 2026-12-02 (5 und 60 Minuten). Offen: Bestätigung der übrigen Zielwerte und des Vorschlags für Ziel 8.
-3. Rauchtest gegen die Produktion: Ja am 2026-12-02, nur lesend und außerhalb der Öffnungszeit. Offen: die Uhrzeit.
-4. Zeit am echten Tablet und Drucker für die Geräte-Liste, und ein Termin beim Piloten für die Beobachtung. Beide Listen stehen im Bericht. Termin laut Sirat vorerst offen.
-5. Test-Browser nachladen: Ja am 2026-12-02, erledigt.
-6. Die sieben Entscheidungen im Plan: beantwortet am 2026-12-02 bis auf den Termin.
+- Nichts mehr für dieses Paket. Offen bleiben die Geräte-Liste und die Beobachtung beim Piloten; beide Listen stehen im [Bericht](../quality/AUDIT-2026-12-02.md), das Gerät prüft [AP-159](AP-159-produktions-start.md).
 
 ## Ergebnis
 
-Stand 2026-12-02, Paket noch offen. Drei Ziele verfehlt (1, 3, 10), zwei erreicht (2, 7), eines erreicht, soweit geprüft (4), drei nicht belegt (5, 6, 9), eines gemessen ohne Grenze (8). Vier Befunde der Schwere Hoch, keiner kritisch: Druckerausfall unbemerkt, kein Bon nach Änderung, Serververlust über 60 Minuten, Ernstfall-Anleitung fehlerhaft. Nicht gelaufen: Rauchtest Produktion, Geräte-Liste, Pilot-Beobachtung, Ende-zu-Ende und axe, Rückspielen, Löschweg zur Laufzeit. Umgesetzt wurde nichts.
+Stand 2026-12-02. Drei Ziele verfehlt (1, 3, 10), zwei erreicht (2, 7), eines erreicht, soweit geprüft (4), drei nicht belegt (5, 6, 9), eines gemessen ohne Grenze (8). Vier Befunde der Schwere Hoch, keiner kritisch: Druckerausfall unbemerkt, kein Bon nach Änderung, Serververlust über 60 Minuten, Ernstfall-Anleitung fehlerhaft. Nicht gelaufen: Rauchtest Produktion, Geräte-Liste, Pilot-Beobachtung, Ende-zu-Ende und axe, Rückspielen, Löschweg zur Laufzeit. Umgesetzt wurde in diesem Paket nichts; die Befunde haben eigene Pakete.

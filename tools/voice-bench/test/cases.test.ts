@@ -106,10 +106,28 @@ describe('Die Gesprächsfälle', () => {
     const plan = await planOf(loadCases(CASES), templates(), { only: undefined });
     const waiting = plan.rows.filter(({ waitsFor }) => waitsFor?.startsWith('wartet') === true);
     expect(waiting.map(({ id }) => id).sort()).toEqual(
-      ['C1', 'C2', 'C3', 'C7', 'C8', 'G10', 'G3', 'V10a', 'V10b', 'W9', 'Z5', 'Z6'].sort(),
+      ['C1', 'C2', 'C3', 'C7', 'C8', 'C9', 'G10', 'G3', 'W9', 'Z6'].sort(),
     );
     expect(waiting.every(({ counts }) => !counts)).toBe(true);
   });
+
+  // Ein Fall, der nur für eine ältere Vorlage galt, prüfte nichts mehr und fiele niemandem auf.
+  it('gelten alle für die heutige Vorlage', async () => {
+    const plan = await planOf(loadCases(CASES), templates(), { only: undefined });
+    expect(plan.rows.filter(({ waitsFor }) => waitsFor?.startsWith('Fall neu') === true)).toEqual(
+      [],
+    );
+  });
+
+  // Jeder Weg, auf dem die KI nicht weiterkommt, führt über den Rückruf-Zettel zu einem Menschen.
+  it.each(['V10a', 'V10b', 'G4', 'G5', 'G18', 'W6', 'W10', 'W11', 'Z5'])(
+    'verlangen bei %s den Rückruf-Zettel',
+    (id) => {
+      const found = loadCases(CASES).find((c) => c.id === id);
+      expect(found?.expect.called).toContain('escalate_to_human');
+      expect(found?.waits_for).toBeUndefined();
+    },
+  );
 
   it('bleiben mit ihren vorbereiteten Antworten klein genug für eine Übertragung', async () => {
     const both = templates();

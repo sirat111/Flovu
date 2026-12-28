@@ -21,6 +21,7 @@ export async function seedVoiceAgent(
     readonly role?: string;
     // Mit Angabe steht auch ein Abgleich-Stand dazu, der diese Version als veröffentlicht führt.
     readonly publishedVersion?: number;
+    readonly publishedTemplateVersion?: number;
   } = {},
 ): Promise<{ readonly id: string; readonly providerAgentId: string }> {
   const id = randomUUID();
@@ -36,6 +37,9 @@ export async function seedVoiceAgent(
     await seedVoiceAgentSync(migrator, tenantId, id, {
       draftVersion: opts.publishedVersion,
       publishedVersion: opts.publishedVersion,
+      ...(opts.publishedTemplateVersion === undefined
+        ? {}
+        : { publishedTemplateVersion: opts.publishedTemplateVersion }),
     });
   }
   return { id, providerAgentId };
@@ -103,6 +107,8 @@ export interface SeedVoiceAgentSyncOptions {
   // Zuletzt veröffentlichte Version samt ihrer übrigen Angaben (erfunden); ohne Angabe nie veröffentlicht.
   readonly publishedVersion?: number;
   readonly publishedFingerprint?: string;
+  // Vorlagen-Version der veröffentlichten Fassung; ohne Angabe die des Entwurfs.
+  readonly publishedTemplateVersion?: number;
 }
 
 // Ein Abgleich-Stand (`voice_agent_syncs`) zu einem Agenten, als Eigentuemer unter dem Tenant der Zeile.
@@ -135,7 +141,7 @@ export async function seedVoiceAgentSync(
         opts.status ?? 'synced',
         published,
         published === null ? null : (opts.publishedFingerprint ?? desired),
-        published === null ? null : (opts.templateVersion ?? 1),
+        published === null ? null : (opts.publishedTemplateVersion ?? opts.templateVersion ?? 1),
         published === null ? null : fakeFingerprint('f'),
         published === null ? null : new Date('2026-12-01T08:00:00.000Z'),
       ],

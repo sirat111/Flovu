@@ -12,7 +12,11 @@ import type { ErrorReport } from '@fluvo/schemas';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, type BuildAppOptions } from '../src/app.js';
-import type { VoiceOptions } from '../src/routes/voice-retell.js';
+import {
+  DEFAULT_VOICE_ESCALATION_THROTTLE,
+  type VoiceOptions,
+} from '../src/routes/voice-retell.js';
+import type { KeyedThrottleConfig } from '../src/throttle.js';
 import { movableClock } from './helpers/clock.js';
 import { manualDeadline } from './helpers/manual-deadline.js';
 import {
@@ -34,6 +38,7 @@ import {
 const T0 = new Date('2026-12-01T10:00:00.000Z');
 const CALLER = '+493023125771';
 const UNAVAILABLE = 'server.voice_ticket_unavailable';
+const LOST = 'server.voice_ticket_lost';
 const ARGS = {
   reason: 'allergy',
   quote_id: '',
@@ -86,6 +91,27 @@ function escalate(
   });
   return postRetell(app, RETELL_FUNCTIONS_URL, { raw, ts: T0.getTime() });
 }
+
+// Eine Pruefung desselben Gespraechs, die nichts schreibt.
+function checkOpening(app: FastifyInstance, callId: string): Promise<LightMyRequestResponse> {
+  const raw = JSON.stringify({
+    name: 'get_opening_state',
+    args: {},
+    call: retellCall(callId, agentA, {
+      from_number: CALLER,
+      retell_llm_dynamic_variables: undefined,
+    }),
+  });
+  return postRetell(app, RETELL_FUNCTIONS_URL, { raw, ts: T0.getTime() });
+}
+
+const throttleWith = (limit: number): KeyedThrottleConfig => ({
+  limit,
+  tenantLimit: 100,
+  windowMs: 60_000,
+  maxKeys: 100,
+  globalLimit: 1_000,
+});
 
 async function ticketCount(tenantId: string): Promise<number> {
   return runAsTenant(migrator, tenantId, async () => {
@@ -250,18 +276,7 @@ describe('POST /api/voice/retell/functions — escalate_to_human', () => {
   });
 
   it('a throttled call: 503 instead of an answer that looks like a ticket', async () => {
-    const { app, reports } = testApp(
-      {},
-      {
-        voiceTenantThrottle: {
-          limit: 1,
-          tenantLimit: 100,
-          windowMs: 60_000,
-          maxKeys: 100,
-          globalLimit: 1_000,
-        },
-      },
-    );
+    const { app, reports } = testApp({}, { voiceEscalationThrottle: throttleWith(1) });
     try {
       const callId = fakeProviderId('call_escalate_throttled');
       expect((await escalate(app, callId)).statusCode).toBe(200);
@@ -272,5 +287,112 @@ describe('POST /api/voice/retell/functions — escalate_to_human', () => {
     expect(reports).toEqual([
       expect.objectContaining({ kind: UNAVAILABLE, error_type: 'throttled' }),
     ]);
+  });
+
+  it('checks that used up their limit do not take the ticket away', async () => {
+    const { app, reports } = testApp({}, { voiceTenantThrottle: throttleWith(1) });
+    try {
+      const callId = fakeProviderId('call_escalate_own_limit');
+      expect((await checkOpening(app, callId)).json()).toMatchObject({ ok: true });
+      expect((await checkOpening(app, callId)).json()).toMatchObject({
+        next_step: 'hand_to_human',
+      });
+      const handedOver = await escalate(app, callId);
+      expect(handedOver.statusCode).toBe(200);
+      expect(handedOver.json()).toMatchObject({ ok: true, result: { has_callback_number: 'ja' } });
+    } finally {
+      await app.close();
+    }
+    expect(reports).toEqual([]);
+  });
+
+  it('a handover does not count against the checks of the call', async () => {
+    const { app } = testApp({}, { voiceTenantThrottle: throttleWith(1) });
+    try {
+      const callId = fakeProviderId('call_escalate_first');
+      expect((await escalate(app, callId)).statusCode).toBe(200);
+      expect((await checkOpening(app, callId)).json()).toMatchObject({ ok: true });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('the limit of one call leaves room for the retry, not for a loop', () => {
+    expect(DEFAULT_VOICE_ESCALATION_THROTTLE.limit).toBeGreaterThanOrEqual(2);
+    expect(DEFAULT_VOICE_ESCALATION_THROTTLE.limit).toBeLessThan(10);
+  });
+
+  // Der Anbieter wiederholt einmal; danach stellt die KI ohne Zettel durch.
+  it('the second failure of a call is reported on its own, once', async () => {
+    const { app, reports, lines } = testApp({
+      checkPortFor: (tenant) => ({
+        ...tenantCheckPort(tenant),
+        openCallbackTicket: async () => ({ unavailable: 'conversation_busy' }),
+      }),
+    });
+    const lostReports = (): ErrorReport[] => reports.filter((report) => report.kind === LOST);
+    const first = fakeProviderId('call_escalate_lost');
+    try {
+      expectUnavailable(await escalate(app, first));
+      // Ein anderer Anruf scheitert zum ersten Mal: Das ist noch kein verlorener Zettel.
+      expectUnavailable(await escalate(app, fakeProviderId('call_escalate_other')));
+      expect(lostReports()).toEqual([]);
+
+      expectUnavailable(await escalate(app, first));
+      expect(lostReports()).toEqual([
+        expect.objectContaining({ kind: LOST, error_type: 'call_busy', tenant_id: tenantA }),
+      ]);
+
+      expectUnavailable(await escalate(app, first));
+      expect(lostReports()).toHaveLength(1);
+    } finally {
+      await app.close();
+    }
+    expect(logEntries(lines).filter((line) => line['event'] === 'voice.ticket_lost')).toEqual([
+      expect.objectContaining({ call_id: first, tenant_id: tenantA, reason: 'call_busy' }),
+    ]);
+    expectNoPersonalData(lines, reports);
+  });
+
+  it('counts the attempts of a call also when the restaurant was not known the first time', async () => {
+    const { app, reports } = testApp({
+      checkPortFor: (tenant) => ({
+        ...tenantCheckPort(tenant),
+        openCallbackTicket: async () => ({ unavailable: 'conversation_busy' }),
+      }),
+    });
+    try {
+      const callId = fakeProviderId('call_escalate_late_agent');
+      expectUnavailable(await escalate(app, callId, fakeProviderId('agent_unbekannt')));
+      expectUnavailable(await escalate(app, callId));
+    } finally {
+      await app.close();
+    }
+    expect(reports.filter((report) => report.kind === LOST)).toHaveLength(1);
+  });
+
+  it('a ticket between two failures: the later one counts as the first again', async () => {
+    let busy = true;
+    const { app, reports } = testApp({
+      checkPortFor: (tenant) => {
+        const port = tenantCheckPort(tenant);
+        return {
+          ...port,
+          openCallbackTicket: async (request, ctx) =>
+            busy ? { unavailable: 'conversation_busy' } : port.openCallbackTicket(request, ctx),
+        };
+      },
+    });
+    try {
+      const callId = fakeProviderId('call_escalate_recovered');
+      expectUnavailable(await escalate(app, callId));
+      busy = false;
+      expect((await escalate(app, callId)).statusCode).toBe(200);
+      busy = true;
+      expectUnavailable(await escalate(app, callId));
+    } finally {
+      await app.close();
+    }
+    expect(reports.filter((report) => report.kind === LOST)).toEqual([]);
   });
 });

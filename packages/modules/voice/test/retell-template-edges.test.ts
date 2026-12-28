@@ -11,11 +11,10 @@ import {
   ORDER_NOT_CREATED_OUTCOMES,
   ORDER_REJECTION_REASONS,
   QuoteRejectionErrorSchema,
-  RETELL_END_ALREADY_ORDERED,
-  RETELL_END_NOT_COMPLETED,
-  RETELL_END_ORDER_UNCLEAR,
+  RETELL_HANDOVER_TEXTS,
   RETELL_ORDER_REJECTED_TEXT,
   RequestedTimeCheckSchema,
+  RETELL_HANDOVER,
   SavedOrderQuoteCheckSchema,
   type CreateOrderCheck,
   type RetellCustomTool,
@@ -27,11 +26,11 @@ import {
 } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 import { draftOfCall } from './helpers/quote-draft.js';
-import { NODE } from './helpers/retell-create-order.js';
+import { NODE, TICKET_NODES } from './helpers/retell-create-order.js';
 import { edgesOf, generated } from './helpers/retell-setup.js';
 
-// Prüfstand der Kanten: Wohin führt jede mögliche Antwort des Servers nach `quote_order` und nach `create_order`, und
-// was hört der Gast dort? Die Antworten baut der echte Handler (`handleFunctionCall`) mit einem Testdoppel des Kerns; so
+// Prüfstand der Kanten: Wohin führt jede mögliche Antwort des Servers nach `quote_order`, `create_order` und
+// `escalate_to_human`, und was hört der Gast dort? Die Antworten baut der echte Handler (`handleFunctionCall`) mit einem Testdoppel des Kerns; so
 // stehen in ihnen dieselben Felder und Sätze wie im Betrieb. Retell legt daraus die Variablen nach `response_variables`
 // ab und setzt den Ausführungsstatus. Die Kanten wertet der Prüfstand so aus, wie die Retell-Doku es beschreibt
 // (`transition-condition`): Gleichungen der Reihe nach, die erste wahre gewinnt, `==` ohne Groß- und Kleinschreibung,
@@ -135,6 +134,7 @@ interface PortOptions {
   // Unterdrückte Rufnummer.
   readonly withoutNumber?: boolean;
   readonly created?: Awaited<ReturnType<OrderCheckPort['createOrder']>> | 'throws';
+  readonly ticket?: Awaited<ReturnType<OrderCheckPort['openCallbackTicket']>> | 'throws';
 }
 
 function portWith(options: PortOptions): OrderCheckPort {
@@ -158,7 +158,10 @@ function portWith(options: PortOptions): OrderCheckPort {
       }
       return saved;
     },
-    openCallbackTicket: async () => unused(),
+    openCallbackTicket: async () => {
+      if (options.ticket === 'throws') throw new Error('unexpected');
+      return options.ticket ?? unused();
+    },
     supersedeQuotes: async () => undefined,
     createOrder: async (_quoteId, _ctx, seal) => {
       const created = options.created;
@@ -194,8 +197,8 @@ async function answerOf(name: string, args: unknown, options: PortOptions): Prom
     expired: () => false,
     repeats: createCallRepeats().of('tenant', 'call'),
   });
-  // `create_order` ohne Antwort: Die Route antwortet 503, Retell wiederholt; scheitert auch die Wiederholung, bleibt
-  // der Ausführungsstatus `failure`. Gelingt sie, zählt ihre Antwort, also einer der anderen Fälle.
+  // `create_order` oder `escalate_to_human` ohne Antwort: Die Route antwortet 503, Retell wiederholt; scheitert auch die
+  // Wiederholung, bleibt der Ausführungsstatus `failure`. Gelingt sie, zählt ihre Antwort, also einer der anderen Fälle.
   return 'unavailable' in answer ? FAILED : answer;
 }
 
@@ -293,7 +296,7 @@ interface Expected {
   readonly node: string;
   readonly hears?: (answer: Delivered) => string;
 }
-const endWith = (node: string, text: string): Expected => ({ node, hears: () => text });
+const landsWith = (node: string, text: string): Expected => ({ node, hears: () => text });
 const serverSay: Expected['hears'] = (answer) => String(fieldOf(answer, 'say'));
 
 // ---------- nach `check_menu_item` ----------
@@ -406,16 +409,16 @@ describe('the edges after check_menu_item', () => {
       part: 'without',
       spoken_index: 1,
     },
-  ] as const)('%o ends the call without the sentence of the server', async (checked) => {
+  ] as const)('%o hands over without the sentence of the server', async (checked) => {
     const answer = await answerOf(
       'check_menu_item',
       { query: 'Pizza Probe', extras: ['Trüffel'] },
       { checked },
     );
     const vars = afterAnswer(DEFAULTS, checkTool, answer);
-    const end = nodeById(flow, afterCheck(take, vars));
-    expect(end.id).toBe(NODE.endNotCompleted);
-    expect(heard(end, vars)).toBe(RETELL_END_NOT_COMPLETED);
+    const node = nodeById(flow, afterCheck(take, vars));
+    expect(node.id).toBe(NODE.ticket);
+    expect(heard(node, vars)).toBe(RETELL_HANDOVER_TEXTS.wait);
   });
 });
 
@@ -446,7 +449,9 @@ const quoteRejected = (saved: SavedOrderQuoteCheck, node: string): Omit<QuoteCas
   args: PICKUP,
   options: { saved },
   expected:
-    node === NODE.hintBack ? { node, hears: serverSay } : endWith(node, RETELL_END_NOT_COMPLETED),
+    node === NODE.hintBack
+      ? { node, hears: serverSay }
+      : landsWith(node, RETELL_HANDOVER_TEXTS.wait),
 });
 
 const QUOTE_CASES: readonly QuoteCase[] = [
@@ -663,14 +668,14 @@ const QUOTE_CASES: readonly QuoteCase[] = [
         error: 'price_missing',
         item_index: 0,
       },
-      NODE.endNotCompleted,
+      NODE.ticket,
     ),
   },
   {
     label: 'a part not on the item',
     ...quoteRejected(
       { outcome: 'part_not_on_item', next_step: 'hand_to_human', item_index: 0 },
-      NODE.endNotCompleted,
+      NODE.ticket,
     ),
   },
   {
@@ -693,10 +698,7 @@ const QUOTE_CASES: readonly QuoteCase[] = [
   },
   {
     label: 'a zone that does not deliver',
-    ...quoteRejected(
-      { outcome: 'zone_unavailable', next_step: 'hand_to_human' },
-      NODE.endNotCompleted,
-    ),
+    ...quoteRejected({ outcome: 'zone_unavailable', next_step: 'hand_to_human' }, NODE.ticket),
   },
   {
     label: 'below the minimum order',
@@ -713,17 +715,11 @@ const QUOTE_CASES: readonly QuoteCase[] = [
   },
   ...QuoteRejectionErrorSchema.options.map((error): QuoteCase => ({
     label: `rejected with ${error}`,
-    ...quoteRejected(
-      { outcome: 'rejected', next_step: 'hand_to_human', error },
-      NODE.endNotCompleted,
-    ),
+    ...quoteRejected({ outcome: 'rejected', next_step: 'hand_to_human', error }, NODE.ticket),
   })),
   {
     label: 'the limit of quotes reached',
-    ...quoteRejected(
-      { outcome: 'quote_limit_reached', next_step: 'hand_to_human' },
-      NODE.endNotCompleted,
-    ),
+    ...quoteRejected({ outcome: 'quote_limit_reached', next_step: 'hand_to_human' }, NODE.ticket),
   },
   // Der Hinweis auf eine Kombi, wörtlich mit dem Satz des Servers. Angelegt wird hier nichts.
   {
@@ -782,18 +778,15 @@ const QUOTE_CASES: readonly QuoteCase[] = [
   },
   {
     label: 'the business day closed',
-    ...quoteRejected({ outcome: 'day_closed', next_step: 'hand_to_human' }, NODE.endNotCompleted),
+    ...quoteRejected({ outcome: 'day_closed', next_step: 'hand_to_human' }, NODE.ticket),
   },
   {
     label: 'the intake tablet silent',
-    ...quoteRejected(
-      { outcome: 'intake_unreachable', next_step: 'hand_to_human' },
-      NODE.endNotCompleted,
-    ),
+    ...quoteRejected({ outcome: 'intake_unreachable', next_step: 'hand_to_human' }, NODE.ticket),
   },
   {
     label: 'a large order',
-    ...quoteRejected({ outcome: 'large_order', next_step: 'hand_to_human' }, NODE.endNotCompleted),
+    ...quoteRejected({ outcome: 'large_order', next_step: 'hand_to_human' }, NODE.ticket),
   },
   {
     label: 'invalid arguments',
@@ -805,13 +798,13 @@ const QUOTE_CASES: readonly QuoteCase[] = [
     label: 'a failed check (call ended)',
     args: PICKUP,
     options: { saved: { unavailable: 'call_ended' } },
-    expected: endWith(NODE.endNotCompleted, RETELL_END_NOT_COMPLETED),
+    expected: landsWith(NODE.ticket, RETELL_HANDOVER_TEXTS.wait),
   },
   {
     label: 'a failed check (conversation busy)',
     args: PICKUP,
     options: { saved: { unavailable: 'conversation_busy' } },
-    expected: endWith(NODE.endNotCompleted, RETELL_END_NOT_COMPLETED),
+    expected: landsWith(NODE.ticket, RETELL_HANDOVER_TEXTS.wait),
   },
 ];
 
@@ -860,8 +853,8 @@ describe('the edges after quote_order', () => {
     },
   );
 
-  // Vor der Sonst-Kante wägt Retell die Bedingungen globaler Knoten ab; „Mensch“ beendete sonst das Gespräch, obwohl
-  // der Server geantwortet hat.
+  // Vor der Sonst-Kante wägt Retell die Bedingung der Übergabe von überall ab; „Mensch“ überginge sonst die Antwort des
+  // Servers.
   it('leaves both calls by the execution status, before any global node', () => {
     for (const id of [NODE.quote, NODE.quoteRetry]) {
       const node = nodeById(flow, id);
@@ -892,12 +885,12 @@ describe('the edges after quote_order', () => {
     }
   });
 
-  it('ends without a server sentence when Retell gets no answer, also after an earlier quote', async () => {
+  it('hands over without a server sentence when Retell gets no answer, also after an earlier quote', async () => {
     for (const before of [DEFAULTS, await afterEarlierQuote()]) {
       const vars = afterAnswer(before, QUOTE_TOOL, FAILED);
       const node = landing(flow, quoteNode, vars);
-      expect(node.id).toBe(NODE.endNotCompleted);
-      expect(heard(node, vars)).toBe(RETELL_END_NOT_COMPLETED);
+      expect(node.id).toBe(NODE.ticket);
+      expect(heard(node, vars)).toBe(RETELL_HANDOVER_TEXTS.wait);
     }
   });
 
@@ -1023,13 +1016,13 @@ const ORDER_CASES: readonly OrderCase[] = [
   {
     label: 'already ordered',
     created: notCreated('already_ordered'),
-    expected: endWith(NODE.endAlreadyOrdered, RETELL_END_ALREADY_ORDERED),
+    expected: landsWith(NODE.ticketOrdered, RETELL_HANDOVER_TEXTS.alreadyOrdered),
   },
   ...ORDER_NOT_CREATED_OUTCOMES.filter((outcome) => outcome !== 'already_ordered').map(
     (outcome): OrderCase => ({
       label: outcome,
       created: notCreated(outcome),
-      expected: endWith(NODE.endNotCompleted, RETELL_END_NOT_COMPLETED),
+      expected: landsWith(NODE.ticketNotOrdered, RETELL_HANDOVER_TEXTS.notOrdered),
     }),
   ),
   ...ORDER_REJECTION_REASONS.map((reason): OrderCase => ({
@@ -1042,22 +1035,22 @@ const ORDER_CASES: readonly OrderCase[] = [
   {
     label: 'invalid arguments',
     args: { quote_id: QUOTE_ID, total_cents: 2400 },
-    expected: endWith(NODE.endUnclear, RETELL_END_ORDER_UNCLEAR),
+    expected: landsWith(NODE.ticketUnclear, RETELL_HANDOVER_TEXTS.unclear),
   },
   {
     label: 'a failed check (call ended)',
     created: { unavailable: 'call_ended' },
-    expected: endWith(NODE.endUnclear, RETELL_END_ORDER_UNCLEAR),
+    expected: landsWith(NODE.ticketUnclear, RETELL_HANDOVER_TEXTS.unclear),
   },
   {
     label: '503 for a busy call, the retry too',
     created: { unavailable: 'conversation_busy' },
-    expected: endWith(NODE.endUnclear, RETELL_END_ORDER_UNCLEAR),
+    expected: landsWith(NODE.ticketUnclear, RETELL_HANDOVER_TEXTS.unclear),
   },
   {
     label: '503 for an unexpected error, the retry too',
     created: 'throws',
-    expected: endWith(NODE.endUnclear, RETELL_END_ORDER_UNCLEAR),
+    expected: landsWith(NODE.ticketUnclear, RETELL_HANDOVER_TEXTS.unclear),
   },
 ];
 
@@ -1131,7 +1124,9 @@ describe('the edges after create_order', () => {
       const node = landing(flow, orderNode, vars);
       expect(node.id).toBe(expected.node);
       expect(
-        node.type === 'end' || [NODE.requote, NODE.quoteRejected].some((id) => id === node.id),
+        [NODE.endOrdered, NODE.requote, NODE.quoteRejected, ...TICKET_NODES].some(
+          (id) => id === node.id,
+        ),
       ).toBe(true);
       const spoken = heard(node, vars);
       expect(spoken).toBe(expected.hears?.(answer));
@@ -1169,16 +1164,16 @@ describe('the edges after create_order', () => {
     expect(heard(landing(flow, orderNode, vars), vars)).toMatch(/aufgenommen/);
   });
 
-  // Eine Antwort, die keine Kante erkennt (etwa ein leerer Körper mit 200), endet im Satz „unklar“: Die Bestellung kann
+  // Eine Antwort, die keine Kante erkennt (etwa ein leerer Körper mit 200), führt zum Satz „unklar“: Die Bestellung kann
   // angelegt sein. Nach einer Preisänderung stünde das alte `requote` noch in den Variablen; diesen Fall deckt der
   // Prüfstand nicht ab, weil der Server nur geprüfte Antworten oder 503 schickt.
   it.each([{}, { ok: 'unexpected' }, { error: 'unavailable' }])(
-    'ends unclear on an answer it does not recognise: %j',
+    'says it is unclear on an answer it does not recognise: %j',
     async (body) => {
       const vars = afterAnswer(await beforeOrder(), ORDER_TOOL, body);
       const node = landing(flow, orderNode, vars);
-      expect(node.id).toBe(NODE.endUnclear);
-      expect(heard(node, vars)).toBe(RETELL_END_ORDER_UNCLEAR);
+      expect(node.id).toBe(NODE.ticketUnclear);
+      expect(heard(node, vars)).toBe(RETELL_HANDOVER_TEXTS.unclear);
     },
   );
 
@@ -1203,5 +1198,125 @@ describe('the edges after create_order', () => {
     expect([...seen].sort()).toEqual(
       [...new Set([...outcomes, 'invalid_arguments', 'check_failed', 'no_answer'])].sort(),
     );
+  });
+});
+
+// ---------- nach `escalate_to_human` ----------
+
+// Durchgestellt wird nach jedem Ergebnis, auch ohne Zettel. Einen Rückruf hört der Gast nur, wenn der Server einen
+// offenen Zettel mit Rückrufnummer meldet.
+describe('the edges after escalate_to_human', () => {
+  const TICKET_TOOL = toolNamed('escalate_to_human');
+  type Ticket = NonNullable<PortOptions['ticket']>;
+
+  const ticket = (has_callback_number: boolean): Ticket => ({
+    outcome: 'ticket_opened',
+    has_callback_number,
+    created: true,
+    number_added: false,
+    resolved: false,
+    dropped_count: 0,
+  });
+
+  interface TicketCase {
+    readonly label: string;
+    readonly ticket: Ticket;
+    readonly callback: boolean;
+  }
+  const TICKET_CASES: readonly TicketCase[] = [
+    { label: 'an open ticket with a number', ticket: ticket(true), callback: true },
+    { label: 'an open ticket without a number', ticket: ticket(false), callback: false },
+    { label: '503, the retry too', ticket: 'throws', callback: false },
+  ];
+
+  // Ein früherer Zettel desselben Gesprächs mit Nummer: Seine Werte stehen noch in den Variablen.
+  const afterEarlierTicket = async (): Promise<Variables> =>
+    afterAnswer(
+      DEFAULTS,
+      TICKET_TOOL,
+      await answerOf('escalate_to_human', { reason: 'other' }, { ticket: ticket(true) }),
+    );
+
+  it.each(TICKET_NODES.flatMap((id) => TICKET_CASES.map((entry) => ({ id, ...entry }))))(
+    '$id after $label',
+    async ({ id, ticket: opened, callback }) => {
+      const answer = await answerOf(
+        'escalate_to_human',
+        { reason: 'asked_for_human' },
+        { ticket: opened },
+      );
+      for (const before of [DEFAULTS, await afterEarlierTicket()]) {
+        const vars = afterAnswer(before, TICKET_TOOL, answer);
+        const node = landing(flow, nodeById(flow, id), vars);
+        expect(node.id).toBe(callback ? NODE.transferCallback : NODE.transferNoCallback);
+        expect(node.type).toBe('transfer_call');
+        expect(heard(node, vars)).toBe(
+          callback ? RETELL_HANDOVER_TEXTS.callback : RETELL_HANDOVER_TEXTS.noCallback,
+        );
+      }
+    },
+  );
+
+  // Eine Antwort, die keine Kante erkennt: Der Gast wird verbunden, hört aber keine Zusage.
+  it.each([{}, { ok: true }, { ok: false, error: 'check_failed' }, { error: 'unavailable' }])(
+    'connects without a promise on an answer it does not recognise: %j',
+    (body) => {
+      const vars = afterAnswer(DEFAULTS, TICKET_TOOL, body);
+      for (const id of TICKET_NODES) {
+        expect(landing(flow, nodeById(flow, id), vars).id, id).toBe(NODE.transferNoCallback);
+      }
+    },
+  );
+
+  // Vor der Sonst-Kante wägt Retell die Bedingung der Übergabe von überall ab; sie träfe hier sofort wieder zu.
+  it('leaves every ticket node by the execution status, before any condition in words', () => {
+    for (const id of TICKET_NODES) {
+      for (const status of ['success', 'failure']) {
+        const vars = { ...DEFAULTS, [TICKET_TOOL.execution_status_variable ?? '']: status };
+        const edge = (nodeById(flow, id).edges ?? []).find((e) =>
+          holds(e.transition_condition, vars),
+        );
+        expect(edge?.destination_node_id, `${id} ${status}`).toBe(NODE.transferNoCallback);
+      }
+    }
+  });
+
+  it.each([
+    {
+      transfer: NODE.transferCallback,
+      end: NODE.endTransferCallback,
+      hears: RETELL_HANDOVER_TEXTS.transferFailedCallback,
+    },
+    {
+      transfer: NODE.transferNoCallback,
+      end: NODE.endTransferNoCallback,
+      hears: RETELL_HANDOVER_TEXTS.transferFailed,
+    },
+  ])('ends with a sentence when connecting fails at $transfer', ({ transfer, end, hears }) => {
+    const node = nodeById(flow, transfer);
+    expect(edgesOf(node)).toEqual([
+      expect.objectContaining({
+        transition_condition: { type: 'prompt', prompt: RETELL_HANDOVER.transferFailedCondition },
+        destination_node_id: end,
+      }),
+    ]);
+    const last = nodeById(flow, end);
+    expect(last.type).toBe('end');
+    expect(heard(last, DEFAULTS)).toBe(hears);
+  });
+
+  // Wie es um die Bestellung steht, hört der Gast vor dem Verbinden: Der Satz läuft, während der Zettel entsteht, und
+  // Retell wartet mit dem Übergang, bis er zu Ende ist.
+  it('speaks its sentence while the ticket is written, and cannot be interrupted', () => {
+    for (const id of TICKET_NODES) {
+      expect(nodeById(flow, id), id).toMatchObject({
+        type: 'function',
+        tool_id: TICKET_TOOL.tool_id,
+        tool_type: 'local',
+        wait_for_result: true,
+        speak_during_execution: true,
+        interruption_sensitivity: 0,
+      });
+    }
   });
 });

@@ -65,6 +65,9 @@ export const SERVER_ERROR_KINDS = [
   // `escalate_to_human` bekam aus denselben Gruenden 503: Es steht womoeglich kein Rueckruf-Zettel. Getrennt von der
   // Bestellung, damit nicht die eine Meldung die andere im selben Fenster verdeckt.
   'server.voice_ticket_unavailable',
+  // Auch der zweite Versuch von `escalate_to_human` im selben Anruf bekam 503: Die KI stellt dann ohne bestaetigten
+  // Zettel durch, und niemand ruft von selbst zurueck. Ungedrosselt, je Anruf einmal; `error_type` wie oben.
+  'server.voice_ticket_lost',
   // Ein Anruf endete ohne Bestellung und verwarf dabei mindestens ein noch gueltiges Angebot: Womoeglich ging eine
   // Bestellung verloren. Ungedrosselt, je Anruf einmal; `error_type` ist fest `quote_lost`.
   'server.voice_quote_lost',
