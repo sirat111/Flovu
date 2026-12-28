@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { e2eBrowserFrom, WEBKIT_SPECS } from './tools/e2e/e2e-browser.mjs';
 import { e2ePortFrom } from './tools/e2e/e2e-port.js';
 import { OPERATOR_E2E_HOST } from './tools/e2e/operator-env.mjs';
+import { sitePortFrom } from './tools/e2e/site-env.mjs';
 import { assertNoLegacyEnv } from './tools/legacy-env/legacy-env.mjs';
 // Quelle der Wahrheit für das Merkmal; das Werkzeug (throwaway-db.mjs) hält eine abgeglichene Kopie.
 import {
@@ -56,14 +57,58 @@ const TLS_BASE_URL = `https://127.0.0.1:${TLS_PORT}`;
 const inWebkit = e2eBrowserFrom(process.env) === 'webkit';
 // Nur der Dateiname zählt: Playwright vergleicht den ganzen Pfad, und ein Ordner darüber kann selbst „betreiber-“ heißen.
 const OPERATOR_SPECS = /[\\/]betreiber-[^\\/]*\.spec\.ts$/;
+const WEBSITE_SPECS = /[\\/]website-[^\\/]*\.spec\.ts$/;
+
+// Die Restaurant-Website ist ein eigener Server (ADR 0078): Er rendert jede Seite selbst und holt die Karte über den
+// öffentlichen Leseweg der API dieses Laufs. Er hängt am Projekt `website`, nicht an der Liste `webServer` unten: So
+// bleibt der Start für Restaurant-App und Betreiber-Bereich, wie er ist, und ein Lauf mit `--project` ohne die Website
+// baut und startet sie nicht. Playwright startet ihn nach dem Server der Restaurant-App; die API braucht er ohnehin
+// erst beim ersten Abruf einer Startseite.
+const SITE_PORT = sitePortFrom(process.env);
+// Eigener Ordner unter `dist/`: Astro leert den Ausgabe-Ordner vor dem Bau. Im üblichen `dist/` träfe das eine Website,
+// die gerade daraus vorgeführt wird, und die Bau-Ordner eines gleichzeitig laufenden Tests der Website.
+const SITE_OUT_DIR = 'dist/e2e';
+const siteServer = {
+  // Bau über pnpm, Start direkt mit node: derselbe Grund wie bei `serveCommand` (Prozessgruppen unter Linux).
+  command: [
+    `pnpm --filter @fluvo/site build --outDir ${SITE_OUT_DIR}`,
+    `node apps/site/${SITE_OUT_DIR}/server/entry.mjs`,
+  ].join(' && '),
+  // Bereit ist der Server, sobald er die gemeinsamen Stile liefert: Sie hängen an keinem Auftritt und an keiner Karte.
+  // Die Startseite taugt dafür nicht: Unter 127.0.0.1 gibt es keinen Auftritt, sie antwortet dort mit 404, und das
+  // wertet Playwright nie als bereit. Den Namen eines Auftritts (`*.localhost`) löst Node, anders als Chromium, nicht
+  // auf jedem Rechner auf.
+  url: `http://127.0.0.1:${SITE_PORT}/bausteine.css`,
+  reuseExistingServer: false,
+  timeout: 120_000,
+  env: {
+    HOST: '127.0.0.1',
+    PORT: String(SITE_PORT),
+    FLOVU_SITE_API_URL: BASE_URL,
+    // Die Specs prüfen die öffentlichen Beispiel-Auftritte. Leer zählt wie nicht gesetzt und gewinnt gegen einen
+    // Ordner echter Auftritte aus der Umgebung des Rechners.
+    FLOVU_SITE_AUFTRITTE_DIR: '',
+  },
+};
 
 const CHROMIUM_PROJECTS = [
-  { name: 'chromium', testIgnore: OPERATOR_SPECS, use: { ...devices['Desktop Chrome'] } },
+  {
+    name: 'chromium',
+    testIgnore: [OPERATOR_SPECS, WEBSITE_SPECS],
+    use: { ...devices['Desktop Chrome'] },
+  },
   {
     // Derselbe Server unter dem Betreiber-Namen.
     name: 'betreiber',
     testMatch: OPERATOR_SPECS,
     use: { ...devices['Desktop Chrome'], baseURL: OPERATOR_BASE_URL },
+  },
+  {
+    // Die Specs bauen ihre Adressen selbst (`siteUrl`): Der Rechnername wählt den Auftritt.
+    name: 'website',
+    testMatch: WEBSITE_SPECS,
+    use: { ...devices['Desktop Chrome'] },
+    webServer: siteServer,
   },
 ];
 const WEBKIT_PROJECTS = [

@@ -487,6 +487,7 @@ export function nextSumAnnouncement(last: SumSaid, preview: OrderPreviewState): 
     case 'expired':
     // Ohne Verbindung bleibt die Summe still: den Wechsel sagt die Hülle an, die Seite zeigt den Hinweis.
     case 'offline':
+    case 'held':
       return last;
     case 'empty':
       next = NOTHING_SAID;
@@ -630,6 +631,8 @@ function TicketSum({
   switch (preview.kind) {
     case 'empty':
     case 'expired':
+    // Gesperrt: Was gilt, sagt der Hinweis am Zettel.
+    case 'held':
       return null;
     case 'pending':
       return (
@@ -673,11 +676,7 @@ function TicketSum({
       if (!quote.goods.ok) {
         return (
           <div className="sum">
-            <p className="blocked sum__hint">
-              {rejection === null
-                ? 'Keine Summe: eine Position lässt sich so nicht bestellen.'
-                : rejectionText(rejection === 'closed' ? quote.goods.error : rejection)}
-            </p>
+            <p className="blocked sum__hint">{noGoodsText(rejection, quote.goods.error)}</p>
           </div>
         );
       }
@@ -750,6 +749,12 @@ function TicketSum({
       );
     }
   }
+}
+
+function noGoodsText(rejection: OrderPreviewError | null, goodsError: OrderPreviewError): string {
+  return rejection === null
+    ? 'Keine Summe: eine Position lässt sich so nicht bestellen.'
+    : rejectionText(rejection === 'closed' ? goodsError : rejection);
 }
 
 // Der Grund, den die Summe nennt. Den Grund einer abgelehnten Kombi nennt am Zettel ihre Gruppe (`comboAtGroups`); die

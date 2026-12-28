@@ -19,13 +19,15 @@
   ],
   // apps/web-staff und apps/web-operator sind Browser-Oberflaechen (DOM, JSX, Bundler-Aufloesung) mit
   // eigener tsconfig; der Root-Lauf (NodeNext, nur Node-Typen) wuerde sie falsch pruefen. Ebenso apps/backup
-  // (Importe mit `.ts`-Endung, ADR 0062). `pnpm typecheck` ruft alle tsc-Laeufe auf.
+  // (Importe mit `.ts`-Endung, ADR 0062) und apps/site (Astro: virtuelle Module, `.astro`-Importe, Bundler-Aufloesung).
+  // `pnpm typecheck` ruft alle tsc-Laeufe auf.
   "exclude": [
     "**/node_modules/**",
     "**/dist/**",
     "**/__fixtures__/**",
     "apps/web-staff/**",
     "apps/web-operator/**",
-    "apps/backup/**"
+    "apps/backup/**",
+    "apps/site/**"
   ]
 }

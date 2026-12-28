@@ -113,6 +113,7 @@ export function deliveryStatusText(preview: OrderPreviewState): string | null {
     case 'pending':
     case 'expired':
     case 'offline':
+    case 'held':
       return null;
     case 'failed':
       return `${previewFailedText(preview.failure)}.`;
@@ -611,6 +612,8 @@ function ZoneBox({
       return plain('Liefergebiet nach der Anmeldung erneut prüfen.');
     case 'offline':
       return plain(`${unavailableText('Liefergebiet', cause)}.`);
+    case 'held':
+      return plain('Liefergebiet prüft der Server beim Speichern.');
     case 'ready':
       break;
   }

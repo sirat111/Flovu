@@ -1,0 +1,25 @@
+---
+// Startseite unter der Adresse eines Auftritts: dessen Startseite mit der Karte aus flovu, sonst die neutrale
+// Fehlseite. Maßgeblich ist allein die rohe `Host`-Kopfzeile (ADR 0078 Punkt 2).
+import NeutraleSeite from '../bausteine/NeutraleSeite.astro';
+import { auftritte } from '../auftritte.js';
+import { resolveStartPage } from '../lib/page.js';
+import { fetchMenu, log } from '../server/runtime.js';
+
+const page = await resolveStartPage(Astro.request.headers.get('host'), {
+  registry: auftritte,
+  fetchMenu,
+  log,
+});
+if (page.kind === 'neutral') Astro.response.status = page.status;
+// Die Startseite des Auftritts ist eine Astro-Komponente aus seinem Ordner (`src/auftritte.ts`).
+const Startseite = page.kind === 'menu' ? page.auftritt.startseite : null;
+---
+
+{
+  page.kind === 'menu' && Startseite !== null ? (
+    <Startseite auftritt={page.auftritt} view={page.view} />
+  ) : (
+    <NeutraleSeite />
+  )
+}
