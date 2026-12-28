@@ -44,7 +44,7 @@ Ohne diese Felder ab dem ersten echten Anruf lässt sich später nichts nachrech
 
 *Nachtrag 2026-12-10 (AP-210 V4.4, [ADR 0070](0070-angebot-mit-nummer.md)):* Für Voice ist die Messvorgabe so gebaut:
 
-- **Je Anruf** steht eine Zeile in `voice_calls`: Restaurant, Anbieter, Anbieter-Kennung, Beginn, Ende, Dauer und `outcome`. Legt der Anruf eine Bestellung an, gilt `outcome = 'ordered'`, und `voice_calls.order_id` nennt die Bestellung, in derselben Transaktion. Die Spalte wird einmal gesetzt und nie geändert (Migrationen 0058, 0059). Endet der Anruf ohne Bestellung, setzt das Ende `no_order`. `escalated` ist vorgesehen; heute setzt es kein Code (Übergabe kommt mit V5). Kosten des Anbieters und „technisch abgebrochen“ fehlen noch.
+- **Je Anruf** steht eine Zeile in `voice_calls`: Restaurant, Anbieter, Anbieter-Kennung, Beginn, Ende, Dauer und `outcome`. Legt der Anruf eine Bestellung an, gilt `outcome = 'ordered'`, und `voice_calls.order_id` nennt die Bestellung, in derselben Transaktion. Die Spalte wird einmal gesetzt und nie geändert (Migrationen 0058, 0059). Endet der Anruf ohne Bestellung, setzt das Ende `no_order`. Legt der Anruf ohne Bestellung einen Rückruf-Zettel an, gilt `escalated` (ADR 0074); eine Bestellung geht vor. Kosten des Anbieters und „technisch abgebrochen“ fehlen noch.
 - **Testmarke:** Sie hängt am Restaurant (`tenants.is_test`), nicht am Agenten. Die Laufzeitrolle darf sie nicht ändern. Beim Anlegen übernimmt der Kern sie in `orders.is_test`; die Bestellung trägt sie danach fest. Anrufe ohne Bestellung haben keine eigene Marke. Sie zählen über die Marke ihres Restaurants zum Zeitpunkt der Auswertung.
 
 ## B · Was im Briefing nicht mehr stimmte (von Sirat am 2026-12-01 angenommen, Briefing nachgezogen)
