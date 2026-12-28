@@ -57,7 +57,11 @@ const READY_DAY: BusinessDayClosingResponse = {
 
 const CLOSED_DAY: BusinessDayClosingResponse = {
   ...READY_DAY,
-  closed: { closed_at: '2026-10-06T21:41:00.000Z', closed_by_name: 'Inhaber Test (erfunden)' },
+  closed: {
+    closing_id: 'cccccccc-cccc-4ccc-8ccc-ccccccccc061',
+    closed_at: '2026-10-06T21:41:00.000Z',
+    closed_by_name: 'Inhaber Test (erfunden)',
+  },
 };
 
 function closingApi(
