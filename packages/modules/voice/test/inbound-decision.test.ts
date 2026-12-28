@@ -46,13 +46,13 @@ const EVERYTHING_WRONG: Partial<InboundState> = {
 };
 
 describe('decideInbound — the order agent takes the call when nothing speaks against it', () => {
-  it('accepts with the published version of the order agent and the one variable the template uses', () => {
+  it('accepts with the published version of the order agent and the variables the template uses', () => {
     expect(decideInbound(state())).toEqual({
       kind: 'accept_order',
       reason: 'open',
       agent_id: ORDER_AGENT,
       agent_version: 4,
-      variables: { quote_id: '' },
+      variables: { quote_id: '', transfer_number: TRANSFER_PHONE },
     });
   });
 
@@ -61,6 +61,27 @@ describe('decideInbound — the order agent takes the call when nothing speaks a
       kind: 'accept_order',
       agent_id: ORDER_AGENT,
     });
+  });
+});
+
+// Die zweite Nummer braucht je Anruf nur der Bestell-Agent (ADR 0067): Der Notfall-Agent traegt sie selbst, und eine
+// Ablehnung oder leere Antwort hat keinen, der sie benutzt.
+describe('decideInbound — the second number goes only to the order agent', () => {
+  it.each<[string, Partial<InboundState>]>([
+    ['the fallback agent for a switched-off AI', { aiIntakeActive: false }],
+    ['the fallback agent for an unreachable tablet', { intakeDeviceReachable: false }],
+    [
+      'the fallback agent for an unpublished order agent',
+      {
+        agents: { order: { agent_id: ORDER_AGENT, published_version: null }, fallback: FALLBACK },
+      },
+    ],
+    ['a blocked number', { blocked: true }],
+    ['a missing order agent', { agents: { order: null, fallback: FALLBACK } }],
+  ])('%s carries none', (_label, overrides) => {
+    const decision = decideInbound(state(overrides));
+    expect(decision.kind).not.toBe('accept_order');
+    expect(JSON.stringify(decision)).not.toContain('23125');
   });
 });
 

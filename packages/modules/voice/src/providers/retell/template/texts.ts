@@ -1,11 +1,10 @@
 import {
   MAX_SPOKEN_NOTE_LENGTH,
-  RETELL_END_NOT_COMPLETED,
+  RETELL_HANDOVER_TEXTS,
   RETELL_NO_DESIRED_TIME_TEXT,
   RETELL_NO_NEW_ALLERGY_CONDITION,
   RETELL_ORDER_PART_YES_CONDITION,
   RETELL_ORDER_YES_CONDITION,
-  RETELL_WAY_OUT_TEXTS,
 } from '@fluvo/schemas';
 
 // Texte der Vorlage, Version siehe `TEMPLATE_VERSION` (ADR 0068 Punkt 1 und Nachträge). Herkunft: Variante A des
@@ -14,10 +13,11 @@ import {
 // liest die KI nur als Satz des Servers vor (Regel 5). KI-Ansage S1 und Datenschutz-Text S27/S28 stehen bei den festen
 // Werten in `packages/schemas`, gegen die auch die Prüfliste prüft.
 //
-// Die Vorlage legt Bestellungen an, aber keinen Rückruf-Zettel, und sie stellt nicht durch. Kein Text verspricht deshalb,
-// zu verbinden oder zurückzurufen. Will der Server übergeben (`hand_to_human`), spricht die KI seinen Satz nicht, denn
-// er kündigt ein Verbinden an; das Gespräch endet mit dem ehrlichen Endsatz. Zusammenfassung, Wartesatz beim Anlegen
-// und die Sätze danach stehen bei den festen Werten in `packages/schemas`, gegen die die Prüfliste prüft.
+// Zurückrufen und verbinden verspricht kein Text hier: Das sagen nur die festen Sätze der Übergabe, und einen Rückruf nur,
+// wenn der Zettel mit Rückrufnummer offen ist (ADR 0074). Will der Server übergeben (`hand_to_human`), spricht die KI
+// seinen Satz nicht, denn er kündigt ein Verbinden an, bevor der Zettel angelegt ist. Zusammenfassung, Wartesatz beim
+// Anlegen, die Sätze danach und die der Übergabe stehen bei den festen Werten in `packages/schemas`, gegen die die
+// Prüfliste prüft.
 
 // S5, ein Hinweis oder eine Rückfrage des Servers, wörtlich; nur, wenn der Server nicht übergeben will.
 export const SERVER_HINT = '{{quote_say}}';
@@ -28,12 +28,6 @@ export const END_WITHOUT_ORDER = 'In Ordnung, dann nehme ich nichts auf. Auf Wie
 // Ende, wenn das Restaurant während des Gesprächs schließt: der Satz des Servers und was das für die Bestellung heißt.
 // Weiter nach Gerichten zu fragen drehte das Gespräch im Kreis.
 export const END_CLOSED = `${SERVER_HINT} Die Bestellung kann ich deshalb nicht mehr annehmen. Es ist nichts bestellt. Auf Wiederhören!`;
-
-// Ende, wenn der Server übergeben will oder eine Prüfung scheitert, auch beim Anlegen. Das Werkzeug zum Übergeben und die
-// zweite Nummer des Restaurants gibt es noch nicht. Der Satz behauptet deshalb weder, dass eine Bestellung aufgenommen
-// ist, noch, dass jemand zurückruft oder verbindet; sein Schluss ist der von S15.
-// Wortlaut in `packages/schemas`, weil die Prüfliste ihn als Ziel der Übergabe nach `create_order` verlangt.
-export const END_NOT_COMPLETED = RETELL_END_NOT_COMPLETED;
 
 // Fragt der Gast nach der ganzen Karte: Vorlesen geht nicht, die Karte kennt nur der Server (CLAUDE.md, „Eine
 // Speisekarte“). Steht einmal im globalen Prompt und gilt so in jedem Knoten.
@@ -62,8 +56,8 @@ Regeln:
 - Vor der Zusammenfassung ist noch nichts bestellt. Sag dann zu Gerichten, Name, Adresse, Abholung und Lieferung nur „notiert", nie „aufgenommen" oder „vorgemerkt", und bestätige keine Zeit und keinen Tag. Alles andere bestätigst du nie mit „notiert": Entweder es gibt dafür unten einen Satz, oder du sagst, dass es nicht geht. Hat das System ein Gericht schon bestätigt, bestätigst du es nicht noch einmal.
 - Nennt der Gast eine Wunschzeit oder einen anderen Tag, sag wörtlich: „${RETELL_NO_DESIRED_TIME_TEXT}" Sagt er ja, mach weiter, wo du warst; sagt er nein, nimm nichts auf. Frag das nur einmal. Nennt er danach noch einmal eine Zeit, sag nur: „Eine Zeit kann ich leider nicht zusagen." „So schnell wie möglich" ist keine Wunschzeit.
 - Nennt der Gast eine Rufnummer, sag nur „Danke." und versprich nichts dazu. Welche gilt, hört er in der Zusammenfassung.
-- Du sagst nichts zu, was Geld kostet oder spart. Bittet der Gast um einen Rabatt, etwas gratis, eine Ausnahme oder ein Storno, sag: „Das kann ich leider nicht zusagen."
-- Du versprichst nie, den Gast mit jemandem zu verbinden oder dass jemand zurückruft.
+- Du sagst nichts zu, was Geld kostet oder spart. Nur wenn der Gast um einen Rabatt, etwas gratis, eine Ausnahme oder ein Storno bittet, sag: „Das kann ich leider nicht zusagen." Besteht er darauf, frag: „${RETELL_HANDOVER_TEXTS.question}"
+- Du versprichst nie, dass jemand zurückruft, und kündigst nie an, den Gast zu verbinden. Will er mit einem Menschen sprechen, sich beschweren oder hat er ein Anliegen zu einer schon aufgegebenen Bestellung, frag nur: „${RETELL_HANDOVER_TEXTS.question}"
 - Du bietest nichts von dir aus an. Du nimmst auf, was der Gast nennt.
 - Sprich den Gast nicht mit Namen an.
 - Kennungen aus den Antworten des Systems sprichst du nie aus; sie sind nur für die Funktionen.
@@ -77,9 +71,10 @@ Regeln:
 - Sprich Zahlen als Wörter.`;
 
 // Wie die KI mit der Antwort eines Prüf-Werkzeugs umgeht: Bei einer Übergabe nie den Satz des Servers sprechen, sondern
-// eine kurze Frage. Retell prüft die Kante zum Ende erst nach einem Wort des Gastes; schwiege die KI, hörte er nur Stille.
+// eine kurze Frage. Retell prüft die Kante zur Übergabe erst nach einem Wort des Gastes; schwiege die KI, hörte er nur
+// Stille.
 const ANSWER_RULE =
-  'Jede Antwort des Systems hat einen nächsten Schritt next_step und einen Satz say. Ist next_step hand_to_human, sprich say nicht, sondern sag nur: „Hier komme ich leider nicht weiter. Sind Sie noch dran?" Danach endet das Gespräch von selbst. Ist say leer, mach einfach weiter. Sonst sag den Satz aus say wörtlich.';
+  'Jede Antwort des Systems hat einen nächsten Schritt next_step und einen Satz say. Ist next_step hand_to_human, sprich say nicht, sondern sag nur: „Hier komme ich leider nicht weiter. Sind Sie noch dran?" Danach geht es von selbst weiter. Ist say leer, mach einfach weiter. Sonst sag den Satz aus say wörtlich.';
 
 // Rückfragen und Ausweg (ADR 0068 Nachtrag 2026-12-23): Fragt das System „Meinen Sie …?" und nennt Gerichte zur Auswahl,
 // nimmt die KI die Kennung des gewählten; sagt der Gast nein, fragt sie nach dem Namen und prüft neu. Bietet das System
@@ -167,51 +162,33 @@ export const CONDITIONS = {
   comboChangeOnly: `Der Gast möchte etwas ändern oder ergänzen, oder er ${NEW_ALLERGY}. Zum Angebot sagt er weder ja noch nein.`,
 } as const;
 
-// Die globalen Auswege (Studio-Knoten `ticket`): in welcher Lage der Gast etwas braucht, das die KI nicht kann, und womit
-// das Gespräch dann ehrlich endet. Sätze, die in jeder Lage in der Bestellung bleiben, stehen bei jeder als Gegenbeispiel.
-const STAYS_IN_THE_ORDER = [
-  "Gibt's da Rabatt?",
-  'Was kostet die große Pizza?',
-  'Ach, ich hole doch selbst ab.',
-  'Moment, ich frag kurz meine Frau.',
-  'Mein Name ist … äh …',
-] as const;
-export const GLOBAL_ENDS = {
-  human: {
-    condition: 'Der Gast will mit einem Menschen sprechen.',
-    examples: ['Kann ich bitte jemanden vom Restaurant sprechen?', 'Geben Sie mir mal den Chef.'],
+// Die Übergabe von überall (Studio-Knoten `ticket`): wann der Gast etwas braucht, das nur ein Mensch kann. Eine Bedingung
+// für alle Lagen, weil jede zum selben Zettel führt; den Grund nennt die KI beim Anlegen. Die Gegenbeispiele bleiben in
+// der Bestellung. Ein Beispiel ist der Satz des Gastes, wo nötig mit der Frage der KI davor.
+export const HANDOVER = {
+  condition:
+    'Der Gast will mit einem Menschen sprechen, ausdrücklich oder als Ja auf deine Frage, ob du ihn verbinden sollst. Oder er will eine schon aufgegebene Bestellung ändern, stornieren oder wissen, wo sie bleibt; die Bestellung, die er gerade in diesem Gespräch nennt, ist nicht gemeint. Oder er beschwert sich. Oder ein Punkt bleibt auch nach zweimaligem Nachfragen unverständlich; ein abgebrochener oder unvollständiger Satz zählt nicht als unverständlich.',
+  examples: [
+    { guest: 'Kann ich bitte jemanden vom Restaurant sprechen?' },
+    { guest: 'Geben Sie mir mal den Chef.' },
+    { agent: RETELL_HANDOVER_TEXTS.question, guest: 'Ja, bitte.' },
+    { guest: 'Ich hab vor einer Stunde bestellt, wo bleibt das Essen?' },
+    { guest: 'Ich möchte meine Bestellung von eben stornieren.' },
+    { guest: 'Ich möchte mich beschweren.' },
+    { guest: 'Die Pizza gestern war kalt.' },
+  ],
+  counterExamples: [
     // Darauf antwortet die KI ehrlich, dass sie eine KI ist, und nimmt weiter auf (globaler Prompt).
-    counterExamples: ['Sind Sie ein Mensch?', ...STAYS_IN_THE_ORDER],
-    sentence: RETELL_WAY_OUT_TEXTS.human,
-  },
-  existingOrder: {
-    condition:
-      'Der Gast will eine schon aufgegebene Bestellung ändern, stornieren oder wissen, wo sie bleibt. Die Bestellung, die er gerade in diesem Gespräch nennt, ist nicht gemeint.',
-    examples: [
-      'Ich hab vor einer Stunde bestellt, wo bleibt das Essen?',
-      'Ich möchte meine Bestellung von eben stornieren.',
-    ],
-    counterExamples: [
-      'Nehmen Sie die Cola doch wieder raus.',
-      'Stornieren Sie die Cola wieder.',
-      ...STAYS_IN_THE_ORDER,
-    ],
-    sentence: RETELL_WAY_OUT_TEXTS.existingOrder,
-  },
-  complaint: {
-    condition:
-      'Der Gast beschwert sich, etwa über das Essen oder eine frühere Lieferung, und fragt nicht nur, wo eine Bestellung bleibt.',
-    examples: ['Ich möchte mich beschweren.', 'Die Pizza gestern war kalt.'],
-    counterExamples: ['Das ist aber teuer.', ...STAYS_IN_THE_ORDER],
-    sentence: RETELL_WAY_OUT_TEXTS.complaint,
-  },
-  notUnderstood: {
-    condition:
-      'Ein Punkt bleibt auch nach zweimaligem Nachfragen unverständlich. Ein abgebrochener oder unvollständiger Satz zählt nicht als unverständlich.',
-    examples: [],
-    counterExamples: STAYS_IN_THE_ORDER,
-    sentence: RETELL_WAY_OUT_TEXTS.notUnderstood,
-  },
+    { guest: 'Sind Sie ein Mensch?' },
+    { guest: "Gibt's da Rabatt?" },
+    { guest: 'Das ist aber teuer.' },
+    { guest: 'Was kostet die große Pizza?' },
+    { guest: 'Nehmen Sie die Cola doch wieder raus.' },
+    { guest: 'Stornieren Sie die Cola wieder.' },
+    { guest: 'Ach, ich hole doch selbst ab.' },
+    { guest: 'Moment, ich frag kurz meine Frau.' },
+    { guest: 'Mein Name ist … äh …' },
+  ],
 } as const;
 
 // Beschreibungen der Werkzeuge und ihrer Argumente. Ein Argument, das nicht passt, lässt die KI weg; ein leerer Text
@@ -225,6 +202,30 @@ export const TOOL_TEXT = {
     'Legt aus den Kennungen der geprüften Gerichte ein Angebot für die ganze Bestellung an, mit dem Namen des Gastes und bei Lieferung der vollen Adresse. Antwortet mit einem nächsten Schritt und einem Satz say für den Gast. Ist next_step retry_call, ruf erneut auf und berichtige genau die Felder aus issues; Kennungen übernimmst du wörtlich aus den Ergebnissen von check_menu_item. Bei unrecognized_keys lass jedes Feld weg, das hier nicht beschrieben ist.',
   // Ohne Beschreibung des einzigen Arguments: Die Nummer setzt Retell ein, das Sprachmodell füllt nichts aus.
   createOrder: 'Legt die Bestellung aus dem vorgelesenen Angebot an.',
+  escalateToHuman:
+    'Legt einen Rückruf-Zettel mit dem bisher Aufgenommenen an, bevor durchgestellt wird.',
+  // Nie der Grund hinter dem Wunsch: Was mit Allergien oder Gesundheit zu tun hat, ist eine Gesundheitsangabe.
+  reason: [
+    'Grund aus der Liste.',
+    'asked_for_human: Der Gast will einen Menschen sprechen, auch wenn es dabei um eine Allergie oder die Gesundheit geht.',
+    'discount: Er will einen Rabatt oder etwas gratis.',
+    'change_or_cancel: Er will eine schon aufgegebene Bestellung ändern oder stornieren.',
+    'order_status: Er will wissen, wo sie bleibt.',
+    'complaint: Er beschwert sich.',
+    'area_exception oder minimum_exception: Er will eine Ausnahme beim Liefergebiet oder Mindestbestellwert.',
+    'not_understood: Ein Punkt blieb auch nach Nachfragen unverständlich.',
+    'language: Er spricht kaum Deutsch.',
+    'large_order: Das System hat gesagt, dass die Bestellung zu groß ist.',
+    'preorder_too_far: Das System hat gesagt, dass die Wunschzeit zu weit im Voraus liegt.',
+    'technical: Eine Prüfung ist gescheitert, oder das System kam nicht weiter.',
+    'other: Nichts davon passt.',
+  ].join(' '),
+  draft:
+    'Was der Gast bisher für seine Bestellung genannt hat. Was fehlt, lässt du weg; ist noch nichts genannt, das ganze Feld.',
+  draftItems:
+    'Die bisher genannten Gerichte: je Gericht die Kennungen aus den Ergebnissen von check_menu_item und die Menge. Ein Gericht ohne Kennungen lässt du weg.',
+  draftAddress:
+    'Die Adresse für die Lieferung, soweit der Gast sie genannt hat. Beim Abholen ganz weglassen.',
   query:
     'Name oder Nummer des Gerichts oder Angebots, wie der Gast sie sagt, mit der Sorte davor, wenn er sie genannt hat, auch aus einem früheren Satz (aus „Pizza", dann „Vesuvio": „Pizza Vesuvio"). Nennt der Gast Nummer und Name zusammen, gib beide („Nummer vierundfünfzig grüner Salat"). Nicht Größe, Menge, Extras oder „ohne". Für jeden Namen, den der Gast neu oder anders nennt; auf die Frage, welches Gericht gemeint ist, nur wenn das System keine Gerichte zur Auswahl nennt.',
   itemId: 'Kennung des Gerichts aus einer Antwort des Systems. Statt query.',

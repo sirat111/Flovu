@@ -38,8 +38,13 @@ export function acceptWithFallback(
 }
 
 // Annehmen mit dem Bestell-Agenten in seiner veroeffentlichten Version. Ohne eine hoerte der Gast womoeglich einen
-// ungeprueften Entwurf; dann nimmt der Notfall-Agent an.
-export function acceptWithOrder(agents: LiveVoiceAgents): VoiceInboundDecision {
+// ungeprueften Entwurf; dann nimmt der Notfall-Agent an. Die zweite Nummer geht mit, damit er an einen Menschen
+// durchstellen kann; ohne sie nimmt er nicht an.
+export function acceptWithOrder(
+  agents: LiveVoiceAgents,
+  transferPhone: string | null,
+): VoiceInboundDecision {
+  if (transferPhone === null) return { kind: 'empty', reason: 'transfer_phone_missing' };
   const agent = agents.order;
   if (agent === null) return { kind: 'empty', reason: 'agent_missing' };
   if (agent.published_version === null) return acceptWithFallback(agents, 'agent_unpublished');
@@ -48,7 +53,7 @@ export function acceptWithOrder(agents: LiveVoiceAgents): VoiceInboundDecision {
     reason: 'open',
     agent_id: agent.agent_id,
     agent_version: agent.published_version,
-    variables: { quote_id: '' },
+    variables: { quote_id: '', transfer_number: transferPhone },
   };
 }
 
@@ -96,5 +101,5 @@ export function decideInbound(state: InboundState): VoiceInboundDecision {
 
   return outcome.type === 'fallback'
     ? acceptWithFallback(state.agents, outcome.reason)
-    : acceptWithOrder(state.agents);
+    : acceptWithOrder(state.agents, state.transferPhone);
 }

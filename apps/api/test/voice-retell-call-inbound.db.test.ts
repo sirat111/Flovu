@@ -65,7 +65,7 @@ interface Shop {
   readonly tenantId: string;
   readonly orderAgent: string;
   readonly fallbackAgent: string;
-  readonly transferPhone: string | null;
+  transferPhone: string | null;
   aiActive: boolean;
   deviceReachable: boolean;
 }
@@ -466,7 +466,7 @@ describe('POST /api/voice/retell/call-inbound — an unusable signed body is log
 });
 
 describe('POST /api/voice/retell/call-inbound — the order agent in its published version', () => {
-  it('names agent and version with the one variable the template uses, and records the decision', async () => {
+  it('names agent and version with the variables the template uses, and records the decision', async () => {
     const shop = await newShop();
     const clock = movableClock(T0);
     const app = buildInboundApp(clock);
@@ -478,7 +478,7 @@ describe('POST /api/voice/retell/call-inbound — the order agent in its publish
         call_inbound: {
           override_agent_id: shop.orderAgent,
           override_agent_version: ORDER_VERSION,
-          dynamic_variables: { quote_id: '' },
+          dynamic_variables: { quote_id: '', transfer_number: shop.transferPhone },
         },
       });
       expect(await voiceCallDecisionOf(migrator, shop.tenantId, callId)).toBe('accept_order');
@@ -1009,6 +1009,77 @@ describe('POST /api/voice/retell/call-inbound — the same call id gets the same
   });
 });
 
+describe('POST /api/voice/retell/call-inbound — the second number of the restaurant', () => {
+  // Sie geht je Anruf an Retell, damit der Bestell-Agent durchstellen kann; bei uns bleibt davon keine Spur am Anruf.
+  it('reaches only the answer, neither the log nor the record of the call', async () => {
+    const shop = await newShop({ transferPhone: '+493023125079' });
+    const clock = movableClock(T0);
+    const lines: string[] = [];
+    const app = buildInboundApp(clock, {}, { log: collectingLog(lines) });
+    try {
+      const res = await ask(app, clock, fakeProviderId('call_in_second'), shop.fallbackAgent);
+      expect(res.rawPayload.toString('utf8')).toContain('+493023125079');
+      expectNoCallerNumber(await voiceCallsAsText(migrator, shop.tenantId), '+493023125079');
+      expectNoCallerNumber(lines.join('\n'), '+493023125079');
+    } finally {
+      await app.close();
+    }
+    expect(lines.length).toBeGreaterThan(0);
+  });
+
+  it('is not sent when the fallback agent takes the call', async () => {
+    const shop = await newShop();
+    shop.aiActive = false;
+    const clock = movableClock(T0);
+    const app = buildInboundApp(clock);
+    try {
+      const res = await ask(app, clock, fakeProviderId('call_in_second'), shop.fallbackAgent);
+      expect(answerOf(res)).toEqual(acceptedByFallback(shop));
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('a retry names the number of now; without one it answers empty instead of an agent that cannot transfer', async () => {
+    const shop = await newShop({ transferPhone: '+493023125078' });
+    const clock = movableClock(T0);
+    const app = buildInboundApp(clock);
+    const callId = fakeProviderId('call_in_second');
+    try {
+      expect(overrideOf(await ask(app, clock, callId, shop.fallbackAgent))).toBe(shop.orderAgent);
+      shop.deviceReachable = false;
+      shop.transferPhone = '+493023125079';
+      expect(answerOf(await ask(app, clock, callId, shop.fallbackAgent))).toMatchObject({
+        call_inbound: { dynamic_variables: { quote_id: '', transfer_number: '+493023125079' } },
+      });
+      shop.transferPhone = null;
+      expectEmpty(await ask(app, clock, callId, shop.fallbackAgent));
+      expect(await voiceCallDecisionOf(migrator, shop.tenantId, callId)).toBe('accept_order');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('two restaurants: the answer for A never carries the number of B', async () => {
+    const a = await newShop({ transferPhone: '+493023125078' });
+    const b = await newShop({ transferPhone: '+493023125079' });
+    const clock = movableClock(T0);
+    const app = buildInboundApp(clock);
+    try {
+      for (const [shop, own, foreign] of [
+        [a, '+493023125078', '+493023125079'],
+        [b, '+493023125079', '+493023125078'],
+      ] as const) {
+        const res = await ask(app, clock, fakeProviderId('call_in_second'), shop.fallbackAgent);
+        expect(res.rawPayload.toString('utf8')).toContain(own);
+        expect(res.rawPayload.toString('utf8')).not.toContain(foreign);
+      }
+    } finally {
+      await app.close();
+    }
+  });
+});
+
 describe('POST /api/voice/retell/call-inbound — two restaurants', () => {
   it('an agent of A always gives agents of A, never those of B, and the ports ask under A', async () => {
     const a = await newShop();
@@ -1099,7 +1170,7 @@ describe('POST /api/voice/retell/call-inbound — no caller number anywhere', ()
       expect(answerOf(res)).toMatchObject({
         call_inbound: {
           override_agent_id: shop.orderAgent,
-          dynamic_variables: { quote_id: '' },
+          dynamic_variables: { quote_id: '', transfer_number: shop.transferPhone },
         },
       });
       const stored = await voiceCallsAsText(migrator, shop.tenantId);

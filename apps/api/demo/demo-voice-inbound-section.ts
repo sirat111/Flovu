@@ -442,7 +442,7 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
     const r2 = await signedPost(openApp, INBOUND_URL, inboundBody(c2, a.agents.order, BEKANNT), ts);
     tally.note('Übermittelte Nummer → Bestell-Agent', 'Bestell-Agent', routeLabel(r2, a.agents));
     tally.note('Genannte Fassung', String(ORDER_VERSION), acceptedVersionOf(r2));
-    tally.note('Mitgeschickte Angaben (Namen)', 'quote_id', variablesOf(r2));
+    tally.note('Mitgeschickte Angaben (Namen)', 'quote_id, transfer_number', variablesOf(r2));
     tally.note(
       'Die Rufnummer selbst steht nicht in der Antwort',
       'ja',

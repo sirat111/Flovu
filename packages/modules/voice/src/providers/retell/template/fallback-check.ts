@@ -1,7 +1,7 @@
 import {
   RETELL_FALLBACK_GREETING_PREFIX,
   RETELL_FALLBACK_GREETING_SUFFIX,
-  RETELL_FALLBACK_TRANSFER_FAILED,
+  RETELL_HANDOVER_TEXTS,
   type RetellNode,
   type RetellSharedSetup,
 } from '@fluvo/schemas';
@@ -125,7 +125,7 @@ const RULES: Readonly<Record<(typeof FALLBACK_SETUP_RULES)[number], FallbackChec
         (node) =>
           node.speak_during_execution === true &&
           node.instruction?.type === 'static_text' &&
-          node.instruction.text === RETELL_FALLBACK_TRANSFER_FAILED,
+          node.instruction.text === RETELL_HANDOVER_TEXTS.transferFailed,
       )
     );
   },

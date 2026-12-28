@@ -24,6 +24,7 @@ const FROZEN: Readonly<Record<number, { readonly sha256: string; readonly bytes:
   10: { sha256: '2e79f5ef9f910cf95bc0071ee000701d84c7cb4357acb2dcfa0d415a3704b081', bytes: 44457 },
   11: { sha256: '3e5418d0864f6434162d4561934f7813caf0f522fb479bf3889332045e6f4b47', bytes: 45069 },
   12: { sha256: '36f24a328dc8b7054974d97615842bd2f7a951cf3dfe9713d514f29f23cfcfce', bytes: 68004 },
+  13: { sha256: 'b44d2b0e53ff9dda9bff8129d86587e03f5afee4db36123a9812af2286b87c50', bytes: 75270 },
 };
 
 // Der Notfall-Agent hat eine eigene Vorlage mit eigener Version.
