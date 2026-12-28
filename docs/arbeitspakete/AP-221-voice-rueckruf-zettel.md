@@ -148,7 +148,7 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 - [x] 2 · Testen zuerst (V5.6, Schritt 2 · Vorlage und Prüfstand) — rot: Vorlage, 74 von 75 neuen Prüfregel-Tests, Eingang (1 Unit-, 9 Datenbank-Tests), Prüfstand (19)
 - [x] 3 · Bauen (V5.6, Schritt 2) — Vorlage 13, vier neue Prüfregeln, `transfer_number` vor dem Abheben (bewusst hier statt in Schritt 1: ADR 0067 erlaubt nur Angaben, die die Vorlage nutzt), Prüfstand mit Zettel-Erwartung und neuem Fall Z9
 - [x] 4 · Prüfen (V5.6, Schritt 2) — acht Prüfer ohne Vorwissen, kein Blocker. Bekannt: Ein gescheiterter Zettel sieht im Prüfstand aus wie ein Zettel ohne Nummer, den Unterschied decken nur Unit-Tests und Prüfliste; fehlt die zweite Nummer, steht das nur im Log (Frage 10)
-- [ ] 5 · Verifizieren (V5.6, Schritt 2) — hier grün: Kurzprüfung, betroffene Tests (351 Dateien ohne, 21 mit Datenbank), Prüfstand im Trockenlauf; offen: volle Kette auf GitHub
+- [ ] 5 · Verifizieren (V5.6, Schritt 2) — volle Kette auf GitHub grün auf `2b44b352`. Danach nachgebessert, weil die zweite Nummer auch bei älterer Vorlage mitging (gegen P3): acht Tests zuerst rot, dann grün; acht Prüfer erneut, kein Blocker; betroffene Tests grün (370 Dateien ohne, 22 mit Datenbank). Offen: volle Kette auf dem neuen Stand
 - [ ] 6 · Vorführen (V5.6, Schritt 2) — zusammen mit Schritt 3
 - [ ] 2 bis 6 (V5.6), Schritt 3 · Vorführung und Doku
 
