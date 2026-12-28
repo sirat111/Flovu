@@ -18,5 +18,7 @@ export const QUOTE_HANDOVERS = [
   z
     .object({ outcome: z.literal('intake_unreachable'), next_step: z.literal('hand_to_human') })
     .strict(),
+  // Mehr Artikel, als die KI ohne Vorlauf selbst annimmt (FA-01 9b).
+  z.object({ outcome: z.literal('large_order'), next_step: z.literal('hand_to_human') }).strict(),
   PREORDER_TOO_FAR,
 ] as const;

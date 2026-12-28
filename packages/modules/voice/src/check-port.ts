@@ -353,9 +353,9 @@ async function supersedeQuotesOfCall(tx: Tx, call: LockedCall, now: Date): Promi
 }
 
 // Sperr-Reihenfolge: die Zeile des Anrufs, dann das Gespraech (im Kern), dann der Tagesabschluss. Das Gespraech ist die
-// `id` der Zeile in `voice_calls`, nie die Anruf-ID von Retell und nie ein Argument der KI. Obergrenze und
-// abgeschlossener Tag haben eine eigene Antwort; jede andere Ablehnung der Rechnung beantwortet danach die Pruefung des
-// Kerns so fein wie `checkOrderQuote`, in einer eigenen Transaktion.
+// `id` der Zeile in `voice_calls`, nie die Anruf-ID von Retell und nie ein Argument der KI. Obergrenze, abgeschlossener
+// Tag, grosse Bestellung und zu fruehe Wunschzeit haben eine eigene Antwort; jede andere Ablehnung der Rechnung
+// beantwortet danach die Pruefung des Kerns so fein wie `checkOrderQuote`, in einer eigenen Transaktion.
 //
 // Die Bestellung hat sich geaendert, ob ein neues Angebot entsteht oder nicht: Zuerst werden die aelteren Angebote des
 // Gespraechs ungueltig, dann entsteht das neue in einem Savepoint. Lehnt das Siegel ab oder wirft es (oder etwas
@@ -415,11 +415,13 @@ async function saveQuote(
   if (quote.kind === 'combo_refused') return comboRefusalOf(quote);
   const { result: saved, draft: resolved } = quote;
   if (saved.ok) return savedCheckOf(saved);
-  if (saved.error === 'quote_limit_reached' || saved.error === 'day_closed') {
-    return { outcome: saved.error, next_step: 'hand_to_human' };
-  }
-  if (saved.error === 'requested_time_too_soon') {
-    return { outcome: 'time_too_soon', next_step: 'ask_time' };
+  switch (saved.error) {
+    case 'quote_limit_reached':
+    case 'day_closed':
+    case 'large_order':
+      return { outcome: saved.error, next_step: 'hand_to_human' };
+    case 'requested_time_too_soon':
+      return { outcome: 'time_too_soon', next_step: 'ask_time' };
   }
   // Mit den Positionen, Kombis und der Wunschzeit, die abgelehnt wurden: Ohne sie kann dieselbe Bestellung angenommen
   // sein.
@@ -628,6 +630,7 @@ async function createOrderOfCall(
         case 'quote_superseded':
         case 'quote_expired':
         case 'day_closed':
+        case 'large_order':
           return { outcome: created.error, next_step: 'hand_to_human' };
         case 'total_changed':
           return requote(tx, call, quoteId, deps, seal);
@@ -740,7 +743,9 @@ async function requote(
     deps,
   );
   if (!saved.ok) {
-    if (saved.error === 'day_closed') return { outcome: 'day_closed', next_step: 'hand_to_human' };
+    if (saved.error === 'day_closed' || saved.error === 'large_order') {
+      return { outcome: saved.error, next_step: 'hand_to_human' };
+    }
     return rejectedOf(saved.error);
   }
   const check = {

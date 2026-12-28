@@ -1,5 +1,5 @@
 import type { CreateOrderCheck, OrderRejectionReason } from '@fluvo/schemas';
-import { SAY_INTAKE_UNREACHABLE } from './intake-unreachable.js';
+import { SAY_INTAKE_UNREACHABLE, SAY_LARGE_ORDER } from './handover.js';
 import { spokenMoment } from './requested-time.js';
 
 // Der Satz zu einem Ergebnis von `create_order`. Der Abschlusssatz nennt keine Bestellnummer und nichts zur Person
@@ -17,6 +17,8 @@ export function speakCreateOrderCheck(result: CreateOrderCheck): string {
       return 'Wir nehmen heute leider keine Bestellungen mehr an. Ich verbinde Sie mit dem Restaurant.';
     case 'intake_unreachable':
       return SAY_INTAKE_UNREACHABLE;
+    case 'large_order':
+      return SAY_LARGE_ORDER;
     case 'quote_superseded':
     case 'quote_unknown':
     case 'quote_expired':

@@ -127,3 +127,11 @@ Den unter „Abgrenzung“ ausgenommenen Zettel regelt [ADR 0074](0074-rueckruf-
 - `quote_order` nimmt Tag (als Wort) und Uhrzeit an; Datum und Prüfung liegen beim Server. Das Angebot trägt die Wunschzeit im Entwurf und keine zugesagten Minuten.
 - Liegt die Wunschzeit vor der üblichen Abhol- oder Lieferzeit, entsteht kein Angebot (`requested_time_too_soon`). Ohne gepflegte Zeit gibt es keine Grenze.
 - Nach dem Ja prüft der Kern wie bei jeder Vorbestellung, ob die Zeit noch kommt und dann geöffnet ist. „Zu kurzfristig“ prüft er nicht noch einmal: Der Gast hat das Angebot rechtzeitig gehört.
+
+## Nachtrag 2026-12-28 · Große Bestellung (AP-230)
+
+**Status: vorgeschlagen.** Ergänzt Punkt 7.
+
+- Über der Grenze des Restaurants und ohne genug Vorlauf legt der Kern weder Angebot noch Bestellung an (`large_order`). Geprüft wird beim Ablegen des Angebots und noch einmal nach dem Ja, falls der Inhaber die Grenze inzwischen gesenkt hat.
+- Der Vorlauf zählt ab dem Ablegen des Angebots, auch bei der zweiten Prüfung: Die Minuten zwischen Vorlesen und Ja kippen keine Vorbestellung.
+- Die Regel liegt nur im Weg des Angebots, nicht in der gemeinsamen Rechnung: Wer eine Bestellung von Hand aufnimmt, ist der Mensch, an den die KI übergäbe.

@@ -792,6 +792,10 @@ const QUOTE_CASES: readonly QuoteCase[] = [
     ),
   },
   {
+    label: 'a large order',
+    ...quoteRejected({ outcome: 'large_order', next_step: 'hand_to_human' }, NODE.endNotCompleted),
+  },
+  {
     label: 'invalid arguments',
     args: { ...PICKUP, total_cents: 2400 },
     options: {},

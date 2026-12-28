@@ -822,8 +822,8 @@ export type SavedOrderQuoteCheck = z.infer<typeof SavedOrderQuoteCheckSchema>;
 // Wiederholung), mit Bestellart und vorgelesener Zeit, ohne Nummer und ohne Kennung der Bestellung. `total_changed`: der
 // Preis hat sich seit dem Vorlesen geaendert; der Server hat schon ein neues Angebot abgelegt, das die KI vorliest und
 // neu bestaetigen laesst. Sonst eine Uebergabe: schon bestellt (ein Anruf legt hoechstens eine Bestellung an), das
-// Angebot gilt nicht mehr oder ist unbekannt, der Tag ist abgeschlossen, oder kein Annahme-Tablet ist erreichbar
-// (`intake_unreachable`; das Angebot gilt dann weiter).
+// Angebot gilt nicht mehr oder ist unbekannt, der Tag ist abgeschlossen, die Bestellung ist zu gross (`large_order`),
+// oder kein Annahme-Tablet ist erreichbar (`intake_unreachable`; das Angebot gilt dann weiter).
 const QUOTED_TERMS = {
   order_type: OrderTypeSchema,
   quoted_minutes: PromisedMinutesSchema,
@@ -852,6 +852,7 @@ export const ORDER_NOT_CREATED_OUTCOMES = [
   'quote_expired',
   'day_closed',
   'intake_unreachable',
+  'large_order',
 ] as const;
 const OrderNotCreatedSchema = z
   .object({

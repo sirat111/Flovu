@@ -5,7 +5,7 @@
 - **Herkunft:** Teilscheibe V4.6 aus [AP-210](AP-210-voice-angebot-anlegen.md), eigenes Paket, weil V4.5b dort noch läuft
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17
-- **Phase:** Prüfen (S5 Grenzen für die Großbestellung); S2–S4 und S7 liegen als Entwurfs-PRs; S6, S8, S9 folgen
+- **Phase:** Prüfen (S6 Regel für die Großbestellung); S2–S5 und S7 liegen als Entwurfs-PRs; S8, S9 folgen
 - **Rang:** 2.99597 — Risiko: ohne diese Regeln sagt die KI Bestellungen zu, die der Laden nicht schafft oder nicht sieht; Pflicht vor echten Anrufen
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
@@ -37,9 +37,9 @@ Schon früher entschieden: Vorbestellungen am Telefon ja, etwa eine Woche weit, 
 
 ## Abnahmekriterien
 
-- [ ] 30 Artikel: Die KI legt an. 31 Artikel sofort: kein Angebot, keine Bestellung, sondern Übergabe mit dem Grund „Großbestellung“
-- [ ] 31 Artikel mit Wunschzeit in 24 Stunden oder später: Die KI nimmt selbst an; bei weniger Vorlauf Übergabe (Uhr hereingereicht)
-- [ ] Der Server prüft die Grenze beim Rechnen und noch einmal beim Anlegen
+- [ ] 30 Artikel: Die KI legt an. 31 Artikel sofort: kein Angebot, keine Bestellung, sondern Übergabe mit dem Grund „Großbestellung“ — S5, S6 gebaut, am Server mit Tests und Vorführung belegt; das Durchstellen im laufenden Gespräch kommt mit S8
+- [ ] 31 Artikel mit Wunschzeit in 24 Stunden oder später: Die KI nimmt selbst an; bei weniger Vorlauf Übergabe (Uhr hereingereicht) — S6, S7 gebaut, am Server belegt; am Telefon nutzbar mit S8, erst die Vorlage fragt nach der Wunschzeit
+- [x] Der Server prüft die Grenze beim Rechnen und noch einmal beim Anlegen — S6, mit Tests belegt
 - [ ] Annahme-Gerät seit 2 Minuten ohne Lebenszeichen: Die KI legt nichts an und stellt durch; meldet sich das Gerät wieder, nimmt sie von selbst wieder an — S2–S4 gebaut, am Server mit Tests und Vorführung belegt; das Durchstellen im laufenden Gespräch kommt mit S8
 - [ ] Am echten Tablet geprüft: Es bleibt während der Öffnungszeit wach und meldet sich, auch wenn es niemand berührt
 - [ ] Bei einer Frage nach Allergenen oder einer genannten Allergie bietet die KI einen Menschen an; sie sagt nie etwas als „frei von“ zu (mit V5.6, per Web-Call geprüft)
@@ -68,7 +68,7 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 6. **S6 · Regel Großbestellung** — reine Funktion `largeOrderVerdict`, geprüft beim Angebot und beim Anlegen, nur im `quote:`-Weg (Handannahme unberührt, Regel 3). Wächter: `voice-integrator`, `tenant-isolation-guard`, `code-reviewer`.
 7. **S7 · Wunschzeit am Telefon (K9-Rest)** — Tag + Uhrzeit, Datum rechnet der Server in der Zeitzone des Restaurants; mehr als 7 Tage → `preorder_too_far`. Wächter: `voice-integrator`, `code-reviewer`.
 8. **S8 · Vorlage** — Übergaben bei `large_order`, `preorder_too_far`, `intake_unreachable`; Allergie: feste Sätze plus „Soll ich Sie verbinden?“. Braucht AP-221 V5.6 und V3c-a. Wächter: `voice-integrator`, `compliance-guard`, `code-reviewer`.
-9. **S9 · Vorführung und Doku** — lokale Vorführung; Nachträge ADR 0070, 0013, 0074; FA-01 3b/9b; Roadmap-Zeile „Zurückgestellt: Großbestellung“ berichtigen.
+9. **S9 · Vorführung und Doku** — lokale Vorführung; Nachträge ADR 0013, 0074; FA-01 3b. (ADR 0070, FA-01 9b und die Roadmap-Zeile sind mit S6 erledigt.)
 
 **Nach Gegenlesen durch `architect` (2026-12-17):** keine Regelverletzung. Präzisiert: `largeOrderVerdict` nur im Befehl, der das Angebot anlegt, und in `createOrderUnderQuoteKey`, nie in `quoteOrder` (die Rechnung teilt sich `createOrder`, ADR 0040/0070). Lebenszeichen gehört in den Kern. Ergänzen: Pause bei stillem Tablet als Ereignis protokollieren (ADR 0013 Punkt 1; Anzeige im Monitoring FA-22 zurückgestellt). Nachtrag für das Lebenszeichen zu ADR 0045 statt 0074. S3 am echten Tablet als Risikotest vorziehen. Vor S8 klären, ob Retell dynamische Variablen (zweite Nummer) in Gesprächsprotokollen aufbewahrt.
 
@@ -113,9 +113,18 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 - [x] 1 · Planen — Plan vom 2026-12-17 gilt; Migration 0078 mit Sirat abgestimmt (er: „Jetzt bauen“), wer zuerst gemergt wird, behält die Nummer
 - [x] 2 · Testen zuerst — alle neuen Tests waren rot
 - [x] 3 · Bauen — grün, keine Hook-Blockade
-- [ ] 4 · Prüfen
+- [x] 4 · Prüfen — fünf Prüfer ohne Vorwissen, Blocker: keine
 - [ ] 5 · Verifizieren
 - [ ] 6 · Vorführen und Sichern — zusammen mit S6, ohne die Regel ist nichts zu sehen
+
+**S6 Regel für die Großbestellung (2026-12-28):**
+
+- [x] 1 · Planen — Plan vom 2026-12-17 gilt, keine wesentliche Abweichung
+- [x] 2 · Testen zuerst — alle neuen Tests waren rot
+- [x] 3 · Bauen — grün, keine Hook-Blockade
+- [ ] 4 · Prüfen
+- [ ] 5 · Verifizieren
+- [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-order:throwaway`, Abschnitt (y6)
 
 ## Braucht von Sirat
 
@@ -141,11 +150,19 @@ Zustimmung zum Nachtrag 2026-12-28 in ADR 0045 und die Probe am echten Tablet (b
 - Das Personal sieht am Tablet nicht, dass Sperren oder Verbergen der App nach zwei Minuten alle Anrufe umleitet.
 - FA-13 und FA-14 sagen noch „KI sagt ab“; Nachtrag in S9.
 
-**S5 Grenzen für die Großbestellung (Entwurf):** Zwei Werte je Restaurant an `tenants` (Migration 0078): Grenze in Artikeln (Start 30, erlaubt 1 bis 200) und Vorlauf in Stunden (Start 24, erlaubt 1 bis 168). Der Inhaber liest und ändert sie über `/api/owner/large-order`, jede Änderung steht mit altem und neuem Wert im Protokoll; der Betreiber ist gesperrt. Benutzt werden sie erst ab S6.
+**S5 Grenzen für die Großbestellung (Entwurf):** Zwei Werte je Restaurant an `tenants` (Migration 0078): Grenze in Artikeln (Start 30, erlaubt 1 bis 200) und Vorlauf in Stunden (Start 24, erlaubt 1 bis 168). Der Inhaber liest und ändert sie über `/api/owner/large-order`, jede Änderung steht mit altem und neuem Wert im Protokoll; der Betreiber ist gesperrt.
 
 **Offene Reste S5:** Es gibt nur die Route, noch keine Oberfläche für den Inhaber (wie bei der zweiten Nummer).
 
+**S6 Regel für die Großbestellung (Entwurf, noch nicht vorgeführt):** Mehr Artikel als die Grenze und weniger Vorlauf als eingestellt: `quote_order` antwortet `large_order` mit Übergabe, ohne Angebot; „Eine so große Bestellung nimmt das Restaurant lieber selbst auf.“ Mit genug Vorlauf wird es eine Vorbestellung wie jede andere. Nach dem Ja prüft der Server noch einmal mit der heutigen Grenze; der Vorlauf zählt dabei ab dem Vorlesen. Von Hand geht jede Größe. Keine Migration.
+
+**Offene Reste S6:**
+- **Vor den ersten Gästen nötig (S8):** Mit der heutigen Vorlage endet das Gespräch bei einer großen Bestellung mit dem allgemeinen Schlusssatz, obwohl der Server „Ich verbinde Sie“ sagt. Verbunden wird erst mit S8.
+- Den Hinweis „große Bestellung“ bei der Annahme von Hand gibt es nicht (spätere Zusatzregel, AP-060 L53).
+
 **S7 Wunschzeit am Telefon (Entwurf, noch nicht vorgeführt):** `quote_order` nimmt Tag und Uhrzeit an, das Datum rechnet der Server nach der Uhr des Restaurants, höchstens sieben Tage voraus. Fehlt etwas, ist der Tag ein Ruhetag oder die Uhrzeit geschlossen, vorbei oder zu knapp, fragt die KI nach und nennt, was geht. Die Zusammenfassung und der Abschlusssatz nennen Wochentag, Datum und Uhrzeit statt Minuten; es entsteht eine Vorbestellung, die die Annahme quittiert. Keine Migration.
+
+**Für S8 (Vorlage), aus S6:** Übergabe bei `large_order` aus `quote_order` und `create_order`, Grund `large_order` für den Rückruf-Zettel (gibt es schon). Fragt der Gast nach einem späteren Tag, geht dieselbe Bestellung mit Wunschzeit noch einmal an `quote_order`.
 
 **Für S8 (Vorlage), aus S7:**
 - Argumente `requested_day` und `requested_time` an `quote_order`; der Satz `RETELL_NO_DESIRED_TIME_TEXT` entfällt.
