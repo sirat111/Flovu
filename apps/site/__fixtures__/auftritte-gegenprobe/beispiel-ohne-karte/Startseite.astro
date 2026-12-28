@@ -1,0 +1,18 @@
+---
+// VERBOTEN (Gegenprobe für test/auftritte-folder.test.ts): Die gemeinsame Karte ist eingebunden, wird aber nicht
+// gezeigt. Der Vertrag muss das melden und den Bau anhalten.
+import Kopf from '@bausteine/Kopf.astro';
+import Seite from '@bausteine/Seite.astro';
+import Speisekarte from '@bausteine/Speisekarte.astro';
+import type { StartseiteProps } from '@bausteine/startseite.js';
+
+type Props = StartseiteProps;
+const { auftritt } = Astro.props;
+const unused = Speisekarte.name;
+---
+
+<Seite title={`Startseite – ${auftritt.brandName}`} marke={true}>
+  <Kopf slot="kopf" brandName={auftritt.brandName} />
+  <h1>{auftritt.brandName}</h1>
+  <p>Willkommen. {unused.length}</p>
+</Seite>

@@ -1,0 +1,23 @@
+---
+// Startseite des Beispiel-Auftritts: Anordnung und Tonfall gehören dem Auftritt, die Karte zeigen die gemeinsamen
+// Bausteine. Hier steht kein Gericht und kein Preis (ADR 0077 Punkt 2).
+import Kopf from '@bausteine/Kopf.astro';
+import Seite from '@bausteine/Seite.astro';
+import Speisekarte from '@bausteine/Speisekarte.astro';
+import type { StartseiteProps } from '@bausteine/startseite.js';
+
+type Props = StartseiteProps;
+const { auftritt, view } = Astro.props;
+---
+
+<Seite title={`Speisekarte – ${auftritt.brandName}`} marke={true}>
+  <Kopf slot="kopf" brandName={auftritt.brandName} />
+  <div class="begruessung">
+    <h1>{auftritt.brandName}</h1>
+    <p>
+      Willkommen in unserer kleinen Trattoria am Platz. Dieses Restaurant ist erfunden; der Auftritt
+      zeigt, wie eine Website mit flovu aussieht.
+    </p>
+  </div>
+  <Speisekarte view={view} />
+</Seite>

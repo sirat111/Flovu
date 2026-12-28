@@ -48,6 +48,8 @@ export {
   type LiveVoiceAgents,
   type ResolvedVoiceAgent,
 } from './voice-agent-resolver.js';
+// Zuordnung eines Auftritts zum Restaurant ueber den aufgerufenen Rechnernamen, vor `withTenant` (ADR 0078 Punkt 2).
+export { resolveTenantByHost, type ResolvedSiteHost } from './site-host-resolver.js';
 // Rundblick des Verteilers: welche Tenants offene Outbox-Zeilen haben, vor `withTenant`.
 export { listTenantsWithPendingDispatch } from './dispatch-scan.js';
 export { listTenantsWithDueVoiceDrift, listTenantsWithDueVoiceSync } from './voice-sync-scan.js';

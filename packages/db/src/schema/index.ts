@@ -60,6 +60,8 @@ export { voiceIntakeSettings } from './voice-intake-settings.js';
 export { orderQuotes } from './order-quotes.js';
 // Rueckruf-Zettel (ADR 0074)
 export { callbackTickets } from './callback-tickets.js';
+// Rechnername eines Auftritts → Restaurant (ADR 0078 Punkt 2)
+export { siteHosts } from './site-hosts.js';
 // Betreiber-Bereich (ADR 0069 A): ohne tenant_id, nur fuer die Rolle fluvo_operator
 export { operatorAccounts } from './operator-accounts.js';
 export { operatorAuditLog } from './operator-audit-log.js';

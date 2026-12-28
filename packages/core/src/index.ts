@@ -306,6 +306,8 @@ export {
   type MenuIssue,
   type ReadOrderingMenuOptions,
 } from './ordering-menu.js';
+// Oeffentliche Karte fuer die Website (ADR 0078)
+export { readPublicMenu, type ReadPublicMenuOptions } from './public-menu.js';
 // Namensliste der Karte: nur Namen, als Hörhilfe und zum Messen (ADR 0068)
 export { collectMenuNames, importPlanMenuNames, readMenuNames } from './menu-names.js';
 export { applyDeliveryFee, meetsMinimumOrder } from './order-pricing.js';
@@ -456,6 +458,11 @@ export {
 export { readCallbackTickets, type CallbackTicketLimits } from './read-callback-tickets.js';
 // Live-Meldung: Kennungen fuer „neu laden“ und was klingelt, ohne Personendaten (ADR 0076)
 export { readLiveState } from './read-live-state.js';
+export {
+  isIntakeDeviceReachable,
+  recordIntakeSignOfLife,
+  type IntakeSignOfLife,
+} from './intake-device.js';
 // Loeschweg fuer Personendaten: jede harte Loeschung samt Loeschregister und Ereignis
 export { ErasureOvertakenError, eraseCustomerData, replayErasures } from './erase-customer-data.js';
 // Auskunft fuer den Inhaber: Kundeneintrag und Kundendaten der Bestellungen zu Rufnummer oder Bestellnummer

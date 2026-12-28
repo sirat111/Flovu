@@ -32,13 +32,15 @@ export const OrderingMenuVariantSchema = MenuItemVariantSchema.pick({
 export type OrderingMenuVariant = z.infer<typeof OrderingMenuVariantSchema>;
 
 // Aufpreis eines Extras fuer eine Groesse. Fehlt eine Groesse, ist dieses Paar nicht bestellbar (wie
-// `price_missing` beim Anlegen) — nie still 0 EUR.
-const SurchargeSchema = MenuOptionVariantPriceSchema.pick({ surcharge_cents: true })
+// `price_missing` beim Anlegen) — nie still 0 EUR. Die oeffentliche Karte zeigt dieselbe Form.
+export const OrderingMenuSurchargeSchema = MenuOptionVariantPriceSchema.pick({
+  surcharge_cents: true,
+})
   .extend({ variant_id: StoredIdSchema })
   .strict();
 
 export const OrderingMenuOptionSchema = MenuOptionSchema.pick({ name: true })
-  .extend({ id: StoredIdSchema, surcharges: z.array(SurchargeSchema).readonly() })
+  .extend({ id: StoredIdSchema, surcharges: z.array(OrderingMenuSurchargeSchema).readonly() })
   .strict();
 export type OrderingMenuOption = z.infer<typeof OrderingMenuOptionSchema>;
 
@@ -57,11 +59,17 @@ export const OrderingMenuChoiceSchema = z
   .object({ id: StoredIdSchema, name: z.string().min(1), surcharge_cents: NonNegativeCentsSchema })
   .strict();
 export type OrderingMenuChoice = z.infer<typeof OrderingMenuChoiceSchema>;
+
+// Huelle der Wahlen einer Gruppe, fuer die Annahme und die oeffentliche Karte gleich: mindestens eine, hoechstens so
+// viele, wie eine Bestellung annimmt.
+export function choiceListOf<T extends z.ZodType>(choice: T) {
+  return z.array(choice).min(1).max(MAX_CHOICES_PER_GROUP).readonly();
+}
 export const OrderingMenuChoiceGroupSchema = z
   .object({
     id: StoredIdSchema,
     name: z.string().min(1),
-    choices: z.array(OrderingMenuChoiceSchema).min(1).max(MAX_CHOICES_PER_GROUP).readonly(),
+    choices: choiceListOf(OrderingMenuChoiceSchema),
   })
   .strict();
 export type OrderingMenuChoiceGroup = z.infer<typeof OrderingMenuChoiceGroupSchema>;
@@ -74,6 +82,45 @@ function duplicates(ids: readonly string[]): number[] {
     seen.add(value);
   });
   return repeated;
+}
+
+// Regeln an Groessen und Aufpreisen eines Artikels, fuer die Annahme und die oeffentliche Karte gleich: Eine Groesse
+// steht hoechstens einmal da; ein Aufpreis gilt nur fuer eine Groesse desselben Artikels, je Groesse hoechstens einer.
+export function addRepeatedSizeIssues(
+  variants: readonly { readonly id: string }[],
+  ctx: z.core.$RefinementCtx,
+): void {
+  for (const index of duplicates(variants.map((v) => v.id))) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['variants', index, 'id'],
+      message: 'size listed twice',
+    });
+  }
+}
+
+export function addSurchargeIssues(
+  item: {
+    readonly variants: readonly { readonly id: string }[];
+    readonly options: readonly {
+      readonly surcharges: readonly { readonly variant_id: string }[];
+    }[];
+  },
+  ctx: z.core.$RefinementCtx,
+): void {
+  const sizes = new Set(item.variants.map((v) => v.id));
+  item.options.forEach((option, optionIndex) => {
+    const priced = new Set<string>();
+    option.surcharges.forEach((surcharge, surchargeIndex) => {
+      const path = ['options', optionIndex, 'surcharges', surchargeIndex, 'variant_id'];
+      if (!sizes.has(surcharge.variant_id)) {
+        ctx.addIssue({ code: 'custom', path, message: 'surcharge for a size of another item' });
+      } else if (priced.has(surcharge.variant_id)) {
+        ctx.addIssue({ code: 'custom', path, message: 'second surcharge for the same size' });
+      }
+      priced.add(surcharge.variant_id);
+    });
+  });
 }
 
 export const OrderingMenuItemSchema = MenuItemSchema.pick({ name: true, available: true })
@@ -94,13 +141,7 @@ export const OrderingMenuItemSchema = MenuItemSchema.pick({ name: true, availabl
   })
   .strict()
   .superRefine((item, ctx) => {
-    for (const index of duplicates(item.variants.map((v) => v.id))) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['variants', index, 'id'],
-        message: 'size listed twice',
-      });
-    }
+    addRepeatedSizeIssues(item.variants, ctx);
     for (const index of duplicates(item.options.map((o) => o.id))) {
       ctx.addIssue({
         code: 'custom',
@@ -115,20 +156,7 @@ export const OrderingMenuItemSchema = MenuItemSchema.pick({ name: true, availabl
         message: 'ingredient listed twice',
       });
     }
-    // Aufpreise nur fuer Groessen desselben Artikels, je Groesse hoechstens einer.
-    const sizes = new Set(item.variants.map((v) => v.id));
-    item.options.forEach((option, optionIndex) => {
-      const priced = new Set<string>();
-      option.surcharges.forEach((surcharge, surchargeIndex) => {
-        const path = ['options', optionIndex, 'surcharges', surchargeIndex, 'variant_id'];
-        if (!sizes.has(surcharge.variant_id)) {
-          ctx.addIssue({ code: 'custom', path, message: 'surcharge for a size of another item' });
-        } else if (priced.has(surcharge.variant_id)) {
-          ctx.addIssue({ code: 'custom', path, message: 'second surcharge for the same size' });
-        }
-        priced.add(surcharge.variant_id);
-      });
-    });
+    addSurchargeIssues(item, ctx);
   });
 export type OrderingMenuItem = z.infer<typeof OrderingMenuItemSchema>;
 

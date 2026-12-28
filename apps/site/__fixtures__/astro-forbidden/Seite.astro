@@ -1,0 +1,12 @@
+---
+// VERBOTEN (Gegenprobe für test/module-boundary.test.ts): Eine Astro-Datei der Website importiert @fluvo/db und Code
+// aus apps/api. Die Prüfung der Importe in `.astro`-Dateien muss beides melden, den Unterpfad von @fluvo/schemas nicht.
+import { withTenant } from '@fluvo/db';
+import { hostNameOf } from '../../../api/src/proxy';
+import type { PublicMenu } from '@fluvo/schemas/site';
+
+const names: readonly string[] = [withTenant.name, hostNameOf.name];
+const menu: PublicMenu | null = null;
+---
+
+<p>{names.join(', ')} {menu}</p>

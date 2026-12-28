@@ -186,6 +186,7 @@ const ROOT_STEPS = [
 // Unter `/api`: Der Sammler der Befugnisse steht vor den Routen, deren Befugnis er liest.
 const API_STEPS = [
   'register healthRoutes',
+  'register publicMenuRoutes',
   'register authRoutes',
   'addHook onRoute',
   'register sessionRoutes',
@@ -198,6 +199,7 @@ const API_STEPS = [
   'register printingStatusRoutes',
   'register callbackTicketRoutes',
   'register liveRoutes',
+  'register signOfLifeRoutes',
   'register customerRoutes',
   'register privacyRoutes',
   'register deliveryRoutes',
