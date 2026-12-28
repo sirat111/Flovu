@@ -97,9 +97,9 @@ Später, bevor ein echtes Restaurant online geht: Antwort des Anwalts zu Q17 und
 
 ## Ergebnis
 
-Entstanden: `apps/site` (Astro, rein server-gerendert) mit zwei erfundenen Beispiel-Auftritten, den gemeinsamen Bausteinen für Karte und Seitenrahmen, Plätzen für Impressum und Datenschutz und einer neutralen Fehlseite; der öffentliche Karten-Leseweg `GET /api/public/menu` samt eigener Antwortform; die Zuordnung Adresse → Restaurant (`site_hosts`, Migration 0077); der Vertrags-Test je Auftritt; der Browser-Lauf `website`; [ADR 0077](../decisions/0077-website-eine-bestellstrecke-auftritt-je-restaurant.md) und [ADR 0078](../decisions/0078-website-im-einen-deployment.md). Alles liegt im Pull Request 439 als Entwurf; den Merge macht Sirat (Stufe „hoch“). Ausgeliefert ist nichts.
+Entstanden: `apps/site` (Astro, rein server-gerendert) mit zwei erfundenen Beispiel-Auftritten, den gemeinsamen Bausteinen für Karte und Seitenrahmen, Plätzen für Impressum und Datenschutz und einer neutralen Fehlseite; der öffentliche Karten-Leseweg `GET /api/public/menu` samt eigener Antwortform; die Zuordnung Adresse → Restaurant (`site_hosts`, Migration 0077); der Vertrags-Test je Auftritt; der Browser-Lauf `website`; [ADR 0077](../decisions/0077-website-eine-bestellstrecke-auftritt-je-restaurant.md) und [ADR 0078](../decisions/0078-website-im-einen-deployment.md). Gemergt mit Pull Request 439 am 2026-12-28. Ausgeliefert ist nichts.
 
-Offen für Sirat: wann der Pull Request aus dem Entwurf kommt; Wortlaut der Pflicht-Auswahl (Empfehlung: mit S2); Wortgrenze von `ist.md`; ob die Abdeckung `apps/site` mitmessen soll. Folge-Paket: S2, Bestellen bis zum Bon (Epic AP-268).
+Offen für Sirat: Wortlaut der Pflicht-Auswahl (Empfehlung: mit S2); Wortgrenze von `ist.md`; ob die Abdeckung `apps/site` mitmessen soll. Folge-Paket: S2, Bestellen bis zum Bon (Epic AP-268).
 
 Reste aus dem Abschluss:
 
