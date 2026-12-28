@@ -445,6 +445,8 @@ describe('findForbiddenPaths', () => {
     ['app', '/app/kunde.csv'],
     ['app', '/app/backups/latest.sql'],
     ['app', '/app/tools/osm-streets/package.json'],
+    ['app', '/app/apps/site/package.json'],
+    ['ops', '/app/apps/site/package.json'],
     ['ops', '/app/apps/web-staff/src/main.tsx'],
   ])('rejects a file that is not allowed in its area (target %s): %s', (target, path) => {
     expect(findForbiddenPaths([...HARMLESS, path], target)).toEqual([path]);
@@ -462,8 +464,9 @@ describe('WORKSPACE_PACKAGES', () => {
       })
       .filter((dir) => existsSync(join(root, dir, 'package.json')))
       // Die Werkzeuge unter tools/ laufen nur auf dem Rechner und werden im Image entfernt; der
-      // Sicherungs-Container hat sein eigenes Ziel (backup-target.test.mjs).
-      .filter((dir) => !dir.startsWith('tools/') && dir !== 'apps/backup');
+      // Sicherungs-Container hat sein eigenes Ziel (backup-target.test.mjs). Die Website kommt in kein
+      // Image, ihr Auslieferungsweg ist offen (ADR 0078 Punkt 1).
+      .filter((dir) => !dir.startsWith('tools/') && dir !== 'apps/backup' && dir !== 'apps/site');
     expect([...WORKSPACE_PACKAGES].sort()).toEqual(dirs.sort());
   });
 });

@@ -1,0 +1,11 @@
+/* Gegenprobe für test/auftritte-folder.test.ts: erfundene Markenwerte mit genug Kontrast. */
+:root {
+  --marke-grund: #fbf6ee;
+  --marke-flaeche: #ffffff;
+  --marke-text: #2b1d14;
+  --marke-gedaempft: #5e4a3c;
+  --marke-akzent: #9c2f1e;
+  --marke-akzent-text: #ffffff;
+  --marke-linie: #8a7564;
+  --marke-fokus: #1f4e8c;
+}
