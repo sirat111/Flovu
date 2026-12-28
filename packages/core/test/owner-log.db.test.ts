@@ -108,7 +108,8 @@ describe('readOwnerLog', () => {
     });
   }
 
-  // Was nie ins Protokoll gehoert: Bestellung, Anmeldung, Fehlversuch, Einladung, Tagesabschluss.
+  // Was nie ins Protokoll gehoert: Bestellung, Anmeldung, Fehlversuch, Einladung, Kasse. Der Tagesabschluss steht seit
+  // ADR 0082 darin (`owner-log-business-day.db.test.ts`).
   async function noise(f: Fixture, minute: number): Promise<void> {
     const user = `user:${f.annahmeId}`;
     await event(f, 'staff.signed_in', user, minute, { user_id: f.annahmeId });
@@ -116,8 +117,8 @@ describe('readOwnerLog', () => {
     await event(f, 'invitation.created', `user:${f.ownerId}`, minute, {
       invitation_id: randomUUID(),
     });
-    await event(f, 'business_day.closed', `user:${f.ownerId}`, minute, {
-      business_date: '2026-10-15',
+    await event(f, 'counter.settlement_confirmed', `user:${f.ownerId}`, minute, {
+      settlement_id: randomUUID(),
     });
     await withTenant(f.tenantId, (tx) =>
       appendOrderEvent(tx, {

@@ -14,7 +14,7 @@ import {
 
 // Das Protokoll des Inhabers liest Pflege-Ereignisse und von Bestellungen nur Storno, Aenderung, „nicht abgeholt“ und
 // den Preis von Hand; die uebrigen Schritte nur, wenn der Betreiber sie tat (`owner-log-operator-actions.test.ts`).
-// Anmeldungen, Einladungen und Kasse gehoeren nicht hinein. Erfundene IDs.
+// Anmeldungen, Einladungen und Kasse gehoeren nicht hinein; Abschluss und Oeffnen des Tages schon. Erfundene IDs.
 
 const ID = 'aaaaaaaa-0000-4000-8000-000000000001';
 
@@ -23,7 +23,15 @@ describe('owner log areas', () => {
     for (const type of OwnerLogEventTypeSchema.options) {
       expect(OWNER_LOG_AREA[type]).toBeDefined();
     }
-    const all = ['orders', 'menu', 'hours_zones', 'ki_stop', 'people', 'operator_access'] as const;
+    const all = [
+      'orders',
+      'menu',
+      'hours_zones',
+      'ki_stop',
+      'people',
+      'operator_access',
+      'business_day',
+    ] as const;
     const covered = all.flatMap((area) => ownerLogTypesOf(area));
     expect(new Set(covered).size).toBe(covered.length);
     expect([...covered].sort()).toEqual([...ownerLogTypesOf()].sort());
@@ -41,9 +49,14 @@ describe('owner log areas', () => {
         'invitation.created',
         'invitation.redeemed',
         'counter.settlement_confirmed',
-        'business_day.closed',
       ]),
     );
+  });
+
+  // Abschluss und Öffnen des Tages tragen kein Geld (ADR 0033) und stehen beide im Protokoll (ADR 0082 Punkt 9).
+  it('reads closing and reopening the business day', () => {
+    expect(OwnerLogEventTypeSchema.safeParse('business_day.closed').success).toBe(true);
+    expect(OwnerLogEventTypeSchema.safeParse('business_day.reopened').success).toBe(true);
   });
 
   it('reads of an order done by the staff only cancellation, change, not collected, the price set by hand and an incomplete one seen', () => {

@@ -58,8 +58,13 @@ export const ClosingPersonCountSchema = z
   .strict();
 export type ClosingPersonCount = z.infer<typeof ClosingPersonCountSchema>;
 
+// Der Abschluss, der gerade gilt; seine Kennung nennt die Anfrage zum Wieder-Oeffnen (ADR 0082).
 export const ClosingClosedSchema = z
-  .object({ closed_at: z.iso.datetime(), closed_by_name: z.string().min(1).nullable() })
+  .object({
+    closing_id: z.uuid(),
+    closed_at: z.iso.datetime(),
+    closed_by_name: z.string().min(1).nullable(),
+  })
   .strict();
 export type ClosingClosed = z.infer<typeof ClosingClosedSchema>;
 
