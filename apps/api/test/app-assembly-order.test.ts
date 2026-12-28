@@ -198,6 +198,7 @@ const API_STEPS = [
   'register printingStatusRoutes',
   'register callbackTicketRoutes',
   'register liveRoutes',
+  'register signOfLifeRoutes',
   'register customerRoutes',
   'register privacyRoutes',
   'register deliveryRoutes',
