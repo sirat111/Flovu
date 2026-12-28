@@ -59,6 +59,7 @@ const CHECKED: readonly Key[] = [
   'GET /api/owner/retention',
   'GET /api/owner/transfer-phone',
   'GET /api/printing/status',
+  'GET /api/public/menu',
   'GET /api/session',
   'GET /api/tenant-profile',
   'GET /api/users',

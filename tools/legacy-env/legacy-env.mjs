@@ -1,6 +1,8 @@
-// Startsperre gegen die alten Einstellungsnamen (ADR 0063) für die Werkzeuge unter tools/. Kopie der
-// Liste aus packages/schemas/src/legacy-env.ts; legacy-env.test.mjs hält beide gleich. Die Meldung nennt
-// nur Namen, nie Werte. Eine feste Liste, kein Präfix: FLUVO_BUSINESS_BRAIN gehört dem Sitzungs-Hook.
+// Startsperre gegen die alten Einstellungsnamen (ADR 0063) für die Werkzeuge unter tools/. Eine von vier
+// Kopien der Liste: legacy-env.test.mjs hält sie gleich mit packages/schemas/src/legacy-env.ts und
+// apps/backup/src/legacy-env.ts, tools/deploy-check mit der Textdatei deploy/server/legacy-env-names.txt.
+// Die Meldung nennt nur Namen, nie Werte. Eine feste Liste, kein Präfix: FLUVO_BUSINESS_BRAIN gehört dem
+// Sitzungs-Hook.
 
 export const LEGACY_ENV_NAMES = Object.freeze([
   'FLUVO_ACME_DIR',
@@ -91,6 +93,8 @@ export const LEGACY_ENV_NAMES = Object.freeze([
   'FLUVO_RETELL_API_KEYS',
   'FLUVO_RETELL_SOURCE_IPS',
   'FLUVO_SECRETS_DIR',
+  'FLUVO_SITE_API_URL',
+  'FLUVO_SITE_AUFTRITTE_DIR',
   'FLUVO_STATEMENT_TIMEOUT_MS',
   'FLUVO_STATIC_DIR',
   'FLUVO_TEST_ENV_SOURCE',

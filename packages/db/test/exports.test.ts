@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 // Benannte Ausnahmen ohne Tenant-Kontext: die Auth-Resolver (Token → Tenant), `pingDatabase`
 // (Erreichbarkeitsprüfung ohne Tabelle) und der Scan des Verteilers (`listTenantsWithPendingDispatch`,
 // nur Tenant-Kennungen mit offener Outbox-Arbeit, ADR 0056), der Rundblick der Loeschfrist-Durchsicht
-// (`listTenantsForRetention`, nur Tenant-Kennungen, ADR 0066, dazu derselbe Rundblick als `listTenantIds`) und der Ausweis eines Druckers
-// (`resolvePrinterByCredentials`, Geraete-ID und Token → Tenant). Jeder weitere Export muss hier bewusst eingetragen werden.
+// (`listTenantsForRetention`, nur Tenant-Kennungen, ADR 0066, dazu derselbe Rundblick als `listTenantIds`), der Ausweis eines Druckers
+// (`resolvePrinterByCredentials`, Geraete-ID und Token → Tenant) und die Zuordnung eines Auftritts
+// (`resolveTenantByHost`, aufgerufener Rechnername → Tenant, ADR 0078). Jeder weitere Export muss hier bewusst eingetragen werden.
 // Unit-Test (kein Netz): er prueft nur die oeffentliche Oberflaeche des Pakets.
 import { withTenant } from '@fluvo/db';
 import * as dbModule from '@fluvo/db';
@@ -49,6 +50,8 @@ const ALLOWED_EXPORTS = [
   'resolveInvitationByToken',
   'resolvePrinterByCredentials',
   'resolveSession',
+  // Zuordnung eines Auftritts ueber den aufgerufenen Rechnernamen (ADR 0078 Punkt 2): nur die Kennung des Restaurants.
+  'resolveTenantByHost',
   // Zuordnung eines Anrufs ueber die Agent-ID des Anbieters (Migration 0050): nur die Kennung des Restaurants.
   'resolveVoiceAgent',
   'setDatabaseErrorLog',

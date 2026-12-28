@@ -9,6 +9,7 @@ Pfade meinen `apps/web-staff/src/new-order/`, sofern nicht anders genannt. Verha
 - **Jede Änderung am Zettel ist eine neue Fassung**, auch A → B → A; eine späte Antwort zu einem älteren Lauf wird verworfen. Zur Fassung gehört die Runde (`previewRoundOf`): nach einer sicheren Ablehnung beim Anlegen steht keine alte Antwort mehr da.
 - **429:** Die Sperrfrist aus `Retry-After` liegt im API-Objekt (`api/new-order.ts`, `blockedUntil`), nicht im Zustand der Seite — ein Seitenwechsel setzt sie nicht zurück. Nach Ablauf fragt die Seite genau einmal für den stehenden Zettel neu.
 - **Nach einem Fehler** (Netz, Zeitlimit, Server) bleibt der Zettel stehen, es erscheint kein Betrag, „Summe erneut berechnen“ fragt über `retry` neu. `invalid` (400) wiederholt nicht.
+- **Beim Ändern ruht die Vorschau am gesperrten Zettel** (`held`, `amend/use-amend-preview.ts`): vom Speichern an geht keine Frage hinaus, eine laufende zählt nicht mehr. Der Server hat die Änderung womöglich schon und lehnt die alte Fassung ab (409). Eine Summe, die schon dasteht, bleibt.
 - **Zwischenspeicher** (`PreviewMemo`): nur die letzte Antwort je offener Eingabe, höchstens 60 s alt, damit Umschalten zwischen Eingaben nicht neu fragt. Lädt die Karte neu oder fällt die Verbindung weg, wird er geleert.
 
 ## Entwürfe (`use-drafts-store.ts`, `order-draft.ts`, ADR 0042)

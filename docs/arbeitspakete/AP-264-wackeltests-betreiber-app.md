@@ -1,14 +1,14 @@
 # AP-264 · Zwei Tests der Betreiber-App ohne zufälliges Rot
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Vorschlag Jarvis (ein Test fiel in einem großen Lauf einmal durch)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — nur Tests; von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.954142 — Notwendigkeit: zufälliges Rot hält fertige Arbeit auf und stumpft ab
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -52,8 +52,8 @@ Dazu ein Browser-Test der Restaurant-App („Neustart ohne Netz und ohne Stand�
 - [x] 3 · Bauen — 424 Tests der Betreiber-App grün, mit und ohne Verzögerung
 - [x] 4 · Prüfen — `code-reviewer` ohne Vorwissen: keine Blocker, keine Erwartung schwächer
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün: 22.104 Tests und 8.552 Datenbank-Tests
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 
-- Nichts.
+- Nichts mehr.

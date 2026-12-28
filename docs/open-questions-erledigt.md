@@ -194,3 +194,6 @@ Behalten: `react-reviewer`, `a11y-architect`, `fluvo-printing` und `fluvo-offlin
 
 ### Q64 · HTTPS-Aufruf vom zweiten Gerät ✅ beantwortet (Sirat, 2026-12-26)
 Gelöst für das normale WLAN; im Gast-WLAN der FRITZ!Box sind Geräte voneinander abgeschottet. Ob Safari dort etwas anderes zeigte, wird nicht weiter verfolgt. Anleitung: [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md).
+
+### Q37 · Kategorie-Gruppierung und Varianten im Karten-Leseweg ✅ beantwortet (Entwicklung, 2026-12-24)
+`readOrderingMenu` liefert die Karte nach Kategorie mit Größen, Preisen und Extras für die Annahme. Die Website bekommt eine eigene öffentliche Antwortform aus demselben Leseweg ([ADR 0078](decisions/0078-website-im-einen-deployment.md) Punkt 5). Die Telefon-KI nutzt eine Namensliste ([ADR 0068](decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md)).

@@ -55,9 +55,8 @@ Der Dienst läge im latenzkritischen Pfad (Unterauftragsverarbeiter, EU-Standort
 **Wer:** Sirat nach Vorschlag des `architect`.
 
 ### Q7 · Online-Zahlung: Mollie oder Stripe
-Stripe ist für die SaaS-Abrechnung gesetzt (Connect auch für Kundenzahlungen = ein Anbieter weniger); Mollie hat EU-Sitz und ist im DACH-Raum verbreitet. Auszahlung direkt ans Restaurant in beiden Fällen zu klären.
-**Beide Wege offen halten:** `PaymentProvider`-Adapter.
-**Wer:** Sirat.
+**Stand (Sirat, 2026-12-24):** Mollie hinter `PaymentProvider`-Adapter, über das Konto des Restaurants; vorher Risikotest im Testmodus ([AP-268](arbeitspakete/AP-268-website.md)).
+**Wer:** Sirat nach dem Risikotest.
 
 ### Q8 · Lokaler Bon-Druck ohne Internet
 Eine per HTTPS geladene PWA darf einen Drucker unter lokaler HTTP-Adresse nicht ohne Weiteres ansprechen (Mixed Content / PNA).
@@ -126,6 +125,7 @@ Der Betreiber sieht je Restaurant nur Gesundheitswerte ohne Personenbezug (KI er
 Nur der Inhaber darf Preise, Allergene und Steuersatz ändern (Warnung, Protokoll). Offen: Haftung bei falschen Angaben.
 **Stand:** Die Annahme (`GET /api/menu`) zeigt keine Allergene (Sirat 2026-10-26). Anwalt: Reicht „Änderung bestätigen“ samt Ereignis als Nachweis? Steuerberaterin: Braucht ein neuer Steuersatz eine Begründung?
 **Import ([ADR 0057](decisions/0057-speisekarte-import.md)):** Der Betreiber erfasst, der Kunde bestätigt schriftlich ([Vorlage](onboarding-checkliste.md)). Anwalt: Haftung von flovu, Wirkung der Vorlage (Punkt 7), genügt eine E-Mail, genügen Gruppenbezeichnungen, Bestätigung in der App nötig, bevor KI oder Website Allergene nennen? Steuerberaterin: Darf flovu Steuersätze vorschlagen? Nachweis per Hash in `menu.imported`, Aufbewahrung? **Fällig:** vor dem ersten Kunden über die Vorlage.
+**Website ([ADR 0077](decisions/0077-website-eine-bestellstrecke-auftritt-je-restaurant.md)):** zeigt Allergene vor dem Kauf; **fällig** vor dem ersten echten Restaurant dort.
 **Wer:** Anwalt; Steuerberaterin für den Import.
 
 ### Q18 · Abschluss je Mitarbeiter am Tresen und mehrere Börsen
@@ -166,10 +166,6 @@ Die fahrerbezogenen Endübergänge und das Wieder-Lösen des Scans sind mit dem 
 ### Q33 · Eigene Test-DB `fluvo_test` statt lokaler `fluvo` für den Lösch-Schutz
 Der Lösch-Schutz der DB-Tests (`assertLocalTestDatabase`) erlaubt destruktive Operationen auf einer lokalen DB namens `fluvo` **oder** einer, die auf `_test` endet — solange die Entwicklungs-DB `fluvo` heißt, baut das Test-Setup sie mit auf. Sauberer: eigene `fluvo_test`. Braucht eine Änderung in Sirats lokaler `.env` (`PGDATABASE=fluvo_test`) — Agenten fassen `.env` nicht an.
 **Wer:** Sirat (lokale `.env`).
-
-### Q37 · Kategorie-Gruppierung und Varianten im Karten-Leseweg
-`listMenuForOrdering` liefert bewusst nur eine flache Liste aktiver Artikel. **Gruppierung nach Kategorie** und **Varianten/Preise je Artikel** kommen mit der Oberfläche, die sie braucht (KI, Website, Annahme), nicht vorab. Die eine Karten-Wahrheit bleibt die API (Regel 9).
-**Wer:** Entwicklung, mit der ersten konsumierenden Oberfläche.
 
 ### Q38 · Gebrandetes `Cents` statt roher `number`
 `Cents` ist ein Alias auf `number`. Ein gebrandeter Typ (`number & { readonly __brand: 'Cents' }`) verhinderte, dass ein roher Euro-Wert oder eine Menge dort landet, wo Cent erwartet werden. Bei Einführung alle Stellen gleichzeitig umstellen, zentral in `packages/schemas`.
@@ -379,7 +375,7 @@ Die Annahme kann den Gesamtbetrag ohne Begründung niedriger/höher setzen, auch
 **Wer:** Steuerberaterin (GoBD), Sirat (AVV); Löschfragen beim Anwalt (Q10).
 
 ### Q88 · Zusatzstoffe und Allergene an Extras und Wahlen fehlen im Datenmodell
-Allergene stehen nur am Gericht, Zusatzstoffe gar nicht; der Import meldet sie nur als Hinweis.
+Allergene stehen nur am Gericht, Zusatzstoffe gar nicht; der Import meldet sie nur als Hinweis. Die Website zeigt deshalb keine Zusatzstoffe; **fällig** vor dem ersten echten Restaurant dort.
 **Beide Wege offen halten:** später eigene Felder an Gericht, Extra und Wahl; bis dahin trägt das Gericht die Allergene seiner Extras und Wahlen.
 **Wer:** Anwalt (Pflicht, Q17), dann Sirat; `architect` für das Datenmodell.
 
@@ -493,3 +489,8 @@ Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`
 ### Q122 · Spracherkennung hinter Retell
 Fest: Deepgram, bei Ausfall ein anderer (ADR 0068, Version 11). Deckt der AVV alle? Verarbeitungsort?
 **Wer:** Anwalt.
+
+### Q123 · Impressum und Datenschutz: Pflichtangaben je Restaurant fehlen im Datenmodell
+flovu kennt nur Anschrift und Telefon; weitere Felder: [ADR 0077](decisions/0077-website-eine-bestellstrecke-auftritt-je-restaurant.md) Punkt 2. **Fällig:** vor dem ersten echten Restaurant auf der Website.
+**Beide Wege offen halten:** bis dahin Platz und Link mit Platzhaltern.
+**Wer:** Anwalt (Pflichtfelder), dann Sirat.

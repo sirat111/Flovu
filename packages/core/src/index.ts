@@ -306,6 +306,8 @@ export {
   type MenuIssue,
   type ReadOrderingMenuOptions,
 } from './ordering-menu.js';
+// Oeffentliche Karte fuer die Website (ADR 0078)
+export { readPublicMenu, type ReadPublicMenuOptions } from './public-menu.js';
 // Namensliste der Karte: nur Namen, als Hörhilfe und zum Messen (ADR 0068)
 export { collectMenuNames, importPlanMenuNames, readMenuNames } from './menu-names.js';
 export { applyDeliveryFee, meetsMinimumOrder } from './order-pricing.js';
