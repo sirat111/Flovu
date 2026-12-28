@@ -122,7 +122,7 @@ Den unter „Abgrenzung“ ausgenommenen Zettel regelt [ADR 0074](0074-rueckruf-
 
 ## Nachtrag 2026-12-28 · Wunschzeit im Angebot (AP-230)
 
-**Status: vorgeschlagen.**
+**Status: angenommen (Sirat, 2026-12-28).**
 
 - `quote_order` nimmt Tag (als Wort) und Uhrzeit an; Datum und Prüfung liegen beim Server. Das Angebot trägt die Wunschzeit im Entwurf und keine zugesagten Minuten.
 - Liegt die Wunschzeit vor der üblichen Abhol- oder Lieferzeit, entsteht kein Angebot (`requested_time_too_soon`). Ohne gepflegte Zeit gibt es keine Grenze.
@@ -130,7 +130,7 @@ Den unter „Abgrenzung“ ausgenommenen Zettel regelt [ADR 0074](0074-rueckruf-
 
 ## Nachtrag 2026-12-28 · Große Bestellung (AP-230)
 
-**Status: vorgeschlagen.** Ergänzt Punkt 7.
+**Status: angenommen (Sirat, 2026-12-28).** Ergänzt Punkt 7.
 
 - Über der Grenze des Restaurants und ohne genug Vorlauf legt der Kern weder Angebot noch Bestellung an (`large_order`). Geprüft wird beim Ablegen des Angebots und noch einmal nach dem Ja, falls der Inhaber die Grenze inzwischen gesenkt hat.
 - Der Vorlauf zählt ab dem Ablegen des Angebots, auch bei der zweiten Prüfung: Die Minuten zwischen Vorlesen und Ja kippen keine Vorbestellung.
