@@ -240,7 +240,8 @@ async function answerEscalation(
       result: {
         outcome: opened.outcome,
         next_step: 'proceed',
-        has_callback_number: opened.has_callback_number ? 'ja' : 'nein',
+        // Einen erledigten Zettel sieht niemand mehr auf der offenen Liste: Die KI sagt dann keinen Rueckruf zu.
+        has_callback_number: opened.has_callback_number && !opened.resolved ? 'ja' : 'nein',
       },
       say: '',
     });
