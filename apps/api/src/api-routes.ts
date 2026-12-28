@@ -29,6 +29,7 @@ import { ownerMenuRoutes } from './routes/owner-menu.js';
 import { ownerDeliveryZoneRoutes } from './routes/owner-delivery-zones.js';
 import { ownerOfferRoutes } from './routes/owner-offers.js';
 import { ownerTenantProfileRoutes } from './routes/owner-tenant-profile.js';
+import { ownerLargeOrderRoutes } from './routes/owner-large-order.js';
 import { ownerRetentionRoutes } from './routes/owner-retention.js';
 import { aiIntakeRoutes } from './routes/ai-intake.js';
 import { ownerTransferPhoneRoutes } from './routes/owner-transfer-phone.js';
@@ -206,6 +207,7 @@ export function registerApiRoutes(
   // einen nur fuer das Ausschalten, damit nichts anderes den Notausschalter aussperrt.
   api.register(aiIntakeRoutes, { deps, ...throttles.aiIntakeThrottles });
   api.register(ownerTransferPhoneRoutes, { deps, throttle: throttles.ownerMenuThrottle });
+  api.register(ownerLargeOrderRoutes, { deps, throttle: throttles.ownerMenuThrottle });
   api.register(incompleteOrderRoutes, { deps, throttle: throttles.ownerMenuThrottle });
   api.register(ownerLogRoutes, { deps, throttle: throttles.ownerMenuThrottle });
   api.register(businessDayRoutes, { deps });

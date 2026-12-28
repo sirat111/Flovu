@@ -5,7 +5,7 @@
 - **Herkunft:** Teilscheibe V4.6 aus [AP-210](AP-210-voice-angebot-anlegen.md), eigenes Paket, weil V4.5b dort noch läuft
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17
-- **Phase:** Prüfen (S7 Wunschzeit, von Sirat am 2026-12-28 vorgezogen); S2–S4 liegen als Entwurfs-PRs; S5, S6, S8, S9 folgen
+- **Phase:** Prüfen (S5 Grenzen für die Großbestellung); S2–S4 und S7 liegen als Entwurfs-PRs; S6, S8, S9 folgen
 - **Rang:** 2.99597 — Risiko: ohne diese Regeln sagt die KI Bestellungen zu, die der Laden nicht schafft oder nicht sieht; Pflicht vor echten Anrufen
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
@@ -108,8 +108,18 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 - [ ] 5 · Verifizieren — betroffene Tests grün (18 146 ohne, 864 mit Datenbank); volle Kette auf GitHub: Stand am Pull Request
 - [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-order:throwaway`, Abschnitt (y5)
 
+**S5 Grenzen für die Großbestellung (2026-12-28):**
+
+- [x] 1 · Planen — Plan vom 2026-12-17 gilt; Migration 0078 mit Sirat abgestimmt (er: „Jetzt bauen“), wer zuerst gemergt wird, behält die Nummer
+- [x] 2 · Testen zuerst — alle neuen Tests waren rot
+- [x] 3 · Bauen — grün, keine Hook-Blockade
+- [ ] 4 · Prüfen
+- [ ] 5 · Verifizieren
+- [ ] 6 · Vorführen und Sichern — zusammen mit S6, ohne die Regel ist nichts zu sehen
+
 ## Braucht von Sirat
 
+- S5: Ja zur Ausnahme in Migration 0078 vor dem Merge. Die Umbau-Prüfung meldet jede neue Bereichs-Regel an einer bestehenden Tabelle; hier sind beide Spalten neu, die vorige Fassung schreibt sie nie.
 - S7: Passt die Zusatzregel „nicht früher als die übliche Abhol- oder Lieferzeit“? Und soll die KI nach dreimal derselben Zeitfrage an einen Menschen übergeben (heute so, wie bei jeder Rückfrage), obwohl FA-01 3b-i dafür ein freundliches Ende vorsieht?
 
 Zustimmung zum Nachtrag 2026-12-28 in ADR 0045 und die Probe am echten Tablet (bleibt es einen Abend lang wach und meldet es sich?). Die konkrete zweite Nummer des Piloten nur beim Einrichten, nicht im Repo.
@@ -130,6 +140,10 @@ Zustimmung zum Nachtrag 2026-12-28 in ADR 0045 und die Probe am echten Tablet (b
 - Ein liegen gelassenes Tablet gilt als besetzt. Ein Handy, das eine Inhaber-Einladung einlöst, zählt heute als Annahme-Tablet.
 - Das Personal sieht am Tablet nicht, dass Sperren oder Verbergen der App nach zwei Minuten alle Anrufe umleitet.
 - FA-13 und FA-14 sagen noch „KI sagt ab“; Nachtrag in S9.
+
+**S5 Grenzen für die Großbestellung (Entwurf):** Zwei Werte je Restaurant an `tenants` (Migration 0078): Grenze in Artikeln (Start 30, erlaubt 1 bis 200) und Vorlauf in Stunden (Start 24, erlaubt 1 bis 168). Der Inhaber liest und ändert sie über `/api/owner/large-order`, jede Änderung steht mit altem und neuem Wert im Protokoll; der Betreiber ist gesperrt. Benutzt werden sie erst ab S6.
+
+**Offene Reste S5:** Es gibt nur die Route, noch keine Oberfläche für den Inhaber (wie bei der zweiten Nummer).
 
 **S7 Wunschzeit am Telefon (Entwurf, noch nicht vorgeführt):** `quote_order` nimmt Tag und Uhrzeit an, das Datum rechnet der Server nach der Uhr des Restaurants, höchstens sieben Tage voraus. Fehlt etwas, ist der Tag ein Ruhetag oder die Uhrzeit geschlossen, vorbei oder zu knapp, fragt die KI nach und nennt, was geht. Die Zusammenfassung und der Abschlusssatz nennen Wochentag, Datum und Uhrzeit statt Minuten; es entsteht eine Vorbestellung, die die Annahme quittiert. Keine Migration.
 
