@@ -145,8 +145,8 @@ Gestrichelt: geplant oder nicht angeschlossen.
 ## 4. Die Werkzeuge drumherum
 
 - **Datenbank und Tests:** echtes PostgreSQL in Docker (`pnpm db:up`), Tests als `fluvo_app`; Vitest, Playwright und axe (Barrierefreiheit); `…:throwaway`-Befehle nutzen eine Wegwerf-Datenbank.
-- **Prüfregeln:** `depcruise` meldet verbotene Importe, `check:traces` hält AP-Nummern aus dem Code, eine Größenbremse deckelt Funktionen, `check:docs` die Doku, **Prettier** formatiert; `pnpm check` fährt alles.
-- **Pilot- und Ernstfall:** `db-guard` schützt Pilotdaten vor `db:reset`; die **Ernstfall-Probe** (`check:restore`) spielt eine Sicherung probehalber zurück.
+- **Prüfregeln:** `depcruise` meldet verbotene Importe, `check:traces` hält AP-Nummern aus dem Code, `check:migrations` lässt Datenbank-Umbauten nur hinzufügen, eine Größenbremse deckelt Funktionen, `check:docs` die Doku, **Prettier** formatiert; `pnpm check` fährt alles.
+- **Pilot- und Ernstfall:** `db-guard` schützt Pilotdaten vor `db:reset`; die **Ernstfall-Probe** (`check:restore`) spielt eine Sicherung zurück.
 - **Paket und Ausliefern:** das `Dockerfile` packt Server (samt Tablet- und Betreiber-App), Migrationen/Betreiber-Befehle und Sicherung ohne Zugangsdaten; GitHub legt sie nach jedem Merge in die **private Registry**. Der **Türsteher** (`deploy/proxy/`, Traefik) ist der einzige Eingang von außen, setzt **HSTS**, erzwingt HTTPS, bremst je Absender; `deploy/server/` liefert aus und zurück.
 - **Vorführung:** `pnpm demo` und Varianten zeigen Annahme, Drucker, Betreiber-App und Website.
 

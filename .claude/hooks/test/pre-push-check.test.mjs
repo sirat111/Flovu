@@ -80,11 +80,20 @@ describe('wann geprüft wird', () => {
     ['git fetch origin && git push'],
     ['git push && gh pr create --draft --fill'],
     ['if ($?) { git push origin feat/x }', { tool: 'PowerShell' }],
+    ['$out = git push origin feat/x', { tool: 'PowerShell' }],
+    ['$out=git push', { tool: 'PowerShell' }],
+    ['if($?){git push}', { tool: 'PowerShell' }],
+    ['if ($ok) { git status } else { git push }', { tool: 'PowerShell' }],
+    ['&{git push}', { tool: 'PowerShell' }],
+    ['git status`\r\ngit push', { tool: 'PowerShell' }],
+    ['cmd /c "git push"', { tool: 'PowerShell' }],
+    ['cmd //c "git push"'],
+    ["powershell -Command - <<'EOF'\nif ($?) {git push}\nEOF"],
     [`git -C ${WORKTREE} push`, { cwd: 'main' }],
     [`cd ${WORKTREE} && git push`, { cwd: 'main' }],
     [`Set-Location ${WORKTREE}; git push`, { cwd: 'main', tool: 'PowerShell' }],
     [`Set-Location "${WORKTREE}\\"; git push`, { cwd: 'main', tool: 'PowerShell' }],
-  ])('%s prüft den Arbeitsordner und seinen Commit', (command, { cwd, tool } = {}) => {
+  ])('%j prüft den Arbeitsordner und seinen Commit', (command, { cwd, tool } = {}) => {
     const result = push(command, { cwd: cwd === 'main' ? main : worktree, tool });
     expect(result.status).toBe(0);
     expect(called()?.args).toEqual(['--push', head()]);
@@ -109,6 +118,16 @@ describe('wann geprüft wird', () => {
     'ls',
   ])('%s kostet keine Zeit', (command) => {
     const result = push(command);
+    expect([result.status, result.stdout, result.stderr]).toEqual([0, '', '']);
+    expect(called()).toBeNull();
+  });
+
+  it.each([
+    "git commit -m @'\ndocs: $out = git push\nif ($?) { git push }\n'@",
+    '$text = "docs: explain git push"; git commit -m $text',
+    'if ($?) { git commit -m "docs: cmd /c git push" }',
+  ])('%j nennt den Befehl in PowerShell nur', (command) => {
+    const result = push(command, { tool: 'PowerShell' });
     expect([result.status, result.stdout, result.stderr]).toEqual([0, '', '']);
     expect(called()).toBeNull();
   });

@@ -283,6 +283,8 @@ export interface PageOptions {
   readonly props?: Partial<AmendPageProps>;
   // Verändert je Zeile die angenommene Vorschau; ohne Angabe bleibt sie, wie sie ist.
   readonly previewLine?: (line: PreviewLine, index: number) => object;
+  // Beantwortet die n-te Vorschau (ab 1) selbst; ohne Angabe oder mit `undefined` nimmt der Server sie an.
+  readonly preview?: (count: number) => Promise<PreviewOrderResult> | undefined;
   // Im Betreiber-Zugriff mit diesen Befugnissen; ohne Angabe wie beim Personal.
   readonly permissions?: readonly OperatorPermission[];
 }
@@ -303,7 +305,7 @@ export function renderPage(options: PageOptions = {}) {
     getDeliveryPlaces: async () => ({ status: 'ok', places: PLACES.places, incompleteCount: 0 }),
     previewOrder: async (draft) => {
       previews += 1;
-      return accepted(draft, options.previewLine);
+      return (await options.preview?.(previews)) ?? accepted(draft, options.previewLine);
     },
     searchMenu: async (query) => {
       searches.push(query);

@@ -1,14 +1,14 @@
 # AP-297 · Werkzeuge aufräumen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-26
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Vorschlag Jarvis (offene Reste aus dem Qualitätsaudit Dezember)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-26
-- **Phase:** Vorführen
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.954297 — Nutzen: Ein rotes Ergebnis nennt seinen Grund, und Nachschlagewerke stimmen wieder
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-26 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-26 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -68,11 +68,11 @@ Eine kurze Netz-Störung hält die Image-Prüfung nicht mehr an. Testdaten trage
 - [x] 3 · Bauen — alles bis auf Schritt 9, der ein eigenes Paket wird
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `silent-failure-hunter`, `database-reviewer`, `compliance-guard`, `tenant-isolation-guard` (ohne Vorwissen), zuletzt auf dem gemeinsamen Stand mit den Paketen AP-288 bis AP-298: keine Blocker, Hinweise eingearbeitet
 - [x] 5 · Verifizieren — `pnpm check:throwaway` am 2026-12-26 auf dem gemeinsamen Stand grün (24.977 Tests ohne und 8.870 mit Datenbank), `pnpm audit --prod` ohne Fund; mit echtem Docker prüfen `pnpm check:image`, `check:server-stack` und `check:deploy` am Pull Request
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 
-Vorführung.
+- Nichts mehr.
 
 ## Ergebnis
 

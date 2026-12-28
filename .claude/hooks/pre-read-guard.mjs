@@ -5,7 +5,7 @@
 // bleibt erlaubt. Exit 2 = blockieren.
 import { resolve } from 'node:path';
 import {
-  readInput,
+  readGuardInput,
   projectDir,
   reject,
   isPilotDataPath,
@@ -15,8 +15,8 @@ import {
   PILOT_ONLY_SIRAT,
 } from './lib.mjs';
 
-const input = readInput();
-const t = input.tool_input || {};
+const input = readGuardInput();
+const t = input.tool_input;
 const base = input.cwd || projectDir(input);
 
 // Bei Glob ist das Muster selbst ein Pfad, bei Grep nur der Filter `glob`.
