@@ -69,3 +69,5 @@ Wenn der Anwalt zu Q10 anders rät (Einwilligung, Löschfrist, Vorlesen der Adre
 **Nachtrag 2026-09-22:** siehe ADR 0012 (Wechselgeld außerhalb des Systems)
 
 **Nachtrag 2026-09-23:** siehe ADR 0016 (Drei Datenklassen a/b/c). Der oben unter „Folgen · K5" genannte Hausjuristen-Vorschlag „drei Datenklassen" (Kundenstamm · Lieferdaten · Fiskaldaten ohne Klarnamen) ist **nicht** das, was jetzt entschieden wurde: ADR 0016 ergänzt die zwei Briefing-Klassen um eine dritte für **personen- und buchungsfreie Betriebsstammdaten** (c) — eine andere Dreiteilung, klar davon abzugrenzen. Der Kundenstamm bleibt Klasse (a); das Einwilligungs-Protokoll bleibt offen (Anwalt A1, Compliance-Blocker B5/B6).
+
+**Nachtrag 2026-12-28:** Am Telefon nennt die KI von einer gemerkten Adresse nur die Straße, nicht die volle Adresse (Studio E25, ADR 0074 B5). Fragen zu einer laufenden Bestellung gibt sie über Rückruf-Zettel und Durchstellen an einen Menschen (ADR 0068, Nachtrag „Version 13“).

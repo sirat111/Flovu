@@ -72,6 +72,7 @@ const REDACTED_FIELDS = [
   // Anruf der Telefon-KI
   'caller_phone',
   'from_number',
+  'transfer_number',
   'to_number',
   'user_number',
   'transcript',

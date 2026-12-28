@@ -84,7 +84,7 @@ nicht vorliest.
 | Wunschzeit (Vorbestellung) | KI nennt die **Wunschzeit** als Zusage, nicht die Zonen-Lieferzeit | FA-17; FA-01 3b |
 | Großbestellung über Schwelle | sofort → Rückruf-Wunsch; als Vorbestellung mit Vorlauf → regulär | FA-01 9b |
 | Übergabe an einen Menschen mitten in der Bestellung | Annahme zeigt sofort: „von der KI, nicht fertig“, mit dem bisher Aufgenommenen (Weg zu bestätigen) | E14 (Sirat 2026-12-02) |
-| Anlegen scheitert nach dem Ja | ehrlich absagen + Rückruf-Wunsch, kein Rückruf-Versprechen; idempotent, keine Doppelbestellung | FA-01 13a; L7 |
+| Anlegen scheitert nach dem Ja | ehrlich sagen, wie es steht, Zettel, durchstellen; Rückruf nur mit Zettel samt Nummer zusagen; idempotent, keine Doppelbestellung | FA-01 13a; L7 |
 
 
 ## 4. Typische Wortlaute (soweit belegt)
