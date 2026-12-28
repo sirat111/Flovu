@@ -58,7 +58,7 @@ Entschieden von Sirat am 2026-10-31 (fünf Punkte: Hinweis offline ausgeblendet,
 
 ## Nachtrag 2026-12-28 (Lebenszeichen und Protokoll der KI-Pause, AP-230 S2–S4)
 
-**Status dieses Nachtrags:** vorgeschlagen (Jarvis, `architect`), gebaut im Entwurf; gilt mit Sirats Zustimmung.
+**Status dieses Nachtrags:** angenommen (Sirat, 2026-12-28).
 
 - **Lebenszeichen.** Das Annahme-Tablet meldet sich im Betrieb alle 30 Sekunden am Server (`devices.last_seen_at`), solange eine Person angemeldet, die App sichtbar und der Stand der Bestellungen abrufbar ist. „Erreichbar“ heißt: Mindestens ein nicht widerrufenes `annahme_tablet` hat sich in den letzten zwei Minuten gemeldet (`isIntakeDeviceReachable`). Damit ist die automatische KI-Pause aus ADR 0013 Punkt 1 gebaut: Ist das Tablet still, geht der Anruf vor dem Abheben an die zweite Nummer, mitten im Gespräch legt der Server weder Angebot noch Bestellung an und übergibt. Meldet es sich wieder, nimmt die KI von selbst wieder an.
 - **Protokoll.** Die Pause ist ein unveränderliches Ereignis (`voice_intake.device_unreachable`), nicht im Takt, sondern erst, wenn die Stille eine Folge hat: der erste Anruf vor dem Abheben oder der erste abgelehnte Funktionsaufruf. Je Stille genau einmal, über einen Idempotenz-Schlüssel aus dem letzten Lebenszeichen. Akteur ist `system`, die Payload trägt nur Auslöser und letztes Lebenszeichen, ohne Gerät, Person oder Bestellung.

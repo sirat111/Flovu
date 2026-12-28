@@ -122,7 +122,7 @@ Den unter „Abgrenzung“ ausgenommenen Zettel regelt [ADR 0074](0074-rueckruf-
 
 ## Nachtrag 2026-12-28 · Wunschzeit im Angebot (AP-230)
 
-**Status: vorgeschlagen.**
+**Status: angenommen (Sirat, 2026-12-28).**
 
 - `quote_order` nimmt Tag (als Wort) und Uhrzeit an; Datum und Prüfung liegen beim Server. Das Angebot trägt die Wunschzeit im Entwurf und keine zugesagten Minuten.
 - Liegt die Wunschzeit vor der üblichen Abhol- oder Lieferzeit, entsteht kein Angebot (`requested_time_too_soon`). Ohne gepflegte Zeit gibt es keine Grenze.
