@@ -99,6 +99,7 @@ describe('throttleOptionsFor', () => {
       'cloudPrntConfirmDeviceThrottle',
       'voiceIpThrottle',
       'voiceTenantThrottle',
+      'voiceEscalationThrottle',
     ]) {
       expect(options).not.toHaveProperty(name);
     }

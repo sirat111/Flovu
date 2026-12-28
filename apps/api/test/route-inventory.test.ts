@@ -263,6 +263,7 @@ const POTS = [
   'clientErrorThrottle',
   'voiceIpThrottle',
   'voiceTenantThrottle',
+  'voiceEscalationThrottle',
 ] as const satisfies readonly (keyof BuildAppOptions)[];
 
 const ACCESS_POTS = [
@@ -461,6 +462,7 @@ const EXPECTED_SIZES: readonly string[] = [
   'signInIpThrottle | 120 | - | - | 60',
   'streetSearchThrottle | 60 | 600 | 6000 | 60',
   'throttle | 60 | - | 6000 | 60',
+  'voiceEscalationThrottle | 6 | 120 | 6000 | 60',
   'voiceIpThrottle | 60000 | - | - | 60',
   'voiceTenantThrottle | 60 | 600 | 30000 | 60',
 ];
