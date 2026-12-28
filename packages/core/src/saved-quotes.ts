@@ -28,9 +28,11 @@ import {
 import { createOrderUnderQuoteKey, findByIdempotencyKey, priceOrderDraft } from './create-order.js';
 import type { Clock, IdSource } from './deps.js';
 import { LOCK_TENANT_ID } from './closing-lock.js';
+import { largeOrderVerdict } from './large-order-rule.js';
+import { readLargeOrderSettings } from './large-order-settings.js';
 import { readSpokenItemNames } from './spoken-item-names.js';
 import { businessDateFor } from './business-date.js';
-import { clockIn } from './order-time.js';
+import { clockIn, requestedInstantOf } from './order-time.js';
 import { rowCountOf, TENANT } from './sql-helpers.js';
 import { readTenantClock } from './tenant-clock.js';
 
@@ -51,6 +53,7 @@ type StoredQuoteRow = {
   draft: unknown;
   total_cents: number;
   promised_minutes: number | null;
+  created_at: Date | string;
   superseded: boolean;
   expired: boolean;
 };
@@ -157,6 +160,8 @@ export async function saveOrderQuote(
   if (!priced.ok) return priced;
 
   const { verdict, requestedAt, combos } = priced;
+  // Vor der Frage nach einer spaeteren Uhrzeit: Fuer eine grosse Bestellung reichte auch die nicht.
+  if (await isTooLarge(tx, draft, now)) return { ok: false, error: 'large_order' };
   if (requestedAt !== null && isTooSoon(requestedAt, priced.promisedMinutes, now)) {
     return { ok: false, error: 'requested_time_too_soon' };
   }
@@ -225,9 +230,9 @@ function isTooSoon(requestedAt: Date, usualMinutes: number | null, now: Date): b
 }
 
 // Reihenfolge nach ADR 0070 Punkt 3: bestehende Bestellung zum Schluessel → unbekannt → ungueltig gemacht → abgelaufen →
-// Anlegen ueber `createOrderUnderQuoteKey`, den Weg von `createOrder` unter dem Schluessel des Angebots. Ein Angebot
-// eines anderen Restaurants oder Gespraechs ist wie unbekannt. Gleichzeitige Aufrufe mit demselben Angebot treffen sich
-// in dessen Idempotenz: genau eine Bestellung.
+// zu gross fuer die Grenze, die das Restaurant jetzt hat (FA-01 9b) → Anlegen ueber `createOrderUnderQuoteKey`, den Weg
+// von `createOrder` unter dem Schluessel des Angebots. Ein Angebot eines anderen Restaurants oder Gespraechs ist wie
+// unbekannt. Gleichzeitige Aufrufe mit demselben Angebot treffen sich in dessen Idempotenz: genau eine Bestellung.
 export async function createOrderFromQuote(
   tx: Tx,
   input: CreateOrderFromQuoteInput,
@@ -248,7 +253,7 @@ export async function createOrderFromQuote(
 
   // Abgelaufen heisst `now >= expires_at`; verglichen wird in der Datenbank mit der hereingereichten Uhr.
   const res = await tx.execute<StoredQuoteRow>(sql`
-    select draft, total_cents, promised_minutes, superseded_at is not null as superseded,
+    select draft, total_cents, promised_minutes, created_at, superseded_at is not null as superseded,
            expires_at <= ${deps.now()} as expired
       from order_quotes
      where tenant_id = ${TENANT} and id = ${quoteId} and conversation_ref = ${conversationRef}
@@ -265,6 +270,9 @@ export async function createOrderFromQuote(
   if (!draft.success) throw new Error('createOrderFromQuote: gespeicherter Entwurf unlesbar');
   const quoted = PromisedMinutesSchema.safeParse(quote.promised_minutes);
   if (!quoted.success) throw new Error('createOrderFromQuote: gespeicherte Zeit unlesbar');
+  // Der Vorlauf zaehlt ab dem Ablegen: Die Minuten zwischen Vorlesen und Ja kippen keine Vorbestellung.
+  const quotedAt = new Date(quote.created_at);
+  if (await isTooLarge(tx, draft.data, quotedAt)) return { ok: false, error: 'large_order' };
   return createOrderUnderQuoteKey(
     tx,
     {
@@ -288,6 +296,15 @@ export async function createOrderFromQuote(
     quoted.data,
     deps,
   );
+}
+
+// Nur hier, im Weg des Angebots: Wer eine Bestellung von Hand aufnimmt, ist der Mensch, an den die KI uebergaebe.
+async function isTooLarge(tx: Tx, draft: SavedQuoteDraft, quotedAt: Date): Promise<boolean> {
+  const wished = draft.requested_time;
+  const requestedAt =
+    wished === undefined ? null : requestedInstantOf(wished, (await readTenantClock(tx)).timezone);
+  const bounds = await readLargeOrderSettings(tx);
+  return largeOrderVerdict({ items: draft.items, requestedAt }, bounds, quotedAt) === 'needs_human';
 }
 
 // Woher die Adresse kam, zaehlt nur fuers Vorlesen; die Bestellung traegt nur die Adresse.
