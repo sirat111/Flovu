@@ -52,6 +52,15 @@ export interface ShellLive {
   readonly refresh: () => void;
 }
 
+// Was die Übersicht von der Live-Meldung braucht.
+export function orderListLiveProps(live: ShellLive) {
+  return {
+    ordersRevision: live.state?.orders_revision,
+    onCommandDone: live.refresh,
+    liveUnknown: live.unknownSince !== null,
+  };
+}
+
 // Beim Eintritt in „Stand nicht abrufbar“: ein kurzer Ton, und die Prüfung der Verbindung wird angestoßen. Solange der
 // Zustand anhält, folgt keine zweite Prüfung.
 function useStaleSignals(stale: boolean, live: LiveSetup | undefined): void {

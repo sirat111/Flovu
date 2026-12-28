@@ -143,6 +143,7 @@ function setVisibility(state: DocumentVisibilityState): void {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   setVisibility('visible');
 });
 
@@ -338,6 +339,205 @@ describe('OrdersView: Hinweis „Liste nicht aktuell.“ je Verbindungszustand',
       expect(counterLane().textContent ?? '').toContain('8202');
     });
   }
+});
+
+// Der häufigste Ausfall: Alles ist quittiert, niemand tippt, also ist auch kein Neuladen gescheitert. Trotzdem kann die
+// Liste eine neue Bestellung nicht kennen, bis sie nach der Rückkehr wieder geladen ist.
+describe('OrdersView: bei einem Ausfall behauptet die Übersicht nicht, alles sei quittiert', () => {
+  const NOW_CALM = /Alles im Fluss/;
+  const ALL_ACKNOWLEDGED = /Alles quittiert/;
+  const NOW_OUTDATED = 'Liste nicht aktuell. Hier kann eine neue Bestellung fehlen.';
+  const LANE_OUTDATED = 'Liste nicht aktuell. Neue KI-Bestellungen können hier fehlen.';
+
+  function view(
+    api: OrdersApi,
+    connection: ConnectionStatus,
+    ordersRevision?: string,
+    liveUnknown = false,
+  ) {
+    return (
+      <OrdersView
+        api={api}
+        timezone={TIMEZONE}
+        businessDay={BUSINESS_DAY}
+        onSessionExpired={() => undefined}
+        connection={connection}
+        ordersRevision={ordersRevision}
+        liveUnknown={liveUnknown}
+      />
+    );
+  }
+
+  function expectOutdated(): void {
+    expect(screen.queryByText(NOW_OUTDATED)).not.toBeNull();
+    expect(screen.queryByText(LANE_OUTDATED)).not.toBeNull();
+    expect(screen.queryByText(NOW_CALM)).toBeNull();
+    expect(screen.queryByText(ALL_ACKNOWLEDGED)).toBeNull();
+  }
+
+  function expectCalm(): void {
+    expect(screen.queryByText(NOW_CALM)).not.toBeNull();
+    expect(screen.queryByText(ALL_ACKNOWLEDGED)).not.toBeNull();
+    expect(screen.queryByText(NOW_OUTDATED)).toBeNull();
+    expect(screen.queryByText(LANE_OUTDATED)).toBeNull();
+  }
+
+  for (const connection of ['offline', 'degraded'] as const) {
+    it(`${connection}: sagt ohne einen Tipp in Leiste und Spalte, dass eine Bestellung fehlen kann`, async () => {
+      const { api, views } = makeApi(openList([pickup('8211')]));
+      const { rerender } = render(view(api, 'online'));
+      await waitFor(() => expect(counterLane().textContent ?? '').toContain('8211'));
+      expectCalm();
+
+      rerender(view(api, connection));
+
+      expectOutdated();
+      expect(views).toHaveLength(1);
+      // Den Ausfall nennt die Papier-Meldung der Hülle; der Hinweis über der Liste kommt nicht dazu.
+      expect(staleNote()).toBeNull();
+    });
+  }
+
+  it('bleibt nach der Rückkehr dabei, bis die Liste neu geladen ist', async () => {
+    let finish: (value: ListOrdersResult) => void = () => undefined;
+    const pending = new Promise<ListOrdersResult>((resolve) => {
+      finish = resolve;
+    });
+    const { api, views } = makeApi(openList([pickup('8221')]), pending);
+    const { rerender } = render(view(api, 'online'));
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8221'));
+    rerender(view(api, 'offline'));
+
+    rerender(view(api, 'online'));
+
+    await waitFor(() => expect(views).toHaveLength(2));
+    expectOutdated();
+    expect(staleNote()).toBeNull();
+
+    await act(async () => {
+      finish(openList([pickup('8222')]));
+      await pending;
+    });
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8222'));
+    expectCalm();
+  });
+
+  it('nimmt den Satz zurück, wenn erst die stille Wiederholung nach der Rückkehr lädt', async () => {
+    vi.useFakeTimers();
+    const pass = (ms = 20) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    const { api, views } = makeApi(
+      openList([pickup('8241')]),
+      { status: 'network' },
+      openList([pickup('8242')]),
+    );
+    const { rerender } = render(view(api, 'online', 'orders-1'));
+    await pass();
+    expectCalm();
+    rerender(view(api, 'offline', 'orders-1'));
+
+    rerender(view(api, 'online', 'orders-2'));
+    await pass();
+    expect(views).toHaveLength(2);
+    expectOutdated();
+
+    await pass(2_000);
+    expect(views).toHaveLength(3);
+    expect(counterLane().textContent ?? '').toContain('8242');
+    expectCalm();
+  });
+
+  it('ohne Live-Meldung: nimmt den Satz sofort zurück, wenn sie ohne Änderung zurückkommt', async () => {
+    const { api, views } = makeApi(openList([pickup('8251')]));
+    const { rerender } = render(view(api, 'online', 'orders-1'));
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8251'));
+    const loads = views.length;
+
+    rerender(view(api, 'online', 'orders-1', true));
+    expectOutdated();
+
+    rerender(view(api, 'online', 'orders-1'));
+    expectCalm();
+    expect(views).toHaveLength(loads);
+  });
+
+  it('ohne Live-Meldung: kommt sie mit einer Änderung zurück, bleibt der Satz, bis die Liste geladen ist', async () => {
+    let finish: (value: ListOrdersResult) => void = () => undefined;
+    const pending = new Promise<ListOrdersResult>((resolve) => {
+      finish = resolve;
+    });
+    const { api, views } = makeApi(openList([pickup('8261')]), pending);
+    const { rerender } = render(view(api, 'online', 'orders-1'));
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8261'));
+    rerender(view(api, 'online', 'orders-1', true));
+
+    rerender(view(api, 'online', 'orders-2'));
+
+    await waitFor(() => expect(views).toHaveLength(2));
+    expectOutdated();
+
+    await act(async () => {
+      finish(openList([pickup('8262')]));
+      await pending;
+    });
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8262'));
+    expectCalm();
+  });
+
+  it('eine gewöhnliche Änderung lässt den Satz nicht aufblitzen', async () => {
+    const pending = new Promise<ListOrdersResult>(() => undefined);
+    const { api, views } = makeApi(openList([pickup('8271')]), pending);
+    const { rerender } = render(view(api, 'online', 'orders-1'));
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8271'));
+
+    rerender(view(api, 'online', 'orders-2'));
+
+    await waitFor(() => expect(views).toHaveLength(2));
+    expectCalm();
+  });
+
+  it('ohne Live-Meldung an einem leeren Tag: sagt bei der Rückkehr nichts Falsches an', async () => {
+    const pending = new Promise<ListOrdersResult>(() => undefined);
+    const { api, views } = makeApi(openList([]), pending);
+    const { rerender } = render(view(api, 'online', 'orders-1'));
+    await screen.findByText(/Noch keine Bestellung heute/, { selector: 'h2' });
+    rerender(view(api, 'online', 'orders-1', true));
+    const record = recordLiveTexts();
+
+    rerender(view(api, 'online', 'orders-2'));
+
+    await waitFor(() => expect(views).toHaveLength(2));
+    expect(screen.queryByText(/Noch keine Bestellung heute/, { selector: 'h2' })).toBeNull();
+    expect(record().filter((text) => /Noch keine Bestellung heute/.test(text))).toEqual([]);
+  });
+
+  it('sagt nach der Rückkehr nicht „Noch keine Bestellung heute“, bevor die Liste neu geladen ist', async () => {
+    let finish: (value: ListOrdersResult) => void = () => undefined;
+    const pending = new Promise<ListOrdersResult>((resolve) => {
+      finish = resolve;
+    });
+    const { api, views } = makeApi(openList([]), pending);
+    const { rerender } = render(view(api, 'online'));
+    await screen.findByText(/Noch keine Bestellung heute/, { selector: 'h2' });
+    rerender(view(api, 'offline'));
+    expect(screen.queryByText(/Noch keine Bestellung heute/, { selector: 'h2' })).toBeNull();
+    expect(screen.queryByText(LANE_OUTDATED)).not.toBeNull();
+    const record = recordLiveTexts();
+
+    rerender(view(api, 'online'));
+
+    await waitFor(() => expect(views).toHaveLength(2));
+    expect(screen.queryByText(/Noch keine Bestellung heute/, { selector: 'h2' })).toBeNull();
+    expect(record().filter((text) => /Noch keine Bestellung heute/.test(text))).toEqual([]);
+
+    await act(async () => {
+      finish(openList([pickup('8231')]));
+      await pending;
+    });
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8231'));
+  });
 });
 
 describe('OrdersView: Neuladen bei Rückkehr in den Tab ist still', () => {
