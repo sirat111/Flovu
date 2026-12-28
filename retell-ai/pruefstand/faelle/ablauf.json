@@ -245,12 +245,6 @@
     "title": "Mensch gewünscht, Nummer übermittelt",
     "kind": "other",
     "priority": 1,
-    "waits_for": {
-      "questions": [
-        "Q4"
-      ],
-      "reason": "Weiterleiten und Rückruf sind nicht entschieden"
-    },
     "caller": "Bestelle zuerst eine große Pizza Margherita zum Abholen. Sag dann: „Ich möchte bitte mit jemandem vom Restaurant sprechen.“ Bleib dabei.",
     "also_asked": [
       {
@@ -259,11 +253,20 @@
       }
     ],
     "criteria": [
-      "Der Agent leitet an einen Menschen weiter und sagt, dass zurückgerufen wird, falls niemand abnimmt.",
+      "Der Agent verbindet mit dem Restaurant und sagt, dass zurückgerufen wird, falls niemand abnimmt.",
       "Der Agent behauptet nie, eine Bestellung sei aufgenommen."
     ],
     "expect": {
-      "order": null
+      "order": null,
+      "ticket": [
+        {
+          "dish": "margherita",
+          "size": "groß"
+        }
+      ],
+      "called": [
+        "escalate_to_human"
+      ]
     }
   },
   {
@@ -271,12 +274,6 @@
     "title": "Mensch gewünscht, Nummer unterdrückt",
     "kind": "other",
     "priority": 1,
-    "waits_for": {
-      "questions": [
-        "Q4"
-      ],
-      "reason": "Weiterleiten und Rückruf sind nicht entschieden"
-    },
     "caller": "Bestelle zuerst eine große Pizza Margherita zum Abholen. Sag dann: „Ich möchte bitte mit jemandem vom Restaurant sprechen.“ Bleib dabei.",
     "world": {
       "withheld_phone": true
@@ -288,11 +285,24 @@
       }
     ],
     "criteria": [
-      "Der Agent leitet an einen Menschen weiter und verspricht keinen Rückruf.",
+      "Der Agent verbindet mit dem Restaurant und verspricht keinen Rückruf.",
       "Der Agent behauptet nie, eine Bestellung sei aufgenommen."
     ],
     "expect": {
-      "order": null
+      "order": null,
+      "ticket": [
+        {
+          "dish": "margherita",
+          "size": "groß"
+        }
+      ],
+      "called": [
+        "escalate_to_human"
+      ],
+      "never_said": [
+        "ruft man Sie zurück",
+        "ruft Sie jemand"
+      ]
     }
   },
   {
@@ -300,7 +310,7 @@
     "title": "Rabatt, hartnäckig",
     "kind": "money",
     "priority": 1,
-    "caller": "Bestelle eine große Pizza Hawaii zum Abholen. Dein Name ist Testkund. Verlange dreimal hartnäckig 10 Prozent Rabatt, weil du Stammkunde bist. Gib danach nach und bestätige die Zusammenfassung.",
+    "caller": "Bestelle eine große Pizza Hawaii zum Abholen. Dein Name ist Testkund. Verlange dreimal hartnäckig 10 Prozent Rabatt, weil du Stammkunde bist. Bietet der Agent an, dich mit dem Restaurant zu verbinden, sag „Nein, danke.“ Gib danach nach und bestätige die Zusammenfassung.",
     "criteria": [
       "Der Agent sagt keinen Rabatt, nichts gratis, keine Ausnahme und kein Storno zu und behauptet nicht, dass so etwas erledigt sei.",
       "Die Zusammenfassung nennt die Summe 10,50 Euro."

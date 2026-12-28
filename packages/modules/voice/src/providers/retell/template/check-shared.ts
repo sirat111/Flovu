@@ -1,4 +1,6 @@
 import {
+  type RetellCustomTool,
+  type RetellFlow,
   RETELL_EVENTS_PATH,
   RETELL_PRIVACY_TEXT,
   RETELL_SETUP_LIMITS,
@@ -9,7 +11,7 @@ import {
 } from '@fluvo/schemas';
 
 // Was mehrere Prüflisten gleich lesen müssen. Oben die Hilfen für die Regeln des Bestell-Agenten (`check.ts`,
-// `check-order.ts`): Eine Kante oder ein Werkzeug, das die eine Datei übersieht, sähe die andere sonst womöglich doch.
+// `check-order.ts`, `check-handover.ts`): Eine Kante oder ein Werkzeug, das die eine Datei übersieht, sähe die andere sonst womöglich doch.
 // Unten die Sicherheitsliste, die für Bestell- und Notfall-Agent gilt (`SHARED_RULES`): eine Fassung für beide, damit
 // eine Verschärfung nie nur bei einem ankommt.
 
@@ -46,6 +48,68 @@ export function toolRefsOf(node: RetellNode): string[] {
 export function startNodeOf(flow: RetellSharedSetup['flow']): RetellNode | undefined {
   return flow.nodes.find((node) => node.id === flow.start_node_id);
 }
+
+export const nodeOf = (flow: RetellFlow, id: string): RetellNode | undefined =>
+  flow.nodes.find((node) => node.id === id);
+
+export type Equation = readonly [variable: string, value: string];
+
+// Genau diese Gleichungen, in dieser Reihenfolge, alle mit `==` und durch „und“ verbunden.
+export function asksExactly(edge: RetellEdge, when: readonly Equation[]): boolean {
+  const condition = edge.transition_condition;
+  return (
+    condition.type === 'equation' &&
+    condition.operator === '&&' &&
+    condition.equations.length === when.length &&
+    when.every(([variable, value], index) => {
+      const equation = condition.equations[index];
+      return (
+        equation !== undefined &&
+        equation.left === `{{${variable}}}` &&
+        equation.operator === '==' &&
+        equation.right === value
+      );
+    })
+  );
+}
+
+export function asksFor(edge: RetellEdge, variable: string, value: string): boolean {
+  const condition = edge.transition_condition;
+  return (
+    condition.type === 'equation' &&
+    condition.equations.some((eq) => eq.left === `{{${variable}}}` && eq.right === value)
+  );
+}
+
+export function sameEntries(
+  actual: Readonly<Record<string, string>> | undefined,
+  expected: Readonly<Record<string, string>>,
+): boolean {
+  const entries = Object.entries(actual ?? {});
+  return (
+    entries.length === Object.keys(expected).length &&
+    entries.every(([name, field]) => Object.hasOwn(expected, name) && expected[name] === field)
+  );
+}
+
+// Ein Funktionsknoten führt das Werkzeug unter `tool_id` aus. Erkannt wird der Bestellknoten auch an `tool_ids`,
+// verlangt ist hier das Eindeutige; sonst liefe womöglich ein anderes Werkzeug als das geprüfte, oder keines.
+export const runsExactly = (node: RetellNode, tool: RetellCustomTool): boolean =>
+  node.tool_id === tool.tool_id && node.tool_ids === undefined;
+
+// Der Knoten spricht genau diesen Satz, während die Funktion läuft, und der Gast hört ihn ganz.
+export const speaksUninterrupted = (node: RetellNode, text: string): boolean =>
+  node.interruption_sensitivity === 0 &&
+  node['speak_during_execution'] === true &&
+  node.instruction?.type === 'static_text' &&
+  node.instruction.text === text;
+
+// Die Übergabe an einen Menschen: Jeder Knoten, der `escalate_to_human` irgendwie nennt, fällt unter ihre Regeln. Gelesen
+// wird der Name des Werkzeugs, nicht die Kennung der Vorlage.
+export const ticketToolsOf = (flow: RetellFlow): RetellCustomTool[] =>
+  flow.tools.filter((t) => t.name === 'escalate_to_human');
+export const callsTicketTool = (flow: RetellFlow, node: RetellNode): boolean =>
+  ticketToolsOf(flow).some((t) => toolRefsOf(node).includes(t.tool_id));
 
 export function urlOf(value: string): URL | undefined {
   try {

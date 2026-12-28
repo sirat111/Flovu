@@ -5,6 +5,7 @@ import {
   RETELL_FUNCTION_TIMEOUT_MARGIN_MS,
   RETELL_FUNCTIONS_PATH,
   RETELL_GREETING,
+  RETELL_HANDOVER_TEXTS,
   RETELL_LISTENING_NODE_IDS,
   RETELL_MAX_BOOSTED_KEYWORDS,
   RETELL_MENU_DISH_PREFIX,
@@ -12,6 +13,7 @@ import {
   RETELL_PATIENT_RECOGNITION_NODE_IDS,
   RETELL_SETUP_LIMITS,
   RETELL_SETUP_RULES,
+  RETELL_HANDOVER,
   RetellModelSchema,
   type RetellFlow,
   type RetellNode,
@@ -19,8 +21,10 @@ import {
   type RetellSetupRule,
   VOICE_CREATE_ORDER_DEADLINE_MS,
   VOICE_FUNCTION_DEADLINE_MS,
-  VOICE_FUNCTION_NAMES,
+  type VoiceFunctionName,
+  VoiceFunctionNameSchema,
 } from '@fluvo/schemas';
+import { HANDOVER_RULES } from './check-handover.js';
 import { ORDER_RULES } from './check-order.js';
 import {
   type Check,
@@ -60,8 +64,15 @@ const TRANSFER_NUMBER = /\{\{\s*transfer_number\s*\}\}/;
 // Ein Betrag: ein Währungswort oder -zeichen (€, EUR, Euro, Cent, CHF) oder eine Zahl mit zwei Nachkommastellen
 // („8,50“, „2.50“). Die KI nennt Beträge nur als Satz des Servers (Regel 5).
 const PRICE = /€|\bEUR\b|\bEuro\b|\bCent\b|\bCHF\b|\b\d+[.,]\d{2}\b/i;
-// Ein Versprechen, zu verbinden oder zurückzurufen.
-const HANDOVER_PROMISE = /verbinde|verbunden|zurückruf|ruft Sie[^.]*zurück/i;
+// Ein Versprechen, zu verbinden oder zurückzurufen, gleich in welcher Form („ich verbinde“, „Sie werden zurückgerufen“,
+// „ich stelle Sie durch“).
+const HANDOVER_PROMISE =
+  /verbinde|verbunden|zurück(?:zu|ge)?ruf|\bruf\w*\b[^.]*\bzurück|durch(?:zu|ge)?stell|\bstell\w*\b[^.]*\bdurch\b/i;
+// Nach einem gescheiterten Durchstellen; wer sie erreicht, prüft `handover_callback_honest`.
+const AFTER_FAILED_TRANSFER: ReadonlySet<string> = new Set([
+  RETELL_HANDOVER_TEXTS.transferFailedCallback,
+  RETELL_HANDOVER_TEXTS.transferFailed,
+]);
 // Ein Satz des Servers als Variable im festen Text (`{{quote_say}}` und Ähnliches).
 const SERVER_SENTENCE = /\{\{\s*[A-Za-z0-9_]*say[A-Za-z0-9_]*\s*\}\}/;
 // Ein Satz in deutschen Anführungszeichen innerhalb eines Prompts: Den spricht die KI wörtlich.
@@ -84,7 +95,36 @@ const withoutMenuNameLines = (text: string): string =>
     .filter((line) => !isMenuNameLine(line))
     .join('\n');
 
-const KNOWN_FUNCTIONS: ReadonlySet<string> = new Set(VOICE_FUNCTION_NAMES);
+const isKnownFunction = (name: string): name is VoiceFunctionName =>
+  VoiceFunctionNameSchema.safeParse(name).success;
+
+// Die Frist des Servers je Funktion, wie lange Retell höchstens wartet und wie oft es wiederholt.
+interface Waiting {
+  readonly deadlineMs: number;
+  readonly maxMs: number;
+  readonly retries: number;
+}
+function waitingOf(name: VoiceFunctionName): Waiting {
+  if (name === 'create_order') {
+    return {
+      deadlineMs: VOICE_CREATE_ORDER_DEADLINE_MS,
+      maxMs: LIMITS.createOrderTimeoutMs,
+      retries: LIMITS.createOrderMaxRetry,
+    };
+  }
+  if (name === 'escalate_to_human') {
+    return {
+      deadlineMs: VOICE_FUNCTION_DEADLINE_MS,
+      maxMs: LIMITS.handoverTimeoutMs,
+      retries: LIMITS.handoverMaxRetry,
+    };
+  }
+  return {
+    deadlineMs: VOICE_FUNCTION_DEADLINE_MS,
+    maxMs: LIMITS.functionTimeoutMs,
+    retries: LIMITS.functionMaxRetry,
+  };
+}
 // Nächste Schritte, nach denen ein Satz des Servers gesprochen werden darf: alle außer der Übergabe.
 const NOT_HANDOVER_STEPS: ReadonlySet<string> = new Set(
   NextStepSchema.options.filter((step) => step !== 'hand_to_human'),
@@ -139,12 +179,19 @@ function templateTexts(flow: RetellFlow): string[] {
   ];
 }
 
-// Was die KI wörtlich spricht: feste Texte der Knoten und Sätze in Anführungszeichen in den Prompts. Durchstell-Knoten
-// zählen nicht; dort verbindet der Ablauf tatsächlich.
+// Was die KI wörtlich spricht: feste Texte der Knoten und Sätze in Anführungszeichen in den Prompts. Drei Stellen zählen
+// nicht: Durchstell-Knoten, dort verbindet der Ablauf tatsächlich; die Enden nach einem gescheiterten Durchstellen; und in
+// den Prompts die eine Frage, ob die KI verbinden soll, denn das Ja darauf führt in die Übergabe (`handover_from_anywhere`).
 function spokenTexts(flow: RetellFlow): string[] {
-  const quoted = (text: string) => [...text.matchAll(QUOTED)].map((match) => match[1] ?? '');
+  const quoted = (text: string) =>
+    [...text.matchAll(QUOTED)]
+      .map((match) => match[1] ?? '')
+      .filter((sentence) => sentence !== RETELL_HANDOVER_TEXTS.question);
   return flow.nodes
     .filter((node) => node.type !== 'transfer_call')
+    .filter(
+      (node) => node.type !== 'end' || !AFTER_FAILED_TRANSFER.has(node.instruction?.text ?? ''),
+    )
     .flatMap((node) => {
       const instruction = node.instruction;
       if (instruction === undefined) return [];
@@ -255,22 +302,20 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
       flow.tools.every((t) => t.method === 'POST' && t.args_at_root !== true)
     );
   },
-  function_unknown: ({ flow }) => flow.tools.every((t) => KNOWN_FUNCTIONS.has(t.name)),
+  function_unknown: ({ flow }) => flow.tools.every((t) => isKnownFunction(t.name)),
   // Jede Funktion wartet bei Retell je Versuch länger als die Frist des Servers, damit dessen Antwort Retell noch
-  // erreicht: bei einer Prüfung die Übergabe, bei `create_order` das 503, das die Wiederholung auslöst statt Retells
-  // eigener Zeitüberschreitung. Prüfungen lesen nur und werden nicht wiederholt; `create_order` genau einmal.
+  // erreicht: bei einer Prüfung die Übergabe, bei `create_order` und `escalate_to_human` das 503, das die Wiederholung
+  // auslöst statt Retells eigener Zeitüberschreitung. Prüfungen werden nicht wiederholt, die beiden anderen genau einmal.
   function_timeout: ({ flow }) =>
-    flow.tools
-      .filter((t) => KNOWN_FUNCTIONS.has(t.name))
-      .every((t) =>
-        t.name === 'create_order'
-          ? t.timeout_ms >= VOICE_CREATE_ORDER_DEADLINE_MS + RETELL_FUNCTION_TIMEOUT_MARGIN_MS &&
-            t.timeout_ms <= LIMITS.createOrderTimeoutMs &&
-            t.max_retry === LIMITS.createOrderMaxRetry
-          : t.timeout_ms >= VOICE_FUNCTION_DEADLINE_MS + RETELL_FUNCTION_TIMEOUT_MARGIN_MS &&
-            t.timeout_ms <= LIMITS.functionTimeoutMs &&
-            t.max_retry === LIMITS.functionMaxRetry,
-      ),
+    flow.tools.every((t) => {
+      if (!isKnownFunction(t.name)) return true;
+      const { deadlineMs, maxMs, retries } = waitingOf(t.name);
+      return (
+        t.timeout_ms >= deadlineMs + RETELL_FUNCTION_TIMEOUT_MARGIN_MS &&
+        t.timeout_ms <= maxMs &&
+        t.max_retry === retries
+      );
+    }),
   guardrails: ({ agent }) =>
     LIMITS.guardrailInputTopics.every((topic) =>
       agent.guardrail_config.input_topics.includes(topic),
@@ -278,12 +323,29 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
     LIMITS.guardrailOutputTopics.every((topic) =>
       agent.guardrail_config.output_topics.includes(topic),
     ),
+  // Die zweite Nummer steht als Variable nur im Durchstell-Knoten, dort immer und nichts anderes. Sie kommt allein vom
+  // Server vor dem Abheben: kein Standardwert, keine Antwort während des Gesprächs, nichts, was das Modell heraushört.
   transfer_number_scope: ({ flow, agent }) => {
-    const outside = {
-      ...flow,
-      nodes: flow.nodes.filter((node) => node.type !== 'transfer_call'),
-    };
-    return ![...stringsOf(outside), ...stringsOf(agent)].some((s) => TRANSFER_NUMBER.test(s));
+    const transfers = flow.nodes.filter((node) => node.type === 'transfer_call');
+    const others = flow.nodes.filter((node) => node.type !== 'transfer_call');
+    const isNumber = (name: string): boolean => name === RETELL_HANDOVER.numberVariable;
+    return (
+      ![...stringsOf({ ...flow, nodes: others }), ...stringsOf(agent)].some((s) =>
+        TRANSFER_NUMBER.test(s),
+      ) &&
+      transfers.every(
+        (node) =>
+          node.transfer_destination?.type === 'predefined' &&
+          node.transfer_destination.number === `{{${RETELL_HANDOVER.numberVariable}}}`,
+      ) &&
+      (flow.default_dynamic_variables[RETELL_HANDOVER.numberVariable] ?? '') === '' &&
+      flow.tools.every(
+        (t) =>
+          !isNumber(t.execution_status_variable ?? '') &&
+          !Object.keys(t.response_variables ?? {}).some(isNumber),
+      ) &&
+      others.every((node) => !stringsOf(node['variables']).some(isNumber))
+    );
   },
   boosted_keywords: ({ flow, agent }) =>
     [
@@ -341,8 +403,9 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
   // Der feste Name der Vorlage, der keinen Restaurantnamen trägt. Verglichen wird mit ihm, nicht mit dem Namen des
   // Restaurants: Ein Restaurant namens „Bestellung“ oder „1“ wäre sonst falsch beanstandet.
   agent_name: ({ agent }) => agent.agent_name === RETELL_AGENT_NAME,
-  // Angebot und Anlegen (ADR 0070); die Reihenfolge der Befunde legt `RETELL_SETUP_RULES` fest.
+  // Angebot und Anlegen (ADR 0070) und die Übergabe (ADR 0074); die Reihenfolge der Befunde legt `RETELL_SETUP_RULES` fest.
   ...ORDER_RULES,
+  ...HANDOVER_RULES,
 };
 
 export function checkRetellSetup(setup: RetellSetup): readonly RetellSetupRule[] {

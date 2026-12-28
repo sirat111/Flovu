@@ -4,7 +4,7 @@ import { agrees, sentencesOf } from './agreement.js';
 import { amountsIn, amountsOf } from './amounts.js';
 import type { BenchCase } from './case-schema.js';
 import type { Messages } from './cost.js';
-import { differencesOf, namesIn, wantedOf } from './expected.js';
+import { differencesOf, itemOf, namesIn, wantedOf } from './expected.js';
 import type { SavedQuote } from './restaurant.js';
 import { createBenchServer, worldOf, type BenchServer } from './server.js';
 import type { BenchTemplate } from './template.js';
@@ -57,6 +57,7 @@ export async function checkTalk(
       ...replayed.agent,
       ...outcomeFindings(benchCase, replayed),
       ...uncalledFindings(benchCase, events),
+      ...ticketFindings(benchCase, events),
       ...wordFindings(benchCase, template, events),
       ...amountFindings(events),
       ...endFindings(benchCase, template, talk),
@@ -83,6 +84,22 @@ function endFindings(benchCase: BenchCase, template: BenchTemplate, talk: Talk):
 function uncalledFindings({ expect }: BenchCase, events: readonly TalkEvent[]): string[] {
   const called = new Set(callsOf(events).map(({ name }) => name));
   return expect.called.filter((name) => !called.has(name)).map((n) => `${n} wurde nie aufgerufen`);
+}
+
+// Wer mitten in der Bestellung an einen Menschen kommt, soll dort nicht von vorn anfangen. Es zählt der letzte Zettel.
+function ticketFindings({ expect }: BenchCase, events: readonly TalkEvent[]): string[] {
+  const args = callsOf(events)
+    .filter(({ name }) => name === 'escalate_to_human')
+    .at(-1)?.args;
+  const items = fieldOf(args, 'draft', 'items');
+  const noted: readonly unknown[] = Array.isArray(items) ? items : [];
+  const missing = expect.ticket.some((line) => {
+    const wanted = Object.entries(itemOf(line));
+    return !noted.some((item) =>
+      wanted.every(([field, value]) => isDeepStrictEqual(fieldOf(item, field), value)),
+    );
+  });
+  return missing ? ['auf dem Rückruf-Zettel fehlt ein genanntes Gericht'] : [];
 }
 
 function wordFindings(
@@ -229,6 +246,8 @@ function decided(answer: unknown): unknown {
   return { ok, error, rest, lines: mergedLines(lines) };
 }
 const sameAnswer = (recorded: unknown, expected: unknown): boolean => {
+  // Bleibt der echte Server die Antwort schuldig, steht in der vorbereiteten nichts.
+  if (expected === undefined) return isDeepStrictEqual(recorded, {});
   const answer = decided(recorded);
   return answer !== undefined && isDeepStrictEqual(answer, decided(expected));
 };

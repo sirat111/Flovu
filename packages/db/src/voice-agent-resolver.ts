@@ -39,11 +39,13 @@ export async function resolveVoiceAgent(
   });
 }
 
-// Ein aktiver Agent und die Version, die fluvo zuletzt beim Anbieter veroeffentlicht und gebucht hat; `null`, solange
-// nie eine veroeffentlicht wurde (auch bei einem von Hand eingetragenen Agenten ohne Abgleich-Stand).
+// Ein aktiver Agent, die Version, die fluvo zuletzt beim Anbieter veroeffentlicht und gebucht hat, und die
+// Vorlagen-Version dieser Fassung (nicht des Entwurfs); beide `null`, solange nie eine veroeffentlicht wurde (auch bei
+// einem von Hand eingetragenen Agenten ohne Abgleich-Stand).
 export interface LiveVoiceAgent {
   readonly agent_id: string;
   readonly published_version: number | null;
+  readonly published_template_version: number | null;
 }
 
 // Die aktiven Agenten je Rolle im Restaurant der Transaktion, gelesen unter `withTenant` (nie im Lookup-Modus). `null`,
@@ -63,8 +65,9 @@ export async function readLiveVoiceAgents(
     provider_agent_id: string;
     role: string;
     published_version: number | null;
+    published_template_version: number | null;
   }>(
-    sql`select a.provider_agent_id, a.role, s.published_version
+    sql`select a.provider_agent_id, a.role, s.published_version, s.published_template_version
           from voice_agents a
           left join voice_agent_syncs s on s.tenant_id = a.tenant_id and s.voice_agent_id = a.id
          where a.tenant_id = current_setting('app.tenant_id')::uuid
@@ -75,6 +78,7 @@ export async function readLiveVoiceAgents(
     byRole.set(row.role, {
       agent_id: row.provider_agent_id,
       published_version: row.published_version,
+      published_template_version: row.published_template_version,
     });
   }
   return { order: byRole.get('order') ?? null, fallback: byRole.get('fallback') ?? null };

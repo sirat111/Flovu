@@ -7,7 +7,7 @@ import {
   tenantCheckPort,
   type CheckCallContext,
 } from '@fluvo/module-voice';
-import { RETELL_END_ORDER_UNCLEAR, type RetellFlow } from '@fluvo/schemas';
+import { RETELL_HANDOVER_TEXTS, type RetellFlow } from '@fluvo/schemas';
 import type { DemoUi, Migrator } from './demo-fixtures.js';
 import {
   fieldOf,
@@ -208,8 +208,15 @@ export async function demoVoiceFlow(
     await migrator.query('rollback');
   }
   ui.check(
-    silent.walk.at().id === 'end_unclear' && silent.walk.lastSaid() === RETELL_END_ORDER_UNCLEAR,
-    'Ende mit dem festen Satz „unklar“: Die KI behauptet weder angelegt noch nicht angelegt',
+    silent.walk.at().id === 'ticket_unclear' &&
+      silent.walk.lastSaid() === RETELL_HANDOVER_TEXTS.unclear,
+    'Der feste Satz „unklar“: Die KI behauptet weder angelegt noch nicht angelegt',
+  );
+  await silent.walk.call(deliverFor(silent.call)('escalate_to_human'), { reason: 'technical' });
+  ui.check(
+    silent.walk.at().type === 'transfer_call' &&
+      silent.walk.lastSaid() === RETELL_HANDOVER_TEXTS.callback,
+    'Danach der Rückruf-Zettel, dann wird durchgestellt',
   );
   ui.check(await nothingOrdered(silent.call), 'Tatsächlich nichts angelegt');
 }

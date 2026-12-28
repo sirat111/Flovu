@@ -23,6 +23,8 @@ export interface World {
   // Die Karten-Prüfung bzw. das Angebot fällt aus.
   readonly menuCheckFails?: boolean;
   readonly quoteFails?: boolean;
+  // Der Rückruf-Zettel kommt nicht zustande.
+  readonly ticketFails?: boolean;
   // Der Preis der ersten Position steigt zwischen Zusammenfassung und Ja einmal um so viele Cent.
   readonly priceRiseCents?: number;
 }
@@ -153,14 +155,16 @@ export function createBenchPort(world: World): BenchPort {
     saveQuote,
     createOrder,
     openCallbackTicket: () =>
-      Promise.resolve({
-        outcome: 'ticket_opened',
-        has_callback_number: world.callerPhone !== null,
-        created: true,
-        number_added: false,
-        resolved: false,
-        dropped_count: 0,
-      } as const),
+      world.ticketFails === true
+        ? Promise.reject(new BenchOutageError('ticket'))
+        : Promise.resolve({
+            outcome: 'ticket_opened',
+            has_callback_number: world.callerPhone !== null,
+            created: true,
+            number_added: false,
+            resolved: false,
+            dropped_count: 0,
+          } as const),
   };
   return { port, quoted: () => live, ordered: () => ordered };
 }
