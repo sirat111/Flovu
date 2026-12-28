@@ -150,8 +150,8 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 - [x] 4 · Prüfen (V5.6, Schritt 2) — acht Prüfer ohne Vorwissen, kein Blocker. Bekannt: Ein gescheiterter Zettel sieht im Prüfstand aus wie ein Zettel ohne Nummer, den Unterschied decken nur Unit-Tests und Prüfliste; fehlt die zweite Nummer, steht das nur im Log (Frage 10)
 - [ ] 5 · Verifizieren (V5.6, Schritt 2) — hier grün: Kurzprüfung, betroffene Tests (351 Dateien ohne, 21 mit Datenbank), Prüfstand im Trockenlauf; offen: volle Kette auf GitHub
 - [ ] 6 · Vorführen (V5.6, Schritt 2) — zusammen mit Schritt 3
-- [x] 2 bis 4 (V5.6, Schritt 3 · Vorführung und Doku) — vier neue Gänge an der Attrappe; `transfer_number` im Log geschwärzt (Test zuerst rot); fünf Prüfer ohne Vorwissen, kein Blocker
-- [ ] 5 · Verifizieren (V5.6, Schritt 3) — hier grün: Kurzprüfung, betroffene Tests (365 Dateien ohne, 21 mit Datenbank), Vorführung; offen: volle Kette auf GitHub
+- [x] 2 bis 4 (V5.6, Schritt 3 · Vorführung und Doku) — vier neue Gänge an der Attrappe; `transfer_number` im Log geschwärzt (Test zuerst rot); sechs Prüfer ohne Vorwissen, kein Blocker
+- [ ] 5 · Verifizieren (V5.6, Schritt 3) — hier grün auf dem Stand von `main`: Kurzprüfung, betroffene Tests (366 Dateien ohne, 21 mit Datenbank), Vorführung; offen: volle Kette auf GitHub
 - [ ] 6 · Vorführen (V5.6) — Sirat sieht `pnpm demo:voice-agent:throwaway`
 
 ## Braucht von Sirat
