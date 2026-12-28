@@ -1,14 +1,14 @@
 # AP-260 · Vertragsformular: keine alten Preise im Augenblick der neuen Preisliste
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Vorschlag Jarvis (gefunden beim Suchen eines Wackeltests)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-24
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.954166 — Risiko: ein Vertrag könnte mit den Preisen der alten Preisliste angelegt werden
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -50,8 +50,8 @@ Ein anderes „Gültig ab“ lädt die Preisliste dieses Tages. Zwischen ihrer A
 - [x] 3 · Bauen — alle 60 Tests des Formulars grün
 - [x] 4 · Prüfen — `code-reviewer` und `react-reviewer`, beide ohne Vorwissen: keine Blocker
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün: 21.871 Tests und 8.538 Datenbank-Tests
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 
-- Entscheidung vor dem Merge (Geld, Stufe „hoch“).
+- Nichts mehr.
