@@ -13,6 +13,7 @@ import type { LiveSetup } from './live-setup';
 import { INITIAL_SIGNALS, liveReducer } from './live-signals';
 import type { SoundState } from './tone-player';
 import { useLiveStream } from './use-live-stream';
+import { useSignOfLife } from './use-sign-of-life';
 import { useSound } from './use-sound';
 import { useWakeLock } from './use-wake-lock';
 
@@ -110,6 +111,7 @@ export function useShellLive(
   const tone = live?.tone;
   const sound = useSound(tone);
   useWakeLock(live?.wakeLock);
+  useSignOfLife(live, { offline, onSessionExpired });
 
   const connected = !offline && !signals.expired;
   const valid = connected && signals.answered && staleSince === null;
