@@ -11,6 +11,8 @@ import {
 import { rememberedStreetOf } from './customer.js';
 import { speakOrderQuoteCheck } from './order-quote.js';
 import { digitByDigit, euro, fitting, partsText, withLead } from './format.js';
+import { SAY_INTAKE_UNREACHABLE, SAY_LARGE_ORDER } from './handover.js';
+import { speakTimeQuestion, spokenMoment } from './requested-time.js';
 
 type SavedQuote = Extract<SavedOrderQuoteCheck, { readonly quote_id: string }>;
 type SavedLine = SavedQuote['lines'][number];
@@ -27,6 +29,19 @@ export function speakSavedQuoteCheck(result: SavedOrderQuoteCheck, now: Date): s
       return 'Das kann ich so nicht aufnehmen. Ich verbinde Sie mit dem Restaurant.';
     case 'day_closed':
       return 'Wir nehmen heute leider keine Bestellungen mehr an. Ich verbinde Sie mit dem Restaurant.';
+    case 'intake_unreachable':
+      return SAY_INTAKE_UNREACHABLE;
+    case 'large_order':
+      return SAY_LARGE_ORDER;
+    case 'preorder_too_far':
+      return 'So weit im Voraus kann ich am Telefon leider nichts aufnehmen. Ich verbinde Sie mit dem Restaurant.';
+    case 'day_missing':
+    case 'time_missing':
+    case 'time_past':
+    case 'time_too_soon':
+    case 'rest_day':
+    case 'closed_at_time':
+      return speakTimeQuestion(result);
     case 'phone_missing':
       return 'Unter welcher Rufnummer erreichen wir Sie, falls wir Sie nicht finden?';
     case 'combo_hint': {
@@ -68,11 +83,11 @@ const ITEMS_NOT_READ = 'notiert, aber nicht einzeln vorgelesen';
 export type PhoneReadBack = 'named' | 'other_named';
 
 // Erst die Posten mit Groesse, Wahl, Extras und „ohne“, dann der Name und bei Lieferung die Adresse, dann der Hinweis des
-// Gastes, dann die Summe des Servers, zuletzt die zugesagte Zeit, wenn es eine gibt. Der Satz rechnet nichts nach. Passt
-// das nicht in ein Stueck, gehen die Posten in Teilen voraus, und die Zusammenfassung nennt nur ihre Zahl. Erst wenn
-// auch lange Teile nicht reichen, nennen sie nur noch Gericht und Groesse; zuletzt bleibt die Zahl der Posten, mit den
-// Kombis. In beiden Faellen sagt die Zusammenfassung, was der Gast nicht gehoert hat. Name, Adresse und Hinweis kommen aus
-// dem abgelegten Entwurf.
+// Gastes, dann die Summe des Servers, zuletzt die zugesagte Zeit bzw. die Wunschzeit, wenn es eine gibt. Der Satz
+// rechnet nichts nach. Passt das nicht in ein Stueck, gehen die Posten in Teilen voraus, und die Zusammenfassung nennt
+// nur ihre Zahl. Erst wenn auch lange Teile nicht reichen, nennen sie nur noch Gericht und Groesse; zuletzt bleibt die
+// Zahl der Posten, mit den Kombis. In beiden Faellen sagt die Zusammenfassung, was der Gast nicht gehoert hat. Name,
+// Adresse, Hinweis und Wunschzeit kommen aus dem abgelegten Entwurf.
 export function speakReadBack(
   quote: SavedQuote,
   draft: SavedQuoteDraft,
@@ -83,7 +98,7 @@ export function speakReadBack(
     ...(phone === undefined ? [] : [phoneText(draft, phone)]),
     ...noteOf(draft),
     totalOf(quote),
-    ...timeOf(quote),
+    ...timeOf(quote, draft),
   ];
   const summaryOf = (...items: readonly string[]): string =>
     `Ich fasse zusammen: ${[...items, ...rest].join(', ')}.`;
@@ -307,9 +322,14 @@ function totalOf(quote: SavedQuote): string {
     : `${total} inklusive ${euro(quote.delivery_fee_cents)} Liefergebühr`;
 }
 
-function timeOf(quote: SavedQuote): string[] {
+function timeOf(quote: SavedQuote, { requested_time }: SavedQuoteDraft): string[] {
+  const isDelivery = quote.order_type === 'delivery';
+  if (requested_time !== undefined) {
+    const way = isDelivery ? 'zur Lieferung' : 'zur Abholung';
+    return [`als Vorbestellung ${way} ${spokenMoment(requested_time)}`];
+  }
+  const what = isDelivery ? 'Lieferung' : 'abholbereit';
   if (quote.promised_minutes === null) return [];
-  const what = quote.order_type === 'delivery' ? 'Lieferung' : 'abholbereit';
   return [`${what} in etwa ${quote.promised_minutes} Minuten`];
 }
 

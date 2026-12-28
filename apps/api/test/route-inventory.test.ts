@@ -324,6 +324,7 @@ const EXPECTED: readonly string[] = [
   'GET /api/orders/outage-snapshot | 401 | Sitzung > outageSnapshotThrottle | std | liest',
   'GET /api/owner-log | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | liest',
   'GET /api/owner-log/orders/:id | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | liest',
+  'GET /api/owner/large-order | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | liest',
   'GET /api/owner/retention | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | liest',
   'GET /api/owner/transfer-phone | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | liest',
   'GET /api/printing/status | 401 | Sitzung > orderReadThrottle | std | liest',
@@ -429,6 +430,7 @@ const EXPECTED: readonly string[] = [
   'POST /api/voice/retell/functions | frei | voiceIpThrottle | 1048576 | -',
   'PUT /api/ai-intake | 401 | Sitzung > Inhaber > aiIntakeThrottle | std | -',
   'PUT /api/operator/customers/:tenantId/billing-details | 401 | - | 16384 | -',
+  'PUT /api/owner/large-order | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | -',
   'PUT /api/owner/retention | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | -',
   'PUT /api/owner/transfer-phone | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | -',
 ];

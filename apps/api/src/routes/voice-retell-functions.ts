@@ -11,6 +11,7 @@ import {
 import type { OrderCheckAnswer, OrderCheckReport, VoiceFunctionCall } from '@fluvo/schemas';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { KeyedThrottle } from '../throttle.js';
+import { noteIntakePause } from './voice-intake-pause.js';
 import {
   DEADLINE,
   noteUnknownAgent,
@@ -495,6 +496,7 @@ export async function receiveFunctionCall(
     void settled
       .then((late) => {
         if (late.kind === 'failed') noteFailure(inputs, request, callId, late.error, true);
+        else noteSilentTablet(inputs, request, progress.tenantId, late.answer, now);
       })
       .catch((error: unknown) => {
         request.log.error(
@@ -520,11 +522,26 @@ export async function receiveFunctionCall(
     if (pending === undefined) throw new Error('voice: 503 ohne wiederholte Funktion');
     return pending;
   }
+  noteSilentTablet(inputs, request, progress.tenantId, first.answer, now);
   if (retried === 'escalate_to_human') {
     failedEscalationsOf(work, callId).forget(FAILED_ESCALATION);
   }
   await reply.code(200).send(first.answer);
   return reply;
+}
+
+// Lehnte die Funktion ab, weil kein Annahme-Tablet erreichbar ist, kommt die Pause ins Protokoll, auch wenn die Antwort
+// erst nach der Frist fertig wurde. Laeuft neben der Antwort her und haelt sie nie auf.
+function noteSilentTablet(
+  inputs: VoiceInputs,
+  request: FastifyRequest,
+  tenantId: string | undefined,
+  answer: OrderCheckAnswer | RetryLater,
+  now: Date,
+): void {
+  if (tenantId === undefined || 'retry' in answer || !answer.ok) return;
+  if (answer.result.outcome !== 'intake_unreachable') return;
+  void noteIntakePause(inputs, request, tenantId, 'function_call', now);
 }
 
 // Signiert, aber unlesbar: gedrosselte Warnzeile mit eigenem Tor, nicht dem der Ereignisse.

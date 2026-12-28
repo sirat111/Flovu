@@ -475,9 +475,10 @@ describe('a wish about preparation or handover', () => {
 });
 
 // Fehlte der Weg zu einem Ergebnis, ginge das Gespräch dort an einen Menschen über, obwohl der Server nur eine Frage
-// hatte. `Record` über die Schritte des Schemas: Ein neuer Schritt braucht hier einen Weg.
+// hatte. `Record` über die Schritte des Schemas: Ein neuer Schritt braucht hier einen Weg. Nach der Wunschzeit
+// (`ask_time`) fragt der Server nur, wenn die KI eine nennt; dafür hat die Vorlage noch keine Argumente.
 describe('the way on after the quote', () => {
-  const WAY: Readonly<Record<SavedOrderQuoteCheck['next_step'], string>> = {
+  const WAY: Readonly<Record<Exclude<SavedOrderQuoteCheck['next_step'], 'ask_time'>, string>> = {
     proceed: NODE.summary,
     offer_combo: NODE.comboHint,
     ask_name: NODE.quoteAsk,

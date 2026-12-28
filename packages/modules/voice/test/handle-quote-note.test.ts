@@ -123,10 +123,3 @@ describe('a wish of the guest as a note', () => {
     expect(QuoteOrderArgsSchema.safeParse(perDish).success).toBe(false);
   });
 });
-
-describe('a desired time', () => {
-  it('is no argument of the quote', async () => {
-    const { answer } = await quote({ ...PICKUP, requested_time: '19:00' });
-    expect(answer).toMatchObject({ ok: false, error: 'invalid_arguments' });
-  });
-});

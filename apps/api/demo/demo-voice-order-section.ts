@@ -11,14 +11,15 @@ import {
   closeQuietly,
   connectOrFail,
   newMigratorClient,
+  type OrderableItem,
   runAsTenant,
   seedAlwaysOpen,
   seedDeliveryZone,
   seedDeliveryZonePostalCode,
+  seedIntakeTablet,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
-  type OrderableItem,
 } from '@fluvo/db/testing';
 import type {
   CreateOrderFromQuoteResult,
@@ -115,6 +116,7 @@ export async function demoVoiceOrder(migrator: Migrator, ui: DemoUi): Promise<vo
   });
   await seedDeliveryZonePostalCode(migrator, tenant.id, zone, POSTAL);
   await seedAlwaysOpen(migrator, tenant.id);
+  await seedIntakeTablet(migrator, tenant.id);
   const cookie = await seedAnnahmeCookie(migrator, tenant.id, now);
 
   // Zwei Pizzen als Lieferung, wie die Telefon-KI sie nach dem Ja anlegt.

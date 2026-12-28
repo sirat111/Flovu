@@ -11,12 +11,14 @@ import { listTenantsWithDueVoiceSync, withTenant } from '@fluvo/db';
 import {
   runAsTenant,
   seedCategory,
+  seedIntakeTablet,
   seedItem,
   seedMenu,
   seedOpeningHours,
   seedTenant,
   seedVariant,
   seedVoiceAgent,
+  setLastSeenAt,
 } from '@fluvo/db/testing';
 import {
   buildFallbackSetup,
@@ -43,7 +45,7 @@ import { z } from 'zod';
 import { buildApp } from '../src/app.js';
 import { parseServerEnv } from '../src/server-env.js';
 import { voiceInputsOf } from '../src/voice-env.js';
-import { voiceInboundPorts } from '../src/voice-inbound-ports.js';
+import { recordPauseOf } from '../src/routes/voice-intake-pause.js';
 import {
   clockAt,
   postRetellSigned,
@@ -56,8 +58,8 @@ import {
 // Abheben ist ein selbst signierter Aufruf an den Eingang von flovu, die Antwort kommt aus dem echten Code. Der Server
 // wählt in fester Reihenfolge zwischen Bestell-Agent, Notfall-Agent, Ablehnen und leer; die Rufnummer des Anrufers geht
 // nie in Antwort, Datenbank oder Log. Der Eingang ist wie beim Start verdrahtet
-// (`voiceInputsOf`): KI-Schalter und zweite Nummer kommen aus dem echten Befehl und der Datenbank, die Öffnungszeit aus
-// der echten Uhr. Alles erfunden; Nummern aus `+49 30 23125 0xx`, der Server unter `.invalid`.
+// (`voiceInputsOf`): KI-Schalter und zweite Nummer kommen aus dem echten Befehl und der Datenbank, die Öffnungszeit und
+// das Lebenszeichen des Annahme-Tablets aus der Datenbank. Alles erfunden; Nummern aus `+49 30 23125 0xx`, der Server unter `.invalid`.
 
 const SERVER = 'https://flovu-demo.invalid';
 const INBOUND_URL = '/api/voice/retell/call-inbound';
@@ -106,15 +108,13 @@ function holdUntilAborted(_ms: number, signal: AbortSignal): Promise<void> {
 interface Collected {
   readonly logs: string[];
   readonly reports: unknown[];
+  // Die Protokolleinträge zur Pause schreibt der Server neben der Antwort her; die Vorführung wartet auf sie.
+  readonly pauses: Promise<unknown>[];
 }
 
-// Baut den Server wie beim Start (`voiceInputsOf`): Die KI-Frage und die zweite Nummer liest der echte Eingang aus der
-// Datenbank. Von Hand gestellt bleibt nur, ob das Annahme-Tablet gerade erreichbar ist (`isIntakeDeviceReachable`).
-function buildDemoApp(
-  at: Date,
-  deviceReachable: () => boolean,
-  collected: Collected,
-): FastifyInstance {
+// Baut den Server wie beim Start (`voiceInputsOf`): KI-Schalter, zweite Nummer, Öffnungszeit und Lebenszeichen des
+// Annahme-Tablets liest der echte Eingang aus der Datenbank.
+function buildDemoApp(at: Date, collected: Collected): FastifyInstance {
   const base = voiceInputsOf(
     { retellApiKeys: [KEY], retellSourceIps: ['127.0.0.1'] },
     parseServerEnv({}),
@@ -123,9 +123,10 @@ function buildDemoApp(
     deps: clockAt(at),
     voice: {
       ...base,
-      inbound: {
-        ...voiceInboundPorts,
-        isIntakeDeviceReachable: () => Promise.resolve(deviceReachable()),
+      recordPause: (...args) => {
+        const pause = recordPauseOf(...args);
+        collected.pauses.push(pause);
+        return pause;
       },
       sleep: holdUntilAborted,
     },
@@ -253,6 +254,18 @@ async function orderCountOf(migrator: Migrator, tenantId: string): Promise<numbe
   });
 }
 
+// Wie oft im Ereignisprotokoll steht, dass die KI wegen eines stillen Tablets pausierte.
+async function pauseCountOf(migrator: Migrator, tenantId: string): Promise<number> {
+  return runAsTenant(migrator, tenantId, async () => {
+    const res = await migrator.query<{ n: number }>(
+      `select count(*)::int as n from order_events
+        where tenant_id = $1 and type = 'voice_intake.device_unreachable'`,
+      [tenantId],
+    );
+    return res.rows[0]?.n ?? -1;
+  });
+}
+
 // Zählwerk der Vorführung: jeder Punkt „erwartet → bekommen ✓/✗“, ohne bei der ersten Abweichung abzubrechen.
 interface Tally {
   readonly note: (label: string, expected: string, got: string) => void;
@@ -293,8 +306,9 @@ async function newRestaurant(
   migrator: Migrator,
   name: string,
   orderTemplate: number,
-): Promise<{ tenantId: string; agents: Agents }> {
+): Promise<{ tenantId: string; agents: Agents; tablet: string }> {
   const tenantId = (await seedTenant(migrator, { name })).id;
+  const tablet = await seedIntakeTablet(migrator, tenantId, T0);
   for (let weekday = 0; weekday <= 6; weekday += 1) {
     await seedOpeningHours(migrator, tenantId, { weekday, openTime: '10:00', closeTime: '22:00' });
   }
@@ -310,7 +324,7 @@ async function newRestaurant(
       publishedVersion: FALLBACK_VERSION,
     })
   ).providerAgentId;
-  return { tenantId, agents: { order, fallback } };
+  return { tenantId, agents: { order, fallback }, tablet };
 }
 
 // Ein Restaurant mit Karte, dessen zweite Nummer ohne Ereignis gesetzt ist — damit in Schritt 9 erst die Änderung durch
@@ -383,15 +397,13 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
     'Noch bevor eine Telefon-KI abhebt, fragt Retell flovu: „Wer nimmt diesen Anruf?“ flovu entscheidet in fester Reihenfolge — gesperrt, KI aus, geschlossen, Tablet nicht erreichbar, zu viele Anrufe gleichzeitig; sonst der Bestell-Agent. Bei KI aus, geschlossen oder stummem Tablet stellt der Notfall-Agent an die zweite Nummer durch. flovu nennt dabei immer die veröffentlichte Fassung. Vom Anrufer geht nichts weiter, auch nicht, ob er eine Nummer übermittelt.',
   );
   ui.print(
-    '\n   Hinweis: KI-Schalter und zweite Nummer kommen aus dem echten Befehl und der Datenbank, die Öffnungszeit aus der echten Uhr; von Hand gestellt ist nur, ob das Annahme-Tablet gerade erreichbar ist.',
+    '\n   Hinweis: KI-Schalter, zweite Nummer, Öffnungszeit und das letzte Lebenszeichen des Annahme-Tablets liest flovu aus der Datenbank; von Hand gestellt ist nur, wann sich das Tablet zuletzt gemeldet hat.',
   );
 
   const tally = makeTally(ui);
-  const collected: Collected = { logs: [], reports: [] };
+  const collected: Collected = { logs: [], reports: [], pauses: [] };
   // Was der Notfall-Takt in Schritt 9 meldet, wird für die Schlussprüfung mitgesammelt.
   const timerSummaries: TimerPassSummary[] = [];
-  // Von Hand gestellt: ob das Annahme-Tablet gerade erreichbar ist. Jede App liest den Wert bei jedem Anruf frisch.
-  let deviceReachable = true;
 
   const nameA = 'Test-Pizzeria Abheben A (erfunden)';
   // Bei A ist die heutige Vorlage live, bei B noch die letzte, die nicht selbst durchstellt.
@@ -442,7 +454,7 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
   );
 
   // Eine App bei 11:00 (geöffnet) für die Schritte 2, 4, 6, 7, 8.
-  const openApp = buildDemoApp(T0, () => deviceReachable, collected);
+  const openApp = buildDemoApp(T0, collected);
   const ts = T0.getTime();
   try {
     // 2) KI an, geöffnet, Tablet erreichbar → Bestell-Agent, in der veröffentlichten Version; Rufnummer bekannt/nicht.
@@ -487,22 +499,26 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
     tally.note('Genannte Fassung', String(FALLBACK_VERSION), acceptedVersionOf(r3a));
     await switchAi(a.tenantId, true);
 
-    deviceReachable = false;
-    const r3c = await signedPost(
-      openApp,
-      INBOUND_URL,
-      inboundBody(nextCall(), a.agents.order, BEKANNT),
-      ts,
-    );
-    tally.note(
-      'Tablet nicht erreichbar → Notfall-Agent',
-      'Notfall-Agent',
-      routeLabel(r3c, a.agents),
-    );
-    deviceReachable = true;
+    // Das Tablet: 1:59 Minuten still, 2:00 Minuten still (zwei Anrufe), wieder da.
+    const tabletSeen = (secondsAgo: number): Promise<void> =>
+      setLastSeenAt(migrator, a.tenantId, a.tablet, new Date(ts - secondsAgo * 1000));
+    const ring = async (): Promise<string> => {
+      const body = inboundBody(nextCall(), a.agents.order, BEKANNT);
+      const label = routeLabel(await signedPost(openApp, INBOUND_URL, body, ts), a.agents);
+      await Promise.all(collected.pauses);
+      return label;
+    };
+    await tabletSeen(119);
+    tally.note('Tablet 1:59 Minuten still → Bestell-Agent', 'Bestell-Agent', await ring());
+    await tabletSeen(120);
+    tally.note('Tablet 2:00 Minuten still → Notfall-Agent', 'Notfall-Agent', await ring());
+    tally.note('Zweiter Anruf in derselben Stille', 'Notfall-Agent', await ring());
+    tally.note('Eintrag im Protokoll', '1', String(await pauseCountOf(migrator, a.tenantId)));
+    await tabletSeen(0);
+    tally.note('Tablet meldet sich wieder → Bestell-Agent', 'Bestell-Agent', await ring());
 
     // Geschlossen braucht eine eigene App mit einer Uhr nach Feierabend.
-    const closedApp = buildDemoApp(AFTER_CLOSING, () => deviceReachable, collected);
+    const closedApp = buildDemoApp(AFTER_CLOSING, collected);
     try {
       const r3b = await signedPost(
         closedApp,
@@ -538,7 +554,7 @@ export async function demoVoiceInbound(migrator: Migrator, ui: DemoUi): Promise<
 
     // 5) Fünf gleichzeitige Anrufe → Bestell-Agent, der sechste → Notfall; endet einer, geht der nächste wieder durch.
     ui.print('\n   5. Fünf gleichzeitige Anrufe → Bestell-Agent, der sechste → Notfall-Agent.');
-    const floodApp = buildDemoApp(T0, () => deviceReachable, collected);
+    const floodApp = buildDemoApp(T0, collected);
     try {
       const fiveIds = Array.from({ length: 5 }, () => nextCall());
       const five = await Promise.all(

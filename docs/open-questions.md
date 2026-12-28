@@ -40,7 +40,7 @@ Unklar bleibt die **fiskalische** Seite des Storno.
 **Wer:** Sirat (Rechte — erledigt) + **eigene** Steuerberaterin (fiskalisch; siehe Q2).
 
 ### Q4 · Eskalation, wenn niemand abnimmt
-**Stand:** Sechs Eskalationsgründe entschieden (ADR 0007, K1). Weg (Studio E6, E14): erst Rückruf-Zettel (AP-221), dann Durchstellen an die **zweite Nummer, die jedes Restaurant hat** (Pflicht beim Einrichten, Sirat 2026-12-17). Allergen-Fragen: KI bietet an zu verbinden (AP-230).
+**Stand:** Sechs Eskalationsgründe entschieden (ADR 0007, K1). Weg (Studio E6, E14; gebaut mit Vorlage 13, noch nicht live): erst Rückruf-Zettel (AP-221), dann Durchstellen an die **zweite Nummer, die jedes Restaurant hat** (Pflicht beim Einrichten, Sirat 2026-12-17). Allergen-Fragen: KI bietet an zu verbinden (AP-230).
 **Offen:** Schleifen-Test D4; sieht der Inhaber, dass eine neue Nummer im Notfall-Agenten noch nicht live ist (AP-239)?
 **Wer:** Sirat, mit dem Piloten.
 
@@ -84,7 +84,7 @@ Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an de
   - Akteur von Ausnahmen (`minimum_order_waived`, Gesamtpreis von Hand) im GoBD-Trail, und eine Auswertung „Ausnahmen je Person“ für den Inhaber?
   - Namen im Tagesabschluss und Inhaber-Protokoll ([ADR 0052](decisions/0052-namen-im-tagesabschluss.md)): Der Inhaber sieht Storno/`ended_unpaid` je Beschäftigtem und wer welche Pflege-Änderung vornahm (Anzeigename live, nie gespeichert oder geloggt). Gehört das in die Datenschutzinformation fürs Personal?
   - Bestellungen im Inhaber-Protokoll (ADR 0052, Nachtrag 2026-11-10): (a) namentliche Zuordnung von Storno, Änderung, „ohne Übergabe beendet“ und Gesamtpreis von Hand ohne Zeitgrenze? (b) Darf der Inhaber dort ältere Bestellungen bis zum Ablauf der Löschfrist (vorerst 12 Monate, A2) samt Rufnummer, Name, Adresse, Notizen (evtl. Allergieangaben, Art. 9) und Gesamtpreis von Hand einsehen, während die Annahme praktisch nur Tagesbestellungen sieht? (c) Darf bei allen übrigen Schritten die Rolle stehen, wenn sie im kleinen Betrieb die Person erkennbar macht, oder nur die Art? (d) Wie lange darf der Name ausgeschiedener Beschäftigter erscheinen?
-  - Darf die volle Mitarbeiter-ID in einem 10-Jahre-Protokoll stehen?
+  - Darf die volle Mitarbeiter-ID in einem 10-Jahre-Protokoll stehen? Und der Zeitpunkt, zu dem das Annahme-Tablet still wurde (`voice_intake.device_unreachable`, [ADR 0045](decisions/0045-verbindungs-und-stoerungserkennung-tablet-app.md))?
 - **Auskunft:** Sie zeigt zwei Zeitpunkte am Kundeneintrag nicht: Einwilligung (`consent_logged_at`) und letzte Übernahme (`last_taken_over_at`). Reicht das für Art. 15?
 - **Druckaufträge** (`print_jobs`, nur Kennungen): Frist?
 - Der Nachtrag einer Adresse schreibt nur ein Ereignis ohne Werte; die alte halbe Angabe ist danach weg. Reicht das als Nachweis?
@@ -478,7 +478,7 @@ Skill `karte-erfassen`: Öffentliche Karten künftiger Kunden gehen an den KI-An
 **Wer:** Anwalt.
 
 ### Q121 · Zweite Nummer zum Durchstellen
-Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`, Sicherungen und fest im Notfall-Agenten bei Retell (USA). Offen: Rolle von flovu, Frist nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-230, AP-239.
+Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`, Sicherungen und fest im Notfall-Agenten bei Retell (USA); je Anruf geht sie als Variable an Retell, sobald Vorlage 13 veröffentlicht ist (noch nirgends). Offen: Rolle von flovu, Frist nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-230, AP-239.
 **Wer:** Anwalt.
 
 ### Q125 · Dienstleister der Telefon-KI und kurze Rohaufnahme bei Retell

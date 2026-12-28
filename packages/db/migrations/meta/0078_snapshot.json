@@ -1,5 +1,5 @@
 {
-  "id": "f81280b0-4e91-43e0-aa94-f283c5ecb06f",
+  "id": "818cd2a1-f0a8-4863-940f-7681c24272dc",
   "prevId": "c5b9c3c3-36e6-4d39-b6b0-f4ced1b1f472",
   "version": "7",
   "dialect": "postgresql",
@@ -271,13 +271,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "closing_no": {
-          "name": "closing_no",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
         "closed_by": {
           "name": "closed_by",
           "type": "uuid",
@@ -310,13 +303,12 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "business_day_closings_tenant_date_no_uq": {
-          "name": "business_day_closings_tenant_date_no_uq",
+        "business_day_closings_tenant_business_date_uq": {
+          "name": "business_day_closings_tenant_business_date_uq",
           "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
-            "business_date",
-            "closing_no"
+            "business_date"
           ]
         },
         "business_day_closings_tenant_id_id_uq": {
@@ -330,100 +322,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.business_day_reopenings": {
-      "name": "business_day_reopenings",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "closing_id": {
-          "name": "closing_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason_code": {
-          "name": "reason_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reopened_by": {
-          "name": "reopened_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reopened_at": {
-          "name": "reopened_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "business_day_reopenings_tenant_id_tenants_id_fk": {
-          "name": "business_day_reopenings_tenant_id_tenants_id_fk",
-          "tableFrom": "business_day_reopenings",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "business_day_reopenings_closing_fk": {
-          "name": "business_day_reopenings_closing_fk",
-          "tableFrom": "business_day_reopenings",
-          "tableTo": "business_day_closings",
-          "columnsFrom": [
-            "tenant_id",
-            "closing_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "business_day_reopenings_tenant_closing_uq": {
-          "name": "business_day_reopenings_tenant_closing_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "closing_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "business_day_reopenings_reason_code_ck": {
-          "name": "business_day_reopenings_reason_code_ck",
-          "value": "reason_code ~ '^[a-z][a-z_]{0,39}$'"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.callback_tickets": {
@@ -7754,6 +7652,20 @@
           "notNull": true,
           "default": 24
         },
+        "large_order_threshold_items": {
+          "name": "large_order_threshold_items",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 30
+        },
+        "large_order_lead_hours": {
+          "name": "large_order_lead_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 24
+        },
         "is_test": {
           "name": "is_test",
           "type": "boolean",
@@ -7819,6 +7731,14 @@
         "tenants_order_customer_data_retention_ck": {
           "name": "tenants_order_customer_data_retention_ck",
           "value": "order_customer_data_retention_months between 1 and 24"
+        },
+        "tenants_large_order_threshold_ck": {
+          "name": "tenants_large_order_threshold_ck",
+          "value": "large_order_threshold_items between 1 and 200"
+        },
+        "tenants_large_order_lead_ck": {
+          "name": "tenants_large_order_lead_ck",
+          "value": "large_order_lead_hours between 1 and 168"
         }
       },
       "isRLSEnabled": false

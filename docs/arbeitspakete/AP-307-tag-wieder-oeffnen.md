@@ -89,7 +89,7 @@ Zwei Pull Requests, beide als Entwurf. Der erste enthält eine Migration (Umbau 
 3. **PR 2, Oberfläche.** Tests zuerst rot. Dann: Knopf und Rückfrage auf der Seite Tagesabschluss, berichtigte Texte, Hinweis „noch bis … geöffnet“ vor dem Abschließen, `pnpm demo` Abschnitt 14 erweitert.
 4. `/review`, `/verify` (volle Kette auf GitHub), Vorführung, `/handoff`.
 
-**Überschneidung:** AP-221 und AP-230 ändern keine Datei des Tagesabschlusses, aber dieselben Sammellisten (Ereignisarten, Rechte-Tabelle, Exporte). Beide tragen die Migration 0078, weil Nummern lückenlos sein müssen: Wer als Zweites gemergt wird, erzeugt seine neu und führt die Listen zusammen.
+**Überschneidung:** AP-221 und AP-230 ändern keine Datei des Tagesabschlusses, aber dieselben Sammellisten (Ereignisarten, Rechte-Tabelle, Exporte). Der Umbau von AP-230 ging als Migration 0078 zuerst in `main`; dieser trägt deshalb 0079.
 
 ## Arbeitszyklus
 

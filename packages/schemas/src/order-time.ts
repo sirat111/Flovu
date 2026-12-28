@@ -40,6 +40,20 @@ export function refineOneTime(
   }
 }
 
+// Dasselbe an dem, was einem Gast nach dem Anlegen vorgelesen wird: Minuten oder Wunschzeit, nie beides. Paketintern.
+export function refineOnePromise(
+  terms: { readonly quoted_minutes: number | null; readonly requested_time?: unknown },
+  ctx: z.core.$RefinementCtx,
+): void {
+  if (terms.quoted_minutes !== null && terms.requested_time !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['requested_time'],
+      message: 'promised minutes and a requested time exclude each other',
+    });
+  }
+}
+
 // --- Umstellen ---------------------------------------------------------------------------------------
 
 // Zeit einer offenen Bestellung umstellen: ein Merkmal, keine Fassung und kein Betrag, daher ein eigener Befehl
