@@ -70,8 +70,13 @@ familiengeführte Liefer-Restaurants im DACH-Raum. Claim: *„Reibungslos — vo
 
     > **Gebauter Stand:** Die Annahme arbeitet bei Internetausfall auf Papier ([ADR 0013](decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md)); die Offline-Warteschlange ist geplant, nicht gebaut ([ADR 0072](decisions/0072-offline-warteschlange-geplant-nicht-gebaut.md)). Ein Bon ohne Internet ist offen (Q8), ein Küchendisplay gibt es noch nicht.
 
-19. **Website:** ein Template, gefüllt aus Tenant-Konfiguration + Speisekarte. Bestehende Websites werden
-    ersetzt, nicht angebunden. Barrierefrei nach WCAG 2.1 AA.
+19. **Website:** Eine **gemeinsame Bestellstrecke** für alle Restaurants (Auswahl mit Größen und Extras,
+    Warenkorb, Adresse, Checkout, Allergen-Anzeige, Rechtstexte), gefüllt aus Tenant-Konfiguration und
+    Speisekarte. Der **Auftritt** je Restaurant (Startseite, Bildwelt, Schrift, Farben, Texte,
+    Zusatzseiten) ist eigener Code und frei gestaltet; **was flovu weiß** (Karte, Preise, Öffnungszeiten,
+    Adresse, Liefergebiet), kommt immer aus flovu — keine zweite Kopie (Regel 9). Ein Vertrags-Test prüft
+    je Auftritt die Pflichtteile. Bestehende Websites werden ersetzt, nicht angebunden. Barrierefrei nach
+    WCAG 2.1 AA. ([ADR 0077](decisions/0077-website-eine-bestellstrecke-auftritt-je-restaurant.md))
 20. **Lieferando wird nicht ersetzt**, flovu läuft daneben.
 21. **Preismodell modular: Monats-Abo je Modul plus Provision** laut Preismodell auf den Warenwert der KI-Bestellungen (ohne Liefergebühr). KI wird nie abgeschaltet. (Geändert von Sirat am 2026-12-01, vorher Minutenkontingent + Overage.)
     → **Sekunden und gebührenpflichtige Nachrichten werden gemessen** — als Kosten und als Grundlage für eine spätere andere Rechenregel; Abrechnung ist ein eigenes Teilsystem.

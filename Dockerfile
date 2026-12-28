@@ -38,6 +38,10 @@ COPY apps/api/package.json apps/api/
 COPY apps/backup/package.json apps/backup/
 COPY apps/web-staff/package.json apps/web-staff/
 COPY apps/web-operator/package.json apps/web-operator/
+# Die Website (ADR 0078) kommt in kein Image: Ob sie ein eigenes Ziel bekommt oder im Server mitläuft, ist offen
+# (Punkt 1). Ihr Manifest steht hier, damit die Installation zur Lock-Datei passt; die Stufe deps lädt damit auch ihre
+# Pakete, von denen nur die gebauten Apps weiterkommen. Die Ziele löschen den Ordner wieder.
+COPY apps/site/package.json apps/site/
 COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
 COPY packages/schemas/package.json packages/schemas/
@@ -115,9 +119,9 @@ COPY apps/api/ops/local-database.ts \
 # der Migrationen bleibt: Der Server vergleicht damit beim Start den Stand der Datenbank (ADR 0064).
 # Alles gehört root und ist für andere nur lesbar: Der Prozess kann sein eigenes Programm nicht ändern.
 # Testordner fremder Pakete lädt der Server nie; sie bringen Archive und Testdaten mit.
-# Der Sicherungs-Container hat sein eigenes Ziel; sein Manifest braucht der Server nicht.
+# Der Sicherungs-Container hat sein eigenes Ziel; sein Manifest braucht der Server nicht, ebenso wenig das der Website.
 RUN --network=none mv packages/db/migrations/meta/_journal.json /tmp/_journal.json \
-    && rm -rf packages/db/migrations packages/db/drizzle.config.ts tools apps/backup \
+    && rm -rf packages/db/migrations packages/db/drizzle.config.ts tools apps/backup apps/site \
     && mkdir -p packages/db/migrations/meta \
     && mv /tmp/_journal.json packages/db/migrations/meta/_journal.json \
     && find /app/node_modules/.pnpm -type d \
@@ -135,7 +139,7 @@ COPY apps/api/demo/enable-ts.mjs apps/api/demo/ts-extension-resolver.mjs apps/ap
 COPY --from=web-build /app/apps/web-staff/dist apps/web-staff/dist
 # Die Einstellung von drizzle-kit braucht der Umbau-Läufer nicht. Rechte wie im Ziel app normalisiert, damit
 # ein Bau unter Windows und Linux dasselbe ergibt; ausführbar ist nichts unter /app.
-RUN --network=none rm -rf tools apps/backup packages/db/drizzle.config.ts \
+RUN --network=none rm -rf tools apps/backup apps/site packages/db/drizzle.config.ts \
     && find /app/node_modules/.pnpm -type d \
         \( -name test -o -name tests -o -name __tests__ -o -name __fixtures__ -o -name fixtures \) \
         -prune -exec rm -rf {} + \
@@ -150,7 +154,7 @@ RUN --mount=type=cache,id=fluvo-pnpm-store,target=/pnpm/store \
 FROM backup-deps AS backup-files
 COPY apps/backup/src apps/backup/src
 # Nur das Sicherungsprogramm: keine Manifeste der übrigen Pakete, keine Testordner fremder Pakete.
-RUN --network=none rm -rf packages tools apps/api apps/web-staff apps/web-operator \
+RUN --network=none rm -rf packages tools apps/api apps/web-staff apps/web-operator apps/site \
     && find /app/node_modules/.pnpm -type d \
         \( -name test -o -name tests -o -name __tests__ -o -name __fixtures__ -o -name fixtures \) \
         -prune -exec rm -rf {} + \

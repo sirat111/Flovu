@@ -43,6 +43,8 @@ export function nextAmendSumSaid(
     case 'expired':
     // Ohne Verbindung spricht die Hülle.
     case 'offline':
+    // Gesperrt: Den Stand sagt der Hinweis am Zettel.
+    case 'held':
       return last;
     case 'failed':
       return say(`${previewFailedText(preview.failure)}.`, true);

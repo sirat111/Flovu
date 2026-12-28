@@ -1,14 +1,14 @@
 # AP-255 · Schutz-Hooks greifen auch in Arbeitsordnern
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-23 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-23 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Auftrag Sirat (Audit Dezember, Etappe 2)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.95497 — Risiko: Die Sperren gegen Geheimnisse, Personendaten im Log und falsche Importe wirkten dort nicht, wo gearbeitet wird
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-23 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-23 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -37,11 +37,11 @@
 - [x] 3 · Bauen — 754 Hook-Tests grün, auch unter Linux; Gegenprobe mit 1.600 echten Befehlen ohne Absturz und ohne neue Fehlalarme
 - [x] 4 · Prüfen — Prüfer ohne Vorwissen, kein Blocker; seine Lücke (`eval`) behoben
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün; verbotener Import im Arbeitsordner vorher erlaubt, jetzt gesperrt
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 
-- Pull Request ansehen und mergen (Prüfregeln, Stufe „hoch“), danach den Hauptordner auf `main` bringen
+- Nichts mehr.
 
 ## Ergebnis
 
