@@ -1,14 +1,14 @@
 # AP-270 · Browser-Tests messen Farben nicht mitten in der Überblendung
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Vorschlag Jarvis (ein Browser-Test fiel in der CI einmal durch)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — nur Tests; von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.954144 — Notwendigkeit: zufälliges Rot im Browser-Lauf kostet je Treffer eine halbe Stunde
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -28,7 +28,7 @@ Knöpfe blenden ihre Fläche 140 ms lang über, die Schrift springt sofort um. T
 
 - [x] Farbe des Knopfs direkt nach dem Umschalten auf Dunkel, je 30 Versuche: vorher 30-mal falsch, mit der Einstellung keinmal.
 - [x] Die Einstellung steht an einer Stelle und gilt für alle Browser-Tests (`playwright.config.ts`).
-- [ ] Voller Browser-Lauf in der CI grün.
+- [x] Voller Browser-Lauf in der CI grün — [Flovu#399](https://github.com/sirat111/Flovu/pull/399).
 - [x] `pnpm check` grün.
 
 ## Team
@@ -49,8 +49,8 @@ Knöpfe blenden ihre Fläche 140 ms lang über, die Schrift springt sofort um. T
 - [x] 3 · Bauen — mit der Einstellung 0 von 30
 - [x] 4 · Prüfen — `code-reviewer` ohne Vorwissen: keine Blocker; kein Test prüft die Überblendung selbst. Selbst geöffnete Browser-Fenster übernehmen die Einstellung ebenfalls (im Code von Playwright nachgesehen)
 - [x] 5 · Verifizieren — 67 Browser-Tests aus vier betroffenen Dateien grün; `pnpm check:throwaway` grün: 22.413 Tests und 8.552 Datenbank-Tests
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 
-- Nichts.
+- Nichts mehr.

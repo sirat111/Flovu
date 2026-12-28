@@ -1,14 +1,14 @@
 # AP-257 · Alte App versteht den neuen Server: unbekannte Felder überlesen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Auftrag Sirat (Audit Dezember, Welle 1)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm des Audits)
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.954145 — Risiko: nach einer Auslieferung mit neuem Feld öffnen Liste und Bestellblatt auf dem Tablet nicht, bis die App sich erneuert (ADR 0018)
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -31,7 +31,7 @@ Nach einer Auslieferung läuft auf dem Tablet noch einige Minuten die alte App, 
 - [x] Bei mehreren Formen passt nicht die falsche: je Lese-Stelle mit mehreren Schemas und für Varianten eigens getestet — geprüft
 - [x] Jede Lese-Stelle beider Oberflächen läuft über die gemeinsame Funktion; ein Test wird rot, wenn eine neue Stelle daran vorbei liest — geprüft
 - [x] Der Server ist unverändert: kein Schema und keine Route geändert; seine Tests zu Fremdfeldern in Eingaben laufen in der Prüfkette mit — geprüft mit `pnpm check:throwaway`
-- [ ] Sirat hat entschieden (Stufe „hoch“: Entscheidung vor dem Merge)
+- [x] Sirat hat entschieden (Stufe „hoch“: Entscheidung vor dem Merge) — mit seinem Ja zum Merge am 2026-12-24
 
 ## Team
 
@@ -54,11 +54,11 @@ Nach einer Auslieferung läuft auf dem Tablet noch einige Minuten die alte App, 
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `type-design-analyzer` (ohne Vorwissen, nacheinander), Blocker: keine; Variantenwahl nach einem Hinweis verschärft
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (960 Testdateien ohne Datenbank, 678 mit Datenbank); Browser-Test einzeln grün; voller Ende-zu-Ende-Lauf nur in der CI
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 
-- Entscheidung vor dem Merge (angefragt 2026-12-24): Die Oberfläche verwirft ein fremdes Feld, statt die Antwort abzulehnen. Davor, dass ein Feld versehentlich mitgeschickt wird, schützt dann allein der Server (Stand dort: siehe „Offen“).
+- Nichts mehr.
 
 ## Ergebnis
 
@@ -68,4 +68,4 @@ Nach einer Auslieferung läuft auf dem Tablet noch einige Minuten die alte App, 
 - **Alte Tests:** Tests, die für ein fremdes Feld eine abgelehnte Antwort verlangten, verlangen jetzt, dass das Feld nicht im Ergebnis ankommt (Anforderung geändert).
 - **Kein Hinweis bei überlesenem Feld:** begründet im Nachtrag zu ADR 0025.
 - **Hinweis der Prüfer:** Die Funktion hängt daran, wie Zod Befunde meldet; die Fassung von Zod ist nicht fest gebunden. Die Tests der Funktion zeigen eine Änderung an.
-- **Offen:** Vorführung; eine strenge Prüfung beim Senden für jede Antwort des Servers. Nachgezählt am 2026-12-24: Die großen Lese-Antworten haben sie; einige kleine sind nur über den Typ abgesichert und Feld für Feld gebaut, ein fremdes Feld trägt keine davon.
+- **Damals offen, erledigt mit [AP-265](AP-265-antworten-streng-pruefen.md):** eine strenge Prüfung beim Senden für jede Antwort des Servers. Nachgezählt am 2026-12-24: Die großen Lese-Antworten haben sie; einige kleine sind nur über den Typ abgesichert und Feld für Feld gebaut, ein fremdes Feld trägt keine davon.

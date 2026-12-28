@@ -1,14 +1,14 @@
 # AP-266 · Prüfung überlanger Rufnummern beschleunigt
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Vorschlag Jarvis (Fund der Sicherheitsprüfung zu AP-262)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.954143 — Nutzen: ungültige Eingaben sofort ablehnen
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -48,8 +48,8 @@ Zu lange Nummern lehnte der Server schon immer ab. Jetzt wächst die Dauer diese
 - [x] 3 · Bauen — 105 Tests der beiden Dateien grün, beide neuen in wenigen Millisekunden
 - [x] 4 · Prüfen — `code-reviewer` ohne Vorwissen: keine Blocker; am ganzen Schema mit 200.000 Zeichen höchstens 4 ms
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün: 22.160 Tests und 8.552 Datenbank-Tests
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 
-- Nichts.
+- Nichts mehr.

@@ -141,8 +141,8 @@ Gestrichelt: geplant oder nicht angeschlossen.
 ## 4. Die Werkzeuge drumherum
 
 - **Datenbank und Tests:** echtes PostgreSQL in Docker (`pnpm db:up`), Tests als `fluvo_app`; Vitest (`pnpm test`, `pnpm test:db`), Playwright, axe (Barrierefreiheit). `…:throwaway`-Befehle nutzen eine Wegwerf-Datenbank.
-- **Prüfregeln:** `pnpm depcruise` meldet verbotene Importe; `check:traces` hält AP-Nummern aus dem Code, eine Größenbremse deckelt Funktionen, `check:docs` die Doku; **Prettier** formatiert. `pnpm check` fährt alles.
-- **Pilot- und Ernstfall-Werkzeuge:** `tools/db-guard/` schützt Pilotdaten vor `pnpm db:reset`; die **Ernstfall-Probe** (`pnpm check:restore`) spielt eine Sicherung probehalber zurück.
+- **Prüfregeln:** `pnpm depcruise` meldet verbotene Importe; `check:traces` hält AP-Nummern aus dem Code, `check:migrations` lässt Datenbank-Umbauten nur hinzufügen, eine Größenbremse deckelt Funktionen, `check:docs` die Doku; **Prettier** formatiert. `pnpm check` fährt alles.
+- **Pilot- und Ernstfall-Werkzeuge:** `tools/db-guard/` schützt Pilotdaten vor `pnpm db:reset`; die **Ernstfall-Probe** (`pnpm check:restore`) spielt eine Sicherung zurück.
 - **Paket (Image):** `Dockerfile` packt `app` (Server samt Tablet- und Betreiber-App), `ops` (Migrationen, Betreiber-Befehle) und `backup`, ohne Zugangsdaten; GitHub legt sie nach jedem Merge in die **private Registry**.
 - **Der Türsteher** (`deploy/proxy/`, Traefik): einziger Eingang von außen; setzt **HSTS**, erzwingt HTTPS, bremst je Absender.
 - **Server und Ausliefern** (`deploy/server/`): `compose.yml`: Bauplan aller Container; Ports öffnet nur der Türsteher. `deploy.sh`/`rollback.sh` liefern aus oder zurück, `status.sh` nennt die laufende Fassung.

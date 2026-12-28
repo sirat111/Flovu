@@ -1,6 +1,6 @@
 # AP-302 · Wackeliger WebKit-Test „Erneut versuchen“ beim Ändern
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-27 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Vorschlag Jarvis (roter Wochenlauf zu [Flovu#440](https://github.com/sirat111/Flovu/pull/440))
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 2.954298 — Risiko: Bliebe „Erneut versuchen“ in Safari ohne Wirkung, wüsste die Annahme nicht, ob eine Änderung gilt
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-27 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-27 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -30,7 +30,7 @@ Der Test „Verlorene Antwort …“ in `e2e/bestellung-aendern.spec.ts` war am 
 - [x] Geklärt, ob der ältere Fall in `e2e/neue-bestellung.spec.ts` dieselbe Ursache hat
 - [x] Liegt es an der App: ein Test belegt den Fehler zuerst rot
 - [x] Der Test ist nicht abgeschwächt, übersprungen oder durch Wiederholen grün gemacht
-- [ ] Wiederholungen in WebKit grün, auch unter Last — die belegte Ursache kommt nicht mehr vor (479 Fälle kamen bis dorthin, alle grün); 1 von 480 blieb vorher aus einem anderen Grund hängen, siehe „Zweiter Befund“
+- [x] Wiederholungen in WebKit grün, auch unter Last — mit einer Abweichung, die Sirat am 2026-12-28 akzeptiert hat: Die belegte Ursache kommt nicht mehr vor (479 Fälle kamen bis dorthin, alle grün); 1 von 480 blieb vorher aus einem anderen Grund hängen, siehe „Zweiter Befund“
 - [x] `pnpm check:quick` und `pnpm test:affected` grün
 
 ## Team
@@ -53,12 +53,11 @@ Der Test „Verlorene Antwort …“ in `e2e/bestellung-aendern.spec.ts` war am 
 - [x] 3 · Bauen —
 - [x] 4 · Prüfen — code-reviewer, react-reviewer, a11y-architect: ok, keine Blocker
 - [x] 5 · Verifizieren — grün: `check:quick`, `test:affected` (5.943 Tests), `e2e/bestellung-aendern.spec.ts` in Chromium (25), `security-reviewer` (ok), `pnpm audit --prod`; volle Kette an [Flovu#443](https://github.com/sirat111/Flovu/pull/443); WebKit mit einer Abweichung, siehe Ergebnis
-- [ ] 6 · Vorführen und Sichern — offen: Sirats Bestätigung der Vorführung
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 abgenommen, anhand der Messungen und der Bilder vorher und nachher, nicht an einem echten Tablet
 
 ## Braucht von Sirat
 
-- Vorführung bestätigen, samt der Abweichung in WebKit.
-- Entscheiden, ob der zweite Befund ein eigenes Paket wird.
+- Für dieses Paket nichts mehr. Noch zu entscheiden: ob der zweite Befund ein eigenes Paket wird.
 
 ## Ergebnis
 
