@@ -1,0 +1,23 @@
+---
+// Datenschutzerklärung unter der Adresse eines Auftritts; ohne Karte, deshalb ohne Aufruf der API.
+import Kopf from '../bausteine/Kopf.astro';
+import NeutraleSeite from '../bausteine/NeutraleSeite.astro';
+import RechtstextPlatz from '../bausteine/RechtstextPlatz.astro';
+import Seite from '../bausteine/Seite.astro';
+import { auftritte } from '../auftritte.js';
+import { resolveAuftrittPage } from '../lib/page.js';
+
+const page = resolveAuftrittPage(Astro.request.headers.get('host'), auftritte);
+if (page.kind === 'neutral') Astro.response.status = page.status;
+---
+
+{
+  page.kind === 'auftritt' ? (
+    <Seite title={`Datenschutz – ${page.auftritt.brandName}`} marke={true}>
+      <Kopf slot="kopf" brandName={page.auftritt.brandName} />
+      <RechtstextPlatz art="datenschutz" />
+    </Seite>
+  ) : (
+    <NeutraleSeite />
+  )
+}

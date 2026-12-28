@@ -1,14 +1,14 @@
 # AP-259 · Prüfregel: Umbauten der Datenbank nur hinzufügend
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Auftrag Sirat (Audit Dezember, Welle 1)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm des Audits)
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.954165 — Risiko: ein Umbau, der etwas entfernt oder verengt, macht den Rückroll unbrauchbar, und nichts prüfte das (ADR 0018)
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -34,7 +34,7 @@ Eine Auslieferung tauscht erst die Datenbank, dann das Programm; ein Rückroll t
 - [x] Kommentare, Zeichenketten, Dollar-Zeichenketten, `DO`-Blöcke, Funktionsrümpfe, Groß- und Kleinschreibung, mehrere Anweisungen je Datei gelesen; keine neue Abhängigkeit
 - [x] Beleg an einer Wegwerf-Migration: Prüfung rot (Ende 1), nach dem Entfernen grün
 - [x] `pnpm check:throwaway` grün am 2026-12-24 (21.955 Unit- und 8.538 DB-Tests)
-- [ ] CI grün
+- [x] CI grün — [Flovu#389](https://github.com/sirat111/Flovu/pull/389)
 
 ## Team
 
@@ -58,12 +58,11 @@ Eine Auslieferung tauscht erst die Datenbank, dann das Programm; ein Rückroll t
 - [x] 3 · Bauen — 175 Tests grün, `tools/legacy-env/legacy-env.test.mjs` um den neuen Einstieg ergänzt, alle 74 Migrationen grün mit 66 alten Ausnahmen
 - [x] 4 · Prüfen — `code-reviewer`, dann `database-reviewer` (ohne Vorwissen), Blocker: einer, behoben
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün im dritten Lauf: erst fehlte der Eintrag der neuen Prüfung im Wächter der Startskripte (nachgetragen), dann lief ein fremder Test zweimal in seine Zeitgrenze (allein grün)
-- [ ] 6 · Vorführen und Sichern — Sirat entscheidet vor dem Merge (Prüfregel, Stufe „hoch“)
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 
-- Entscheidung vor dem Merge (angefragt 2026-12-24).
-- Blick auf die Altliste: Die Sammelbegründung „vor dem Produktionsstart“ stützt sich auf die Journal-Daten und das Produktionsdatum der Roadmap, nicht auf ein Protokoll des Servers.
+- Nichts mehr. Die Sammelbegründung „vor dem Produktionsstart“ der Altliste stützt sich auf die Journal-Daten und das Produktionsdatum der Roadmap, nicht auf ein Protokoll des Servers.
 
 ## Ergebnis
 
@@ -82,4 +81,4 @@ Eine Auslieferung tauscht erst die Datenbank, dann das Programm; ein Rückroll t
 
 **Prüfer:** `code-reviewer` fand `NOT NULL DEFAULT NULL` (behoben). `database-reviewer` fand `UNIQUE NULLS NOT DISTINCT` direkt an einer neuen Spalte (Blocker, behoben), Vorgabewerte, die leer ausfallen können (behoben: nur feste Werte zählen), eine schwache Begründung zu 0067 (am Repo nachgesehen, Begründung berichtigt) und den häufigsten Fehlalarm, die Werteliste über einer neuen Spalte mit passendem Vorgabewert (jetzt erlaubt).
 
-**Offen:** `apps/api/test/destructive-scripts-pilot-guard.test.ts` lief im zweiten Lauf der Kette zweimal in seine Zeitgrenze von 60 Sekunden und war allein und im dritten Lauf grün; nicht Teil dieses Pakets. `docs/code-uebersicht.md` nennt die neue Prüfung noch nicht (Phase 6). Offene Pull Requests mit einer Migration ab 0074 werden nach dem Merge an dieser Regel gemessen.
+**Offen:** `apps/api/test/destructive-scripts-pilot-guard.test.ts` lief im zweiten Lauf der Kette zweimal in seine Zeitgrenze von 60 Sekunden und war allein und im dritten Lauf grün; nicht Teil dieses Pakets. Offene Pull Requests mit einer Migration ab 0074 werden nach dem Merge an dieser Regel gemessen.

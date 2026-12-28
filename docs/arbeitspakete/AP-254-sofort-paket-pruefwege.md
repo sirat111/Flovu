@@ -1,14 +1,14 @@
 # AP-254 · Sofort-Paket: strengerer Merge-Wächter und ein Test ohne zufälliges Rot
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-23 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-23 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Auftrag Sirat (Audit Dezember, Etappe 1)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.95496 — Risiko: Änderungen an Geld, Daten und Anmeldung gelangen ungesehen nach `main`
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-23 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-23 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -38,12 +38,11 @@
 - [x] 3 · Bauen — Tests grün, Abbruch nach 0,09 statt 2,6 Sekunden
 - [x] 4 · Prüfen — drei Prüfer ohne Vorwissen; zwei Blocker (Testlisten mit `it.each`, eine Anmelde-Datei) behoben
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün; an zehn echten Pull Requests lesend erprobt; `pnpm demo` und `pnpm seed` an einer Wegwerf-Datenbank grün
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 
-- Pull Request ansehen und mergen (Stufe „hoch“)
-- Danach den Hauptordner auf `main` bringen, sonst läuft dort weiter der alte Wächter
+- Nichts mehr.
 
 ## Ergebnis
 

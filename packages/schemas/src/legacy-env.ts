@@ -4,9 +4,11 @@
 // Einstieg ab, solange ein alter Name gesetzt ist. Die Meldung nennt nur Namen, nie Werte.
 //
 // Eine feste Liste, kein Präfix: FLUVO_BUSINESS_BRAIN gehört dem Sitzungs-Hook der Entwicklung und darf
-// keinen Start stoppen. Die Liste gibt es dreimal (hier, apps/backup, tools/legacy-env), weil der
-// Sicherungs-Container kein Repo-Paket und die Werkzeuge kein TypeScript laden; tools/legacy-env prüft,
-// dass alle drei gleich sind und zu den Namen passen, die der Code liest.
+// keinen Start stoppen. Die Liste gibt es viermal (packages/schemas, apps/backup, tools/legacy-env und als
+// Textdatei deploy/server/legacy-env-names.txt), weil der Sicherungs-Container kein Repo-Paket lädt, die
+// Werkzeuge kein TypeScript und der Deploy-Befehl auf dem Server kein Node hat. tools/legacy-env prüft, dass
+// die ersten drei gleich sind und zu den Namen passen, die der Code liest; tools/deploy-check hält die
+// Textdatei gleich.
 
 export const LEGACY_ENV_NAMES = [
   'FLUVO_ACME_DIR',
@@ -97,6 +99,8 @@ export const LEGACY_ENV_NAMES = [
   'FLUVO_RETELL_API_KEYS',
   'FLUVO_RETELL_SOURCE_IPS',
   'FLUVO_SECRETS_DIR',
+  'FLUVO_SITE_API_URL',
+  'FLUVO_SITE_AUFTRITTE_DIR',
   'FLUVO_STATEMENT_TIMEOUT_MS',
   'FLUVO_STATIC_DIR',
   'FLUVO_TEST_ENV_SOURCE',

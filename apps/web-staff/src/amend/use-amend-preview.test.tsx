@@ -8,7 +8,13 @@ import {
 } from '@fluvo/schemas';
 import type { NewOrderApi, PreviewOrderResult } from '../api/new-order';
 import { addItem } from '../new-order/order-draft';
-import { createAmendTicket, withDraft, type AmendTicket } from './amend-ticket';
+import {
+  applyAmendOutcome,
+  beginAmendSend,
+  createAmendTicket,
+  withDraft,
+  type AmendTicket,
+} from './amend-ticket';
 import { useAmendPreview } from './use-amend-preview';
 
 // Die Vorschau beim Ändern sagt dem Server, welche Positionen unberührt sind (ADR 0022): Er rechnet sie aus der
@@ -206,5 +212,121 @@ describe('useAmendPreview', () => {
 
     expect(calls).toEqual([]);
     expect(result.current.state.kind).toBe('offline');
+  });
+
+  // Der Server hat die Änderung womöglich schon: Zur alten Fassung lehnt er jede Rechnung ab. Der Zettel hieße dann
+  // „Etwas ist schiefgelaufen“, und der Hinweis schöbe „Erneut versuchen“ unter dem Finger weg.
+  describe('on a locked ticket', () => {
+    function sendingOf(ticket: AmendTicket): AmendTicket {
+      const begun = beginAmendSend(ticket, 'test-key');
+      if (begun === null) throw new Error('test setup');
+      return begun.ticket;
+    }
+
+    function lockedOf(ticket: AmendTicket): AmendTicket {
+      const begun = beginAmendSend(ticket, 'test-key');
+      if (begun === null) throw new Error('test setup');
+      return applyAmendOutcome(begun.ticket, begun.body, { status: 'unclear' });
+    }
+
+    interface Shown {
+      readonly current: AmendTicket;
+      readonly offline?: boolean;
+    }
+
+    function renderTicket(api: NewOrderApi, ticket: AmendTicket) {
+      const initialProps: Shown = { current: ticket };
+      return renderHook(
+        ({ current, offline = false }: Shown) =>
+          useAmendPreview(api, current, () => undefined, DELAY_MS, offline),
+        { initialProps },
+      );
+    }
+
+    async function pass(ms: number): Promise<void> {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    }
+
+    it.each([
+      ['while saving', sendingOf],
+      ['after an unclear outcome', lockedOf],
+    ])('%s a sum still waiting to be asked is not asked any more', async (_name, lock) => {
+      const calls: OrderPreviewBody[] = [];
+      const ticket = withDessert(createAmendTicket(ORDER, MENU, null));
+      const { result, rerender } = renderTicket(apiRecording(calls), ticket);
+      await pass(DELAY_MS - 1);
+
+      rerender({ current: lock(ticket) });
+      await pass(10 * DELAY_MS);
+
+      expect(calls).toEqual([]);
+      expect(result.current.state.kind).toBe('held');
+    });
+
+    it('a refusal of a sum asked before saving is not shown', async () => {
+      let answer: (result: PreviewOrderResult) => void = () => undefined;
+      const api: NewOrderApi = {
+        ...apiRecording([]),
+        previewOrder: () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      };
+      const ticket = withDessert(createAmendTicket(ORDER, MENU, null));
+      const { result, rerender } = renderTicket(api, ticket);
+      await pass(DELAY_MS);
+
+      rerender({ current: lockedOf(ticket) });
+      await act(async () => answer({ status: 'error' }));
+
+      expect(result.current.state.kind).toBe('held');
+    });
+
+    it('a sum the server already named stays', async () => {
+      const calls: OrderPreviewBody[] = [];
+      const ticket = withDessert(createAmendTicket(ORDER, MENU, null));
+      const { result, rerender } = renderTicket(apiRecording(calls), ticket);
+      await pass(DELAY_MS);
+
+      rerender({ current: lockedOf(ticket) });
+      await pass(10 * DELAY_MS);
+
+      expect(calls).toHaveLength(1);
+      expect(result.current.state.kind).toBe('ready');
+    });
+
+    // Der übliche Weg zu einer verlorenen Antwort: Die Verbindung reißt beim Speichern ab und kommt zurück.
+    it('back online after an outage nothing is asked', async () => {
+      const calls: OrderPreviewBody[] = [];
+      const ticket = withDessert(createAmendTicket(ORDER, MENU, null));
+      const { result, rerender } = renderTicket(apiRecording(calls), ticket);
+      await pass(DELAY_MS);
+      const locked = lockedOf(ticket);
+
+      rerender({ current: locked, offline: true });
+      expect(result.current.state.kind).toBe('offline');
+      rerender({ current: locked, offline: false });
+      await pass(10 * DELAY_MS);
+
+      expect(calls).toHaveLength(1);
+      expect(result.current.state.kind).toBe('held');
+    });
+
+    it('once the ticket is open again the sum is asked, exactly once', async () => {
+      const calls: OrderPreviewBody[] = [];
+      const ticket = withDessert(createAmendTicket(ORDER, MENU, null));
+      const { result, rerender } = renderTicket(apiRecording(calls), ticket);
+      rerender({ current: sendingOf(ticket) });
+      await pass(10 * DELAY_MS);
+
+      rerender({ current: ticket });
+      expect(result.current.state.kind).toBe('pending');
+      await pass(10 * DELAY_MS);
+
+      expect(calls).toHaveLength(1);
+      expect(result.current.state.kind).toBe('ready');
+    });
   });
 });

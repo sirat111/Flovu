@@ -122,6 +122,9 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Schalter der KI-Annahme je Restaurant (FA-13): angelegt, gelesen und nur im Schalter und seiner Zeit fortgeschrieben
   // (siehe COLUMN_UPDATE); geloescht wird nie, ohne Zeile gilt „aus".
   voice_intake_settings: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Rechnername eines Auftritts (ADR 0078 Punkt 2, Migration 0077): fluvo_app liest nur; eingetragen wird ueber
+  // Migration und Seed als Eigentuemerin, damit kein Restaurant die Besucher eines fremden Auftritts abfangen kann.
+  site_hosts: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
   // Verzeichnis der Restaurants im Betreiber-Teil (ADR 0069, Nachtrag 2026-12-10): kein Recht fuer fluvo_app; es
   // liest nur `fluvo_operator`, und nur die Wartungsrolle schreibt es beim Anlegen eines Restaurants.
   tenant_directory: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },

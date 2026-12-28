@@ -1,14 +1,14 @@
 # AP-300 · Volle Prüfkette auf GitHub, auf dem PC nur Betroffenes
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-27 · **Zuletzt geändert:** 2026-12-27
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-27 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-27
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.96 — Nutzen: Sitzungen warten nicht mehr aufeinander, weil der PC nur einen vollen Lauf schafft
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-27 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-27 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -39,12 +39,11 @@ GitHub fährt dieselbe Kette vor jedem Merge ohnehin. Lokal kostet sie gut 15 Mi
 - [x] 3 · Bauen — Tests grün; Gegenprobe mit absichtlich roten Tests, mit und ohne Datenbank, meldet rot
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `silent-failure-hunter` ohne Blocker, `architect` zum Nachtrag
 - [x] 5 · Verifizieren — Kurzprüfung, betroffene Tests und `pnpm audit --prod` grün, volle Kette an [Flovu#440](https://github.com/sirat111/Flovu/pull/440) grün; die Safari-Prüfung erst nach einer Wiederholung (Ursache: AP-302)
-- [ ] 6 · Vorführen und Sichern — gemergt am 2026-12-27; offen: Vorführung am nächsten echten Entwurf, bei dem der Wächter von selbst startet
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; der Wächter startete an Flovu#441, #442 und #443 von selbst und meldete Grün. Rot meldete er bisher nur, wenn er von Hand gestartet war
 
 ## Braucht von Sirat
 
-- **Vorführung bestätigen,** sobald der Wächter an einem echten Entwurf von selbst gemeldet hat.
-- **Merge der Hochlade-Regel:** Sie ändert Prüfregeln, also Stufe „hoch“.
+- Nichts mehr.
 
 ## Ergebnis
 

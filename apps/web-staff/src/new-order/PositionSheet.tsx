@@ -117,6 +117,7 @@ function priceStatusText(preview: OrderPreviewState, cause: OutageCause): string
     case 'expired':
     case 'failed':
     case 'invalid':
+    case 'held':
     case 'ready':
       return 'Preis nicht verfügbar. Keinen Betrag nennen.';
   }
