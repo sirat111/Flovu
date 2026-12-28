@@ -321,10 +321,12 @@ function totalOf(quote: SavedQuote): string {
 }
 
 function timeOf(quote: SavedQuote, { requested_time }: SavedQuoteDraft): string[] {
-  const what = quote.order_type === 'delivery' ? 'Lieferung' : 'abholbereit';
+  const isDelivery = quote.order_type === 'delivery';
   if (requested_time !== undefined) {
-    return [`als Vorbestellung ${what} ${spokenMoment(requested_time)}`];
+    const way = isDelivery ? 'zur Lieferung' : 'zur Abholung';
+    return [`als Vorbestellung ${way} ${spokenMoment(requested_time)}`];
   }
+  const what = isDelivery ? 'Lieferung' : 'abholbereit';
   if (quote.promised_minutes === null) return [];
   return [`${what} in etwa ${quote.promised_minutes} Minuten`];
 }

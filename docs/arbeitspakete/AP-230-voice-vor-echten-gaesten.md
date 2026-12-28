@@ -104,8 +104,8 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 - [x] 1 · Planen — Plan vom 2026-12-17 gilt; Sirat hat S7 vor S5 und S6 gezogen, weil S5 auf zwei fremde Migrationen wartet
 - [x] 2 · Testen zuerst — alle neuen Tests waren rot
 - [x] 3 · Bauen — grün, keine Hook-Blockade
-- [ ] 4 · Prüfen
-- [ ] 5 · Verifizieren
+- [x] 4 · Prüfen — acht Prüfer ohne Vorwissen, Blocker: keine; Befunde behoben oder unter „Für S8“ notiert
+- [ ] 5 · Verifizieren — betroffene Tests grün (18 146 ohne, 864 mit Datenbank); volle Kette auf GitHub: Stand am Pull Request
 - [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-order:throwaway`, Abschnitt (y5)
 
 ## Braucht von Sirat
@@ -136,6 +136,7 @@ Zustimmung zum Nachtrag 2026-12-28 in ADR 0045 und die Probe am echten Tablet (b
 **Für S8 (Vorlage), aus S7:**
 - Argumente `requested_day` und `requested_time` an `quote_order`; der Satz `RETELL_NO_DESIRED_TIME_TEXT` entfällt.
 - Weg für `ask_time` (Satz des Servers, dann neu fragen) und Übergabe bei `preorder_too_far`.
+- Die KI schickt beide Angaben bei **jedem** `quote_order` mit, auch nach einer Rückfrage zu Name oder Straße; sonst wird daraus „sofort“. Hörbar ist das nur, wenn das Restaurant eine Abhol- oder Lieferzeit gepflegt hat. Die Kennwörter für den Tag schreibt sie klein, sonst sind die Argumente ungültig.
 - Ausnahmen für die Wunschzeit in `retell-template.test.ts`, `retell-template-parts.test.ts` und `retell-template-edges.test.ts` zurücknehmen.
 
 **Offene Reste S7:**

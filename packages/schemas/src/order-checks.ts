@@ -21,7 +21,7 @@ import { MAX_COMBO_PIECES } from './offer-combo.js';
 import { TimeOfDaySchema } from './opening-hours.js';
 import { OrderTypeSchema } from './order-type.js';
 import { QUOTE_HANDOVERS } from './quote-handovers.js';
-import { RequestedTimeSchema } from './order-time.js';
+import { refineOnePromise, RequestedTimeSchema } from './order-time.js';
 import { QUOTE_QUESTIONS, REQUESTED_TIME_ARGS } from './requested-time-check.js';
 import { TimeZoneSchema } from './tenant.js';
 import { normalizeSearchText } from './search-normalize.js';
@@ -824,19 +824,18 @@ export type SavedOrderQuoteCheck = z.infer<typeof SavedOrderQuoteCheckSchema>;
 // neu bestaetigen laesst. Sonst eine Uebergabe: schon bestellt (ein Anruf legt hoechstens eine Bestellung an), das
 // Angebot gilt nicht mehr oder ist unbekannt, der Tag ist abgeschlossen, oder kein Annahme-Tablet ist erreichbar
 // (`intake_unreachable`; das Angebot gilt dann weiter).
+const QUOTED_TERMS = {
+  order_type: OrderTypeSchema,
+  quoted_minutes: PromisedMinutesSchema,
+  // Nur bei einer Vorbestellung, statt der Minuten: Datum und Uhrzeit des Restaurants.
+  requested_time: RequestedTimeSchema.optional(),
+} as const;
 const OrderedCheckSchema = z
-  .object({
-    outcome: z.literal('ordered'),
-    next_step: z.literal('proceed'),
-    order_type: OrderTypeSchema,
-    quoted_minutes: PromisedMinutesSchema,
-    // Nur bei einer Vorbestellung, statt der Minuten: Datum und Uhrzeit des Restaurants.
-    requested_time: RequestedTimeSchema.optional(),
-  })
-  .strict();
-// Was ein Kanal nach dem Anlegen aus einem Angebot vorliest, gelesen aus der Bestellung selbst: dieselben Felder wie im
-// Ergebnis `ordered`, eine Definition.
-export const QuotedTermsSchema = OrderedCheckSchema.omit({ outcome: true, next_step: true });
+  .object({ outcome: z.literal('ordered'), next_step: z.literal('proceed'), ...QUOTED_TERMS })
+  .strict()
+  .superRefine(refineOnePromise);
+// Was ein Kanal nach dem Anlegen vorliest, gelesen aus der Bestellung selbst.
+export const QuotedTermsSchema = z.object(QUOTED_TERMS).strict().superRefine(refineOnePromise);
 export type QuotedTerms = z.infer<typeof QuotedTermsSchema>;
 const RequoteCheckSchema = z
   .object({

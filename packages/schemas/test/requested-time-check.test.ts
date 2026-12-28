@@ -1,6 +1,7 @@
 import {
   CreateOrderCheckSchema,
   NextStepSchema,
+  QuotedTermsSchema,
   QuoteOrderArgsSchema,
   RequestedDaySchema,
   RequestedTimeCheckSchema,
@@ -120,6 +121,17 @@ describe('the requested time after the order', () => {
       CreateOrderCheckSchema.safeParse({ ...ORDERED, quoted_minutes: null, requested_time: null })
         .success,
     ).toBe(false);
+  });
+
+  it('never promises minutes and a requested time at once', () => {
+    const both = {
+      order_type: 'pickup',
+      quoted_minutes: 20,
+      requested_time: { date: '2026-10-13', time: '19:00' },
+    };
+    expect(CreateOrderCheckSchema.safeParse({ ...ORDERED, ...both }).success).toBe(false);
+    expect(QuotedTermsSchema.safeParse(both).success).toBe(false);
+    expect(QuotedTermsSchema.safeParse({ ...both, quoted_minutes: null }).success).toBe(true);
   });
 
   it('knows the refusal at short notice as a reason of its own', () => {

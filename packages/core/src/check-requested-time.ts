@@ -85,7 +85,14 @@ export async function checkRequestedTime(
   const clock = await readTenantClock(tx);
   const date = requestedDateOf(day, time, clock, now);
   const { windows, closures } = await readOpeningRules(tx, clock.timezone, now);
-  const state = requestedTimeStateOf({ date, time }, clock.timezone, now, windows, closures);
+  const state = requestedTimeStateOf(
+    { date, time },
+    clock.timezone,
+    now,
+    windows,
+    closures,
+    clock.business_day_cutoff,
+  );
   const next_step = 'ask_time';
   switch (state.state) {
     case 'past':

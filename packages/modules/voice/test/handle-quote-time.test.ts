@@ -163,7 +163,7 @@ describe('the read-back and the closing sentence of a pre-order', () => {
       await quote({ ...PICKUP, requested_day: 'freitag', requested_time: '19:00' }),
     );
     expect(summary).toMatch(
-      /, als Vorbestellung abholbereit am Freitag, dem neunten Oktober, um 19:00 Uhr\.$/,
+      /, als Vorbestellung zur Abholung am Freitag, dem neunten Oktober, um 19:00 Uhr\.$/,
     );
     expect(summary).not.toContain('Minuten');
     const closing = await call('create_order', { quote_id: QUOTE_ID });
@@ -178,7 +178,7 @@ describe('the read-back and the closing sentence of a pre-order', () => {
       await quote({ ...DELIVERY, requested_day: 'freitag', requested_time: '19:00' }),
     );
     expect(summary).toMatch(
-      /, als Vorbestellung Lieferung am Freitag, dem neunten Oktober, um 19:00 Uhr\.$/,
+      /, als Vorbestellung zur Lieferung am Freitag, dem neunten Oktober, um 19:00 Uhr\.$/,
     );
     const closing = await call('create_order', { quote_id: QUOTE_ID });
     expect(closing.say).toBe(

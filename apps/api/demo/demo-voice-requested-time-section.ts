@@ -53,7 +53,7 @@ export async function demoRequestedTimeCall(
   const summary = text(quoted, 'summary');
   ui.print(`       Satz: „${summary}“`);
   ui.check(
-    summary.includes(`als Vorbestellung abholbereit am ${tomorrow.weekday}, dem `) &&
+    summary.includes(`als Vorbestellung zur Abholung am ${tomorrow.weekday}, dem `) &&
       summary.includes(`um ${TIME} Uhr`) &&
       !summary.includes('Minuten'),
     'Die Zusammenfassung nennt Wochentag, Datum und Uhrzeit, keine Minuten',

@@ -192,8 +192,10 @@ export interface TenantCheckPortOptions {
 // schon gibt und jemand sie gerade aendert), Sperren dieser Zeile (`for update`), Gespraech, Tagesabschluss, das
 // Ungueltigmachen in `order_quotes` (dort ggf. hinter dem Aufraeum-Takt), Lesen des Lebenszeichens in `devices` (nur
 // hinter einer Sperre der ganzen Tabelle, etwa durch eine Migration) und der Verweis des Angebots auf `tenants`
-// (hinter einer Aenderung von Zeiten oder Stammdaten). Bis zu fuenf belegte Stellen bleiben unter der harten Frist des
-// Funktionsaufrufs (2 s), damit die Uebergabe den Anrufer noch erreicht; danach uebergibt die Route bei Fristablauf.
+// (hinter einer Aenderung von Zeiten oder Stammdaten). Nennt der Gast eine Wunschzeit, liest der Server dazu
+// Oeffnungszeiten und Schliesstage, ebenfalls nur hinter einer Sperre der ganzen Tabelle. Bis zu fuenf belegte Stellen
+// bleiben unter der harten Frist des Funktionsaufrufs (2 s), damit die Uebergabe den Anrufer noch erreicht; danach
+// uebergibt die Route bei Fristablauf.
 // Der Rueckruf-Zettel wartet an Anlegen und Sperren der Zeile des Anrufs, Gespraech, Rufnummern-Regel in `tenants` und
 // am Zettel selbst oder am Verweis auf seine Bestellung; zuletzt kommt sein Festschreiben (`allowCommitWait`).
 const QUOTE_LOCK_TIMEOUT_MS = 350;

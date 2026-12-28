@@ -124,7 +124,7 @@ describe('a pre-order on the phone', () => {
     const quoted = await quote({ requested_day: 'freitag', requested_time: '19 Uhr' });
     expect(quoted).toMatchObject({ result: { outcome: 'ok', promised_minutes: null } });
     expect('summary' in quoted ? quoted.summary : '').toContain(
-      'als Vorbestellung abholbereit am Freitag, dem vierten Dezember, um 19:00 Uhr',
+      'als Vorbestellung zur Abholung am Freitag, dem vierten Dezember, um 19:00 Uhr',
     );
 
     const quote_id = quoteIdOf(quoted);

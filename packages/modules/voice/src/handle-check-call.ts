@@ -555,10 +555,10 @@ const ORDER_TYPES_WITHOUT_ADDRESS: ReadonlySet<unknown> = new Set(
 // Ohne Postleitzahl ist nichts zu pruefen, und der Handler fragt nach ihr (`address_missing`). Mit ihr fallen auch
 // ungueltige Felder der Adresse weg (ein unsichtbares Zeichen, ein unbekanntes Feld): Das Ergebnis ist dann
 // `address_missing`, nicht `invalid_arguments`. Bei Abholung faellt eine mitgeschickte Adresse ganz weg, etwa nach dem
-// Wechsel von Lieferung auf Abholen; das Angebot braucht sie nicht, und so geht sie nirgends hin. Alles andere bleibt, wie es kam, und das strikte Schema entscheidet: ein unsichtbares Zeichen, ein
-// unbekanntes Feld, ein falscher Typ oder eine Adresse ohne bekannte Bestellart bleiben ungueltige Argumente. Neue
-// Objekte ueber `Object.fromEntries`, das auch einen Schluessel `__proto__` nur als Feld anlegt; das Schema lehnt ihn
-// dann ab.
+// Wechsel von Lieferung auf Abholen; das Angebot braucht sie nicht, und so geht sie nirgends hin. Alles andere bleibt,
+// wie es kam, und das strikte Schema entscheidet: ein unsichtbares Zeichen, ein unbekanntes Feld, ein falscher Typ oder
+// eine Adresse ohne bekannte Bestellart bleiben ungueltige Argumente. Neue Objekte ueber `Object.fromEntries`, das auch
+// einen Schluessel `__proto__` nur als Feld anlegt; das Schema lehnt ihn dann ab.
 function withSpokenGapsDropped(raw: unknown): unknown {
   if (!isRecord(raw)) return raw;
   return withMarkSettled(withAddressSettled(withoutUnspokenExtras(withoutNullName(raw))), raw);
