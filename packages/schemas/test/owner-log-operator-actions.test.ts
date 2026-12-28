@@ -30,6 +30,7 @@ const NEVER_BY_OPERATOR: Readonly<Partial<Record<OrderEventType, string>>> = {
   'tenant.created': 'Befehl auf dem Server, kein Zugriff auf den Betrieb',
   'tenant.area_code_changed': 'Befehl auf dem Server, kein Zugriff auf den Betrieb',
   'tenant.transfer_phone_changed': 'für den Betreiber gesperrt',
+  'tenant.large_order_changed': 'für den Betreiber gesperrt',
 };
 
 const ORDER = { id: 'aaaaaaaa-0000-4000-8000-000000000282', number: '0412' };

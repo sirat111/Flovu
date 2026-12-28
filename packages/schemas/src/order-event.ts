@@ -107,6 +107,9 @@ export const OrderEventTypeSchema = z.enum([
   // Zweite Nummer zum Durchstellen gesetzt oder ersetzt (Nachtrag ADR 0013); Payload
   // `TenantTransferPhoneChangedPayloadSchema`, nie die Nummer.
   'tenant.transfer_phone_changed',
+  // Grossbestellung am Telefon: Grenze oder Vorlauf geaendert (FA-01 9b); Payload `TenantLargeOrderChangedPayloadSchema`,
+  // nur alte und neue Werte.
+  'tenant.large_order_changed',
   // Sammel-Eintrag eines Speisekarten-Imports (ADR 0057), nur Anzahlen; die Einzelereignisse stehen daneben.
   'menu.imported',
   // Tagespreis-Angebot angelegt (ADR 0065); Payload `OfferCreatedPayloadSchema`, nur IDs und Preis.
