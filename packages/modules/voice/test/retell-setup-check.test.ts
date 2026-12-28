@@ -26,22 +26,6 @@ type Mutation = (setup: RetellSetup) => void;
 
 const findings = (mutate: Mutation) => checkRetellSetup(broken(mutate));
 
-const transferNode = (mode: string): RetellNode => ({
-  id: 'transfer_probe',
-  name: 'Durchstellen (Probe)',
-  type: 'transfer_call',
-  instruction: { type: 'static_text', text: 'Ich verbinde Sie jetzt mit dem Restaurant.' },
-  transfer_destination: { type: 'predefined', number: '{{transfer_number}}' },
-  transfer_option: { type: 'cold_transfer', cold_transfer_mode: mode },
-});
-
-const addTransfer =
-  (mode: string): Mutation =>
-  (s) => {
-    s.flow.nodes.push(transferNode(mode));
-    s.flow.default_dynamic_variables['transfer_number'] = '';
-  };
-
 const appendToGlobalPrompt =
   (text: string): Mutation =>
   (s) => {
@@ -83,10 +67,6 @@ describe('checkRetellSetup', () => {
       ['a menu over the keyword limit', { menu_names: manyNames(150) }],
     ])('for %s', (_label, overrides) => {
       expect(checkRetellSetup(generated(overrides))).toEqual([]);
-    });
-
-    it('with a transfer node that refers cold by SIP', () => {
-      expect(findings(addTransfer('sip_refer'))).toEqual([]);
     });
 
     it('with a variable Retell fills by itself', () => {
@@ -229,8 +209,27 @@ describe('checkRetellSetup', () => {
       expect(findings(mutate)).toEqual(['privacy_answer']);
     });
 
-    it('transfer_mode', () => {
-      expect(findings(addTransfer('sip_invite'))).toEqual(['transfer_mode']);
+    it.each<[string, string, RetellNode['transfer_option']]>([
+      [
+        'a cold transfer by SIP INVITE with the promise of a callback',
+        'transfer_callback',
+        { type: 'cold_transfer', cold_transfer_mode: 'sip_invite' },
+      ],
+      [
+        'a cold transfer by SIP INVITE without it',
+        'transfer_no_callback',
+        { type: 'cold_transfer', cold_transfer_mode: 'sip_invite' },
+      ],
+      ['a warm transfer', 'transfer_callback', { type: 'warm_transfer' }],
+      ['no way of transferring named', 'transfer_no_callback', undefined],
+    ])('transfer_mode — %s', (_label, id, option) => {
+      expect(
+        findings((s) => {
+          const node = nodeWith(s, id);
+          if (option === undefined) delete node.transfer_option;
+          else node.transfer_option = option;
+        }),
+      ).toEqual(['transfer_mode']);
     });
 
     it.each<[string, Mutation]>([
@@ -485,7 +484,6 @@ describe('checkRetellSetup', () => {
       expect(
         findings((s) => {
           appendToGlobalPrompt('Durchgestellt wird an {{transfer_number}}.')(s);
-          s.flow.default_dynamic_variables['transfer_number'] = '';
         }),
       ).toEqual(['transfer_number_scope']);
     });

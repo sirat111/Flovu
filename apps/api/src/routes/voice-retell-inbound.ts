@@ -31,7 +31,7 @@ import {
 // Eingang vor dem Abheben (`call_inbound`): Retell fragt, wer den Anruf annimmt. Quelle (403) und Signatur (401) vor
 // dem Lesen des Inhalts; danach antwortet der Server immer 200, bei Frist, Fehler oder unlesbarem Inhalt leer. Die
 // Entscheidung je Anruf wird einmal festgehalten (K28); ein wiederholter Webhook bekommt dieselbe Entscheidung — dieselbe
-// Art und denselben Agenten, in seiner dann veröffentlichten Version.
+// Art und denselben Agenten, in seiner dann veröffentlichten Version und mit der dann hinterlegten zweiten Nummer.
 
 export const RETELL_CALL_INBOUND_PATH = '/voice/retell/call-inbound';
 
@@ -130,7 +130,7 @@ function decisionFor(
   if (stored === fresh.kind) return fresh;
   switch (stored) {
     case 'accept_order':
-      return acceptWithOrder(state.agents);
+      return acceptWithOrder(state.agents, state.transferPhone);
     case 'accept_fallback':
       return acceptWithFallback(state.agents, 'flood_limit');
     case 'reject':

@@ -1,14 +1,14 @@
 # AP-200 · Betriebs-Anleitungen berichtigen und Ernstfall-Übung vorbereiten
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-02 · **Zuletzt geändert:** 2026-12-02
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-02 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Auftrag Sirat (Befunde I4-01 und E5-02 des Qualitätsaudits vom 2026-12-02, AP-198)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** nein
 - **Phase:** —
 - **Rang:** 2.93964 — Risiko: Im Ernstfall führen falsche Anleitungen in eine Sackgasse; die Wiederherstellung ist ungeübt
 - **Epic:** AP-151
-- **In Arbeit seit:** 2026-12-02 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-02 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -71,7 +71,7 @@ Archiviert nach `docs/archiv/betrieb-vor-start/`: `betrieb-deployment.html`, `be
 
 ## Braucht von Sirat
 
-Die sechs Fragen oben in [betrieb-ernstfall.md](../betrieb-ernstfall.md) (Kurzname im Ernstfall, Namen der Tresor-Einträge, AVV für die Übung mit echten Daten, Zwischenablage für den age-Schlüssel, Gerät für Schritt 7a, was „Lücke geklärt“ heißt). Angefragt 2026-12-02.
+Nichts mehr für dieses Paket. Unbeantwortet und jetzt bei [AP-191](AP-191-ernstfall-weg-luecken.md): die sechs Fragen oben in [betrieb-ernstfall.md](../betrieb-ernstfall.md) (Kurzname im Ernstfall, Namen der Tresor-Einträge, AVV für die Übung mit echten Daten, Zwischenablage für den age-Schlüssel, Gerät für Schritt 7a, was „Lücke geklärt“ heißt). Angefragt 2026-12-02.
 
 **Zusammenführen:** Grundlage der Ernstfall-Anleitung ist Sirats ungesicherte Fassung vom 2026-11-30 aus dem Hauptordner (`docs/betrieb-ernstfall.md`), hier übernommen und weiterbearbeitet; sie ersetzt jene Kopie. Ebenfalls ungesichert im Hauptordner geändert und hier berührt: `README.md` (dort eine Zeile), `docs/arbeitspakete/README.md` (dort eine Zeile), AP-151 und AP-159 (je ein Verweis aufs Archiv). Der Hauptordner wurde nur gelesen.
 
@@ -80,4 +80,4 @@ Die sechs Fragen oben in [betrieb-ernstfall.md](../betrieb-ernstfall.md) (Kurzna
 - **Berichtigt:** `betrieb-ernstfall.md` (neu gegliedert: Start-Regel, sechs Fragen an Sirat, Übungs-Blatt), `betrieb-notfallplan.md` (Fall F und G), `entwicklung.md`, `betrieb-tablet-vorfuehrung.md`, `betrieb-live-tag.md` (Hinweis, was Geschichte ist), `README.md`. Archiviert: drei Dateien nach `docs/archiv/betrieb-vor-start/`, Verweise in AP-151, AP-159 und ADR 0059 nachgezogen.
 - **Gegenlesen** (`silent-failure-hunter`, ohne Vorwissen): kein Blocker; alle „Erwartet“-Zeilen stimmen mit dem Code überein, die Übung schreibt nichts in den Produktions-Speicher. Drei Hinweise eingearbeitet: `check:restore` deckt nur Schritt 5 ab; Images werden erst in Schritt 4 geholt; in der Übung versucht der Türsteher ACME für den echten Namen (Fehlversuchs-Grenze).
 - **Geprüft:** `pnpm check:docs` und Format-Prüfung grün, kein toter Verweis in den berührten Dateien. **Nicht geprüft:** alles am Server; ob das Wegwerf-Zertifikat trägt, zeigt erst die Übung.
-- **Offen:** die sechs Fragen an Sirat; die Übung selbst (Ergebnis nach AP-157); die drei Lücken des Ernstfall-Wegs (AP-191).
+- **Offen, nicht Teil dieses Pakets:** die sechs Fragen an Sirat (bei AP-191); die Übung selbst (Ergebnis nach AP-157). Die drei Lücken des Ernstfall-Wegs sind mit AP-191 gebaut.
