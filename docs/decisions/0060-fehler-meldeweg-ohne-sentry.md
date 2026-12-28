@@ -220,6 +220,8 @@ Ein `POST` unter `/api` (Name im Plan). Schutz:
 - **Antwort des Wächters (ändert „wird weder gelesen noch geloggt“ oben):** Healthchecks.io antwortet auch dann mit 200, wenn es den Ruf nicht zählt: `OK (not found)` für einen gelöschten oder falschen Eintrag, `OK (rate limited)` bei zu vielen Rufen. Der Versand liest deshalb höchstens 64 Byte der Antwort und wertet genau diese beiden Texte als nicht angenommen. Geloggt wird die Antwort weiterhin nie.
 - **Grenzen:** Der Stand liegt im Arbeitsspeicher. Ein Neustart vergisst die Zahl der verlorenen und still angenommenen Meldungen (die Fehler selbst stehen im Protokoll) und auch, dass der Eintrag der Fehlermeldungen noch gestört ist; steht er nach einem Absturz auf Rot, stellt ihn erst die nächste Meldung wieder scharf, die selbst still ankommt. Beim Absturz des Prozesses bleibt es bei einem Versuch. Dass der Eintrag der Fehlermeldungen fehlt, zeigt sich erst an der nächsten Meldung.
 
+*Nachtrag 2026-12-28 (AP-230, Lebenszeichen des Annahme-Tablets, [ADR 0013](0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md)):* Neue Fehlerart `client.sign_of_life_failed` — der Server nimmt das Lebenszeichen trotz Verbindung seit einer Minute nicht an; je Störung einmal. Hält es an, gilt das Restaurant als nicht erreichbar, obwohl jemand da ist.
+
 ### 7 · Aufbewahrung
 
 - Es gibt **keine neue Tabelle.** Die Meldungen sind Logzeilen im Protokoll des Servers. Eine Tabelle bräuchte `tenant_id` und RLS (Regel 6), Fehler wie `server.db_idle_connection` haben aber keinen Tenant.
