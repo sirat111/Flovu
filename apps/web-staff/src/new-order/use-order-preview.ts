@@ -23,7 +23,10 @@ import { quoteDraftOf, quoteKeyOf, type OrderDraft } from './order-draft';
 // ein Grund steht daneben; ohne aktuelle Antwort steht kein Euro-Betrag da (Regel 5). Offline
 // (`offline`) geht keine Anfrage hinaus und es steht kein Betrag da, auch nicht der zuletzt berechnete
 // (ADR 0013); nach der Rückkehr fragt die Seite genau einmal für den stehenden Zettel neu — auch wenn
-// dazu eine Antwort von vor der Störung da ist.
+// dazu eine Antwort von vor der Störung da ist. Ist der Zettel gesperrt (`held`, beim Ändern vom Speichern an),
+// geht ebenfalls nichts hinaus, und eine laufende Anfrage zählt nicht mehr: Der Server hat die Änderung womöglich
+// schon und lehnt jede Rechnung zur alten Fassung ab. Eine Antwort, die schon dasteht, bleibt; ist der Zettel wieder
+// offen, fragt die Seite nach, wenn eine fehlt.
 
 export type OrderPreviewState =
   // Nichts auf dem Zettel: nichts zu rechnen.
@@ -38,7 +41,9 @@ export type OrderPreviewState =
   // Sitzung abgelaufen: die Anmeldung übernimmt.
   | { readonly kind: 'expired' }
   // Keine Verbindung: keine Anfrage, kein Betrag.
-  | { readonly kind: 'offline' };
+  | { readonly kind: 'offline' }
+  // Zettel gesperrt, ohne Antwort dazu: keine Anfrage, kein Betrag.
+  | { readonly kind: 'held' };
 
 // Der Code, mit dem `createOrder` jetzt ablehnen würde; `null`, wenn die Antwort keine Ablehnung ist:
 // angenommen oder, ohne Ort, noch nicht beurteilbar.
@@ -136,6 +141,7 @@ export function useOrderPreview(
   // stehende Antwort nicht mehr, und es wird neu gefragt. Der Schlüssel der Fassung (`versionKey`) bleibt der des
   // Zettels, damit eine Kombi-Wahl ihn weiter gegen `quoteKeyOf` prüfen kann.
   contextKey = '',
+  held = false,
 ): OrderPreview {
   const version = useQuoteVersion(draft, contextKey);
   const onRequestRef = useRef(onRequest);
@@ -211,6 +217,7 @@ export function useOrderPreview(
       memoRef.current?.entries.clear();
       return;
     }
+    if (held) return;
     // „Sofort“ gilt nur für genau diesen Lauf; danach wieder mit Tipp-Pause, auch wenn dieser Lauf
     // nichts fragt (leerer Zettel).
     const now = sendNowRef.current;
@@ -264,7 +271,7 @@ export function useOrderPreview(
       current = false;
       clearTimeout(timer);
     };
-  }, [api, version, delayMs, runTick, startLimit, keepAnswer, offline]);
+  }, [api, version, delayMs, runTick, startLimit, keepAnswer, offline, held]);
 
   // Die stehende Antwort und der gemerkte Eintrag gelten nicht mehr — auch während der Bremse, dann
   // steht der Hinweis auf die Bremse da und gefragt wird nach ihrem Ablauf.
@@ -278,7 +285,7 @@ export function useOrderPreview(
   }, [keepAnswer]);
 
   return {
-    state: offline ? OFFLINE : stateOf(version, answered, limited),
+    state: offline ? OFFLINE : stateOf(version, answered, limited, held),
     versionKey: version.key,
     retry,
   };
@@ -295,11 +302,17 @@ function useQuoteVersion(draft: OrderDraft, contextKey: string): Version {
   return useMemo(() => ({ body, key }), [key, contextKey]);
 }
 
-function stateOf(version: Version, answered: Answered | null, limited: boolean): OrderPreviewState {
+function stateOf(
+  version: Version,
+  answered: Answered | null,
+  limited: boolean,
+  held: boolean,
+): OrderPreviewState {
   if (version.body === null) return { kind: 'empty' };
   const own = answered !== null && answered.version === version ? answered.answer : null;
   // Eine gültige Antwort zum aktuellen Zettel verdeckt keine Bremse einer überholten Anfrage.
   if (own?.kind === 'ready') return own;
+  if (held) return { kind: 'held' };
   if (limited) return { kind: 'rate_limited' };
   return own ?? { kind: 'pending' };
 }

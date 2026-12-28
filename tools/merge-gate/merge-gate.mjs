@@ -19,6 +19,9 @@ export const E2E_PATHS = Object.freeze([
   // Hilfsskript unter apps/api/demo an.
   'apps/web-operator/**',
   'apps/api/demo/demo-operator-*',
+  // Die Website mit ihren Auftritten und Bausteinen; ein Bruch dort fiele sonst erst im Wochenlauf auf. Was sie
+  // vom Server nur liest (Karte, Datenform, Adressen), prüfen dessen Tests in der Kette, ohne Browser-Lauf.
+  'apps/site/**',
   // Wovon der Lauf selbst abhängt: Wegwerf-Datenbank, ihr Docker-Aufruf, Image und Rollen.
   'tools/throwaway-db/**',
   'tools/image-check/**',

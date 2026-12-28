@@ -1,14 +1,14 @@
 # AP-265 · Der Server prüft jede Antwort, bevor er sie schickt
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Auftrag Sirat (Audit Dezember, Folge von AP-257)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm des Audits)
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.954146 — Risiko: seit AP-257 verwerfen die Oberflächen fremde Felder still; dass nichts Fremdes hinausgeht, sichert allein der Server (ADR 0018)
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -31,7 +31,7 @@ Bisher prüfte der Server nur die großen Lese-Antworten; kleine Antworten und d
 - [x] Eine gescheiterte Prüfung macht aus einem gelungenen Befehl keinen irreführenden Fehler: je Befehl geklärt, mit Test belegt — geprüft (Datenbank-Test: nichts gespeichert, Wiederholung wirkt genau einmal)
 - [x] Kein Feldwert gerät über die Fehlermeldung ins Protokoll, in den Meldeweg oder in die Antwort — geprüft (Unit-Test und Datenbank-Test mit Kontrollwerten)
 - [x] Ein Test wird rot, wenn eine neue Route in keiner Liste steht oder eine ungeprüfte Antwort sendet — geprüft, Grenze siehe Ergebnis
-- [ ] Sirat hat die Vorführung bestätigt
+- [x] Sirat hat bestätigt am 2026-12-28
 
 ## Team
 
@@ -55,11 +55,11 @@ Bisher prüfte der Server nur die großen Lese-Antworten; kleine Antworten und d
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `tenant-isolation-guard` (ohne Vorwissen, nacheinander), Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (965 Testdateien ohne Datenbank, 681 mit Datenbank); voller Ende-zu-Ende-Lauf nur in der CI
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; nichts vorzuführen, Beleg sind die grünen Prüfungen bei GitHub
 
 ## Braucht von Sirat
 
-- Vorführung und Entscheidung über den Merge (angefragt 2026-12-24).
+- Nichts mehr.
 
 ## Ergebnis
 
@@ -75,4 +75,3 @@ Bisher prüfte der Server nur die großen Lese-Antworten; kleine Antworten und d
 - **Fehlermeldung:** fester Text; im Protokoll Route, Feldpfad und Art des Befunds. Ein Feldpfad trüge einen Wert nur, wenn ein Antwort-Schema eine Tabelle mit frei wählbaren Schlüsseln hätte; das hat heute keines.
 - **Hinweise der Prüfer, nicht behoben:** Der Inventar-Test sieht nur Antworten über `send`; ein Handler, der seinen Körper zurückgibt, fiele nicht auf (heute nur die Gesundheitsprüfung). Großgeschriebene Konstanten gelten als fest.
 - **Ungeprüft:** Fehler-Körper mit festem Code, die Maschinen-Schnittstellen oben, Vorleser und echte Geräte nicht berührt.
-- **Offen:** Vorführung.
