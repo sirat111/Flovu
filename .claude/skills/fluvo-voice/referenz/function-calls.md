@@ -43,7 +43,7 @@ Legt vor der Übergabe den Rückruf-Zettel an (`openTicketOfCall` → `openCallb
 
 - Argumente: `reason` (feste Liste, sonst `other`), `callback_phone` (zählt nur ohne übermittelte Nummer und nur, wenn sie wählbar ist), `draft` (Kennungen, Name, Adresse; Notizen fallen weg), `quote_id` (ohne Wirkung). Kein Argument ist ungültig (`readEscalation`).
 - Antwort nur `has_callback_number` `ja`/`nein`, `say` leer. Unklarer Ausgang → 503 wie bei `create_order`, Frist 2 s.
-- Noch nicht in der Vorlage: erst nach Anzeige und Ausrollen aller drei Images.
+- In der Vorlage ohne `quote_id` und ohne den Grund `allergy`. Veröffentlichen erst nach dem Ausrollen aller drei Images.
 
 ## `get_customer_by_phone` (E25, ADR 0074 B5)
 

@@ -29,7 +29,7 @@ Hier steht, was fast jede Aufgabe braucht: der heutige Stand, keine Versionsgesc
 - **Nie zu Retell:** Preise, Verfügbarkeit, Allergene, Beschreibungen, Zutaten, die Zuordnung Nummer → Gericht. Die Namensliste ist ein Cache (Regel 9) und nie Grundlage einer Entscheidung.
 - **`AgentSpec`** (Schema `packages/schemas/src/voice-agent-spec.ts`, Bau in `agent-spec.ts`): Rolle, Restaurantname, Namen, Vorlagen-Version, Server-Ursprung. Modul und Kern kennen nur diese neutrale Form. `agentSpecFingerprint` sagt, ob ein Abgleich nötig ist: Umbenennen und Archivieren ändern ihn, „gerade nicht verfügbar“ nicht.
 - **Vorlage als versionierter Code** in `providers/retell/template/`. Das Repo ist die einzige Quelle; jede Änderung an Ablauf, Text oder Einstellung ist ein PR mit neuer `TEMPLATE_VERSION`. `buildRetellSetup` baut, `checkRetellSetup` prüft; ein Verstoß bricht ab.
-- **KI-Ansage** wörtlich aus `RETELL_GREETING`, nicht unterbrechbar (AI Act Art. 50). Die KI verspricht nie zu verbinden oder zurückzurufen und sagt zu Allergenen nie „frei von“.
+- **KI-Ansage** wörtlich aus `RETELL_GREETING`, nicht unterbrechbar (AI Act Art. 50). Verbinden und Rückruf sagt sie nur mit den festen Sätzen der Übergabe zu (ADR 0074), zu Allergenen nie „frei von“.
 - **Notfall-Agent** (Rolle `fallback`): je Restaurant ein zweiter Agent, fest an der Nummer, ohne Server und ohne Werkzeuge; er stellt an die zweite Nummer durch. Die steht als feste Nummer **nur** in seinem Durchstell-Knoten.
 
 ## Abgleich mit Retell
@@ -50,7 +50,7 @@ Hier steht, was fast jede Aufgabe braucht: der heutige Stand, keine Versionsgesc
 | `get_opening_state` | `checkOpeningState` | offen bis wann, sonst nächste Öffnung |
 | `get_customer_by_phone` | `findKnownCustomer` | nur bei Lieferung: wieder an die gemerkte Straße? Nicht in der Vorlage |
 | `create_order` | `createOrderFromQuote` → Schreibweg von `createOrder` | nur nach dem Ja, Argument nur `quote_id` |
-| `escalate_to_human` | `openCallbackTicket` | Rückruf-Zettel vor der Übergabe (ADR 0074). Nicht in der Vorlage |
+| `escalate_to_human` | `openCallbackTicket` | Rückruf-Zettel vor dem Durchstellen (ADR 0074) |
 
 - **Doppelte Bestellung verhindert die Angebotsnummer** (ADR 0070): Schlüssel `quote:<id>`, erwartete Summe = Summe des Angebots. Nie die Anruf-ID: Ein Anruf kann mehrere Angebote haben, und eine Wiederholung muss dieselbe Bestellung finden. Gesprächskennung ist `voice_calls.id`, vom Server erzeugt, nie die Anruf-ID von Retell und nie ein Argument der KI.
 - **Die Prüf-Abfragen lesen nur**, außer `quote_order`: Es legt die Zeile des Anrufs in `voice_calls` an, legt das Angebot ab und macht ältere Angebote des Gesprächs ungültig. Sie liegen im Kern unter kanalneutralen Namen, Sätze und Handler im Modul.

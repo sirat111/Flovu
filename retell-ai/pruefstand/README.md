@@ -56,6 +56,7 @@ Jeder Fall trägt Priorität, Art, Gast-Auftrag, Prüfsätze und die erwartete B
 
 ## Was er nicht beweist
 
+- Ein gescheiterter Rückruf-Zettel (Z5): Eine vorbereitete Antwort kann nicht ausbleiben, sie ist dann leer. Für die KI sieht das aus wie ein Zettel ohne Nummer. Den Weg bei ausbleibender Antwort prüfen Prüfliste und Tests des Moduls, dazu `pnpm demo:voice-agent:throwaway`.
 - Ton, Aussprache, Verstehen und Tempo: Simulationen laufen als Text. Dafür bleiben Testanrufe.
 - Zähler des Servers über ein Gespräch (Ausweg-Satz bei der dritten gleichen Rückfrage, Nummer nur einmal fragen): Die Antworten sind vorbereitet und bleiben gleich. Geprüft ist das in den Tests des Moduls.
 - Einstellungen des Agenten neben dem Ablauf (Leitplanken, Erinnerung bei Stille, Höchstdauer): Simuliert wird nur der Ablauf.

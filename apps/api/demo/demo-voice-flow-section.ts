@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readCallbackTickets } from '@fluvo/core';
+import { withTenant } from '@fluvo/db';
 import { runAsTenant, seedAlwaysOpen } from '@fluvo/db/testing';
 import {
   createCallRepeats,
@@ -7,7 +9,12 @@ import {
   tenantCheckPort,
   type CheckCallContext,
 } from '@fluvo/module-voice';
-import { RETELL_HANDOVER_TEXTS, type RetellFlow } from '@fluvo/schemas';
+import {
+  RETELL_HANDOVER,
+  RETELL_HANDOVER_TEXTS,
+  type CallbackTicketView,
+  type RetellFlow,
+} from '@fluvo/schemas';
 import type { DemoUi, Migrator } from './demo-fixtures.js';
 import {
   fieldOf,
@@ -17,14 +24,16 @@ import {
   type FlowWalk,
 } from './demo-voice-flow-walk.js';
 
-// Teil „Gesprächsablauf im Prüfstand“ der Einrichtung aus der Karte: Vier Gänge durch den Gesprächsablauf, den die
-// Vorlage für Restaurant A gebaut hat. Die Werkzeuge beantwortet der echte Handler des Moduls `voice` gegen die
+// Teil „Gesprächsablauf im Prüfstand“ der Einrichtung aus der Karte: Gänge durch den Gesprächsablauf, den die Vorlage
+// für Restaurant A gebaut hat, erst die Bestellung, dann die Übergabe an einen Menschen. Die Werkzeuge beantwortet der echte Handler des Moduls `voice` gegen die
 // Wegwerf-Datenbank; im glatten Fall entsteht eine echte Bestellung im erfundenen Restaurant. Der Gast antwortet fest
 // vorgegeben, die freie Sprache des Modells spielt die Vorführung nicht nach. Kein Retell, kein Netz.
 
 const NAME = 'Erika Beispiel (erfunden)';
 // Erfundene Testnummer aus dem Bereich +49 30 23125 …; sie erscheint nie in der Ausgabe.
 const CALLER = '+49 30 23125 061';
+// Die zweite Nummer des Restaurants, wie der Server sie vor dem Abheben mitgibt; ebenso erfunden.
+const PER_CALL = { [RETELL_HANDOVER.numberVariable]: '+493023125079' };
 const ADDRESS_WITHOUT_POSTAL_CODE = { street: 'Erfundene Gasse', house_number: '7' };
 
 export interface FlowDish {
@@ -38,6 +47,7 @@ export async function demoVoiceFlow(
   migrator: Migrator,
   ui: DemoUi,
   tenantId: string,
+  otherTenantId: string,
   flow: RetellFlow,
   dish: FlowDish,
 ): Promise<void> {
@@ -47,10 +57,10 @@ export async function demoVoiceFlow(
   // Ein Aufruf wie von Retell: über den Handler, gebunden an A. Ein 503 wiederholt Retell einmal; scheitert auch die
   // Wiederholung, bekommt Retell keine Antwort.
   const deliverFor =
-    (call: string) =>
+    (call: string, callerPhone: string | null = CALLER) =>
     (name: string) =>
     async (args: unknown): Promise<Delivered> => {
-      const ctx: CheckCallContext = { callId: call, now, callerPhone: CALLER };
+      const ctx: CheckCallContext = { callId: call, now, callerPhone };
       for (const attempt of ['Erster Versuch', 'Wiederholung durch Retell']) {
         const answer = await handleFunctionCall({ name, args }, ctx, {
           checks: tenantCheckPort(tenantId),
@@ -101,7 +111,7 @@ export async function demoVoiceFlow(
     });
 
   ui.print(
-    '\n   Gesprächsablauf im Prüfstand: vier Gänge durch den Ablauf, den die Vorlage für A gebaut hat.\n' +
+    '\n   Gesprächsablauf im Prüfstand: Gänge durch den Ablauf, den die Vorlage für A gebaut hat.\n' +
       '   Das ist unser eigener Prüfstand, nicht Retell. Die Antworten von flovu sind echt, die des Gasts fest\n' +
       '   vorgegeben; was das Sprachmodell frei sagt, spielt er nicht nach. Was Retell wirklich tut, zeigt erst\n' +
       '   ein Probeanruf bei Retell im Browser (Web-Call).',
@@ -142,10 +152,25 @@ export async function demoVoiceFlow(
   // Die übrigen Gänge beginnen beim Angebot; die Aufnahme davor verläuft wie im glatten Fall.
   const fromQuote = (): { readonly call: string; readonly walk: FlowWalk } => {
     const call = callId();
-    const walk = walkFlow(flow, ui.print);
+    const walk = walkFlow(flow, ui.print, PER_CALL);
     ui.print('        (Einstieg beim Angebot; die Aufnahme davor wie in (1))');
     walk.enter('quote');
     return { call, walk };
+  };
+  // Eine andere Verbindung hält das Gespräch gesperrt: flovu wartet die Sperrfrist ab und antwortet 503.
+  const whileLocked = async (call: string, run: () => Promise<unknown>): Promise<void> => {
+    await migrator.query('begin');
+    try {
+      await migrator.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      const locked = await migrator.query(
+        `select id from voice_calls where provider_call_id = $1 for update`,
+        [call],
+      );
+      if (locked.rowCount !== 1) throw new Error('Vorführung: Anruf nicht gesperrt');
+      await run();
+    } finally {
+      await migrator.query('rollback');
+    }
   };
   const nothingOrdered = async (call: string): Promise<boolean> => (await orderOfCall(call)) === '';
 
@@ -195,18 +220,7 @@ export async function demoVoiceFlow(
   const silent = fromQuote();
   await silent.walk.call(deliverFor(silent.call)('quote_order'), pickup);
   silent.walk.guest('Ja, bitte.', 'e_summary_yes');
-  await migrator.query('begin');
-  try {
-    await migrator.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-    const locked = await migrator.query(
-      `select id from voice_calls where provider_call_id = $1 for update`,
-      [silent.call],
-    );
-    if (locked.rowCount !== 1) throw new Error('Vorführung: Anruf nicht gesperrt');
-    await silent.walk.call(deliverFor(silent.call)('create_order'));
-  } finally {
-    await migrator.query('rollback');
-  }
+  await whileLocked(silent.call, () => silent.walk.call(deliverFor(silent.call)('create_order')));
   ui.check(
     silent.walk.at().id === 'ticket_unclear' &&
       silent.walk.lastSaid() === RETELL_HANDOVER_TEXTS.unclear,
@@ -219,4 +233,93 @@ export async function demoVoiceFlow(
     'Danach der Rückruf-Zettel, dann wird durchgestellt',
   );
   ui.check(await nothingOrdered(silent.call), 'Tatsächlich nichts angelegt');
+
+  // Was Annahme und Inhaber unter „Zurückrufen“ sehen.
+  const openTickets = async (tenant: string): Promise<readonly CallbackTicketView[]> =>
+    (await withTenant(tenant, (tx) => readCallbackTickets(tx, now))).open;
+  const newTicket = async (before: readonly CallbackTicketView[]): Promise<CallbackTicketView> => {
+    const known = new Set(before.map((t) => t.ticket_id));
+    const added = (await openTickets(tenantId)).filter((t) => !known.has(t.ticket_id));
+    const [only] = added;
+    if (only === undefined || added.length !== 1) {
+      throw new Error(`Vorführung: ein neuer Zettel erwartet, ${added.length} gefunden`);
+    }
+    return only;
+  };
+  const draft = { order_type: pickup.order_type, items: pickup.items };
+
+  ui.print('\n   (5) Der Gast verlangt mitten in der Bestellung einen Menschen.');
+  let before = await openTickets(tenantId);
+  const human = fromQuote();
+  await human.walk.call(deliverFor(human.call)('quote_order'), pickup);
+  human.walk.globalNode('Ach, geben Sie mir bitte jemanden vom Restaurant.');
+  ui.check(
+    human.walk.lastSaid() === RETELL_HANDOVER_TEXTS.wait,
+    'Die KI sagt nur „Einen Moment bitte.“ und legt dabei den Rückruf-Zettel an',
+  );
+  await human.walk.call(deliverFor(human.call)('escalate_to_human'), {
+    reason: 'asked_for_human',
+    draft,
+  });
+  const ticket = await newTicket(before);
+  const [dishOnTicket] = ticket.draft?.items ?? [];
+  ui.check(
+    ticket.reason === 'asked_for_human' &&
+      dishOnTicket?.item_id === itemId &&
+      dishOnTicket.variant_id === variantId &&
+      dishOnTicket.quantity === 2,
+    'Am Tablet steht der Zettel mit den bisher genannten Gerichten: zweimal, in der richtigen Größe',
+  );
+  ui.check(
+    ticket.callback_phone !== null && human.walk.lastSaid() === RETELL_HANDOVER_TEXTS.callback,
+    'Eine Rückrufnummer ist da: Die KI sagt den Rückruf zu und stellt durch',
+  );
+  ui.check(await nothingOrdered(human.call), 'Bestellt ist nichts');
+  ui.check(
+    (await openTickets(otherTenantId)).length === 0,
+    'Restaurant B sieht von diesem Zettel nichts',
+  );
+
+  ui.print('\n   (6) Wie (5), aber das Durchstellen kommt nicht zustande.');
+  human.walk.transferFails();
+  ui.check(
+    human.walk.at().type === 'end' &&
+      human.walk.lastSaid() === RETELL_HANDOVER_TEXTS.transferFailedCallback,
+    'Der Gast hört es ehrlich, der Rückruf bleibt zugesagt',
+  );
+
+  ui.print('\n   (7) Der Gast ruft mit unterdrückter Nummer an und nennt keine.');
+  before = await openTickets(tenantId);
+  const hidden = walkFlow(flow, ui.print, PER_CALL);
+  hidden.enter(flow.start_node_id);
+  hidden.globalNode('Ich möchte mich beschweren.');
+  await hidden.call(deliverFor(callId(), null)('escalate_to_human'), { reason: 'complaint' });
+  ui.check(
+    (await newTicket(before)).callback_phone === null &&
+      hidden.lastSaid() === RETELL_HANDOVER_TEXTS.noCallback,
+    'Zettel ohne Nummer: Die KI stellt durch und verspricht keinen Rückruf',
+  );
+
+  ui.print('\n   (8) Der Zettel lässt sich nicht anlegen, und auch das Durchstellen scheitert.');
+  before = await openTickets(tenantId);
+  const lost = fromQuote();
+  await lost.walk.call(deliverFor(lost.call)('quote_order'), pickup);
+  lost.walk.globalNode('Kann ich bitte mit jemandem sprechen?');
+  await whileLocked(lost.call, () =>
+    lost.walk.call(deliverFor(lost.call)('escalate_to_human'), {
+      reason: 'asked_for_human',
+      draft,
+    }),
+  );
+  ui.check(
+    lost.walk.at().type === 'transfer_call' &&
+      lost.walk.lastSaid() === RETELL_HANDOVER_TEXTS.noCallback,
+    'Trotzdem wird durchgestellt, ohne Rückruf-Versprechen',
+  );
+  lost.walk.transferFails();
+  ui.check(
+    lost.walk.lastSaid() === RETELL_HANDOVER_TEXTS.transferFailed &&
+      (await openTickets(tenantId)).length === before.length,
+    'Kein Zettel, also auch danach kein Rückruf-Versprechen: „Bitte rufen Sie später noch einmal an.“',
+  );
 }

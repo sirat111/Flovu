@@ -51,7 +51,7 @@ Es gibt bewusst **keine** Function für Rabatt, Storno, Preisänderung, Status-A
 | Auslöser | Erkennungsmerkmal | Was die KI sagt | Was technisch passiert |
 |---|---|---|---|
 
-Auslöser mindestens: Kunde verlangt Menschen · zweimal nicht verstanden · Beschwerde/Reklamation · Wunsch außerhalb des Scopes (Storno, Status, Rabatt, Catering) · Allergie-/Gesundheitsfrage · Adresse nicht auflösbar · Artikel nicht zuordenbar · Function Call wiederholt fehlgeschlagen · Gespräch zu lang. **Wohin eskaliert wird, wenn niemand abnimmt, ist [OFFEN] Q4** — der Entwurf muss beide Wege tragen (Weiterleitung / Rückruf-Ticket).
+Auslöser mindestens: Kunde verlangt Menschen · zweimal nicht verstanden · Beschwerde/Reklamation · Wunsch außerhalb des Scopes (Storno, Status, Rabatt, Catering) · Allergie-/Gesundheitsfrage · Adresse nicht auflösbar · Artikel nicht zuordenbar · Function Call wiederholt fehlgeschlagen · Gespräch zu lang. Der Weg ist entschieden (ADR 0074, ADR 0068 Nachtrag „Version 13“): zuerst Rückruf-Zettel, dann Durchstellen an die zweite Nummer; offen bleibt der Rest von Q4.
 
 ## 5. Verbotsliste (`verbote.md`)
 
