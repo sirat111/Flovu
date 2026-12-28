@@ -86,6 +86,7 @@ export function nextOpeningKnown(
   switch (state.kind) {
     case 'pending':
     case 'rate_limited':
+    case 'held':
       return last;
     case 'ready': {
       const { now } = state.preview.time;
