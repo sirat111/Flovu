@@ -315,6 +315,8 @@ describe('Inhaber anmelden', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
     await waitFor(() => expect(header.hasAttribute('inert')).toBe(false));
     expect(ownerNav().hasAttribute('inert')).toBe(false);
+    // Der Knopf nimmt den Eintrag des Blatts im Verlauf zurück; das Blatt ist schon zu, bevor der Schritt ankommt.
+    await historySettled();
   });
 
   it('führt nach abgelaufener Sitzung beim Speichern auf die Inhaber-Anmeldung, nicht in die Annahme', async () => {
