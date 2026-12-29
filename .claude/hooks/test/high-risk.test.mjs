@@ -55,6 +55,8 @@ describe('Pfade der Stufe „hoch“', () => {
     ['apps/api/src/operator/areas/contract.ts', 'Geld'],
     ['apps/api/src/routes/settlements.ts', 'Geld'],
     ['packages/core/src/record-collection.ts', 'Geld'],
+    ['packages/core/src/website-order.ts', 'Geld'],
+    ['packages/schemas/src/website-order.ts', 'Geld'],
     ['packages/core/src/erase-customer-data.ts', 'Personendaten'],
     ['apps/api/src/log-sanitize.ts', 'Personendaten'],
     ['apps/api/src/error-report/index.ts', 'Personendaten'],
