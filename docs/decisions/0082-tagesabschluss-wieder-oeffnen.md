@@ -1,6 +1,6 @@
 # 0082 · Tagesabschluss wieder öffnen: ein Gegen-Eintrag statt einer Änderung
 
-- **Status:** angenommen (Sirat, 2026-12-28); die Rückroll-Ausnahmen aus Punkt 6 brauchen vor dem Merge noch sein Ja
+- **Status:** angenommen (Sirat, 2026-12-28; Rückroll-Ausnahmen aus Punkt 6: 2026-12-29)
 - **Datum:** 2026-12-28
 - **Stufe:** [STACK] — ändert Punkt 5 von [ADR 0023](0023-tresen-zahlung-und-tagesabschluss-append-only.md) (ein Abschluss je Tag). Berührt [FEST] Regel 7 („nur anfügen“) und Regel 4 („der Server entscheidet“); beide gelten unverändert.
 - **Entschieden von:** Sirat, 2026-12-28 (Freigabe des Plans zu [AP-307](../arbeitspakete/AP-307-tag-wieder-oeffnen.md))

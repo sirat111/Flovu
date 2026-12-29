@@ -273,3 +273,8 @@
     white-space: normal;
   }
 }
+
+/* Hinweis „noch geöffnet“ über den Folgen */
+.sheet .note + p {
+  margin-top: var(--space-4);
+}

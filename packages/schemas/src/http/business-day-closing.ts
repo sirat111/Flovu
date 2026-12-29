@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { HistoryActorKindSchema } from '../actor.js';
 import { BusinessDateSchema } from '../business-date.js';
+import { TimeOfDaySchema } from '../opening-hours.js';
 import { OrderTypeSchema } from '../order-type.js';
 import {
   CompletedTotalCentsSchema,
@@ -73,6 +74,9 @@ export const BusinessDayClosingResponseSchema = z
     business_date: BusinessDateSchema,
     is_today: z.boolean(),
     closed: ClosingClosedSchema.nullable(),
+    // Laufender Geschäftstag, und laut Öffnungszeiten ist gerade geöffnet: bis wann, als Uhrzeit des Restaurants. Nur ein
+    // Hinweis vor dem Abschließen, keine Sperre.
+    open_until: TimeOfDaySchema.nullable(),
     // Älteste zuerst.
     open_orders: z.array(ClosingOpenOrderSchema).max(CLOSING_OPEN_ORDERS_LIMIT),
     open_orders_truncated: z.boolean(),

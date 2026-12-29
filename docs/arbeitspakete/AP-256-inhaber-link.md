@@ -1,14 +1,14 @@
 # AP-256 · Neuer Link für den Inhaber
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-29
 - **Herkunft:** Auftrag Sirat (Audit Dezember, Welle 1)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.95416 — Notwendigkeit: Ohne diesen Weg kommt ein Inhaber, der Code oder Handy verliert, nicht mehr in seinen Bereich (ADR 0018)
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-29
 
 ## Ziel
 
@@ -35,7 +35,7 @@ Die App sagt dem Inhaber „flovu schickt dir einen neuen Link“. Der Kern kann
 - [x] Meldungen für: kein Inhaber (dann `--invite`), Restaurant unbekannt, Test-Restaurant, gesperrte Anmeldung — geprüft
 - [x] Doku: `docs/entwicklung.md`, Notfallplan Fall H — geschrieben
 - [x] `pnpm check:throwaway` grün — geprüft 2026-12-24: 958 Testdateien (21.804 Tests) und 680 Datenbank-Testdateien (8.552 Tests) bestanden, nichts rot
-- [ ] Am Server ausprobiert — nicht geprüft, erst nach dem Ausliefern möglich
+- [ ] Am Server ausprobiert — nicht geprüft, beim ersten echten Anlass
 
 ## Team
 
@@ -59,7 +59,7 @@ Die App sagt dem Inhaber „flovu schickt dir einen neuen Link“. Der Kern kann
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `tenant-isolation-guard` nacheinander (ohne Vorwissen), Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün; Befehl an einer Wegwerf-Datenbank ausgeführt (`pnpm demo:onboarding:throwaway`); keine neue Abhängigkeit
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-29 ohne eigene Vorführung abgeschlossen; Jarvis hat sie am 2026-12-28 im Browser durchgespielt; nicht geprüft: Befehl am Server
 
 ## Braucht von Sirat
 

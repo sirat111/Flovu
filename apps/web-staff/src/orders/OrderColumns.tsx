@@ -51,7 +51,7 @@ interface ColumnsProps {
   readonly lock?: CommandLock;
   // Uhr des Servers; ohne sie steht nur die zugesagte Zeit da, keine Marke dazu.
   readonly clock?: OrderClock | undefined;
-  // Das letzte Neuladen ist gescheitert: Die Liste kann eine neue Bestellung noch nicht kennen.
+  // Neuladen gescheitert, Ausfall oder keine Live-Meldung: Die Liste kann eine neue Bestellung noch nicht kennen.
   readonly listOutdated?: boolean;
 }
 
