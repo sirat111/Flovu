@@ -39,9 +39,11 @@ describe('Vorlage des Prüfstands', () => {
   it('kennt Ansage, Endknoten und Werkzeuge aus der Vorlage selbst', () => {
     const template = orderTemplate();
     expect(template.greeting).toBe('KI-Assistent von Pizzeria Beispiel. Was darf es sein?');
-    expect([...template.endNodeIds]).toEqual(
-      template.setup.flow.nodes.filter((n) => n.type === 'end').map((n) => n.id),
-    );
+    const idsOf = (type: string): string[] =>
+      template.setup.flow.nodes.filter((n) => n.type === type).map((n) => n.id);
+    expect([...template.transferNodeIds]).toEqual(idsOf('transfer_call'));
+    expect(template.transferNodeIds.length).toBeGreaterThan(0);
+    expect([...template.endNodeIds]).toEqual([...idsOf('end'), ...idsOf('transfer_call')]);
     expect(template.tools.get('create_order')).toEqual(new Set(['quote_id']));
     expect(templates().order.agentModel).toBe('gpt-6.1-terra');
   });

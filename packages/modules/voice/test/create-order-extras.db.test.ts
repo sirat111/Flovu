@@ -13,6 +13,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedIngredient,
   seedMenuTree,
   seedOption,
@@ -167,6 +168,7 @@ beforeAll(async () => {
   migrator = await connectMigrator();
   tenantId = (await seedTenant(migrator, { name: 'Test-Pizzeria Extras (erfunden)' })).id;
   await seedAlwaysOpen(migrator, tenantId);
+  await seedIntakeTablet(migrator, tenantId);
   categoryId = (await seedMenuTree(migrator, tenantId)).categoryId;
 });
 

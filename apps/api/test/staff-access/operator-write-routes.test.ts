@@ -139,6 +139,8 @@ const BLOCKED: readonly Key[] = [
   'POST /api/users/:id/deactivate',
   'POST /api/devices/:id/revoke',
   'POST /api/devices',
+  // routes/sign-of-life.ts: Lebenszeichen des Annahme-Tablets; der Betreiber hält die Annahme nicht besetzt
+  'POST /api/devices/sign-of-life',
   // routes/client-errors.ts: Fehler-Meldeweg der Tablets
   'POST /api/client-errors',
   // routes/owner-offer-holidays.ts: Feiertage der Angebote
@@ -148,6 +150,8 @@ const BLOCKED: readonly Key[] = [
   'PUT /api/ai-intake',
   // routes/owner-transfer-phone.ts: Weiterleitungs-Nummer, nicht entschieden
   'PUT /api/owner/transfer-phone',
+  // routes/owner-large-order.ts: Grenzen für große Bestellungen am Telefon, nicht entschieden
+  'PUT /api/owner/large-order',
 ];
 
 // Gesperrt und stillgelegt (ADR 0033): in `buildApp` nicht registriert. Kommen sie zurück, bleiben sie gesperrt.

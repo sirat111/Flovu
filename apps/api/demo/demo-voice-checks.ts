@@ -14,6 +14,7 @@ import {
   seedCategory,
   seedCategorySize,
   seedDeliveryZone,
+  seedIntakeTablet,
   seedItem,
   seedMenu,
   seedOpeningHours,
@@ -75,6 +76,7 @@ interface PhoneShop {
 async function seedPhoneShop(migrator: Migrator): Promise<PhoneShop> {
   if (KNOWN_PHONE_KEY === null) throw new Error('Vorführung: Testnummer ohne Schlüssel');
   const { id } = await seedTenant(migrator, { name: 'Pizzeria Telefon A (erfunden)' });
+  await seedIntakeTablet(migrator, id);
   for (let weekday = 0; weekday < 7; weekday += 1) {
     await seedOpeningHours(migrator, id, { weekday, openTime: '11:00', closeTime: '22:00' });
   }

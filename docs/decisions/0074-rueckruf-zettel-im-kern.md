@@ -116,9 +116,14 @@ Monolith: eine Tabelle, kein neuer Dienst. Modulgrenze: `voice` ruft nur Kern-Be
 
 ## Folgen
 
-- Nachgezogen: ADR 0060, 0066 und 0070, Datenwörterbuch, Q4 und Q10, FA-03, Betriebs-Anleitung zum Rückroll. Mit V5.6 nachzuziehen: ADR 0007 (Vorlese-Stufe), ADR 0069 (Messvorgabe: `escalated` wird gesetzt), Studio F6 (Reihenfolge des Entwurfs), E21 und S18 (Merkmal statt `address_ref`, Wortlaut).
-- Vor dem ersten echten Zettel stehen: Anzeige am Tablet, Auskunft und Löschen im Inhaber-Bereich samt Datei (beides gebaut am 2026-12-14), Ausrollen Schritt 1 und 2. Bis dahin hält nur die Vorlage die Funktion zurück: Ihre Prüfliste kennt `escalate_to_human` jetzt als bekannte Funktion, ein Test vergleicht die angebotenen Namen genau.
-- Mit V5.6 zu prüfen: der Entwurf in der Form von `quote_order` (das Studio schickt ihn als Text, den verwirft der Server), eigene Drossel für `escalate_to_human`, eine Meldung, wenn auch der zweite Versuch scheitert, und ein unlesbarer Aufruf, der heute 200 bekommt.
+- Nachgezogen: ADR 0060, 0066 und 0070, Datenwörterbuch, Q4 und Q10, FA-03, Betriebs-Anleitung zum Rückroll.
+- Vor dem ersten echten Zettel stehen: Anzeige am Tablet, Auskunft und Löschen im Inhaber-Bereich samt Datei (beides gebaut am 2026-12-14), Ausrollen Schritt 1 und 2. Zurückgehalten wird die Funktion nur dadurch, dass Vorlage 13 noch nicht veröffentlicht ist.
+- **Nachgezogen am 2026-12-28 (Server):**
+  - Eigene Drossel für `escalate_to_human`: 6 je Anruf und Minute, 120 je Restaurant. Verbrauchte Prüfungen nehmen dem Gast den Zettel nicht, und umgekehrt.
+  - Scheitert im selben Anruf auch der zweite Versuch, geht `server.voice_ticket_lost` hinaus, je Anruf einmal ([ADR 0060](0060-fehler-meldeweg-ohne-sentry.md)).
+  - Ist der Zettel des Gesprächs schon erledigt, antwortet der Server `has_callback_number = nein`: Auf der offenen Liste sieht ihn niemand, die KI darf keinen Rückruf zusagen. Einen zweiten Zettel gibt es nicht (Sirat, 2026-12-28).
+  - Ein unlesbarer Aufruf bekommt weiter 200 mit `hand_to_human` ohne `has_callback_number`. Das genügt: Die KI stellt dann ohne Rückruf-Versprechen durch.
+- **Vorlage 13 (2026-12-28):** Die KI ruft `escalate_to_human` auf und stellt danach durch, den Entwurf schickt sie in der Form von `quote_order` ([ADR 0068](0068-telefon-ki-vorlage-agent-je-restaurant.md), Nachtrag). Auch bei technischem Fehler sagt sie einen Rückruf zu, wenn der Zettel offen ist und eine Nummer trägt (Sirat, 2026-12-28; ändert FA-01 13a).
 
 ## Wann neu bewerten
 

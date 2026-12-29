@@ -5,13 +5,15 @@
 ## Antwortform
 
 - `say` ist immer ein Satz an den Anrufer und darf leer sein.
-- Anweisungen an die KI stehen nur im geschlossenen `next_step`: `proceed`, `ask_size`, `ask_choice`, `ask_which_item`, `ask_extra`, `ask_postal_code`, `ask_district`, `ask_name`, `ask_street`, `ask_phone`, `offer_alternative`, `offer_combo`, `inform_closed`, `hand_to_human`, `retry_call` (eigenen Aufruf berichtigen). Genau dann, wenn ein Ergebnis von `quote_order` an einen Menschen übergibt, steht `next_step` auch oben in der Antwort.
+- Anweisungen an die KI stehen nur im geschlossenen `next_step`: `proceed`, `ask_size`, `ask_choice`, `ask_which_item`, `ask_extra`, `ask_postal_code`, `ask_district`, `ask_name`, `ask_street`, `ask_phone`, `ask_time`, `offer_alternative`, `offer_combo`, `inform_closed`, `hand_to_human`, `retry_call` (eigenen Aufruf berichtigen). Genau dann, wenn ein Ergebnis von `quote_order` an einen Menschen übergibt, steht `next_step` auch oben in der Antwort.
 - Gleicher Sachverhalt ergibt in allen Funktionen denselben `next_step`.
 - Die Antwort wird vor der Rückgabe gegen das Schema geprüft.
 
 ## `quote_order` ohne neues Angebot
 
-- `name_missing` (`ask_name`), `street_missing` (`ask_street`), `phone_missing` (`ask_phone`, nur Lieferung ohne übermittelte Nummer), `address_missing` (`ask_postal_code`; auch bei fehlender, leerer oder `null`-Postleitzahl und bei Adresse `null`), `quote_limit_reached` und `day_closed` (beide `hand_to_human`), sonst die Ablehnungen der Rechnung.
+- `name_missing` (`ask_name`), `street_missing` (`ask_street`), `phone_missing` (`ask_phone`, nur Lieferung ohne übermittelte Nummer), `address_missing` (`ask_postal_code`; auch bei fehlender, leerer oder `null`-Postleitzahl und bei Adresse `null`), `quote_limit_reached`, `day_closed`, `large_order` und `intake_unreachable` (Annahme-Tablet still) mit `hand_to_human`, sonst die Ablehnungen der Rechnung.
+- **Große Bestellung** (`large_order`): mehr Stücke als `tenants.large_order_threshold_items` (30) ohne den Vorlauf `large_order_lead_hours` (24). `largeOrderVerdict` im Kern, geprüft in `saveOrderQuote` und noch einmal in `createOrderFromQuote`, nie in `createOrder`. Kombi-Teile und Getränke zählen, Extras nicht.
+- **Wunschzeit** (nicht in der Vorlage): `requested_day` (Kennwort: `today`, `tomorrow`, Wochentag, `later`, `none`) und `requested_time` (Uhrzeit, wie der Gast sie sagt), nie ein Datum. `checkRequestedTime` im Kern rechnet das Datum in der Zeitzone des Restaurants; ein Wochentag ist der nächste dieses Namens. Was fehlt oder nicht geht, ist `ask_time`: `day_missing` (auch Uhrzeit ohne Tag), `time_missing`, `time_past`, `rest_day`, `closed_at_time`, `time_too_soon` (vor der üblichen Abhol- oder Lieferzeit). `later` ergibt `preorder_too_far` mit Übergabe. Solange geschlossen ist, bleibt es bei `closed` (Q15, Q83). Das Angebot trägt keine Minuten (`promised_minutes` `null`); Zusammenfassung und Abschlusssatz nennen Tag und Uhrzeit.
 - Kombis: `combo_hint` (`offer_combo`, höchstens einmal je Gespräch, gemerkt in `order_quotes` als sofort ungültiges Angebot), `combo_unavailable` (unbekannt, fremd oder heute nicht gültig, ohne Unterschied), `combo_incomplete`. Alle drei ohne Angebotsnummer.
 - **Bereinigung an der Grenze** (`withSpokenGapsDropped` in `handle-check-call.ts`, nur hier, vor dem Schema): Was der Gast nicht gesagt hat, fehlt. Leere, nur aus Leerzeichen bestehende oder `null`-Felder (Name, optionale Adressfelder) gelten als nicht genannt. Eine Adresse bei Abholung fällt weg. Fehlt bei Lieferung die PLZ (leer, `null` oder ganz weg) oder ist die Adresse `null`, fällt die Adresse weg und der Server fragt nach der PLZ (`address_missing`). Gelesen werden nur eigene Felder. Alles andere entscheidet das strikte Schema: unsichtbare Zeichen, unbekannte Felder, falsche Typen bleiben `invalid_arguments`.
 
@@ -27,9 +29,9 @@
 
 In `check-port.ts` (`createOrderOfCall`), unter der Sperre der Anruf-Zeile.
 
-- `ordered`: Bestellart und vorgelesene Minuten, nie die Bestellnummer. Die Bestellung hat Kanal `voice`, ist unquittiert und trägt „· KI“; der Bon kommt mit `order.acknowledged`, spätestens nach 2 Minuten als Notdruck.
+- `ordered`: Bestellart und vorgelesene Minuten bzw. `requested_time`, nie die Bestellnummer. Die Bestellung hat Kanal `voice`, ist unquittiert und trägt „· KI“; der Bon kommt mit `order.acknowledged`, spätestens nach 2 Minuten als Notdruck.
 - `total_changed` mit `next_step` `requote`: Der Server legt aus demselben Entwurf sofort ein neues Angebot an (neue Nummer, Summe, Zusammenfassung); eine Bestellung entsteht nicht.
-- Übergabe ohne Bestellung bei `already_ordered` (Anruf hat schon eine), `quote_unknown` (auch die Bestellung eines anderen Anrufs zu dieser Nummer), `quote_superseded`, `quote_expired`, `day_closed` und `order_rejected` (erwartbare Ablehnung des Kerns, mit Code).
+- Übergabe ohne Bestellung bei `already_ordered` (Anruf hat schon eine), `quote_unknown` (auch die Bestellung eines anderen Anrufs zu dieser Nummer), `quote_superseded`, `quote_expired`, `day_closed`, `large_order` (Grenze seit dem Vorlesen gesenkt), `intake_unreachable` und `order_rejected` (erwartbare Ablehnung des Kerns, mit Code).
 - Eine Wiederholung derselben Nummer im selben Anruf liefert dieselbe Antwort, auch nach dem Gesprächsende. Sonst legt ein beendeter Anruf nichts mehr an.
 - Der Anruf hält die Bestellung in `voice_calls.order_id` (`outcome = 'ordered'`, danach nie geändert, Migration 0059). Endet er ohne Bestellung, setzt das Ende `no_order`; `ordered` bleibt.
 - `createOrder` lehnt das Präfix `quote:` in jeder Schreibweise ab; der Angebotsweg nutzt das paketinterne `createOrderUnderQuoteKey`, das zusätzlich `orders.quoted_minutes` aus `order_quotes.promised_minutes` schreibt.
@@ -41,7 +43,7 @@ Legt vor der Übergabe den Rückruf-Zettel an (`openTicketOfCall` → `openCallb
 
 - Argumente: `reason` (feste Liste, sonst `other`), `callback_phone` (zählt nur ohne übermittelte Nummer und nur, wenn sie wählbar ist), `draft` (Kennungen, Name, Adresse; Notizen fallen weg), `quote_id` (ohne Wirkung). Kein Argument ist ungültig (`readEscalation`).
 - Antwort nur `has_callback_number` `ja`/`nein`, `say` leer. Unklarer Ausgang → 503 wie bei `create_order`, Frist 2 s.
-- Noch nicht in der Vorlage: erst nach Anzeige und Ausrollen aller drei Images.
+- In der Vorlage ohne `quote_id` und ohne den Grund `allergy`. Veröffentlichen erst nach dem Ausrollen aller drei Images.
 
 ## `get_customer_by_phone` (E25, ADR 0074 B5)
 

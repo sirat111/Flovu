@@ -6,15 +6,18 @@ import {
   connectMigrator,
   fakeProviderId,
   runAsTenant,
+  seedIntakeTablet,
   seedOpeningHours,
   seedTenant,
   seedVoiceAgent,
+  setLastSeenAt,
   voiceCallDecisionOf,
   type DbClient,
 } from '@fluvo/db/testing';
 import {
   createVoiceAgent,
   publishVoiceAgent,
+  RETELL_TEMPLATE_VERSION,
   restoreVoiceAgent,
   setAiIntake,
   syncVoiceAgent,
@@ -37,8 +40,8 @@ import {
   postRetell,
 } from './helpers/retell.js';
 
-// Der Eingang vor dem Abheben, verdrahtet wie beim Start (`voiceInputsOf`): KI-Schalter, Oeffnungszeiten und zweite
-// Nummer kommen aus der Datenbank, gesetzt ueber die echten Befehle, nichts davon ist gestellt. Gestellt ist nur die Uhr
+// Der Eingang vor dem Abheben, verdrahtet wie beim Start (`voiceInputsOf`): KI-Schalter, Oeffnungszeiten, zweite
+// Nummer und das Lebenszeichen des Annahme-Tablets kommen aus der Datenbank, gesetzt ueber die echten Befehle, nichts davon ist gestellt. Gestellt ist nur die Uhr
 // und die Naht der Antwortfrist, damit der Ausgang nicht von der Laufzeit abhaengt. Was die Entscheidung im Einzelnen
 // tut, prueft voice-retell-call-inbound.db.test.ts. Erfundene Daten, Nummern aus `+49 30 23125 xxx`.
 
@@ -59,6 +62,7 @@ interface Shop {
   readonly tenantId: string;
   readonly orderAgent: string;
   readonly fallbackAgent: string;
+  readonly tablet: string;
 }
 
 // Mit `withOrderAgent: false` legt der Test den Bestell-Agenten selbst an.
@@ -72,10 +76,16 @@ async function newShop(opts: { readonly withOrderAgent?: boolean } = {}): Promis
   }
   return {
     tenantId,
+    tablet: await seedIntakeTablet(migrator, tenantId),
     orderAgent:
       opts.withOrderAgent === false
         ? ''
-        : (await seedVoiceAgent(migrator, tenantId, { publishedVersion: 3 })).providerAgentId,
+        : (
+            await seedVoiceAgent(migrator, tenantId, {
+              publishedVersion: 3,
+              publishedTemplateVersion: RETELL_TEMPLATE_VERSION,
+            })
+          ).providerAgentId,
     fallbackAgent: (
       await seedVoiceAgent(migrator, tenantId, { role: 'fallback', publishedVersion: 1 })
     ).providerAgentId,
@@ -162,12 +172,12 @@ async function atTime<T>(
   }
 }
 
-const byOrderAgent = (shop: Shop, version = 3) => ({
+const byOrderAgent = (shop: Shop, transferNumber: string, version = 3) => ({
   answer: {
     call_inbound: {
       override_agent_id: shop.orderAgent,
       override_agent_version: version,
-      dynamic_variables: { quote_id: '' },
+      dynamic_variables: { quote_id: '', transfer_number: transferNumber },
     },
   },
   decision: 'accept_order',
@@ -192,7 +202,7 @@ describe('the inbound call before pickup, wired as at the start of the server', 
     await setNumber(shop, NUMBER_A);
     await switchAi(shop, true);
     expect(await atTime(OPEN, (app, clock) => callTo(app, clock, shop))).toEqual(
-      byOrderAgent(shop),
+      byOrderAgent(shop, NUMBER_A),
     );
   });
 
@@ -201,7 +211,7 @@ describe('the inbound call before pickup, wired as at the start of the server', 
     await setNumber(shop, NUMBER_A);
     await switchAi(shop, true);
     await atTime(OPEN, async (app, clock) => {
-      expect(await callTo(app, clock, shop)).toEqual(byOrderAgent(shop));
+      expect(await callTo(app, clock, shop)).toEqual(byOrderAgent(shop, NUMBER_A));
       await switchAi(shop, false);
       expect(await callTo(app, clock, shop)).toEqual(byFallbackAgent(shop));
     });
@@ -224,6 +234,41 @@ describe('the inbound call before pickup, wired as at the start of the server', 
     );
   });
 
+  it('the tablet silent for two minutes: the fallback agent takes the call until it is back', async () => {
+    const shop = await newShop();
+    await setNumber(shop, NUMBER_A);
+    await switchAi(shop, true);
+    const seen = (secondsAgo: number) =>
+      setLastSeenAt(
+        migrator,
+        shop.tenantId,
+        shop.tablet,
+        new Date(OPEN.getTime() - secondsAgo * 1000),
+      );
+    await atTime(OPEN, async (app, clock) => {
+      await seen(119);
+      expect(await callTo(app, clock, shop)).toEqual(byOrderAgent(shop, NUMBER_A));
+      await seen(120);
+      expect(await callTo(app, clock, shop)).toEqual(byFallbackAgent(shop));
+      await seen(0);
+      expect(await callTo(app, clock, shop)).toEqual(byOrderAgent(shop, NUMBER_A));
+    });
+  });
+
+  it('the silent tablet of A never pauses B', async () => {
+    const a = await newShop();
+    const b = await newShop();
+    for (const shop of [a, b]) {
+      await setNumber(shop, NUMBER_A);
+      await switchAi(shop, true);
+    }
+    await setLastSeenAt(migrator, a.tenantId, a.tablet, null);
+    await atTime(OPEN, async (app, clock) => {
+      expect(await callTo(app, clock, a)).toEqual(byFallbackAgent(a));
+      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b, NUMBER_A));
+    });
+  });
+
   it.each([true, false])('without a second number the answer is empty (switch %s)', async (on) => {
     const shop = await newShop();
     await switchAi(shop, on);
@@ -240,17 +285,17 @@ describe('the inbound call before pickup, wired as at the start of the server', 
     await switchAi(a, true);
     await atTime(OPEN, async (app, clock) => {
       // B hat noch nichts gesetzt.
-      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a));
+      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a, NUMBER_A));
       expect(await callTo(app, clock, b)).toEqual({ answer: EMPTY, decision: 'empty' });
 
       await setNumber(b, NUMBER_B);
-      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a));
+      expect(await callTo(app, clock, a)).toEqual(byOrderAgent(a, NUMBER_A));
       expect(await callTo(app, clock, b)).toEqual(byFallbackAgent(b));
 
       await switchAi(b, true);
       await switchAi(a, false);
       expect(await callTo(app, clock, a)).toEqual(byFallbackAgent(a));
-      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b));
+      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b, NUMBER_B));
     });
   });
 
@@ -275,7 +320,7 @@ describe('the inbound call before pickup, wired as at the start of the server', 
       // Noch nie veroeffentlicht: Der Notfall-Agent nimmt an.
       expect(await callTo(app, clock, managed)).toEqual(byFallbackAgent(managed));
       expect(await publishVoiceAgent(deps, a.tenantId)).toMatchObject({ published_version: 0 });
-      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, 0));
+      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, NUMBER_A, 0));
 
       await runAsTenant(migrator, a.tenantId, () =>
         migrator.query('update tenants set name = $1 where id = $2', [
@@ -287,11 +332,11 @@ describe('the inbound call before pickup, wired as at the start of the server', 
         ok: true,
       });
       expect(await publishVoiceAgent(deps, a.tenantId)).toMatchObject({ published_version: 1 });
-      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, 1));
+      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, NUMBER_A, 1));
 
       expect(await restoreVoiceAgent(deps, a.tenantId)).toMatchObject({ restored_version: 0 });
-      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, 0));
-      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b));
+      expect(await callTo(app, clock, managed)).toEqual(byOrderAgent(managed, NUMBER_A, 0));
+      expect(await callTo(app, clock, b)).toEqual(byOrderAgent(b, NUMBER_A));
     });
   });
 

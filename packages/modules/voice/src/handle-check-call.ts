@@ -240,7 +240,8 @@ async function answerEscalation(
       result: {
         outcome: opened.outcome,
         next_step: 'proceed',
-        has_callback_number: opened.has_callback_number ? 'ja' : 'nein',
+        // Einen erledigten Zettel sieht niemand mehr auf der offenen Liste: Die KI sagt dann keinen Rueckruf zu.
+        has_callback_number: opened.has_callback_number && !opened.resolved ? 'ja' : 'nein',
       },
       say: '',
     });
@@ -550,16 +551,15 @@ const ORDER_TYPES_WITHOUT_ADDRESS: ReadonlySet<unknown> = new Set(
 // Felder (`ownField`); eine Bestellart aus der Prototyp-Kette loest nichts aus. Ein leeres, nur aus Leerraum
 // bestehendes oder `null` gesetztes optionales Feld der Adresse gilt als nicht genannt; fehlt damit Strasse oder
 // Hausnummer, fragt der Handler danach (`street_missing`). Ein Name `null` gilt ebenso als nicht genannt, wie ein leerer
-// (`withSpokenNameCleaned`). Kombis `null`, eine leere Antwort auf den Kombi-Hinweis, eine leere Rufnummer und eine leere
-// Notiz fehlen ebenso. Ist bei einer Lieferung die Adresse `null` oder ihre Postleitzahl fehlend, leer, Leerraum oder
-// `null`, faellt die ganze Adresse weg: Ohne Postleitzahl ist nichts zu pruefen, und der Handler fragt nach ihr
-// (`address_missing`). Mit ihr fallen auch ungueltige Felder der Adresse weg (ein unsichtbares Zeichen, ein unbekanntes
-// Feld): Das Ergebnis ist dann `address_missing`, nicht `invalid_arguments`. Bei Abholung faellt eine mitgeschickte
-// Adresse ganz weg, etwa nach dem Wechsel von Lieferung auf Abholen; das Angebot braucht sie nicht, und so geht sie
-// nirgends hin. Alles andere bleibt, wie es kam, und das strikte Schema entscheidet: ein unsichtbares Zeichen, ein
-// unbekanntes Feld, ein falscher Typ oder eine Adresse ohne bekannte Bestellart bleiben ungueltige Argumente. Neue
-// Objekte ueber `Object.fromEntries`, das auch einen Schluessel `__proto__` nur als Feld anlegt; das Schema lehnt ihn
-// dann ab.
+// (`withSpokenNameCleaned`). Kombis `null` und leere Felder aus `EMPTY_WHEN_UNSPOKEN` fehlen ebenso. Ist bei einer
+// Lieferung die Adresse `null` oder ihre Postleitzahl fehlend, leer, Leerraum oder `null`, faellt die ganze Adresse weg:
+// Ohne Postleitzahl ist nichts zu pruefen, und der Handler fragt nach ihr (`address_missing`). Mit ihr fallen auch
+// ungueltige Felder der Adresse weg (ein unsichtbares Zeichen, ein unbekanntes Feld): Das Ergebnis ist dann
+// `address_missing`, nicht `invalid_arguments`. Bei Abholung faellt eine mitgeschickte Adresse ganz weg, etwa nach dem
+// Wechsel von Lieferung auf Abholen; das Angebot braucht sie nicht, und so geht sie nirgends hin. Alles andere bleibt,
+// wie es kam, und das strikte Schema entscheidet: ein unsichtbares Zeichen, ein unbekanntes Feld, ein falscher Typ oder
+// eine Adresse ohne bekannte Bestellart bleiben ungueltige Argumente. Neue Objekte ueber `Object.fromEntries`, das auch
+// einen Schluessel `__proto__` nur als Feld anlegt; das Schema lehnt ihn dann ab.
 function withSpokenGapsDropped(raw: unknown): unknown {
   if (!isRecord(raw)) return raw;
   return withMarkSettled(withAddressSettled(withoutUnspokenExtras(withoutNullName(raw))), raw);
@@ -612,8 +612,14 @@ function withoutNullName(raw: object): object {
 }
 
 // Ohne Kombi schickt das Modell eine leere Liste oder `null`, ohne Kombi-Hinweis die Vorlage eine leere Antwort; ohne
-// Wunsch des Gastes ist die Notiz leer.
-const EMPTY_WHEN_UNSPOKEN: ReadonlySet<string> = new Set(['combo_answer', 'contact_phone', 'note']);
+// Wunsch des Gastes sind Notiz und Wunschzeit leer.
+const EMPTY_WHEN_UNSPOKEN: ReadonlySet<string> = new Set([
+  'combo_answer',
+  'contact_phone',
+  'note',
+  'requested_day',
+  'requested_time',
+]);
 function withoutUnspokenExtras(raw: object): object {
   const unspoken = (key: string, value: unknown): boolean =>
     (key === 'combos' && value === null) || (EMPTY_WHEN_UNSPOKEN.has(key) && isUnspoken(value));

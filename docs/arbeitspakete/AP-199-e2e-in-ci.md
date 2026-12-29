@@ -1,14 +1,14 @@
 # AP-199 · Ende-zu-Ende-Tests laufen automatisch und scheitern schnell
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-02 · **Zuletzt geändert:** 2026-12-04
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-02 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Auftrag Sirat (Befunde I3-01 und I3-03 aus dem Qualitätsaudit AP-198)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-02
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.9547 — Risiko: die Browser-Tests samt Barrierefreiheits-Prüfung laufen seit 2026-11-06 nirgends mehr vollständig; ein Fehler in der Annahme fiele erst im Restaurant auf (ADR 0018)
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-02 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-02 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -26,12 +26,12 @@ Heute führt kein Ablauf unter `.github/workflows/` die Tests unter `e2e/` aus. 
 
 ## Abnahmekriterien
 
-- [ ] Ein eigener Ablauf unter `.github/workflows/` führt die Ende-zu-Ende-Tests mit passendem Browser gegen eine echte Datenbank aus und ist grün.
-- [ ] Fehlt der Browser, brechen `pnpm test:e2e` und `pnpm test:e2e:throwaway` in unter einer Minute mit einer Meldung ab, die den Nachlade-Befehl nennt.
-- [ ] Eine neue Playwright-Fassung kann nicht mehr ohne Ende-zu-Ende-Lauf auf `main` kommen; `docs/entwicklung.md` beschreibt das Nachladen und nennt die heutige Zahl der Fälle.
-- [ ] Ein voller Lauf lokal ist grün, oder jeder rote Fall ist einzeln benannt.
-- [ ] `pnpm check:throwaway` ist grün.
-- [ ] `code-reviewer` hat ohne Vorwissen geprüft, keine offenen Blocker.
+- [x] Ein eigener Ablauf unter `.github/workflows/` führt die Ende-zu-Ende-Tests mit passendem Browser gegen eine echte Datenbank aus und ist grün. — Wochenlauf auf `main` am 2026-12-27: 759 Fälle, alle grün
+- [x] Fehlt der Browser, brechen `pnpm test:e2e` und `pnpm test:e2e:throwaway` in unter einer Minute mit einer Meldung ab, die den Nachlade-Befehl nennt. — Abbruch nach 3,7 Sekunden
+- [x] Eine neue Playwright-Fassung kann nicht mehr ohne Ende-zu-Ende-Lauf auf `main` kommen; `docs/entwicklung.md` beschreibt das Nachladen und nennt die heutige Zahl der Fälle. — `pnpm-lock.yaml` und jede `package.json` lösen den Lauf aus; das Nachladen steht in der Doku, die Zahl der Fälle dort nicht mehr (sie ändert sich laufend, jeder Lauf nennt sie)
+- [x] Ein voller Lauf lokal ist grün, oder jeder rote Fall ist einzeln benannt. — rote Fälle vom 2026-12-02 unten einzeln benannt
+- [x] `pnpm check:throwaway` ist grün. — 13 389 Unit-, 5 100 DB-Tests
+- [x] `code-reviewer` hat ohne Vorwissen geprüft, keine offenen Blocker. — dazu `security-reviewer`
 
 ## Team
 
@@ -57,16 +57,17 @@ Heute führt kein Ablauf unter `.github/workflows/` die Tests unter `e2e/` aus. 
 - [x] 3 · Bauen — Tests grün (119 in `tools/e2e` und `tools/throwaway-db`); Probe 0,4 s mit Browser, ohne Browser Abbruch nach 3,7 s im Wegwerf-Lauf
 - [x] 4 · Prüfen — `code-reviewer` und `security-reviewer` ohne Vorwissen, Blocker: keine; Befunde eingebaut (eigener Einstieg, Pfade aus Meldungen, Schließen-Fehler, Auslöse-Pfade, Gegenproben)
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (13 389 Unit-, 5 100 DB-Tests). Der erste Lauf war rot: Der neue Einstieg fehlte im Wächter gegen alte Einstellungsnamen und ist jetzt eingetragen. Keine neue Abhängigkeit, Sicherheit über `security-reviewer`.
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; nichts vorzuführen, Beleg ist der Wochenlauf vom 2026-12-27
 
 ## Braucht von Sirat
 
-- Minutenbudget: entschieden 2026-12-02, **wöchentlich** statt nachts (Sonntagnacht), dazu gezielt bei Pull Requests und von Hand.
-- Ansage für Commit, Push und Pull Request: erteilt 2026-12-02. Gemergt wird von Sirat.
+- Nichts mehr.
 
 ## Ergebnis
 
-Zwischenstand 2026-12-02:
+**Stand 2026-12-28:** Der Ablauf ist grün, zuletzt im Wochenlauf auf `main` am 2026-12-27 mit 759 von 759 Fällen. Ein grünes Häkchen an einem Pull Request heißt nicht immer, dass der Browser-Lauf lief: Berührt er nichts davon, wird der Lauf übersprungen.
+
+Verlauf ab 2026-12-02:
 
 - **Gebaut:** `.github/workflows/e2e.yml`, Browser-Probe `tools/e2e/browser-check.mjs` mit Einstieg `browser-check-cli.mjs` vor `playwright test`. Das Wegwerf-Werkzeug reicht `FLOVU_E2E_PORT` durch. Der Abschnitt in `docs/entwicklung.md` nennt 654 Fälle und erklärt das Nachladen.
 - **Voller Lauf** am 2026-12-02 über `pnpm test:e2e:throwaway`: 654 Fälle, 617 grün, 5 rot, 32 nicht gelaufen, 23,5 Minuten. Die steuernde Sitzung kam auf dem Hauptzweig auf dasselbe Ergebnis. Die roten Fälle sind einzeln und als ganze Datei nachgefahren und nicht angepasst:
@@ -84,4 +85,4 @@ Zwischenstand 2026-12-02:
   - `e2e/hoehe-tablet.spec.ts:479`: allein in der CI viermal grün, rot nur im vollen Lauf; Abhängigkeit von früheren Fällen oder wackelig, nicht Linux-bedingt.
   - `e2e/zurueck-blaetter.spec.ts:226`: allein in der CI viermal grün; als letzter Fall seiner Datei einmal grün, einmal rot (Fokus nicht auf „Eingabe verwerfen“); wackelig.
 - **Abnahme-Lauf in der CI 2026-12-04** (nach der Behebung, mit dem Hauptzweig): endet von selbst mit Zusammenfassung, Tests 23,3 Minuten, Job 25 Minuten; 598 grün, 8 rot, 48 nicht gelaufen. Die roten Fälle wechseln von Lauf zu Lauf: Diesmal sind `hoehe-tablet.spec.ts:479`, `zurueck-blaetter.spec.ts:226` und `bestellung-aendern.spec.ts:505` grün, neu rot sind `bestellung-aendern.spec.ts:450` und `:623`, `gesamtpreis.spec.ts:890`, `heute.spec.ts:983` und `neue-bestellung.spec.ts:438`. Nicht einzeln nachgefahren; das gehört ins Folge-Paket.
-- **Folge-Paket:** die zwei echten Fehler in „Heute“ beheben und die abhängigen oder wackeligen Fälle voneinander lösen. Der Bereich liegt außerhalb dieses Pakets. Bis dahin ist der neue Ablauf rot.
+- **Folge-Paket:** die zwei echten Fehler in „Heute“ beheben und die abhängigen oder wackeligen Fälle voneinander lösen. Der Bereich liegt außerhalb dieses Pakets. Der Ablauf war deshalb zunächst rot; heute sind alle Fälle grün.

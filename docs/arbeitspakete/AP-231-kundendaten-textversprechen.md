@@ -1,14 +1,14 @@
 # AP-231 · Kundendaten: Texte sagen, was beim Löschen wirklich geschieht
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-14
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Vorschlag Jarvis (Befund der Datenschutz-Prüfung von AP-221)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-14 („Ja, nachbauen“, übermittelt durch die Sitzung „KI Telefonsystem Stand“)
 - **Phase:** Sichern
 - **Rang:** 2.995945 — Risiko: Der Inhaber gibt Kunden falsche Auskunft über gelöschte Daten
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-14 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-14 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -60,15 +60,15 @@
 - [x] 3 · Bauen — Tests grün
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `a11y-architect`, `compliance-guard` ohne Vorwissen; Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün; Browser-Test der Seite samt axe grün (8 von 8)
-- [ ] 6 · Vorführen und Sichern — Vorführung offen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am 2026-12-28 bestätigt
 
 ## Braucht von Sirat
 
 - Beantwortet 2026-12-14: Anzeige nachbauen, Texte zu Sicherungen und Protokoll berichtigen.
-- Offen: Vorführung und das Ja zum Mergen.
+- Sonst nichts mehr.
 
 ## Ergebnis
 
 Das Detailblatt (Übersicht, „Heute“, Lese-Ansicht des Inhabers) zeigt „Kundendaten gelöscht“. Beide Löschblätter nennen die Sicherungen unter „Bleibt“, die Erfolgsmeldung ebenso; das Blatt liest „Bleibt“ beim Öffnen mit vor. Kein Text verweist mehr auf die Seite „Protokoll“. Der Browser-Test löscht am echten Server und öffnet danach den Beleg.
 
-Bleibt offen: Löschungen stehen nicht auf der Seite „Protokoll“; Listen und Nachdruck tragen keinen Vermerk; die Lese-Ansicht des Inhabers ist nur im Komponententest geprüft.
+Bleibt offen: Löschungen stehen nicht auf der Seite „Protokoll“; Listen und Nachdruck tragen keinen Vermerk. Die Lese-Ansicht des Inhabers zeigte den Vermerk am 2026-12-28 auch im Browser (einmalig durchgespielt); dauerhaft prüft sie nur der Komponententest.

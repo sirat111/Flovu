@@ -1,11 +1,11 @@
 # AP-230 · Anrufmanager KI V4.6: Regeln vor echten Gästen
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-25
+- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Teilscheibe V4.6 aus [AP-210](AP-210-voice-angebot-anlegen.md), eigenes Paket, weil V4.5b dort noch läuft
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17
-- **Phase:** Vorführen und Sichern (S1 zweite Nummer); S2–S9 folgen
+- **Phase:** Verifizieren (S4–S7 als Pull Requests mit Ziel `main`; S2 und S3 sind gemergt); S8, S9 folgen
 - **Rang:** 2.99597 — Risiko: ohne diese Regeln sagt die KI Bestellungen zu, die der Laden nicht schafft oder nicht sieht; Pflicht vor echten Anrufen
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
@@ -25,9 +25,13 @@
 | Was tut die KI, wenn das Annahme-Gerät nicht erreichbar ist? | **an die zweite Nummer durchstellen** statt absagen (Sirat 2026-12-14; Nachtrag ADR 0013) |
 | Ab wann gilt das Annahme-Gerät als nicht erreichbar? | **nach 2 Minuten** ohne Lebenszeichen (Sirat 2026-12-14) |
 | Welche zweite Nummer? (Q4, Studio E6; Empfehlung: ein Handy, das Festnetz kann mit dem Internet ausfallen) | **Jedes Restaurant hat immer eine zweite Nummer zum Durchstellen** (Sirat 2026-12-17) — Pflichtangabe beim Einrichten; welche Nummer es beim Piloten konkret ist, wird beim Einrichten eingetragen |
+| Ausnahme von der Umbau-Prüfung für Migration 0078? | **ja** (Sirat 2026-12-28): Die Prüfung meldet jede neue Bereichs-Regel an einer bestehenden Tabelle; hier sind beide Spalten neu, die vorige Fassung schreibt sie nie |
+| Der Gast nennt eine Wunschzeit vor der üblichen Abhol- oder Lieferzeit? | **kein Angebot** (Sirat 2026-12-28; Nachtrag ADR 0070) |
+| Dreimal dieselbe Frage zur Wunschzeit? | **Übergabe an einen Menschen** statt freundlichem Ende (Sirat 2026-12-28; FA-01 3b-i) |
+| Wie weit im Voraus geht eine Vorbestellung am Telefon? | **höchstens sieben Tage** (Sirat 2026-12-28) |
 | Was tut die KI bei Allergie-Fragen? | Sie behält die festen Sätze und bietet zusätzlich **„Soll ich Sie verbinden?“** an, sobald das Durchstellen gebaut ist (AP-221 V5.6); **Pflicht vor echten Gästen** (Sirat 2026-12-14). Eine Notiz wie „ohne Nüsse“ ersetzt das nicht. |
 
-Schon früher entschieden: Vorbestellungen am Telefon ja, etwa eine Woche weit, weiter im Voraus ein Rückruf-Zettel (Studio E24). Zahlweise als Einstellung je Restaurant (Sirat 2026-12-08).
+Schon früher entschieden: Vorbestellungen am Telefon ja, weiter im Voraus ein Rückruf-Zettel (Studio E24). Zahlweise als Einstellung je Restaurant (Sirat 2026-12-08).
 
 ## Einordnung
 
@@ -37,10 +41,10 @@ Schon früher entschieden: Vorbestellungen am Telefon ja, etwa eine Woche weit, 
 
 ## Abnahmekriterien
 
-- [ ] 30 Artikel: Die KI legt an. 31 Artikel sofort: kein Angebot, keine Bestellung, sondern Übergabe mit dem Grund „Großbestellung“
-- [ ] 31 Artikel mit Wunschzeit in 24 Stunden oder später: Die KI nimmt selbst an; bei weniger Vorlauf Übergabe (Uhr hereingereicht)
-- [ ] Der Server prüft die Grenze beim Rechnen und noch einmal beim Anlegen
-- [ ] Annahme-Gerät seit 2 Minuten ohne Lebenszeichen: Die KI legt nichts an und stellt durch; meldet sich das Gerät wieder, nimmt sie von selbst wieder an
+- [ ] 30 Artikel: Die KI legt an. 31 Artikel sofort: kein Angebot, keine Bestellung, sondern Übergabe mit dem Grund „Großbestellung“ — S5, S6 gebaut, am Server mit Tests und Vorführung belegt; im laufenden Gespräch stellt Vorlage 13 (AP-221) durch, sobald sie beim Restaurant veröffentlicht ist
+- [ ] 31 Artikel mit Wunschzeit in 24 Stunden oder später: Die KI nimmt selbst an; bei weniger Vorlauf Übergabe (Uhr hereingereicht) — S6, S7 gebaut, am Server belegt; am Telefon nutzbar mit S8, erst die Vorlage fragt nach der Wunschzeit
+- [x] Der Server prüft die Grenze beim Rechnen und noch einmal beim Anlegen — S6, mit Tests belegt
+- [ ] Annahme-Gerät seit 2 Minuten ohne Lebenszeichen: Die KI legt nichts an und stellt durch; meldet sich das Gerät wieder, nimmt sie von selbst wieder an — S2–S4 gebaut, am Server mit Tests und Vorführung belegt; im laufenden Gespräch stellt Vorlage 13 (AP-221) durch, sobald sie beim Restaurant veröffentlicht ist
 - [ ] Am echten Tablet geprüft: Es bleibt während der Öffnungszeit wach und meldet sich, auch wenn es niemand berührt
 - [ ] Bei einer Frage nach Allergenen oder einer genannten Allergie bietet die KI einen Menschen an; sie sagt nie etwas als „frei von“ zu (mit V5.6, per Web-Call geprüft)
 - [ ] Testanruf über eine echte Leitung: „KI-Assistent“ kommt vollständig an; sonst Startverzögerung setzen und erneut prüfen (Auflage aus AP-233, Q71)
@@ -68,7 +72,7 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 6. **S6 · Regel Großbestellung** — reine Funktion `largeOrderVerdict`, geprüft beim Angebot und beim Anlegen, nur im `quote:`-Weg (Handannahme unberührt, Regel 3). Wächter: `voice-integrator`, `tenant-isolation-guard`, `code-reviewer`.
 7. **S7 · Wunschzeit am Telefon (K9-Rest)** — Tag + Uhrzeit, Datum rechnet der Server in der Zeitzone des Restaurants; mehr als 7 Tage → `preorder_too_far`. Wächter: `voice-integrator`, `code-reviewer`.
 8. **S8 · Vorlage** — Übergaben bei `large_order`, `preorder_too_far`, `intake_unreachable`; Allergie: feste Sätze plus „Soll ich Sie verbinden?“. Braucht AP-221 V5.6 und V3c-a. Wächter: `voice-integrator`, `compliance-guard`, `code-reviewer`.
-9. **S9 · Vorführung und Doku** — lokale Vorführung; Nachträge ADR 0070, 0013, 0074; FA-01 3b/9b; Roadmap-Zeile „Zurückgestellt: Großbestellung“ berichtigen.
+9. **S9 · Vorführung und Doku** — lokale Vorführung; Nachträge ADR 0013, 0074; FA-01 3b. (ADR 0070, FA-01 9b und die Roadmap-Zeile sind mit S6 erledigt.)
 
 **Nach Gegenlesen durch `architect` (2026-12-17):** keine Regelverletzung. Präzisiert: `largeOrderVerdict` nur im Befehl, der das Angebot anlegt, und in `createOrderUnderQuoteKey`, nie in `quoteOrder` (die Rechnung teilt sich `createOrder`, ADR 0040/0070). Lebenszeichen gehört in den Kern. Ergänzen: Pause bei stillem Tablet als Ereignis protokollieren (ADR 0013 Punkt 1; Anzeige im Monitoring FA-22 zurückgestellt). Nachtrag für das Lebenszeichen zu ADR 0045 statt 0074. S3 am echten Tablet als Risikotest vorziehen. Vor S8 klären, ob Retell dynamische Variablen (zweite Nummer) in Gesprächsprotokollen aufbewahrt.
 
@@ -90,9 +94,45 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 - [x] 5 · Verifizieren — S1: `pnpm check:throwaway` grün (19 047 Unit, 7 787 DB); `pnpm audit --prod`: nur bekannter `semver`-Fund aus Fastify
 - [x] 6 · Vorführen und Sichern — S1: Sirat hat die Vorführung bestätigt am 2026-12-17 (`pnpm demo:onboarding:throwaway`, Abschnitt 61); `/handoff`, Doku und Skills nachgezogen
 
+**S2–S4 stilles Tablet (2026-12-28):**
+
+- [x] 1 · Planen — Plan vom 2026-12-17 mit dem heutigen Code abgeglichen, keine wesentliche Abweichung; Code erneut angesagt am 2026-12-28
+- [x] 2 · Testen zuerst — alle neuen Tests waren rot
+- [x] 3 · Bauen — grün, keine Hook-Blockade
+- [x] 4 · Prüfen — je Scheibe Prüfer ohne Vorwissen (S4: acht), Blocker: keine
+- [ ] 5 · Verifizieren — betroffene Tests grün (17 790 ohne, 815 mit Datenbank); volle Kette auf GitHub: Stand am jeweiligen Pull Request
+- [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-inbound:throwaway`, Abschnitt „Tablet still“. **Abkürzung für S3 bis S7:** Sirat hat am 2026-12-28 angesagt, die offenen Pull Requests nach und nach zu mergen. Die Vorführung stand da noch aus; die Hauptsitzung hat ihm das Risiko genannt. Sie wird nachgeholt. Risiko: Was erst beim Vorführen auffällt, ist dann schon in `main`
+
+**S7 Wunschzeit (2026-12-28):**
+
+- [x] 1 · Planen — Plan vom 2026-12-17 gilt; Sirat hat S7 vor S5 und S6 gezogen, weil S5 auf zwei fremde Migrationen wartet
+- [x] 2 · Testen zuerst — alle neuen Tests waren rot
+- [x] 3 · Bauen — grün, keine Hook-Blockade
+- [x] 4 · Prüfen — acht Prüfer ohne Vorwissen, Blocker: keine; Befunde behoben oder unter „Für S8“ notiert
+- [ ] 5 · Verifizieren — betroffene Tests grün (18 146 ohne, 864 mit Datenbank); volle Kette auf GitHub: Stand am Pull Request
+- [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-order:throwaway`, Abschnitt (y5)
+
+**S5 Grenzen für die Großbestellung (2026-12-28):**
+
+- [x] 1 · Planen — Plan vom 2026-12-17 gilt; Migration 0078 mit Sirat abgestimmt (er: „Jetzt bauen“), wer zuerst gemergt wird, behält die Nummer
+- [x] 2 · Testen zuerst — alle neuen Tests waren rot
+- [x] 3 · Bauen — grün, keine Hook-Blockade
+- [x] 4 · Prüfen — fünf Prüfer ohne Vorwissen, Blocker: keine
+- [ ] 5 · Verifizieren — betroffene Tests über S3 bis S7 zusammen grün (18 810 ohne, 1 669 mit Datenbank); volle Kette auf GitHub: Stand am Pull Request
+- [ ] 6 · Vorführen und Sichern — zusammen mit S6, ohne die Regel ist nichts zu sehen
+
+**S6 Regel für die Großbestellung (2026-12-28):**
+
+- [x] 1 · Planen — Plan vom 2026-12-17 gilt, keine wesentliche Abweichung
+- [x] 2 · Testen zuerst — alle neuen Tests waren rot
+- [x] 3 · Bauen — grün, keine Hook-Blockade
+- [x] 4 · Prüfen — acht Prüfer ohne Vorwissen, Blocker: keine
+- [ ] 5 · Verifizieren — betroffene Tests grün, Zahlen wie S5; volle Kette auf GitHub: Stand am Pull Request
+- [ ] 6 · Vorführen und Sichern — vorbereitet: `pnpm demo:voice-order:throwaway`, Abschnitt (y6)
+
 ## Braucht von Sirat
 
-Planfreigabe und Code-Ansage. Die konkrete zweite Nummer des Piloten nur beim Einrichten, nicht im Repo.
+Die Probe am echten Tablet (bleibt es einen Abend lang wach und meldet es sich?). Die konkrete zweite Nummer des Piloten nur beim Einrichten, nicht im Repo.
 
 ## Ergebnis
 
@@ -102,3 +142,35 @@ Planfreigabe und Code-Ansage. Die konkrete zweite Nummer des Piloten nur beim Ei
 - Keine Benachrichtigung des Inhabers bei Änderung, keine PIN-Abfrage (Übernahme eines unbeaufsichtigten Inhaber-Geräts).
 - Pilot: vor V3c einmal `onboard --tenant … --apply` mit seiner zweiten Nummer; endet gewollt mit Code 1 (Karte nicht neu eingespielt).
 - Q121 beim Anwalt; Oberfläche für den Inhaber fehlt noch (nur Route).
+
+**S2–S4 stilles Tablet (Entwürfe, noch nicht vorgeführt):** Das Annahme-Tablet meldet sich alle 30 Sekunden (`POST /api/devices/sign-of-life`), solange jemand angemeldet, die App sichtbar und der Stand der Bestellungen abrufbar ist. Nach zwei Minuten Stille nimmt vor dem Abheben der Notfall-Agent ab, und `quote_order`/`create_order` antworten `intake_unreachable` mit Übergabe. Eine Wiederholung bekommt weiter die schon angelegte Bestellung. Die Pause steht je Stille einmal im Ereignisprotokoll. Keine Migration.
+
+**Offene Reste S2–S4:**
+- **Beim Ausliefern:** Das Tablet braucht zuerst die neue Fassung der App. Bis es sich zum ersten Mal meldet, geht jeder Anruf an den Notfall-Agenten.
+- Ein liegen gelassenes Tablet gilt als besetzt. Ein Handy, das eine Inhaber-Einladung einlöst, zählt heute als Annahme-Tablet.
+- Das Personal sieht am Tablet nicht, dass Sperren oder Verbergen der App nach zwei Minuten alle Anrufe umleitet.
+- FA-13 und FA-14 sagen noch „KI sagt ab“; Nachtrag in S9.
+
+**S5 Grenzen für die Großbestellung (Entwurf):** Zwei Werte je Restaurant an `tenants` (Migration 0078): Grenze in Artikeln (Start 30, erlaubt 1 bis 200) und Vorlauf in Stunden (Start 24, erlaubt 1 bis 168). Der Inhaber liest und ändert sie über `/api/owner/large-order`, jede Änderung steht mit altem und neuem Wert im Protokoll; der Betreiber ist gesperrt.
+
+**Offene Reste S5:** Es gibt nur die Route, noch keine Oberfläche für den Inhaber (wie bei der zweiten Nummer).
+
+**S6 Regel für die Großbestellung (Entwurf, noch nicht vorgeführt):** Mehr Artikel als die Grenze und weniger Vorlauf als eingestellt: `quote_order` antwortet `large_order` mit Übergabe, ohne Angebot; „Eine so große Bestellung nimmt das Restaurant lieber selbst auf.“ Mit genug Vorlauf wird es eine Vorbestellung wie jede andere. Nach dem Ja prüft der Server noch einmal mit der heutigen Grenze; der Vorlauf zählt dabei ab dem Vorlesen. Von Hand geht jede Größe. Keine Migration.
+
+**Offene Reste S6:**
+- **Vor den ersten Gästen nötig:** Bei einer großen Bestellung verbindet erst Vorlage 13 (AP-221). Solange beim Restaurant eine ältere veröffentlicht ist, endet das Gespräch mit dem allgemeinen Schlusssatz.
+- Den Hinweis „große Bestellung“ bei der Annahme von Hand gibt es nicht (spätere Zusatzregel, AP-060 L53).
+
+**S7 Wunschzeit am Telefon (Entwurf, noch nicht vorgeführt):** `quote_order` nimmt Tag und Uhrzeit an, das Datum rechnet der Server nach der Uhr des Restaurants, höchstens sieben Tage voraus. Fehlt etwas, ist der Tag ein Ruhetag oder die Uhrzeit geschlossen, vorbei oder zu knapp, fragt die KI nach und nennt, was geht. Die Zusammenfassung und der Abschlusssatz nennen Wochentag, Datum und Uhrzeit statt Minuten; es entsteht eine Vorbestellung, die die Annahme quittiert. Keine Migration.
+
+**Für S8 (Vorlage), aus S6:** Übergeben wird bei `large_order` schon mit Vorlage 13; offen ist der Grund `large_order` für den Rückruf-Zettel. Fragt der Gast nach einem späteren Tag, geht dieselbe Bestellung mit Wunschzeit noch einmal an `quote_order`.
+
+**Für S8 (Vorlage), aus S7:**
+- Argumente `requested_day` und `requested_time` an `quote_order`; der Satz `RETELL_NO_DESIRED_TIME_TEXT` entfällt.
+- Weg für `ask_time` (Satz des Servers, dann neu fragen) und Übergabe bei `preorder_too_far`.
+- Die KI schickt beide Angaben bei **jedem** `quote_order` mit, auch nach einer Rückfrage zu Name oder Straße; sonst wird daraus „sofort“. Hörbar ist das nur, wenn das Restaurant eine Abhol- oder Lieferzeit gepflegt hat. Die Kennwörter für den Tag schreibt sie klein, sonst sind die Argumente ungültig.
+- Ausnahmen für die Wunschzeit in `retell-template.test.ts`, `retell-template-parts.test.ts` und `retell-template-edges.test.ts` zurücknehmen.
+
+**Offene Reste S7:**
+- Solange geschlossen ist, nimmt die KI keine Vorbestellung an (Q15, Q83 offen). Ein Angebot von kurz vor Ladenschluss gilt nach dem Ja weiter.
+- Uhrzeiten in Worten („halb acht“) liest der Server nicht, er fragt nach; in S8 schickt die KI sie als `19:30`.

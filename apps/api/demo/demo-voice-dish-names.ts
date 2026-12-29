@@ -1,5 +1,6 @@
 import {
   seedCategory,
+  seedIntakeTablet,
   seedItem,
   seedMenu,
   seedOpeningHours,
@@ -87,6 +88,7 @@ export async function demoDishNames<A extends Asked>(
   { ask, line }: Tools<A>,
 ): Promise<void> {
   const { id } = await seedTenant(migrator, { name: 'Pizzeria Telefon C (erfunden)' });
+  await seedIntakeTablet(migrator, id);
   for (let weekday = 0; weekday < 7; weekday += 1) {
     await seedOpeningHours(migrator, id, { weekday, openTime: '11:00', closeTime: '22:00' });
   }

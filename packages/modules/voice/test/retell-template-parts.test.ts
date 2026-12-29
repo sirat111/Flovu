@@ -194,7 +194,7 @@ describe('a large order read in parts', () => {
       (s) => {
         for (const edge of nodeById(s.flow, NODE.quoteCheck).edges ?? []) {
           if (edge.destination_node_id === NODE.part2) {
-            edge.destination_node_id = NODE.endNotCompleted;
+            edge.destination_node_id = NODE.endCancel;
           }
         }
       },
@@ -207,7 +207,7 @@ describe('a large order read in parts', () => {
         check.edges?.splice(
           at,
           0,
-          byValues('e_probe', [[RETELL_QUOTE_START_VARIABLE, 'part_2']], NODE.endNotCompleted),
+          byValues('e_probe', [[RETELL_QUOTE_START_VARIABLE, 'part_2']], NODE.endCancel),
         );
       },
     ],
@@ -474,10 +474,11 @@ describe('a wish about preparation or handover', () => {
   });
 });
 
-// Fehlte der Weg zu einem Ergebnis, endete das Gespräch dort mit „kann ich nicht abschließen“, obwohl der Server nur
-// eine Frage hatte. `Record` über die Schritte des Schemas: Ein neuer Schritt braucht hier einen Weg.
+// Fehlte der Weg zu einem Ergebnis, ginge das Gespräch dort an einen Menschen über, obwohl der Server nur eine Frage
+// hatte. `Record` über die Schritte des Schemas: Ein neuer Schritt braucht hier einen Weg. Nach der Wunschzeit
+// (`ask_time`) fragt der Server nur, wenn die KI eine nennt; dafür hat die Vorlage noch keine Argumente.
 describe('the way on after the quote', () => {
-  const WAY: Readonly<Record<SavedOrderQuoteCheck['next_step'], string>> = {
+  const WAY: Readonly<Record<Exclude<SavedOrderQuoteCheck['next_step'], 'ask_time'>, string>> = {
     proceed: NODE.summary,
     offer_combo: NODE.comboHint,
     ask_name: NODE.quoteAsk,
@@ -488,7 +489,7 @@ describe('the way on after the quote', () => {
     ask_district: NODE.hintBack,
     offer_alternative: NODE.hintBack,
     inform_closed: NODE.endClosed,
-    hand_to_human: NODE.endNotCompleted,
+    hand_to_human: NODE.ticket,
   };
 
   it.each(Object.entries(WAY))('leads from %s to %s, at both checks', (step, destination) => {

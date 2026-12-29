@@ -26,6 +26,8 @@ export default defineConfig(
       '**/dist/**',
       '**/coverage/**',
       '**/__fixtures__/**',
+      // Von Astro erzeugte Typen der Website (apps/site); `.astro`-Dateien selbst liest ESLint ohne Plugin nicht.
+      '**/.astro/**',
       // Arbeitsordner anderer Sitzungen: ganze Kopien des Repos.
       '.claude/worktrees/**',
       'docs/**',

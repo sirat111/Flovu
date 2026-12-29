@@ -19,7 +19,8 @@ describe('external packages per workspace package', () => {
     ['stripe', 'apps/backup/src/main.ts', 'external-packages-backup'],
     ['stripe', 'apps/web-staff/src/pay.tsx', 'external-packages-web'],
     ['stripe', 'tools/voice-bench/src/cli.ts', 'external-packages-tools'],
-    ['stripe', 'apps/site/src/pay.ts', 'external-packages-unlisted-place'],
+    ['stripe', 'apps/site/src/pay.ts', 'external-packages-site'],
+    ['stripe', 'apps/kiosk/src/pay.ts', 'external-packages-unlisted-place'],
   ])('reports %s in %s', async (name, file, rule) => {
     const files = { [file]: uses(name) };
     expect(await brokenRules({ files, installed: [{ name }] })).toEqual([`${rule}: ${file}`]);

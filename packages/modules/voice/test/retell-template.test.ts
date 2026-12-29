@@ -1,15 +1,22 @@
 import {
   buildRetellSetup,
+  checkAnswerBySchema,
   checkRetellSetup,
+  createCallRepeats,
+  handleFunctionCall,
   menuNamesLeftOut,
   RETELL_MODEL,
   RETELL_TEMPLATE_VERSION,
+  type EscalationRequest,
+  type OrderCheckPort,
 } from '@fluvo/module-voice';
 import {
   CheckMenuItemArgsSchema,
   compareMenuNames,
   OrderCheckAnswerSchema,
   QuoteOrderArgsSchema,
+  RETELL_HANDOVER_TEXTS,
+  RETELL_HANDOVER_VARIABLES,
   RETELL_MAX_BOOSTED_KEYWORDS,
   RETELL_MENU_DISH_PREFIX,
   RETELL_MENU_NAMES_PROMPT_MAX_CHARS,
@@ -23,12 +30,15 @@ import {
   RETELL_MODELS,
   RETELL_SETUP_LIMITS,
   RetellCreateOrderParametersSchema,
+  RetellHandoverParametersSchema,
   RetellModelSchema,
   RetellSetupSchema,
+  type RetellCustomTool,
   type RetellFlow,
   type RetellNode,
 } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
+import { NODE, TICKET_NODES } from './helpers/retell-create-order.js';
 import {
   BASE_URL,
   DISH_NAMES,
@@ -50,19 +60,49 @@ import {
 // Fristen aus `funktionen.md` §1, Modell nach E31 und E32. Erfundene Namen, Server unter `.invalid`.
 
 // R8 und `funktionen.md` §1: die drei Prüf-Funktionen mit 4 s und ohne Wiederholung, `create_order` mit 8 s und genau
-// einer Wiederholung (ADR 0070 Punkt 4). Die Übergabe an einen Menschen beantwortet der Server heute nicht. Die gemerkte
-// Adresse (`get_customer_by_phone`) bietet die Vorlage nicht an.
+// einer Wiederholung (ADR 0070 Punkt 4), die Übergabe mit 4 s und genau einer Wiederholung (ADR 0074): Der Zettel
+// entsteht je Gespräch höchstens einmal. Die gemerkte Adresse (`get_customer_by_phone`) bietet die Vorlage nicht an.
 const FUNCTION_LIMITS: Readonly<Record<string, { timeout_ms: number; max_retry: number }>> = {
   check_menu_item: { timeout_ms: 4000, max_retry: 0 },
   validate_address: { timeout_ms: 4000, max_retry: 0 },
   quote_order: { timeout_ms: 4000, max_retry: 0 },
   create_order: { timeout_ms: 8000, max_retry: 1 },
+  escalate_to_human: { timeout_ms: 4000, max_retry: 1 },
 };
 
 const VARIABLE = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 
 function render(text: string, values: Readonly<Record<string, string>>): string {
   return text.replace(VARIABLE, (_match, name: string) => values[name] ?? `{{${name}}}`);
+}
+
+// Ein Testdoppel des Kerns, das nur den Rückruf-Zettel kennt.
+function ticketPort(opened: (request: EscalationRequest) => void): OrderCheckPort {
+  const refuse = async (): Promise<never> => {
+    throw new Error('not expected here');
+  };
+  return {
+    checkMenuItem: refuse,
+    isRestaurantPhone: refuse,
+    expectsContactName: refuse,
+    checkDeliveryAddress: refuse,
+    checkOpeningState: refuse,
+    findKnownCustomer: refuse,
+    saveQuote: refuse,
+    supersedeQuotes: refuse,
+    createOrder: refuse,
+    openCallbackTicket: async (request) => {
+      opened(request);
+      return {
+        outcome: 'ticket_opened',
+        has_callback_number: true,
+        created: true,
+        number_added: false,
+        resolved: false,
+        dropped_count: 0,
+      };
+    },
+  };
 }
 
 describe('buildRetellSetup', () => {
@@ -218,7 +258,7 @@ describe('buildRetellSetup', () => {
   });
 
   describe('functions', () => {
-    it('offers the three checks of the server and create_order, each at the one functions address', () => {
+    it('offers the three checks of the server, create_order and the handover, each at the one functions address', () => {
       const { tools } = generated().flow;
       expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(FUNCTION_LIMITS).sort());
       for (const tool of tools) {
@@ -377,10 +417,10 @@ describe('buildRetellSetup', () => {
   });
 });
 
-// Die Vorlage legt keinen Rückruf-Zettel an und stellt nicht durch. Jeder Weg zum Menschen endet deshalb im ehrlichen
-// Endsatz, ohne vorher einen Satz des Servers zu sprechen, der ein Verbinden verspricht.
-describe('handing over without a broken promise', () => {
-  const PROMISE = /verbinde|verbunden|zurückruf|ruft sie[^.]*zurück/i;
+// Kommt die KI nicht weiter, legt sie zuerst den Rückruf-Zettel an und stellt dann durch (ADR 0074). Den Satz des Servers,
+// der ein Verbinden ankündigt, spricht sie nie selbst; verbinden und zurückrufen verspricht nur der feste Satz am
+// Durchstell-Knoten. Wohin jede Antwort führt, prüft `retell-template-edges.test.ts`, die feste Form die Prüfliste.
+describe('handing over to a human', () => {
   const HANDOVER = new Set(['hand_to_human', 'check_failed', 'unknown_tool']);
 
   const nodeById = (flow: RetellFlow, id: string): RetellNode => {
@@ -388,8 +428,30 @@ describe('handing over without a broken promise', () => {
     if (node === undefined) throw new Error(`Testaufbau: Knoten ${id} fehlt`);
     return node;
   };
+  const ticketTool = (flow: RetellFlow): RetellCustomTool => {
+    const tool = flow.tools.find((t) => t.name === 'escalate_to_human');
+    if (tool === undefined) throw new Error('Testaufbau: Werkzeug escalate_to_human fehlt');
+    return tool;
+  };
+  const opensTicket = (flow: RetellFlow, node: RetellNode | undefined): boolean =>
+    node?.type === 'function' && node.tool_id === ticketTool(flow).tool_id;
 
-  it('goes from every handover result straight to an end that promises nothing', () => {
+  const globalSetting = () => {
+    const nodes = generated().flow.nodes.filter((node) => 'global_node_setting' in node);
+    expect(nodes.map((node) => node.id)).toEqual([NODE.ticket]);
+    const setting: unknown = nodes[0]?.['global_node_setting'];
+    if (typeof setting !== 'object' || setting === null) throw new Error('Testaufbau: kein Objekt');
+    const field = (name: string): unknown => Reflect.get(setting, name);
+    return {
+      fields: Object.keys(setting),
+      condition: String(field('condition')),
+      positive: field('positive_finetune_examples'),
+      negative: field('negative_finetune_examples'),
+      coolDown: field('cool_down'),
+    };
+  };
+
+  it('opens the ticket on every handover result, not an end and not straight the transfer', () => {
     const { flow } = generated();
     const handovers = flow.nodes
       .flatMap(edgesOf)
@@ -400,11 +462,30 @@ describe('handing over without a broken promise', () => {
       );
     expect(handovers.length).toBeGreaterThanOrEqual(3);
     for (const edge of handovers) {
-      const end = nodeById(flow, edge.destination_node_id);
-      expect(end.type).toBe('end');
-      expect(end.instruction?.type).toBe('static_text');
-      expect(end.instruction?.text ?? '').not.toMatch(PROMISE);
+      expect(opensTicket(flow, nodeById(flow, edge.destination_node_id)), edge.id).toBe(true);
     }
+  });
+
+  it('opens the ticket too when Retell gets no answer to a check', () => {
+    const { flow } = generated();
+    for (const id of ['take', 'delivery']) {
+      const failed = (nodeById(flow, id).edges ?? []).filter((edge) =>
+        JSON.stringify(edge.transition_condition).includes('"failure"'),
+      );
+      expect(failed, id).toHaveLength(1);
+      expect(opensTicket(flow, nodeById(flow, failed[0]?.destination_node_id ?? '')), id).toBe(
+        true,
+      );
+    }
+  });
+
+  it('leaves the ticket to its own nodes, never to a prompt of the model', () => {
+    const { flow } = generated();
+    const { tool_id: toolId } = ticketTool(flow);
+    expect(flow.nodes.filter((node) => node.tool_ids?.includes(toolId))).toEqual([]);
+    expect(flow.nodes.filter((node) => node.tool_id === toolId).map((node) => node.id)).toEqual(
+      expect.arrayContaining([...TICKET_NODES]),
+    );
   });
 
   it('tells the model not to read the server sentence aloud on a handover', () => {
@@ -418,105 +499,192 @@ describe('handing over without a broken promise', () => {
   });
 
   // Retell prüft die Kanten dieser Knoten erst nach einem Wort des Gastes. Schwiege die KI, hörte er nur Stille.
-  it('asks instead of falling silent, so that the word of the guest leads to the end', () => {
+  it('asks instead of falling silent, so that the word of the guest leads on to the handover', () => {
     const { flow } = generated();
     for (const id of ['take', 'delivery']) {
-      expect(nodeById(flow, id).instruction?.text, id).toContain(
+      const text = nodeById(flow, id).instruction?.text ?? '';
+      expect(text, id).toContain(
         'Ist next_step hand_to_human, sprich say nicht, sondern sag nur: „Hier komme ich leider nicht weiter. Sind Sie noch dran?"',
       );
+      expect(text, id).not.toContain('endet das Gespräch');
     }
   });
 
-  // Je Lage ein eigener Satz: „Ihre Bestellung kann ich nicht abschließen“ klänge für einen Gast, der nach seinem Essen
-  // fragt, als sei die geplatzt.
+  it('is reached from anywhere by exactly one node, in every case only a human can help with', () => {
+    const { condition } = globalSetting();
+    expect(condition).toMatch(/mit einem Menschen sprechen/);
+    expect(condition).toMatch(/Ja auf deine Frage, ob du ihn verbinden sollst/);
+    expect(condition).toMatch(/schon aufgegebene Bestellung ändern, stornieren oder wissen/);
+    expect(condition).toMatch(/beschwert sich/);
+    expect(condition).toMatch(/zweimaligem Nachfragen unverständlich/);
+  });
+
+  // Beides gehört zur Bestellung, die gerade läuft, ebenso die Frage nach einem Rabatt und eine Denkpause.
   it.each([
-    { id: 'end_human', when: /mit einem Menschen sprechen/, says: /Mitarbeiter .* leider nicht/ },
-    {
-      id: 'end_existing_order',
-      when: /schon aufgegebene Bestellung/,
-      says: /schon aufgegebenen Bestellung .* leider nichts/,
-    },
-    { id: 'end_complaint', when: /beschwert sich/, says: /Beschwerde .* leider nicht/ },
-    {
-      id: 'end_not_understood',
-      when: /unverständlich/,
-      says: /leider nicht richtig verstanden/,
-    },
-  ])('ends from anywhere with a sentence of its own at $id', ({ id, when, says }) => {
+    'Das ist aber teuer.',
+    'Stornieren Sie die Cola wieder.',
+    'Sind Sie ein Mensch?',
+    "Gibt's da Rabatt?",
+    'Mein Name ist … äh …',
+  ])('stays in the order on „%s“', (words) => {
+    expect(globalSetting().negative).toContainEqual({
+      transcript: [{ role: 'user', content: words }],
+    });
+  });
+
+  it('does not take the running order for an earlier one, nor an unfinished sentence for something unclear', () => {
+    const { condition } = globalSetting();
+    expect(condition).toContain(
+      'die Bestellung, die er gerade in diesem Gespräch nennt, ist nicht gemeint',
+    );
+    expect(condition).toContain(
+      'ein abgebrochener oder unvollständiger Satz zählt nicht als unverständlich',
+    );
+  });
+
+  it('takes a yes to its own question for a wish to be connected', () => {
+    expect(globalSetting().positive).toContainEqual({
+      transcript: [
+        { role: 'agent', content: RETELL_HANDOVER_TEXTS.question },
+        { role: 'user', content: 'Ja, bitte.' },
+      ],
+    });
+  });
+
+  // Nach einem gescheiterten Durchstellen träfe „Der Gast will einen Menschen“ sonst gleich wieder zu.
+  it('does not start again right after a failed transfer', () => {
+    const { coolDown, fields } = globalSetting();
+    expect(coolDown).toBe(RETELL_SETUP_LIMITS.handoverCoolDown);
+    expect(fields).not.toContain('go_back_conditions');
+  });
+
+  it('refuses a discount first and offers the restaurant only when the guest insists', () => {
+    const line = generated()
+      .flow.global_prompt.split('\n')
+      .find((l) => l.includes('Rabatt'));
+    expect(line).toContain('„Das kann ich leider nicht zusagen."');
+    expect(line).toMatch(/Besteht er darauf, frag: „Soll ich Sie mit dem Restaurant verbinden\?"/);
+  });
+
+  // Nach der Ansage antwortet die KI womöglich, bevor Retell den Wunsch nach einem Menschen abwägt; ohne den Satz sagte
+  // sie „da kann ich nicht helfen“.
+  it('offers the restaurant to a guest who needs a human, and promises no callback itself', () => {
+    const line = generated()
+      .flow.global_prompt.split('\n')
+      .find((l) => l.includes('zurückruft'));
+    expect(line).toMatch(/^- Du versprichst nie, dass jemand zurückruft/);
+    expect(line).toMatch(/Menschen sprechen.*beschweren.*schon aufgegebenen Bestellung/);
+    expect(line).toContain(`„${RETELL_HANDOVER_TEXTS.question}"`);
+  });
+
+  // Die Nummer steht nie bei Retell in der Einrichtung; sie kommt je Anruf vom Server.
+  it('connects to the number the server sends with the call, empty by default', () => {
     const { flow } = generated();
-    const node = nodeById(flow, id);
-    expect(node.type).toBe('end');
-    expect(node['speak_during_execution']).toBe(true);
-    const text = node.instruction?.text ?? '';
-    expect(text).toMatch(says);
-    expect(text).not.toMatch(PROMISE);
-    expect(text).not.toMatch(/nicht abschließen|aufgenommen/);
-    // Wer mitten in seiner Bestellung in diese Lage kommt, wartete sonst auf ein Essen, das niemand macht.
-    expect(text).toMatch(/[Bb]estellt ist (in diesem Gespräch noch|auch) nichts|nichts bestellt/);
-    expect(JSON.stringify(node['global_node_setting'])).toMatch(when);
+    const transfers = flow.nodes.filter((node) => node.type === 'transfer_call');
+    expect(transfers.map((node) => node.id)).toEqual([
+      NODE.transferCallback,
+      NODE.transferNoCallback,
+    ]);
+    for (const node of transfers) {
+      expect(node.transfer_destination).toEqual({
+        type: 'predefined',
+        number: '{{transfer_number}}',
+      });
+      expect(node.transfer_option).toEqual({
+        type: 'cold_transfer',
+        cold_transfer_mode: 'sip_refer',
+      });
+      expect(node['speak_during_execution']).toBe(true);
+      // Das Feld gibt es bei Retell an diesem Knoten nicht.
+      expect(node).not.toHaveProperty('interruption_sensitivity');
+    }
+    expect(flow.default_dynamic_variables['transfer_number']).toBe('');
+  });
+
+  it('gives the reason from the list without an allergy, and what was taken down as identifiers', () => {
+    const { parameters } = ticketTool(generated().flow);
+    expect(RetellHandoverParametersSchema.safeParse(parameters).success).toBe(true);
+    expect(JSON.stringify(parameters)).not.toMatch(/allergy|note|quote_id|_cents/);
+  });
+
+  // Schickt das Modell genau, was das Werkzeug beschreibt, liest der Server alles; nichts fällt weg.
+  it('describes only what the server reads', async () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const parameters = RetellHandoverParametersSchema.parse(
+      ticketTool(generated().flow).parameters,
+    );
+    const item = parameters.properties.draft.properties.items.items.properties;
+    const address = parameters.properties.draft.properties.delivery_address.properties;
+    const values = {
+      item: {
+        item_id: id,
+        variant_id: id,
+        quantity: 2,
+        choice_ids: [id],
+        option_ids: [id],
+        removed_ingredient_ids: [id],
+      },
+      address: {
+        street: 'Erfundene Gasse',
+        house_number: '7',
+        postal_code: '99901',
+        city_district: 'Nord (erfunden)',
+        floor: '2',
+      },
+    };
+    expect(Object.keys(values.item)).toEqual(Object.keys(item));
+    expect(Object.keys(values.address)).toEqual(Object.keys(address));
+    const draft = {
+      order_type: 'delivery',
+      items: [values.item],
+      contact_name: 'Probe (erfunden)',
+      delivery_address: values.address,
+    };
+    expect(Object.keys(draft)).toEqual(Object.keys(parameters.properties.draft.properties));
+    const sent = { reason: 'asked_for_human', callback_phone: '030 23125 742', draft };
+    expect(Object.keys(sent)).toEqual(Object.keys(parameters.properties));
+    const requests: EscalationRequest[] = [];
+    await handleFunctionCall(
+      { name: 'escalate_to_human', args: sent },
+      {
+        callId: 'call_test_handover',
+        now: new Date('2026-12-01T10:00:00.000Z'),
+        callerPhone: null,
+      },
+      {
+        checks: ticketPort((request) => requests.push(request)),
+        report: () => undefined,
+        elapsedMs: () => 0,
+        startedMs: 0,
+        checkAnswer: checkAnswerBySchema,
+        expired: () => false,
+        repeats: createCallRepeats().of('tenant', 'call'),
+      },
+    );
+    expect(requests).toEqual([sent]);
   });
 
   // „Nicht abschließen“ allein lässt offen, ob das Restaurant die Bestellung trotzdem macht.
   it('says that nothing is ordered at every end without an order', () => {
     const { flow } = generated();
-    for (const id of ['end_cancel', 'end_closed', 'end_not_completed']) {
+    for (const id of ['end_cancel', 'end_closed']) {
       expect(nodeById(flow, id).instruction?.text, id).toMatch(
         /nichts bestellt|nehme ich nichts auf/,
       );
     }
   });
 
-  // Beides gehört zur Bestellung, die gerade läuft.
-  it('does not end over a word about the price or taking back a dish', () => {
-    const { flow } = generated();
-    for (const [id, words] of [
-      ['end_complaint', 'Das ist aber teuer.'],
-      ['end_existing_order', 'Stornieren Sie die Cola wieder.'],
-    ] as const) {
-      const setting = nodeById(flow, id)['global_node_setting'];
-      expect(JSON.stringify(setting), id).toContain(
-        `[{"role":"user","content":${JSON.stringify(words)}}]`,
-      );
-    }
-  });
-
-  it('has no other global way out, and tells their conditions apart', () => {
-    const { flow } = generated();
-    const settings = flow.nodes
-      .filter((node) => 'global_node_setting' in node)
-      .map((node) => node['global_node_setting']);
-    expect(settings).toHaveLength(4);
-    expect(new Set(settings.map((setting) => JSON.stringify(setting))).size).toBe(4);
-  });
-
-  // Gibt Retell eine leere Liste beim Zurücklesen nicht zurück, wie bei `required`, meldete die Gegenprobe eine
-  // Abweichung, und die Vorlage ginge nicht live.
-  it('leaves out a list of examples that would be empty', () => {
-    const { flow } = generated();
-    const settings = flow.nodes.flatMap((node) => {
-      const setting: unknown = node['global_node_setting'];
-      return typeof setting === 'object' && setting !== null ? [{ id: node.id, setting }] : [];
-    });
-    expect(settings).toHaveLength(4);
-    for (const { id, setting } of settings) {
-      for (const field of ['positive_finetune_examples', 'negative_finetune_examples']) {
-        expect(Reflect.get(setting, field), `${id} ${field}`).not.toEqual([]);
-      }
-    }
-    const notUnderstood = settings.find(({ id }) => id === 'end_not_understood')?.setting;
-    expect(Object.keys(notUnderstood ?? {})).toEqual(['condition', 'negative_finetune_examples']);
-  });
-
-  // Ein Gast, der stockt („Mein Name ist … äh …“), ist nicht unverständlich; sonst endet das Gespräch nach zwei
-  // abgeschnittenen Runden ohne Bestellung.
-  it('does not take an unfinished sentence for something it cannot understand', () => {
-    const { flow } = generated();
-    const text = JSON.stringify(nodeById(flow, 'end_not_understood')['global_node_setting']);
-    expect(text).toContain('zweimaligem Nachfragen unverständlich');
-    expect(text).toContain(
-      'Ein abgebrochener oder unvollständiger Satz zählt nicht als unverständlich.',
+  it('has no other end than these', () => {
+    const ends = generated().flow.nodes.filter((node) => node.type === 'end');
+    expect(ends.map((node) => node.id).sort()).toEqual(
+      [
+        NODE.endCancel,
+        NODE.endClosed,
+        NODE.endOrdered,
+        NODE.endTransferCallback,
+        NODE.endTransferNoCallback,
+      ].sort(),
     );
-    expect(text).toContain('Mein Name ist … äh …');
   });
 });
 
@@ -622,7 +790,8 @@ describe('response variables never carry a stale value', () => {
   it('reads the quote only behind the next step on which every answer carries it', () => {
     const { flow } = generated();
     const gates = new Map<string, { ok: string; next: string; steps: string[] }[]>();
-    for (const tool of flow.tools) {
+    // Ob es eine Rückrufnummer gibt, steht in jeder gelungenen Antwort der Übergabe; dafür genügt `ok` (nächster Test).
+    for (const tool of flow.tools.filter((t) => t.name !== 'escalate_to_human')) {
       const entries = Object.entries(tool.response_variables ?? {});
       const ok = entries.find(([, path]) => path === 'ok')?.[0];
       const next = entries.find(([, path]) => path === 'result.next_step')?.[0];
@@ -686,6 +855,31 @@ describe('response variables never carry a stale value', () => {
     }
   });
 
+  it('reads whether a callback is possible only together with ok of the same answer', () => {
+    const { ok, hasCallbackNumber } = RETELL_HANDOVER_VARIABLES;
+    const { flow } = generated();
+    const forms = variants
+      .filter((v) => okOf(v) === 'true' && answersFor(v, 'escalate_to_human'))
+      .flatMap((v) => formsOf(asSchema(v).shape?.['result']));
+    expect(forms.length).toBeGreaterThan(0);
+    expect(forms.every((form) => alwaysHas(form, ['has_callback_number']))).toBe(true);
+    const reading = flow.nodes
+      .flatMap(edgesOf)
+      .map((edge) => edge.transition_condition)
+      .filter((condition) => JSON.stringify(condition).includes(`{{${hasCallbackNumber}}}`));
+    expect(reading).toHaveLength(TICKET_NODES.length);
+    for (const condition of reading) {
+      expect(condition).toEqual({
+        type: 'equation',
+        operator: '&&',
+        equations: [
+          { left: `{{${ok}}}`, operator: '==', right: 'true' },
+          { left: `{{${hasCallbackNumber}}}`, operator: '==', right: 'ja' },
+        ],
+      });
+    }
+  });
+
   it('reads a variable that depends on ok only together with that ok', () => {
     const { flow } = generated();
     const guard = new Map<string, { okVariable: string; ok: string }>();
@@ -733,11 +927,13 @@ describe('response variables never carry a stale value', () => {
 
   // Kommt eine Antwort an, die keine Kante erkennt (etwa weil `ok` anders abgelegt ist als erwartet), darf kein Satz
   // des Servers folgen: Er könnte ein Verbinden ankündigen.
-  it('ends the call on any answer of the quote it does not recognise', () => {
+  it('hands over on any answer of the quote it does not recognise', () => {
     const { flow } = generated();
-    const branch = flow.nodes.find((node) => node.type === 'branch');
-    const fallback = branch?.else_edge?.destination_node_id;
-    expect(flow.nodes.find((node) => node.id === fallback)?.type).toBe('end');
+    const branches = flow.nodes.filter((node) => node.type === 'branch');
+    expect(branches.length).toBeGreaterThan(0);
+    for (const branch of branches) {
+      expect(branch.else_edge?.destination_node_id, branch.id).toBe(NODE.ticket);
+    }
   });
 
   it('speaks a server sentence only after a known next step that is no handover', () => {
@@ -928,7 +1124,8 @@ describe('extras, removed ingredients and allergens in the prompt', () => {
     const quoted = [...text.matchAll(/„([^“"]*)[“"]/g)].map((m) => m[1] ?? '');
     for (const sentence of quoted) {
       expect(sentence).not.toMatch(/frei von|enthält kein/i);
-      expect(sentence).not.toMatch(/verbinde/i);
+      // Nach Allergenen bietet die KI das Verbinden nicht an; die Frage gehört zu Rabatt, Storno und Beschwerde.
+      if (sentence !== RETELL_HANDOVER_TEXTS.question) expect(sentence).not.toMatch(/verbinde/i);
     }
   });
 
@@ -1127,11 +1324,13 @@ describe('the quote and its arguments', () => {
   }
 
   // Name und Lieferadresse kommen mit dem Angebot (ADR 0070); was der Server setzt, nie.
-  // Die gemerkte Adresse nimmt der Server schon an; die Vorlage fragt nicht nach ihr und schickt das Merkmal nicht.
-  it('lets quote_order send every argument its schema allows but the remembered address', () => {
+  // Die gemerkte Adresse und die Wunschzeit nimmt der Server schon an; die Vorlage fragt nicht danach und schickt sie
+  // nicht.
+  it('lets quote_order send every argument its schema allows but the remembered address and the requested time', () => {
     const tree = parameterTree(toolNamed('quote_order').parameters);
-    expect(tree).not.toHaveProperty('use_remembered_address');
-    expect({ ...(tree === true ? {} : tree), use_remembered_address: true }).toEqual(
+    const notSentYet = { use_remembered_address: true, requested_day: true, requested_time: true };
+    for (const name of Object.keys(notSentYet)) expect(tree).not.toHaveProperty(name);
+    expect({ ...(tree === true ? {} : tree), ...notSentYet }).toEqual(
       argumentTree(QuoteOrderArgsSchema),
     );
     expect(tree).toMatchObject({
@@ -1156,13 +1355,14 @@ describe('the quote and its arguments', () => {
   });
 
   // Die Rufnummer setzt der Server. Nur für einen Gast ohne übermittelte Nummer nimmt das Angebot eine genannte an, und
-  // nur, wenn der Server danach gefragt hat.
+  // nur, wenn der Server danach gefragt hat; ebenso der Rückruf-Zettel.
   it('never asks the model for an amount or an identifier of the server, and for a phone number only on demand', () => {
     const names = (tree: Tree | true): string[] =>
       tree === true ? [] : Object.entries(tree).flatMap(([name, sub]) => [name, ...names(sub)]);
     for (const tool of generated().flow.tools) {
       for (const name of names(parameterTree(tool.parameters))) {
         if (tool.name === 'quote_order' && name === 'contact_phone') continue;
+        if (tool.name === 'escalate_to_human' && name === 'callback_phone') continue;
         expect(name, `${tool.name}.${name}`).not.toMatch(
           /phone|cents|total|price|amount|tenant|call_id|conversation|idempotency|actor|channel/i,
         );
@@ -1576,7 +1776,7 @@ describe('the order from the quote to create_order', () => {
   };
 
   it('is a new version of the template', () => {
-    expect(RETELL_TEMPLATE_VERSION).toBe(12);
+    expect(RETELL_TEMPLATE_VERSION).toBe(13);
   });
 
   it('passes the setup check with a node that creates the order', () => {

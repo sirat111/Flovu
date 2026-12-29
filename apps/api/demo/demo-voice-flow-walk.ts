@@ -1,11 +1,18 @@
-import type { RetellCustomTool, RetellEdge, RetellFlow, RetellNode } from '@fluvo/schemas';
+import {
+  RETELL_HANDOVER,
+  type RetellCustomTool,
+  type RetellEdge,
+  type RetellFlow,
+  type RetellNode,
+} from '@fluvo/schemas';
 
 // Ein Gang durch den Gesprächsablauf für die Vorführung, ohne Retell. Die Kanten wertet er so aus, wie die Retell-Doku
 // es beschreibt (`transition-condition`): Gleichungen der Reihe nach, die erste wahre gewinnt, `==` ohne Groß- und
 // Kleinschreibung, sonst die Sonst-Kante; ein Verzweigungsknoten entscheidet sofort beim Betreten. Eine Antwort legt er
 // wie Retell nach `response_variables` als Text ab; fehlt ein Feld, bleibt der alte Wert. Bedingungen in Worten wägt
 // bei Retell das Sprachmodell ab: Hier wählt die Vorführung die Kante fest, zu einer fest vorgegebenen Antwort des
-// Gasts. Ob Retell sich so verhält, zeigt erst ein echter Anruf.
+// Gasts. Dasselbe gilt für den globalen Knoten, den der Gast von überall erreicht, und für die Kante eines gescheiterten
+// Durchstellens. Ob Retell sich so verhält, zeigt erst ein echter Anruf.
 
 type Variables = Readonly<Record<string, string>>;
 
@@ -68,6 +75,10 @@ export interface FlowWalk {
   readonly enter: (nodeId: string) => void;
   // Der Gast antwortet (fest vorgegeben); die Vorführung wählt die passende Kante in Worten.
   readonly guest: (said: string, edgeId: string) => void;
+  // Der Gast verlangt von irgendwo im Gespräch einen Menschen: der globale Knoten des Ablaufs.
+  readonly globalNode: (said: string) => void;
+  // Das Durchstellen kommt nicht zustande.
+  readonly transferFails: () => void;
   // Das Werkzeug des Knotens wird aufgerufen; `args` fehlt, wenn die Vorlage die Argumente fest vorgibt.
   readonly call: (
     deliver: (args: unknown) => Promise<Delivered>,
@@ -75,8 +86,13 @@ export interface FlowWalk {
   ) => Promise<Delivered>;
 }
 
-export function walkFlow(flow: RetellFlow, print: (line: string) => void): FlowWalk {
-  let vars: Variables = flow.default_dynamic_variables;
+// `perCall`: was der Server vor dem Abheben für diesen Anruf mitgibt.
+export function walkFlow(
+  flow: RetellFlow,
+  print: (line: string) => void,
+  perCall: Variables = {},
+): FlowWalk {
+  let vars: Variables = { ...flow.default_dynamic_variables, ...perCall };
   let node: RetellNode | undefined;
   let said: string | undefined;
 
@@ -131,6 +147,14 @@ export function walkFlow(flow: RetellFlow, print: (line: string) => void): FlowW
       follow(next.always_edge, 'immer');
     } else if (next.type === 'end') {
       print('        Gespräch beendet');
+    } else if (next.type === 'transfer_call') {
+      // Die Nummer selbst erscheint nie in der Ausgabe.
+      if ((vars[RETELL_HANDOVER.numberVariable] ?? '') === '') {
+        throw new Error('Vorführung: Durchstellen ohne zweite Nummer');
+      }
+      print(
+        '        Retell stellt an die zweite Nummer des Restaurants durch, die KI ist aus dem Gespräch',
+      );
     }
   }
 
@@ -142,6 +166,26 @@ export function walkFlow(flow: RetellFlow, print: (line: string) => void): FlowW
     if (edge === undefined) throw new Error(`Vorführung: ${n.id} ohne Kante ${edgeId}`);
     print(`        Gast (fest vorgegeben): „${text}“`);
     follow(edge, conditionText(edge));
+  };
+
+  const globalNode = (text: string): void => {
+    const found = flow.nodes.filter((n) => n.global_node_setting !== undefined);
+    const [only] = found;
+    if (only === undefined || found.length !== 1) {
+      throw new Error('Vorführung: genau ein globaler Knoten erwartet');
+    }
+    print(`        Gast (fest vorgegeben): „${text}“`);
+    print('        Globale Bedingung des Ablaufs trifft zu (in Worten)');
+    enter(only.id);
+  };
+
+  const transferFails = (): void => {
+    const n = current();
+    if (n.type !== 'transfer_call' || n.edge === undefined) {
+      throw new Error(`Vorführung: ${n.id} stellt nicht durch`);
+    }
+    print('        Das Durchstellen kommt nicht zustande (vorgegeben)');
+    follow(n.edge, conditionText(n.edge));
   };
 
   // Feste Argumente der Vorlage (`const`), mit den Variablen gefüllt.
@@ -196,5 +240,5 @@ export function walkFlow(flow: RetellFlow, print: (line: string) => void): FlowW
     return delivered;
   };
 
-  return { at: current, lastSaid: () => said, enter, guest, call };
+  return { at: current, lastSaid: () => said, enter, guest, globalNode, transferFails, call };
 }

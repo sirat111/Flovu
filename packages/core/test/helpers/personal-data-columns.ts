@@ -332,6 +332,8 @@ export const PERSONAL_DATA_COLUMNS: Classification = {
       'preorder_highlight_minutes',
       'customer_entry_retention_months',
       'order_customer_data_retention_months',
+      'large_order_threshold_items',
+      'large_order_lead_hours',
       'is_test',
     ],
     restaurant: ['name', 'street_line', 'postal_code', 'city', 'phone', 'area_code'],
@@ -339,6 +341,8 @@ export const PERSONAL_DATA_COLUMNS: Classification = {
     staff: ['transfer_phone'],
   },
   tenant_directory: { none: ['tenant_id', 'created_at'], restaurant: ['name'] },
+  // Öffentlicher Rechnername des Auftritts; er kann wie der Name den Inhaber nennen.
+  site_hosts: { none: ['id', 'tenant_id', 'created_at'], restaurant: ['host'] },
   operator_billing_details: {
     none: ['tenant_id', 'version', 'created_at'],
     billing: [

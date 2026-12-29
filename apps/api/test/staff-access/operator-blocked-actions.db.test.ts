@@ -389,6 +389,28 @@ describe('blocked actions for the operator in a restaurant', () => {
       );
       expect(await phones()).toBeNull();
     });
+
+    it('changing the bounds for a large order on the phone', async () => {
+      const r = await restaurant();
+      const bounds = () =>
+        runAsTenant(migrator, r.tenantId, async () => {
+          const res = await migrator.query(
+            `select large_order_threshold_items, large_order_lead_hours from tenants where id = $1`,
+            [r.tenantId],
+          );
+          return res.rows;
+        });
+      const before = await bounds();
+      const access = openOperatorAccess(h, r.tenantId);
+      await expectRefused(
+        access,
+        '/api/owner/large-order',
+        { threshold_items: 1, lead_hours: 1 },
+        null,
+        'PUT',
+      );
+      expect(await bounds()).toEqual(before);
+    });
   });
 
   // Einladungen sind kein Weg hinter der Sitzung: Sie verlangen den Betreiber-Schlüssel. Das Zugriffs-Cookie ersetzt

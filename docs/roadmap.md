@@ -23,11 +23,11 @@ Status-Werte: `offen` · `als Nächstes` · `in Arbeit` · `fertig (geprüft)` �
 |---|---|---|
 | 0 | Fundament (Konzept): Architekturbild, K5-Ausschnitt, K3 | fertig (geprüft) |
 | 1 | Kern als Code mit Tests (Zustandsmaschine, Preise, `createOrder`, Mandantentrennung, Event-Log) | fertig (geprüft) — alle Scheiben von [AP-015](arbeitspakete/AP-015-kern-durchstich.md) abgenommen |
-| 2 | Telefon-KI gegen Retell; K4 entsteht im Bau | in Arbeit — Epic [AP-192](arbeitspakete/AP-192-anrufmanager-ki.md): Bestellung per Telefon samt Extras, Kombis und Nachkontrolle gebaut; offen: Vorführungen, Rückruf-Zettel, echte Testanrufe |
+| 2 | Telefon-KI gegen Retell; K4 entsteht im Bau | in Arbeit — Epic [AP-192](arbeitspakete/AP-192-anrufmanager-ki.md): Bestellung per Telefon samt Extras, Kombis, Nachkontrolle und Übergabe an einen Menschen gebaut; offen: Vorführungen, echte Testanrufe |
 | 3 | Annahme minimal + Bon-Druck | in Arbeit — Annahme gebaut; Druck samt Nachdruck, Störungsanzeige und geändertem Bon gebaut; offen: Probe am echten Drucker |
 | 4 | Zehn Testanrufe, danach Konzept nachziehen | offen |
 
-K2, K8, K9, K10 und K11 bleiben „dünn“ und wachsen mit dem Code. Zurückgestellt: Fahrer-Teil (ADR 0008), FA-24, Großbestellung, weitere Sprachen, Betreiber-Monitoring. flovu kassiert im Piloten nicht ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)).
+K2, K8, K9, K10 und K11 bleiben „dünn“ und wachsen mit dem Code. Zurückgestellt: Fahrer-Teil (ADR 0008), FA-24, weitere Sprachen, Betreiber-Monitoring. flovu kassiert im Piloten nicht ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)).
 
 ## Bauschritte (Briefing §7, großes Bild)
 
@@ -40,7 +40,7 @@ K2, K8, K9, K10 und K11 bleiben „dünn“ und wachsen mit dem Code. Zurückges
 | 3 | Anrufmanager KI (Retell) | in Arbeit — siehe Stufe 2 |
 | 4 | Fahrer-PWA (QR, Geliefert/Zahlart, Kassensturz) | offen — nach dem ersten Piloten als eigene App (ADR 0008) |
 | 5 | Küchendisplay | offen |
-| 6 | Website mit Online-Zahlung und Kundendomains | offen |
+| 6 | Website mit Online-Zahlung und Kundendomains | in Arbeit — Epic [AP-268](arbeitspakete/AP-268-website.md); erste Scheibe Schaufenster ([AP-269](arbeitspakete/AP-269-website-schaufenster.md)) fertig; Bestellen folgt |
 | 7 | Betreiber-Bereich: Abrechnung und Marge ([ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md)), Speisekarten-Digitalisierung | in Arbeit — Epic [AP-205](arbeitspakete/AP-205-betreiber-bereich-bau.md) |
 
 **Abweichung von Briefing §7:** Der Fahrer-Teil kommt nach dem ersten Piloten als eigene App (ADR 0008, berührt [FEST 17], → Q19). Der erste Pilot läuft Anruf → Bestellung → Bon plus Tresen (Abholung, Mitnehmen); bezahlt wird an der Kasse des Restaurants (ADR 0033), „Hier essen“ läuft über die bestehende Kasse (ADR 0010). Bei Lieferung druckt flovu zwei Bon-Exemplare; das Tür-Bargeld läuft wie heute auf Papier.

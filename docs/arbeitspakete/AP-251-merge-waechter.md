@@ -1,14 +1,14 @@
 # AP-251 · Merge-Wächter: grüne Pull Requests mergen sich selbst
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-23 · **Zuletzt geändert:** 2026-12-23
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-23 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.95495 — Nutzen: kein Warten auf die CI und kein Nachfragen je Pull Request
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-23 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-23 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -31,7 +31,7 @@
 - [x] Liegt der Zweig zurück, holt er `main` herein, höchstens fünfmal
 - [x] Jedes Ende meldet er der Sitzung
 - [x] Laufen die Hooks einer Sitzung in älterer Fassung als `main`, meldet das der Sitzungsstart
-- [ ] Ein echter Pull Request wurde so gemergt, ohne den Wächter von Hand zu starten
+- [x] Ein echter Pull Request wurde so gemergt, ohne den Wächter von Hand zu starten — Flovu#386, #388, #391 und #396 am 2026-12-24, jeweils nach `gh pr ready`
 
 ## Team
 
@@ -52,12 +52,11 @@
 - [x] 3 · Bauen — Tests grün
 - [x] 4 · Prüfen — `silent-failure-hunter` ohne Vorwissen, keine Blocker; zwei Befunde behoben (Obergrenze für Merge-Versuche, Test des echten Merge-Befehls); die Warnung ebenso, keine Blocker, Hinweise eingearbeitet
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-23, erneut mit der Warnung; der Lauf davor war rot durch acht Zeitüberschreitungen in Tests ohne Bezug zum Wächter
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-28 bestätigt; Beleg sind die vier von selbst gemergten Pull Requests
 
 ## Braucht von Sirat
 
-- Den Hauptordner auf einen Stand mit dem Wächter bringen (dort liegen uncommittete Dateien zu AP-234)
-- Bestätigung, sobald der erste Pull Request von selbst gemergt ist
+- Nichts mehr.
 
 ## Ergebnis
 
@@ -69,4 +68,4 @@ Grenzen:
 - Er startet nur, wenn der **Hauptordner** ihn enthält. Die Desktop-App lädt Einstellungen und Hooks auch für Sitzungen in Arbeitsordnern von dort ([Claude-Code-Doku](https://code.claude.com/docs/en/worktrees.md#what-worktrees-share-with-the-main-checkout)); gemessen am 2026-12-23. Deshalb sprang er bei Flovu#379 und Flovu#380 nicht an; von Hand gestartet hat er beide gemergt.
 - Seitdem warnt `.claude/hooks/session-start.mjs`, wenn dem Hauptordner Hook-Änderungen aus `main` fehlen, und `rules/git.md` nennt den Handstart. Auch die Warnung wirkt erst, wenn der Hauptordner sie enthält; die Regel wirkt sofort, sie kommt aus dem Arbeitsordner. Verglichen wird mit dem zuletzt geholten `origin/main`; ohne `git fetch` nach einem Merge bleibt sie still.
 - Geprüft: Mit aktuellen Hooks springt der Wächter in einer Test-Sitzung nach einem nachgestellten `gh pr create` von selbst an und meldet sich, mit dem heutigen Hauptordner nicht.
-- Ungeprüft: der Selbststart an einem echten Pull Request aus der Desktop-App und das Hereinholen von `main` gegen GitHub.
+- Selbststart an echten Pull Requests aus der Desktop-App: belegt am 2026-12-24. Ungeprüft bleibt das Hereinholen von `main` gegen GitHub.

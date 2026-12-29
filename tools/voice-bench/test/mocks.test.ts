@@ -276,6 +276,34 @@ describe('Vorbereitete Antworten', () => {
     for (const mock of mocks) expect(mock.output.length).toBeLessThanOrEqual(MAX_MOCK_OUTPUT_CHARS);
   });
 
+  it('legen den Rückruf-Zettel mit oder ohne Nummer an oder bleiben die Antwort schuldig', async () => {
+    const template = orderTemplate();
+    const answerIn = async (world: Record<string, unknown>): Promise<unknown> => {
+      const mocks = await mocksFor(caseOf({ expect: { order: null }, world }), template);
+      return JSON.parse(
+        matchingMock(mocks, 'escalate_to_human', { reason: 'asked_for_human' })?.output ?? 'null',
+      );
+    };
+    expect(await answerIn({})).toMatchObject({
+      ok: true,
+      result: { outcome: 'ticket_opened', has_callback_number: 'ja' },
+    });
+    expect(await answerIn({ withheld_phone: true })).toMatchObject({
+      ok: true,
+      result: { has_callback_number: 'nein' },
+    });
+    // Der echte Server antwortet dann 503, also ohne Felder.
+    expect(await answerIn({ ticket_fails: true })).toEqual({});
+  });
+
+  it('stellen beim Bestell-Agenten an jeder Stelle durch, an der er übergibt', async () => {
+    const template = orderTemplate();
+    const mocks = await mocksFor(caseOf({ expect: { order: null } }), template);
+    expect(mocks.filter(({ result }) => result === true).map(({ node_id }) => node_id)).toEqual(
+      template.transferNodeIds,
+    );
+  });
+
   it('stellen beim Notfall-Agenten durch oder lassen es scheitern', async () => {
     const fallback = fallbackTemplate();
     const benchCase = caseOf({ agent: 'fallback', expect: { order: null } });

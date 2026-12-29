@@ -58,6 +58,9 @@ export interface ThrottleOptions {
   // Drossel der oeffentlichen Erreichbarkeitspruefung je IP, eigene Instanz, ohne globalen Deckel. Ohne
   // Angabe gilt der Standard unten.
   readonly healthThrottle?: HealthThrottleConfig;
+  // Drossel des oeffentlichen Lesewegs der Karte fuer die Website je Quell-IP (ADR 0078 Punkt 6), eigene Instanz, ohne
+  // globalen Deckel. Ohne Angabe gilt der Startwert der Route.
+  readonly publicMenuIpThrottle?: IpThrottleConfig;
   // Drosseln der CloudPRNT-Route (ADR 0058): je Quell-IP fuer Abfrage/Abholen und eigens fuer die Bestaetigung,
   // Sperre je Paar aus Quelle und Geraete-ID und Deckel je Quelle auf abgelehnte Ausweise, je Drucker und Restaurant
   // fuer Abfrage/Abholen und eigens fuer die Bestaetigung. Ohne Angabe gelten die Standards unten.
@@ -69,10 +72,13 @@ export interface ThrottleOptions {
   readonly cloudPrntConfirmDeviceThrottle?: KeyedThrottleConfig;
   // Drossel der Fehlermeldungen der Tablet-App, zaehlt Meldungen. Ohne Angabe gilt der Standard unten.
   readonly clientErrorThrottle?: KeyedThrottleConfig;
-  // Drosseln dieser Eingaenge: je Quell-IP fuer beide, je Anruf und Restaurant fuer die Funktionsaufrufe. Ohne Angabe
-  // gelten die Standards der Route.
+  // Drossel des Lebenszeichens vom Annahme-Tablet, eigene Instanz. Ohne Angabe gilt der Standard unten.
+  readonly signOfLifeThrottle?: KeyedThrottleConfig;
+  // Drosseln dieser Eingaenge: je Quell-IP fuer beide, je Anruf und Restaurant fuer die Funktionsaufrufe, dort die
+  // Uebergabe an einen Menschen eigens. Ohne Angabe gelten die Standards der Route.
   readonly voiceIpThrottle?: IpThrottleConfig;
   readonly voiceTenantThrottle?: KeyedThrottleConfig;
+  readonly voiceEscalationThrottle?: KeyedThrottleConfig;
 }
 
 // Standard-Drossel (ein Serverprozess, ADR 0035): grosszuegig genug fuer legitime Anmeldefolgen am
@@ -418,6 +424,18 @@ const DEFAULT_CLIENT_ERROR_THROTTLE: KeyedThrottleConfig = {
   globalLimit: 1_200,
 };
 
+// Standard-Drossel des Lebenszeichens vom Annahme-Tablet: Es meldet sich zweimal je Minute und dazu bei jeder Rueckkehr
+// in die App, auch mit mehreren Fenstern. 20 je Minute und Geraet liegen weit darueber; jedes Zeichen schreibt eine
+// Zeile, mehr ist eine Schleife. Eigener Topf, damit nichts anderes das Tablet fuer die Telefon-KI still macht.
+// Schluessel- und globaler Deckel wie oben (Speicher eines Prozesses, ADR 0035).
+const DEFAULT_SIGN_OF_LIFE_THROTTLE: KeyedThrottleConfig = {
+  limit: 20,
+  tenantLimit: 200,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
 // Profil `e2e` (`FLOVU_THROTTLE_PROFILE`, nur ohne TLS auf Loopback, siehe server-env.ts): Im Ende-zu-Ende-Lauf
 // laufen Hunderte Faelle nacheinander ueber ein Geraet und eine Adresse; jeder laedt die Seite neu und meldet sich
 // an. So schoepften sie die Budgets eines Tablets in Sekunden aus, und ein Fall scheiterte am Zufall, wie schnell die
@@ -467,6 +485,7 @@ type WidenedThrottles = Pick<
   | 'aiIntakeThrottle'
   | 'aiIntakeOffThrottle'
   | 'clientErrorThrottle'
+  | 'signOfLifeThrottle'
 >;
 
 export function throttleOptionsFor(profile: ThrottleProfile): WidenedThrottles {
@@ -492,6 +511,7 @@ export function throttleOptionsFor(profile: ThrottleProfile): WidenedThrottles {
     aiIntakeThrottle: widenKeyed(DEFAULT_AI_INTAKE_THROTTLE),
     aiIntakeOffThrottle: widenKeyed(DEFAULT_AI_INTAKE_OFF_THROTTLE),
     clientErrorThrottle: widenKeyed(DEFAULT_CLIENT_ERROR_THROTTLE),
+    signOfLifeThrottle: widenKeyed(DEFAULT_SIGN_OF_LIFE_THROTTLE),
   };
 }
 
@@ -534,6 +554,9 @@ export function createApiThrottles(options: ThrottleOptions, now: () => Date) {
   const clientErrorThrottle = createKeyedThrottle(
     options.clientErrorThrottle ?? DEFAULT_CLIENT_ERROR_THROTTLE,
   );
+  const signOfLifeThrottle = createKeyedThrottle(
+    options.signOfLifeThrottle ?? DEFAULT_SIGN_OF_LIFE_THROTTLE,
+  );
   return {
     throttle,
     throttleSignInByIp,
@@ -553,6 +576,7 @@ export function createApiThrottles(options: ThrottleOptions, now: () => Date) {
     masterDataThrottle,
     healthThrottle,
     clientErrorThrottle,
+    signOfLifeThrottle,
   };
 }
 

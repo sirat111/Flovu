@@ -3,10 +3,8 @@ import {
   RETELL_COMBO_ANSWER_DESCRIPTION,
   RETELL_COMBO_ANSWER_VARIABLE,
   RETELL_COMBO_HINT_TEXT,
-  RETELL_END_ALREADY_ORDERED,
-  RETELL_END_NOT_COMPLETED,
-  RETELL_END_ORDER_UNCLEAR,
   RETELL_END_ORDERED,
+  RETELL_HANDOVER_TEXTS,
   RETELL_ORDER_REQUOTE_TEXT,
   RETELL_ORDER_SUMMARY_TEXT,
   RETELL_ORDER_VARIABLES,
@@ -20,6 +18,7 @@ import {
 } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 import {
+  BEHIND_ORDER,
   brokenOrder,
   brokenWithoutOrder,
   byPrompt,
@@ -40,6 +39,7 @@ import {
   REQUOTE_YES_EDGE,
   SUMMARY_NO_EDGE,
   SUMMARY_YES_EDGE,
+  ticketNodeWith,
   toolNamed,
   withCreateOrder,
   withoutCreateOrder,
@@ -74,6 +74,13 @@ const routeTo =
 // Leitet eine Kante des Funktionsknotens in ein neues Ende mit diesem Satz.
 const routeToEnd = (edgeId: string, text: string): Mutation =>
   routeTo(edgeId, endNode('end_probe', text));
+
+// Leitet eine Kante des Funktionsknotens in einen eigenen Zettel-Knoten mit diesem Satz.
+const routeToTicket =
+  (edgeId: string, text: string): Mutation =>
+  (s) => {
+    routeTo(edgeId, ticketNodeWith(s, 'ticket_probe', text))(s);
+  };
 
 // Ein Gesprächsknoten mit festem Satz, der ohne Antwort des Gastes weitergeht.
 const talkThen = (id: string, text: string, destination: string): RetellNode => ({
@@ -143,54 +150,38 @@ describe('checkRetellSetup with create_order', () => {
     it('a create_order tool no node calls', () => {
       expect(
         findings((s) => {
-          const behindOrder: ReadonlySet<string> = new Set([
-            NODE.order,
-            NODE.endOrdered,
-            NODE.requote,
-            NODE.endUnclear,
-            NODE.endAlreadyOrdered,
-          ]);
-          s.flow.nodes = s.flow.nodes.filter((node) => !behindOrder.has(node.id));
+          s.flow.nodes = s.flow.nodes.filter((node) => !BEHIND_ORDER.has(node.id));
           nodeById(s.flow, NODE.summary).edges = [];
         }),
       ).toEqual([]);
     });
 
-    // Verlangt ist ein Ende mit dem festen Satz „nicht abgeschlossen“; es darf zugleich ein globaler Knoten sein.
-    it('the handover ending in a node that is global too', () => {
-      const setup = withCreateOrder();
-      nodeById(setup.flow, NODE.endNotCompleted)['global_node_setting'] = { condition: 'Probe.' };
-      expect(orderEdge(setup, ORDER_EDGE.human).destination_node_id).toBe(NODE.endNotCompleted);
-      expect(orderEdge(setup, ORDER_EDGE.rejected).destination_node_id).toBe(NODE.quoteRejected);
-      expect(checkRetellSetup(setup)).toEqual([]);
-    });
-
-    // Verlangt sind derselbe Satz und ein Ende, nicht derselbe Knoten.
+    // Verlangt sind derselbe Satz und dieselbe Art von Knoten, nicht derselbe Knoten.
     it.each<[string, Mutation]>([
       [
-        'the failure edge to its own end with the unclear sentence',
-        routeToEnd(ORDER_EDGE.failure, RETELL_END_ORDER_UNCLEAR),
+        'the failure edge to its own handover with the unclear sentence',
+        routeToTicket(ORDER_EDGE.failure, RETELL_HANDOVER_TEXTS.unclear),
       ],
       [
-        'the ok == false edge to its own end with the unclear sentence',
-        routeToEnd(ORDER_EDGE.error, RETELL_END_ORDER_UNCLEAR),
+        'the ok == false edge to its own handover with the unclear sentence',
+        routeToTicket(ORDER_EDGE.error, RETELL_HANDOVER_TEXTS.unclear),
       ],
       [
-        'the else edge to its own end with the unclear sentence',
-        routeToEnd(ORDER_EDGE.otherwise, RETELL_END_ORDER_UNCLEAR),
+        'the else edge to its own handover with the unclear sentence',
+        routeToTicket(ORDER_EDGE.otherwise, RETELL_HANDOVER_TEXTS.unclear),
       ],
       [
-        'the handover edge to an end that is not global, with the sentence not completed',
-        routeToEnd(ORDER_EDGE.human, RETELL_END_NOT_COMPLETED),
+        'the handover edge to its own handover with the sentence that nothing is ordered',
+        routeToTicket(ORDER_EDGE.human, RETELL_HANDOVER_TEXTS.notOrdered),
       ],
       [
-        'the already-ordered edge to its own end',
-        routeToEnd(ORDER_EDGE.alreadyOrdered, RETELL_END_ALREADY_ORDERED),
+        'the already-ordered edge to its own handover',
+        routeToTicket(ORDER_EDGE.alreadyOrdered, RETELL_HANDOVER_TEXTS.alreadyOrdered),
       ],
       ['the proceed edge to its own end', routeToEnd(ORDER_EDGE.proceed, RETELL_END_ORDERED)],
       [
-        'the catch-all edge on success to its own end with the unclear sentence',
-        routeToEnd(ORDER_EDGE.success, RETELL_END_ORDER_UNCLEAR),
+        'the catch-all edge on success to its own handover with the unclear sentence',
+        routeToTicket(ORDER_EDGE.success, RETELL_HANDOVER_TEXTS.unclear),
       ],
       // Die neue Zusammenfassung antwortet wie die Zusammenfassung: Ja legt an, Ändern und Nein wie dort.
       [
@@ -492,17 +483,15 @@ describe('checkRetellSetup with create_order', () => {
         },
       ],
       // Ohne Zusammenfassung mit dem festen Text erreicht das Ja den Funktionsknoten nie; nur die neue
-      // Zusammenfassung führte noch hin, und die liegt selbst hinter ihm. Hier in der früheren Form einer Vorlage, die
-      // nichts anlegt: ein anderer Satz statt der Zusammenfassung, das Ja zum ehrlichen Endsatz.
+      // Zusammenfassung führte noch hin, und die liegt selbst hinter ihm. Hier in der Form einer Vorlage, die nichts
+      // anlegt: ein anderer Satz statt der Zusammenfassung, das Ja zur Übergabe.
       [
         'the summary still in the form of a template without create_order',
         (s) => {
           const summary = nodeById(s.flow, NODE.summary);
           summary.instruction = fixed('Soll ich das so bestellen?');
           summary.edges = (summary.edges ?? []).map((edge) =>
-            edge.id === SUMMARY_YES_EDGE
-              ? { ...edge, destination_node_id: NODE.endNotCompleted }
-              : edge,
+            edge.id === SUMMARY_YES_EDGE ? { ...edge, destination_node_id: NODE.ticket } : edge,
           );
         },
       ],
@@ -524,9 +513,7 @@ describe('checkRetellSetup with create_order', () => {
           const summary = nodeById(s.flow, NODE.summary);
           summary.instruction = { type: 'prompt', text: RETELL_ORDER_SUMMARY_TEXT };
           summary.edges = (summary.edges ?? []).map((edge) =>
-            edge.id === SUMMARY_YES_EDGE
-              ? { ...edge, destination_node_id: NODE.endNotCompleted }
-              : edge,
+            edge.id === SUMMARY_YES_EDGE ? { ...edge, destination_node_id: NODE.ticket } : edge,
           );
         },
       ],
@@ -570,14 +557,14 @@ describe('checkRetellSetup with create_order', () => {
     });
   });
 
-  // Kein Ende legt stumm auf, und ein Ausweg, den der Gast von überall erreicht, sagt mit einem der festen Sätze, dass
-  // nichts bestellt ist.
+  // Kein Ende legt stumm auf, und keines erreicht der Gast von überall: Dort ginge eine angefangene Bestellung ohne
+  // Rückruf-Zettel verloren. Von überall führt nur die Übergabe an einen Menschen (ADR 0074).
   describe('way_out_honest', () => {
     it.each<[string, Mutation]>([
       [
-        'a way out that ends without a word',
+        'an end after a failed transfer that hangs up without a word',
         (s) => {
-          nodeById(s.flow, NODE.endHuman)['speak_during_execution'] = false;
+          nodeById(s.flow, NODE.endTransferNoCallback)['speak_during_execution'] = false;
         },
       ],
       [
@@ -593,16 +580,20 @@ describe('checkRetellSetup with create_order', () => {
         },
       ],
       [
-        'a way out with another sentence',
+        'an end reached from anywhere',
         (s) => {
-          nodeById(s.flow, NODE.endComplaint).instruction = fixed('Das tut mir leid. Tschüss!');
+          nodeById(s.flow, NODE.endCancel)['global_node_setting'] = {
+            condition: 'Der Gast beschwert sich.',
+          };
         },
       ],
       [
-        'a way out left to the words of the model',
+        'an end of its own, reached from anywhere',
         (s) => {
-          const node = nodeById(s.flow, NODE.endExistingOrder);
-          node.instruction = { type: 'prompt', text: node.instruction?.text ?? '' };
+          s.flow.nodes.push({
+            ...endNode('end_probe', 'Das tut mir leid. Auf Wiederhören!'),
+            global_node_setting: { condition: 'Der Gast will mit einem Menschen sprechen.' },
+          });
         },
       ],
     ])('%s', (_label, mutate) => {
@@ -803,14 +794,7 @@ describe('checkRetellSetup with create_order', () => {
     it('does not apply while no node calls create_order', () => {
       expect(
         findings((s) => {
-          const behindOrder: ReadonlySet<string> = new Set([
-            NODE.order,
-            NODE.endOrdered,
-            NODE.requote,
-            NODE.endUnclear,
-            NODE.endAlreadyOrdered,
-          ]);
-          s.flow.nodes = s.flow.nodes.filter((node) => !behindOrder.has(node.id));
+          s.flow.nodes = s.flow.nodes.filter((node) => !BEHIND_ORDER.has(node.id));
           const summary = nodeById(s.flow, NODE.summary);
           summary.edges = [];
           summary['global_node_setting'] = { condition: 'Der Gast möchte die Bestellung hören.' };
@@ -951,7 +935,7 @@ describe('checkRetellSetup with create_order', () => {
         [
           'the requote edge to the sentence already ordered',
           (s) => {
-            orderEdge(s, ORDER_EDGE.requote).destination_node_id = NODE.endAlreadyOrdered;
+            orderEdge(s, ORDER_EDGE.requote).destination_node_id = NODE.ticketOrdered;
           },
         ],
         [
@@ -998,8 +982,8 @@ describe('checkRetellSetup with create_order', () => {
           routeToEnd(ORDER_EDGE.error, 'Ihre Bestellung ist aufgenommen. Auf Wiederhören!'),
         ],
         [
-          'the ok == false edge to the sentence not completed',
-          routeToEnd(ORDER_EDGE.error, RETELL_END_NOT_COMPLETED),
+          'the ok == false edge to the sentence that nothing is ordered',
+          routeToTicket(ORDER_EDGE.error, RETELL_HANDOVER_TEXTS.notOrdered),
         ],
         [
           'the else edge to an end saying the order was not taken',
@@ -1011,32 +995,43 @@ describe('checkRetellSetup with create_order', () => {
         [
           'the handover edge to the sentence already ordered',
           (s) => {
-            orderEdge(s, ORDER_EDGE.human).destination_node_id = NODE.endAlreadyOrdered;
+            orderEdge(s, ORDER_EDGE.human).destination_node_id = NODE.ticketOrdered;
           },
         ],
         [
-          'the already-ordered edge to the sentence not completed',
+          'the already-ordered edge to the sentence that nothing is ordered',
           (s) => {
-            orderEdge(s, ORDER_EDGE.alreadyOrdered).destination_node_id = NODE.endNotCompleted;
+            orderEdge(s, ORDER_EDGE.alreadyOrdered).destination_node_id = NODE.ticketNotOrdered;
           },
         ],
         [
           'the proceed edge to the unclear sentence',
           (s) => {
-            orderEdge(s, ORDER_EDGE.proceed).destination_node_id = NODE.endUnclear;
+            orderEdge(s, ORDER_EDGE.proceed).destination_node_id = NODE.ticketUnclear;
           },
         ],
         [
-          'the catch-all edge to the sentence not completed',
+          'the catch-all edge to the sentence that nothing is ordered',
           (s) => {
-            orderEdge(s, ORDER_EDGE.success).destination_node_id = NODE.endNotCompleted;
+            orderEdge(s, ORDER_EDGE.success).destination_node_id = NODE.ticketNotOrdered;
           },
         ],
         [
           'the catch-all edge to the sentence already ordered',
           (s) => {
-            orderEdge(s, ORDER_EDGE.success).destination_node_id = NODE.endAlreadyOrdered;
+            orderEdge(s, ORDER_EDGE.success).destination_node_id = NODE.ticketOrdered;
           },
+        ],
+        // Mit dem Wartesatz ginge der Gast an einen Menschen, ohne zu hören, wie es um seine Bestellung steht.
+        [
+          'the unclear outcome handed over without a word about the order',
+          (s) => {
+            orderEdge(s, ORDER_EDGE.failure).destination_node_id = NODE.ticket;
+          },
+        ],
+        [
+          'the unclear sentence at an end instead of the handover',
+          routeToEnd(ORDER_EDGE.failure, RETELL_HANDOVER_TEXTS.unclear),
         ],
         // Nach „ich gebe die Bestellung durch“ hielte der Gast den Rest sonst für bestellt.
         [
@@ -1070,37 +1065,54 @@ describe('checkRetellSetup with create_order', () => {
             nodeById(s.flow, NODE.endOrdered)['speak_during_execution'] = false;
           },
         ],
-        [
-          'the end with the unclear sentence without speaking',
-          (s) => {
-            delete nodeById(s.flow, NODE.endUnclear)['speak_during_execution'];
-          },
-        ],
       ])('%s', (_label, mutate) => {
         expect(findings(mutate)).toEqual(['order_outcome_honest']);
       });
 
-      // Das Ende ohne Bestellung darf auch dann nicht stumm auflegen, wenn kein Anlegen davorlag.
-      it('rejects the end without an order silent, together with way_out_honest', () => {
+      // Von einem Knoten ohne Zettel ginge es ohne ihn an einen Menschen; das sehen auch die Regeln zur Übergabe.
+      it('rejects the unclear sentence at a node that writes no ticket, together with the rules of the handover', () => {
         expect(
           findings((s) => {
-            nodeById(s.flow, NODE.endNotCompleted)['speak_during_execution'] = false;
+            const check = toolNamed(s, 'check_menu_item');
+            routeTo(ORDER_EDGE.failure, {
+              ...ticketNodeWith(s, 'ticket_probe', RETELL_HANDOVER_TEXTS.unclear),
+              tool_id: check.tool_id,
+            })(s);
           }),
-        ).toEqual(inRuleOrder('order_outcome_honest', 'way_out_honest'));
+        ).toEqual(
+          inRuleOrder('order_outcome_honest', 'handover_ticket_first', 'handover_from_anywhere'),
+        );
       });
+
+      // Stumm oder unterbrechbar ist der Satz vor der Übergabe zugleich keine gültige Form des Zettel-Knotens.
+      it.each<[string, (node: RetellNode) => void]>([
+        [
+          'silent',
+          (node) => {
+            delete node['speak_during_execution'];
+          },
+        ],
+        [
+          'talked over by the guest',
+          (node) => {
+            node.interruption_sensitivity = 1;
+          },
+        ],
+      ])(
+        'rejects the unclear sentence %s, together with handover_ticket_first',
+        (_label, change) => {
+          expect(
+            findings((s) => {
+              change(nodeById(s.flow, NODE.ticketUnclear));
+            }),
+          ).toEqual(inRuleOrder('order_outcome_honest', 'handover_ticket_first'));
+        },
+      );
 
       // Wörtlich heißt wörtlich: Ein erlaubter Satz ohne seinen Schluss ist ein anderer Satz.
       it.each<[string, string, string]>([
-        [
-          'the unclear sentence',
-          NODE.endUnclear,
-          'Die Bestätigung kommt gerade nicht durch. Ob Ihre Bestellung angekommen ist, kann ich Ihnen leider nicht sagen.',
-        ],
-        [
-          'the sentence already ordered',
-          NODE.endAlreadyOrdered,
-          'Ihre Bestellung ist bereits aufgenommen. Änderungen kann ich am Telefon leider nicht annehmen.',
-        ],
+        ['the unclear sentence', NODE.ticketUnclear, 'Die Bestätigung kommt gerade nicht durch.'],
+        ['the sentence already ordered', NODE.ticketOrdered, 'Ihre Bestellung ist aufgenommen.'],
         ['the sentence of a taken order', NODE.endOrdered, '{{create_say}}'],
       ])('rejects %s, slightly changed', (_label, nodeId, text) => {
         expect(
@@ -1121,8 +1133,8 @@ describe('checkRetellSetup with create_order', () => {
         ).toEqual(inRuleOrder('order_after_yes', 'order_outcome_honest'));
       });
 
-      // Aus einem Gesprächsknoten heraus kann ein globaler Knoten übernehmen, etwa „Mensch“ mit dem Satz „nicht
-      // abschließen“, obwohl die Bestellung angelegt ist. Darum führen die Kanten auf Enden.
+      // Aus einem Gesprächsknoten heraus kann die Übergabe von überall übernehmen, und der Gast hörte nicht, wie es um
+      // seine Bestellung steht. Darum führen die Kanten auf Enden und Zettel-Knoten.
       it.each<[string, Mutation]>([
         [
           'the proceed edge to a conversation with the server sentence, then to an end',
@@ -1149,7 +1161,7 @@ describe('checkRetellSetup with create_order', () => {
             id: 'unclear_talk',
             name: 'Ausgang unklar (Probe)',
             type: 'conversation',
-            instruction: fixed(RETELL_END_ORDER_UNCLEAR),
+            instruction: fixed(RETELL_HANDOVER_TEXTS.unclear),
           }),
         ],
         [
@@ -1310,7 +1322,7 @@ describe('checkRetellSetup with create_order', () => {
                       [V.status, 'success'],
                       [V.ok, 'true'],
                     ],
-                    NODE.endUnclear,
+                    NODE.ticketUnclear,
                   )
                 : edge,
             );
@@ -1319,7 +1331,9 @@ describe('checkRetellSetup with create_order', () => {
         [
           'an additional edge for an already-ordered handover',
           (s) => {
-            s.flow.nodes.push(endNode('end_probe', RETELL_END_ALREADY_ORDERED));
+            s.flow.nodes.push(
+              ticketNodeWith(s, 'ticket_probe', RETELL_HANDOVER_TEXTS.alreadyOrdered),
+            );
             const node = orderNode(s);
             node.edges = [
               ...(node.edges ?? []),
@@ -1330,7 +1344,7 @@ describe('checkRetellSetup with create_order', () => {
                   [V.next, 'hand_to_human'],
                   [V.outcome, 'already_ordered'],
                 ],
-                'end_probe',
+                'ticket_probe',
               ),
             ];
           },
@@ -1341,7 +1355,7 @@ describe('checkRetellSetup with create_order', () => {
             const node = orderNode(s);
             node.edges = [
               ...(node.edges ?? []),
-              byPrompt('e_order_hangup', 'Der Gast legt auf.', NODE.endUnclear),
+              byPrompt('e_order_hangup', 'Der Gast legt auf.', NODE.ticketUnclear),
             ];
           },
         ],
@@ -1368,7 +1382,7 @@ describe('checkRetellSetup with create_order', () => {
                       [V.ok, 'false'],
                       [V.next, 'proceed'],
                     ],
-                    NODE.endUnclear,
+                    NODE.ticketUnclear,
                   )
                 : edge,
             );
@@ -1405,7 +1419,7 @@ describe('checkRetellSetup with create_order', () => {
         [
           'an always edge on the function node',
           (s) => {
-            orderNode(s).always_edge = byPrompt('e_order_always', 'Always', NODE.endUnclear);
+            orderNode(s).always_edge = byPrompt('e_order_always', 'Always', NODE.ticketUnclear);
           },
         ],
         [
@@ -1414,21 +1428,21 @@ describe('checkRetellSetup with create_order', () => {
             orderNode(s).skip_response_edge = byPrompt(
               'e_order_skip',
               'Skip response',
-              NODE.endUnclear,
+              NODE.ticketUnclear,
             );
           },
         ],
         [
           'a single edge on the function node',
           (s) => {
-            orderNode(s).edge = byPrompt('e_order_single', 'Always', NODE.endUnclear);
+            orderNode(s).edge = byPrompt('e_order_single', 'Always', NODE.ticketUnclear);
           },
         ],
       ])('rejects %s', (_label, mutate) => {
         expect(findings(mutate)).toEqual(['order_outcome_honest']);
       });
 
-      // Die Enden hängen dann am Verzweigungsknoten statt am Funktionsknoten; das sieht auch die Regel zu den Sätzen
+      // Die Sätze hängen dann am Verzweigungsknoten statt am Funktionsknoten; das sieht auch die Regel zu den Sätzen
       // nach dem Anlegen.
       it('rejects the outcome sorted on a branch node behind the function node, together with order_sentences_after_order', () => {
         expect(
@@ -1439,7 +1453,7 @@ describe('checkRetellSetup with create_order', () => {
               name: 'Bestellung geprüft',
               type: 'branch',
               edges: orderEdges().map((edge) => ({ ...edge, id: `b_${edge.id}` })),
-              else_edge: byPrompt('b_e_order_else', 'Else', NODE.endUnclear),
+              else_edge: byPrompt('b_e_order_else', 'Else', NODE.ticketUnclear),
             };
             node.edges = [];
             node.else_edge = byPrompt(ORDER_EDGE.otherwise, 'Else', branch.id);
@@ -1586,8 +1600,7 @@ describe('checkRetellSetup with create_order', () => {
   // Die Sätze nach dem Anlegen sagen, die Bestellung sei aufgenommen, schon da oder unklar, oder lesen das Ergebnis von
   // `create_order` vor. Sie sind nur über eine Kante des Funktionsknotens erreichbar, der `create_order` ruft: nicht als
   // globaler Knoten, nicht als Startknoten, nicht über eine Kante von anderswo. Sonst hörte ein Gast „schon bestellt“
-  // oder „aufgenommen“, ohne dass etwas angelegt ist. Der globale Knoten „Mensch“ ist ausgenommen; seinen Satz gibt es
-  // auch vor dem Anlegen.
+  // oder „aufgenommen“, ohne dass etwas angelegt ist. „Nichts bestellt“ ist ausgenommen; das stimmt auch vor dem Anlegen.
   describe('order_sentences_after_order', () => {
     const globalEnd =
       (text: string): Mutation =>
@@ -1596,6 +1609,13 @@ describe('checkRetellSetup with create_order', () => {
           ...endNode('end_probe', text),
           global_node_setting: { condition: 'Der Gast fragt, ob seine Bestellung angekommen ist.' },
         });
+      };
+
+    // Ein Zettel-Knoten mit einem Satz, der nur nach dem Anlegen stimmt, erreichbar von der Bestellaufnahme aus.
+    const ticketFromTake =
+      (text: string): Mutation =>
+      (s) => {
+        fromTake(ticketNodeWith(s, 'ticket_probe', text))(s);
       };
 
     // Eine Kante des Angebots, die nach einem Angebot ohne Anlegen auf das Ende einer angelegten Bestellung führt.
@@ -1634,7 +1654,7 @@ describe('checkRetellSetup with create_order', () => {
 
     it.each<[string, Mutation]>([
       [
-        'the no edge of both summaries to the end with the sentence already ordered',
+        'the no edge of both summaries to the handover with the sentence already ordered',
         (s) => {
           for (const [nodeId, edgeId] of [
             [NODE.summary, SUMMARY_NO_EDGE],
@@ -1642,13 +1662,24 @@ describe('checkRetellSetup with create_order', () => {
           ] as const) {
             const node = nodeById(s.flow, nodeId);
             node.edges = (node.edges ?? []).map((edge) =>
-              edge.id === edgeId ? { ...edge, destination_node_id: NODE.endAlreadyOrdered } : edge,
+              edge.id === edgeId ? { ...edge, destination_node_id: NODE.ticketOrdered } : edge,
             );
           }
         },
       ],
-      ['a global end with the sentence already ordered', globalEnd(RETELL_END_ALREADY_ORDERED)],
-      ['a global end with the unclear sentence', globalEnd(RETELL_END_ORDER_UNCLEAR)],
+      [
+        'a global end with the sentence already ordered',
+        globalEnd(RETELL_HANDOVER_TEXTS.alreadyOrdered),
+      ],
+      ['a global end with the unclear sentence', globalEnd(RETELL_HANDOVER_TEXTS.unclear)],
+      [
+        'a handover with the sentence already ordered from the order-taking subagent',
+        ticketFromTake(RETELL_HANDOVER_TEXTS.alreadyOrdered),
+      ],
+      [
+        'a handover with the unclear sentence from the order-taking subagent',
+        ticketFromTake(RETELL_HANDOVER_TEXTS.unclear),
+      ],
       ['a global end with the sentence of a taken order', globalEnd(RETELL_END_ORDERED)],
       ['an edge of the quote to the end of a taken order', quoteProceedToOrdered],
       [
@@ -1675,7 +1706,10 @@ describe('checkRetellSetup with create_order', () => {
             id: 'already_probe',
             name: 'Schon bestellt (Probe)',
             type: 'conversation',
-            instruction: { type: 'prompt', text: `Sag wörtlich: „${RETELL_END_ALREADY_ORDERED}“` },
+            instruction: {
+              type: 'prompt',
+              text: `Sag wörtlich: „${RETELL_HANDOVER_TEXTS.alreadyOrdered}“`,
+            },
             edges: [],
           });
           const take = nodeById(s.flow, NODE.take);
@@ -1696,11 +1730,11 @@ describe('checkRetellSetup with create_order', () => {
       // Der globale Prompt gilt in jedem Knoten; ein Satz oder Ergebnis von `create_order` darin wäre überall zu hören.
       [
         'the global prompt naming the sentence already ordered',
-        appendToGlobalPrompt(RETELL_END_ALREADY_ORDERED),
+        appendToGlobalPrompt(RETELL_HANDOVER_TEXTS.alreadyOrdered),
       ],
       [
         'the global prompt naming the unclear sentence',
-        appendToGlobalPrompt(RETELL_END_ORDER_UNCLEAR),
+        appendToGlobalPrompt(RETELL_HANDOVER_TEXTS.unclear),
       ],
       [
         'the global prompt reading the outcome of create_order',
@@ -1728,13 +1762,13 @@ describe('checkRetellSetup with create_order', () => {
     });
 
     // Ohne Ja-Kante wäre die neue Zusammenfassung eine Sackgasse; das sieht auch `order_after_yes`.
-    it('rejects the yes edge of the new summary straight to the end with the sentence already ordered, together with order_after_yes', () => {
+    it('rejects the yes edge of the new summary straight to the handover with the sentence already ordered, together with order_after_yes', () => {
       expect(
         findings((s) => {
           const requote = nodeById(s.flow, NODE.requote);
           requote.edges = (requote.edges ?? []).map((edge) =>
             edge.id === REQUOTE_YES_EDGE
-              ? { ...edge, destination_node_id: NODE.endAlreadyOrdered }
+              ? { ...edge, destination_node_id: NODE.ticketOrdered }
               : edge,
           );
         }),
@@ -1759,20 +1793,19 @@ describe('checkRetellSetup with create_order', () => {
       expect(
         checkRetellSetup(
           brokenWithoutOrder((s) => {
-            s.flow.global_prompt = `${s.flow.global_prompt}\n${RETELL_END_ALREADY_ORDERED}`;
+            s.flow.global_prompt = `${s.flow.global_prompt}\n${RETELL_HANDOVER_TEXTS.alreadyOrdered}`;
           }),
         ),
       ).toEqual(['order_sentences_after_order']);
     });
 
-    // Der Startknoten ist dann zugleich nicht die KI-Ansage.
-    it('rejects the end with the sentence already ordered as the start node, together with greeting', () => {
+    // Der Startknoten ist dann zugleich nicht die KI-Ansage, und der Zettel stünde vor dem Gespräch.
+    it('rejects the handover with the sentence already ordered as the start node, together with greeting and handover_ticket_first', () => {
       expect(
         findings((s) => {
-          s.flow.start_node_id = NODE.endAlreadyOrdered;
-          nodeById(s.flow, NODE.endAlreadyOrdered).interruption_sensitivity = 0;
+          s.flow.start_node_id = NODE.ticketOrdered;
         }),
-      ).toEqual(inRuleOrder('greeting', 'order_sentences_after_order'));
+      ).toEqual(inRuleOrder('greeting', 'order_sentences_after_order', 'handover_ticket_first'));
     });
 
     // Mit vorbelegtem Satz spräche das Ende nach dem Angebot „Ihre Bestellung ist aufgenommen.“
@@ -1790,7 +1823,7 @@ describe('checkRetellSetup with create_order', () => {
       expect(
         checkRetellSetup(
           brokenWithoutOrder((s) => {
-            s.flow.nodes.push(endNode('end_probe', RETELL_END_ALREADY_ORDERED));
+            s.flow.nodes.push(endNode('end_probe', RETELL_HANDOVER_TEXTS.alreadyOrdered));
           }),
         ),
       ).toEqual(['order_sentences_after_order']);
@@ -1859,12 +1892,6 @@ describe('checkRetellSetup with create_order', () => {
         'quote_order keeping its execution status in quote_summary',
         (s) => {
           toolNamed(s, 'quote_order').execution_status_variable = 'quote_summary';
-        },
-      ],
-      [
-        'a check keeping its execution status in quote_id',
-        (s) => {
-          toolNamed(s, 'check_menu_item').execution_status_variable = 'quote_id';
         },
       ],
       // Nummer und Zusammenfassung gehören zu einem Angebot: Setzt ein Werkzeug nur eine, hört der Gast die
@@ -1965,19 +1992,6 @@ describe('checkRetellSetup with create_order', () => {
         },
       ],
       [
-        'a check setting quote_next from its answer',
-        (s) => {
-          const tool = toolNamed(s, 'validate_address');
-          tool.response_variables = { ...tool.response_variables, [Q.next]: 'result.next_step' };
-        },
-      ],
-      [
-        'a check keeping its execution status in quote_status',
-        (s) => {
-          toolNamed(s, 'validate_address').execution_status_variable = Q.status;
-        },
-      ],
-      [
         'an extraction node naming quote_ok',
         (s) => {
           s.flow.nodes.push(extractNode(Q.ok));
@@ -2015,6 +2029,33 @@ describe('checkRetellSetup with create_order', () => {
       ],
     ])('rejects %s', (_label, mutate) => {
       expect(findings(mutate)).toEqual(['quote_variables_from_server']);
+    });
+
+    // Eine Prüfung, die ihr Ergebnis unter fremdem Namen ablegt, führt im Knoten dahinter auch nicht mehr zur Übergabe.
+    it.each<[string, Mutation]>([
+      [
+        'a check keeping its execution status in quote_id',
+        (s) => {
+          toolNamed(s, 'check_menu_item').execution_status_variable = 'quote_id';
+        },
+      ],
+      [
+        'a check setting quote_next from its answer',
+        (s) => {
+          const tool = toolNamed(s, 'validate_address');
+          tool.response_variables = { ...tool.response_variables, [Q.next]: 'result.next_step' };
+        },
+      ],
+      [
+        'a check keeping its execution status in quote_status',
+        (s) => {
+          toolNamed(s, 'validate_address').execution_status_variable = Q.status;
+        },
+      ],
+    ])('rejects %s, together with handover_from_anywhere', (_label, mutate) => {
+      expect(findings(mutate)).toEqual(
+        inRuleOrder('quote_variables_from_server', 'handover_from_anywhere'),
+      );
     });
 
     it('applies to the template without create_order once quote_order sets only quote_id', () => {
@@ -2085,12 +2126,6 @@ describe('checkRetellSetup with create_order', () => {
         },
       ],
       [
-        'a check keeping its execution status in the status of create_order',
-        (s) => {
-          toolNamed(s, 'check_menu_item').execution_status_variable = V.status;
-        },
-      ],
-      [
         'an extraction node naming the sentence of create_order',
         (s) => {
           s.flow.nodes.push(extractNode(V.say));
@@ -2116,6 +2151,15 @@ describe('checkRetellSetup with create_order', () => {
       ],
     ])('rejects %s', (_label, mutate) => {
       expect(findings(mutate)).toEqual(['order_variables_from_server']);
+    });
+
+    // Die Prüfung führt dann im Knoten dahinter auch nicht mehr zur Übergabe.
+    it('rejects a check keeping its execution status in the status of create_order, together with handover_from_anywhere', () => {
+      expect(
+        findings((s) => {
+          toolNamed(s, 'check_menu_item').execution_status_variable = V.status;
+        }),
+      ).toEqual(inRuleOrder('order_variables_from_server', 'handover_from_anywhere'));
     });
 
     // Der Ausführungsstatus von `quote_order` fehlt dann zugleich in `quote_status`; das sieht auch die Regel zum Angebot.

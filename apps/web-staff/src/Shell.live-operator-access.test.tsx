@@ -50,6 +50,8 @@ describe('Live-Meldung im Betreiber-Zugriff', () => {
 
     expect(streams.opened).toHaveLength(0);
     expect(live.calls()).toBe(0);
+    // Der Betreiber ist nicht die Annahme: Sein Blick macht das Restaurant nicht erreichbar.
+    expect(live.signs()).toBe(0);
     expect(tone.rings()).toBe(0);
     expect(tone.player.playCallback).not.toHaveBeenCalled();
     expect(wakeLock.requests()).toBe(0);

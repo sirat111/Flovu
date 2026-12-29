@@ -11,6 +11,8 @@ node_modules/
 dist/
 build/
 coverage/
+# Von Astro erzeugte Typen der Website (apps/site)
+.astro/
 pnpm-lock.yaml
 # Von drizzle-kit generierte Migrations-Metadaten (werden neu erzeugt, nicht von Hand formatiert)
 packages/db/migrations/meta/

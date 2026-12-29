@@ -15,6 +15,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -137,6 +138,7 @@ beforeAll(async () => {
   migrator = await connectMigrator();
   tenantId = (await seedTenant(migrator, { name: 'Test-Pizzeria Pruefung (erfunden)' })).id;
   await seedAlwaysOpen(migrator, tenantId);
+  await seedIntakeTablet(migrator, tenantId);
   categoryId = (await seedMenuTree(migrator, tenantId)).categoryId;
 });
 

@@ -12,6 +12,7 @@ import {
   fakeProviderId,
   runAsTenant,
   seedAlwaysOpen,
+  seedIntakeTablet,
   seedComboComponent,
   seedComboComponentItem,
   seedComboOffer,
@@ -54,6 +55,7 @@ let b: Shop;
 async function seedShop(name: string): Promise<Shop> {
   const tenantId = (await seedTenant(migrator, { name })).id;
   await seedAlwaysOpen(migrator, tenantId);
+  await seedIntakeTablet(migrator, tenantId);
   const { categoryId } = await seedMenuTree(migrator, tenantId);
   const pizza = await seedOrderableItem(migrator, tenantId, categoryId, {
     name: 'Pizza Kombianruf (erfunden)',

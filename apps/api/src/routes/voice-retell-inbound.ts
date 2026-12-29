@@ -4,6 +4,7 @@ import {
   acceptWithFallback,
   acceptWithOrder,
   decideInbound,
+  isPausedByDevice,
   recordWebhookDecision,
   type InboundState,
 } from '@fluvo/module-voice';
@@ -14,6 +15,7 @@ import type {
 } from '@fluvo/schemas';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { createInboundFloodGate, type InboundFloodGate } from './voice-inbound-flood.js';
+import { noteIntakePause } from './voice-intake-pause.js';
 import {
   DEADLINE,
   noteUnknownAgent,
@@ -29,7 +31,7 @@ import {
 // Eingang vor dem Abheben (`call_inbound`): Retell fragt, wer den Anruf annimmt. Quelle (403) und Signatur (401) vor
 // dem Lesen des Inhalts; danach antwortet der Server immer 200, bei Frist, Fehler oder unlesbarem Inhalt leer. Die
 // Entscheidung je Anruf wird einmal festgehalten (K28); ein wiederholter Webhook bekommt dieselbe Entscheidung — dieselbe
-// Art und denselben Agenten, in seiner dann veröffentlichten Version.
+// Art und denselben Agenten, in seiner dann veröffentlichten Version und mit der dann hinterlegten zweiten Nummer.
 
 export const RETELL_CALL_INBOUND_PATH = '/voice/retell/call-inbound';
 
@@ -128,7 +130,7 @@ function decisionFor(
   if (stored === fresh.kind) return fresh;
   switch (stored) {
     case 'accept_order':
-      return acceptWithOrder(state.agents);
+      return acceptWithOrder(state.agents, state.transferPhone);
     case 'accept_fallback':
       return acceptWithFallback(state.agents, 'flood_limit');
     case 'reject':
@@ -151,6 +153,8 @@ interface DecisionOutput {
   // Gesetzt, wenn gerade erst eine Entscheidung wegen unvollstaendiger Einrichtung festgehalten wurde: dann eine
   // Logzeile fuer das Restaurant; fehlt ein Agent oder seine veroeffentlichte Fassung, auch eine Meldung.
   readonly setupGap: { readonly tenantId: string; readonly gap: SetupGap } | null;
+  // Das Restaurant, wenn die KI diesen Anruf nur wegen des stillen Annahme-Tablets nicht bekommt.
+  readonly pausedTenantId: string | null;
   // Kein, ein unbekannter oder ein widerrufener Agent: Zu dieser Nummer kennt der Server kein Restaurant.
   readonly unknownAgent?: true;
 }
@@ -159,6 +163,7 @@ const EMPTY_OUTPUT: DecisionOutput = {
   body: INBOUND_EMPTY_RESPONSE,
   log: null,
   setupGap: null,
+  pausedTenantId: null,
 };
 const UNKNOWN_AGENT_OUTPUT: DecisionOutput = { ...EMPTY_OUTPUT, unknownAgent: true };
 
@@ -194,7 +199,9 @@ async function decide(
   // Ein Schreibvorgang, der danach noch beginnt (das `recordWebhookDecision` unten), kann die Frist zwar ueberlappen —
   // das ist folgenlos: Das Festhalten ist idempotent, und der Flut-Platz wird beim Anruf-Ende oder per TTL wieder frei.
   const fresh = decideInbound(state);
-  if (isExpired()) return { ...EMPTY_OUTPUT, setupGap: setupGapOf(tenantId, fresh) };
+  const pausedTenantId = isPausedByDevice(state) ? tenantId : null;
+  if (isExpired())
+    return { ...EMPTY_OUTPUT, setupGap: setupGapOf(tenantId, fresh), pausedTenantId };
   // Den Flut-Platz atomar belegen, noch bevor etwas festgehalten wird: Ist keiner mehr frei, stellt der Notfall-Agent
   // durch (leer, wenn es keinen veroeffentlichten gibt).
   const held =
@@ -225,6 +232,8 @@ async function decide(
       ...('agent_version' in decision ? { agentVersion: decision.agent_version } : {}),
     },
     setupGap: record.status === 'recorded' ? setupGapOf(tenantId, decision) : null,
+    // Bleibt nach einer wiederholten Frage der Bestell-Agent dran, hat die Stille noch keine Folge.
+    pausedTenantId: decision.kind === 'accept_order' ? null : pausedTenantId,
   };
 }
 
@@ -281,7 +290,8 @@ function reportInboundDeadline(
   });
 }
 
-// Was eine Entscheidung ueber die Einrichtung verraet, auch wenn sie erst nach der Frist fertig wurde.
+// Was eine Entscheidung ueber die Einrichtung und das Annahme-Tablet verraet, auch wenn sie erst nach der Frist fertig
+// wurde.
 function noteFindings(
   deps: InboundDeps,
   request: FastifyRequest,
@@ -291,6 +301,8 @@ function noteFindings(
 ): void {
   if (output.unknownAgent === true) noteUnknownAgent(deps.inputs, request, callId);
   if (output.setupGap !== null) noteSetupGap(deps, request, output.setupGap, now);
+  if (output.pausedTenantId !== null)
+    void noteIntakePause(deps.inputs, request, output.pausedTenantId, 'inbound', now);
 }
 
 // Die Einrichtung ist unvollstaendig: keine zweite Nummer (nur Logzeile, der Inhaber pflegt sie), oder ein Agent fehlt

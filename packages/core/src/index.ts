@@ -306,6 +306,8 @@ export {
   type MenuIssue,
   type ReadOrderingMenuOptions,
 } from './ordering-menu.js';
+// Oeffentliche Karte fuer die Website (ADR 0078)
+export { readPublicMenu, type ReadPublicMenuOptions } from './public-menu.js';
 // Namensliste der Karte: nur Namen, als Hörhilfe und zum Messen (ADR 0068)
 export { collectMenuNames, importPlanMenuNames, readMenuNames } from './menu-names.js';
 export { applyDeliveryFee, meetsMinimumOrder } from './order-pricing.js';
@@ -456,6 +458,13 @@ export {
 export { readCallbackTickets, type CallbackTicketLimits } from './read-callback-tickets.js';
 // Live-Meldung: Kennungen fuer „neu laden“ und was klingelt, ohne Personendaten (ADR 0076)
 export { readLiveState } from './read-live-state.js';
+export {
+  isIntakeDeviceReachable,
+  readIntakeStaffing,
+  recordIntakeSignOfLife,
+  type IntakeSignOfLife,
+  type IntakeStaffing,
+} from './intake-device.js';
 // Loeschweg fuer Personendaten: jede harte Loeschung samt Loeschregister und Ereignis
 export { ErasureOvertakenError, eraseCustomerData, replayErasures } from './erase-customer-data.js';
 // Auskunft fuer den Inhaber: Kundeneintrag und Kundendaten der Bestellungen zu Rufnummer oder Bestellnummer
@@ -522,8 +531,19 @@ export { checkOrderQuote } from './check-order-quote.js';
 export { checkDeliveryZone, type DeliveryZoneCheck } from './delivery-zone-check.js';
 export { checkDeliveryAddress } from './check-delivery-address.js';
 export { checkOpeningState } from './check-opening-state.js';
+export {
+  checkRequestedTime,
+  requestedDateOf,
+  spokenClockOf,
+  type DatedDay,
+} from './check-requested-time.js';
 export { findKnownCustomer, rememberedAddressOf } from './find-known-customer.js';
 export { isRestaurantPhone } from './phone-key-rule.js';
 export { setTenantAreaCode } from './tenant-area-code.js';
 // Zweite Nummer zum Durchstellen (Nachtrag ADR 0013)
 export { readTenantTransferPhone, setTenantTransferPhone } from './tenant-transfer-phone.js';
+export {
+  readLargeOrderSettings,
+  setLargeOrderSettings,
+  type SetLargeOrderSettingsResult,
+} from './large-order-settings.js';

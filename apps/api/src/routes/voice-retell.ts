@@ -20,6 +20,7 @@ import {
   type IpThrottleConfig,
   type KeyedThrottleConfig,
 } from '../throttle.js';
+import { recordPauseOf } from './voice-intake-pause.js';
 import {
   createCountingGate,
   createKeyedCountingGate,
@@ -29,6 +30,7 @@ import {
   sleepUntilAborted,
   startDeadline,
   type Deadline,
+  type RecordPause,
   type ResolveVoiceAgent,
   type VoiceInputs,
 } from './voice-retell-common.js';
@@ -82,11 +84,22 @@ export const DEFAULT_VOICE_TENANT_THROTTLE: KeyedThrottleConfig = {
   globalLimit: 30_000,
 };
 
+// Die Uebergabe an einen Menschen (`escalate_to_human`) zaehlt fuer sich: Eine KI, die sich an den Pruefungen fest
+// laeuft, soll den Rueckruf-Zettel noch anlegen koennen. Je Anruf braucht sie einen Aufruf und eine Wiederholung; mehr
+// als sechs in einer Minute sind eine Schleife.
+export const DEFAULT_VOICE_ESCALATION_THROTTLE: KeyedThrottleConfig = {
+  limit: 6,
+  tenantLimit: 120,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
 // Je Quelle, fuer beide Eingaenge zusammen. Retell schickt fuer alle Restaurants von wenigen Adressen; laege diese
 // Grenze unter dem, was die Drossel je Restaurant insgesamt durchlaesst, sperrte ein Restaurant in einer Schleife alle
-// anderen aus, auch ihre Anruf-Enden. Darum das Doppelte des globalen Deckels der Funktionsaufrufe: Platz fuer diese
-// und fuer die zwei bis drei Ereignisse je Anruf. Sie schuetzt nur vor einer Flut fremder Absender, bevor der Body
-// gelesen wird; das Raten verhindert die Signatur.
+// anderen aus, auch ihre Anruf-Enden. Darum das Doppelte des globalen Deckels der Funktionsaufrufe: Platz fuer diese,
+// fuer die Uebergaben und fuer die zwei bis drei Ereignisse je Anruf. Sie schuetzt nur vor einer Flut fremder Absender,
+// bevor der Body gelesen wird; das Raten verhindert die Signatur.
 export const DEFAULT_VOICE_IP_THROTTLE: IpThrottleConfig = {
   limit: 2 * DEFAULT_VOICE_TENANT_THROTTLE.globalLimit,
   windowMs: 60_000,
@@ -106,6 +119,8 @@ export interface VoiceOptions {
   readonly checkPortFor?: (tenantId: string, hooks: CheckPortHooks) => OrderCheckPort;
   // Zuordnung Agent → Restaurant; ohne Angabe `resolveVoiceAgent` der Datenbank.
   readonly resolveAgent?: ResolveVoiceAgent;
+  // Haelt die Pause bei stillem Annahme-Tablet fest; ohne Angabe das Modul `voice` unter dem Tenant des Agenten.
+  readonly recordPause?: RecordPause;
   // Harte Frist je Funktionsaufruf; ohne Angabe `DEFAULT_VOICE_FUNCTION_DEADLINE_MS`.
   readonly functionDeadlineMs?: number;
   // Harte Frist von `create_order`; ohne Angabe `DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS`.
@@ -127,8 +142,10 @@ export interface VoiceRetellRoutesOptions {
   readonly voice: VoiceOptions | undefined;
   // Je Quell-IP, vor dem Lesen des Bodys, fuer beide Eingaenge.
   readonly ipThrottle: IpThrottleConfig;
-  // Je Anruf und Restaurant, fuer die Funktionsaufrufe.
+  // Je Anruf und Restaurant, fuer die Funktionsaufrufe ausser der Uebergabe.
   readonly tenantThrottle: KeyedThrottleConfig;
+  // Je Anruf und Restaurant, nur fuer die Uebergabe an einen Menschen.
+  readonly escalationThrottle: KeyedThrottleConfig;
 }
 
 export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = async (
@@ -147,6 +164,7 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
     guard: createSourceGuard(deps, gates, app.errorReport, voice.retellSourceIps),
     report: app.errorReport,
     resolveAgent: voice.resolveAgent ?? resolveVoiceAgent,
+    recordPause: voice.recordPause ?? recordPauseOf,
   };
   const callLog: VoiceCallLog = voice.callLog ?? {
     recordStarted: recordCallStarted,
@@ -162,7 +180,9 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
       ((tenantId, hooks) =>
         tenantCheckPort(tenantId, { provider: inputs.provider.name, ...hooks })),
     byCall: createKeyedThrottle(opts.tenantThrottle),
+    escalationsByCall: createKeyedThrottle(opts.escalationThrottle),
     repeats: createCallRepeats(),
+    failedEscalations: createCallRepeats(),
     elapsedMs: voice.elapsedMs ?? (() => performance.now()),
     deadlineMs: voice.functionDeadlineMs ?? DEFAULT_VOICE_FUNCTION_DEADLINE_MS,
     createOrderDeadlineMs: voice.createOrderDeadlineMs ?? DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS,

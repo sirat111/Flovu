@@ -100,7 +100,7 @@ describe('Plan eines Laufs', () => {
   it('lässt einen Fall ruhen, sobald die Vorlage bietet, was er ausschließt', async () => {
     const cases = [
       caseOf({ until: [{ tool: 'create_order' }] }),
-      caseOf({ id: 'V2', until: [{ tool: 'escalate_to_human' }] }),
+      caseOf({ id: 'V2', until: [{ tool: 'get_customer_by_phone' }] }),
     ];
     const plan = await planOf(cases, TEMPLATES, { only: undefined });
     expect(plan.rows.map(({ counts }) => counts)).toEqual([false, true]);
