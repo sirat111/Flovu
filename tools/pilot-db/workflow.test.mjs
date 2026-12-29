@@ -75,7 +75,7 @@ const DEFAULTS = {
   catalogue: {
     ...OK,
     stdout:
-      '0|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
+      '0|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,large_order_lead_hours:UPDATE,large_order_threshold_items:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
   },
   probe: { ...OK, stderr: 'NOTICE:  tenant_context_required\n' },
   migrationSource: { ...OK, stdout: '42|1794400000000\n' },
@@ -197,7 +197,7 @@ describe('restoreCheck', () => {
     const docker = fakeDocker({
       catalogue: {
         stdout:
-          '2|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|orders,tenants\n',
+          '2|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,large_order_lead_hours:UPDATE,large_order_threshold_items:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|orders,tenants\n',
       },
     });
     await expect(restoreCheck(context(docker), [])).rejects.toThrow(/orders, tenants/);
@@ -208,7 +208,7 @@ describe('restoreCheck', () => {
     const docker = fakeDocker({
       catalogue: {
         stdout:
-          '2|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|orders,tenants\n',
+          '2|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,large_order_lead_hours:UPDATE,large_order_threshold_items:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|orders,tenants\n',
       },
     });
     await expect(restoreCheck(context(docker), ['--keep'])).rejects.toThrow(/Abbruch/);
@@ -321,8 +321,8 @@ describe('restoreCheck', () => {
 
   it('fails when the runtime role may do more than SELECT and INSERT on order_events', async () => {
     for (const stdout of [
-      '0|34|f|0|0|DELETE,INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
-      '0|34|f|0|0|INSERT,SELECT|UPDATE|SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
+      '0|34|f|0|0|DELETE,INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,large_order_lead_hours:UPDATE,large_order_threshold_items:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
+      '0|34|f|0|0|INSERT,SELECT|UPDATE|SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,large_order_lead_hours:UPDATE,large_order_threshold_items:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
     ]) {
       const docker = fakeDocker({ catalogue: { stdout } });
       await expect(restoreCheck(context(docker), [])).rejects.toThrow(/order_events/);
@@ -332,8 +332,8 @@ describe('restoreCheck', () => {
 
   it('fails when the runtime role may do more on tenants than read and set the pickup time', async () => {
     for (const stdout of [
-      '0|34|f|0|0|INSERT,SELECT||INSERT,SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
-      '0|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,name:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
+      '0|34|f|0|0|INSERT,SELECT||INSERT,SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,large_order_lead_hours:UPDATE,large_order_threshold_items:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
+      '0|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,large_order_lead_hours:UPDATE,large_order_threshold_items:UPDATE,name:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
     ]) {
       const docker = fakeDocker({ catalogue: { stdout } });
       await expect(restoreCheck(context(docker), [])).rejects.toThrow(/tenants/);
@@ -343,8 +343,8 @@ describe('restoreCheck', () => {
 
   it('fails when a superuser or the runtime role owns objects', async () => {
     for (const stdout of [
-      '0|34|f|1|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
-      '0|34|f|0|1|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
+      '0|34|f|1|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,large_order_lead_hours:UPDATE,large_order_threshold_items:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
+      '0|34|f|0|1|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,large_order_lead_hours:UPDATE,large_order_threshold_items:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE|\n',
     ]) {
       const docker = fakeDocker({ catalogue: { stdout } });
       await expect(restoreCheck(context(docker), [])).rejects.toThrow(/Abbruch/);

@@ -327,6 +327,13 @@ describe('CreateOrderFromQuoteResultSchema', () => {
     expect(CreateOrderFromQuoteResultSchema.safeParse({ ok: false, error }).success).toBe(true);
   });
 
+  // Das Angebot selbst gilt noch; die Bestellung ist nur zu gross, als dass die KI sie anlegt (FA-01 9b).
+  it('reads large_order, on saving as on ordering', () => {
+    const refused = { ok: false, error: 'large_order' };
+    expect(CreateOrderFromQuoteResultSchema.safeParse(refused).success).toBe(true);
+    expect(SaveOrderQuoteResultSchema.safeParse(refused).success).toBe(true);
+  });
+
   // Eine Ablehnung verraet nie, wo oder mit welcher Summe das Angebot existiert.
   it.each([
     ['a total', 'total_cents', 1450],

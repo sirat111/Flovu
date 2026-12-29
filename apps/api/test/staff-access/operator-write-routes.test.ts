@@ -150,6 +150,8 @@ const BLOCKED: readonly Key[] = [
   'PUT /api/ai-intake',
   // routes/owner-transfer-phone.ts: Weiterleitungs-Nummer, nicht entschieden
   'PUT /api/owner/transfer-phone',
+  // routes/owner-large-order.ts: Grenzen für große Bestellungen am Telefon, nicht entschieden
+  'PUT /api/owner/large-order',
 ];
 
 // Gesperrt und stillgelegt (ADR 0033): in `buildApp` nicht registriert. Kommen sie zurück, bleiben sie gesperrt.

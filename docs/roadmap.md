@@ -27,7 +27,7 @@ Status-Werte: `offen` · `als Nächstes` · `in Arbeit` · `fertig (geprüft)` �
 | 3 | Annahme minimal + Bon-Druck | in Arbeit — Annahme gebaut; Druck samt Nachdruck, Störungsanzeige und geändertem Bon gebaut; offen: Probe am echten Drucker |
 | 4 | Zehn Testanrufe, danach Konzept nachziehen | offen |
 
-K2, K8, K9, K10 und K11 bleiben „dünn“ und wachsen mit dem Code. Zurückgestellt: Fahrer-Teil (ADR 0008), FA-24, Großbestellung, weitere Sprachen, Betreiber-Monitoring. flovu kassiert im Piloten nicht ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)).
+K2, K8, K9, K10 und K11 bleiben „dünn“ und wachsen mit dem Code. Zurückgestellt: Fahrer-Teil (ADR 0008), FA-24, weitere Sprachen, Betreiber-Monitoring. flovu kassiert im Piloten nicht ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)).
 
 ## Bauschritte (Briefing §7, großes Bild)
 

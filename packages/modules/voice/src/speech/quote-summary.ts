@@ -11,7 +11,7 @@ import {
 import { rememberedStreetOf } from './customer.js';
 import { speakOrderQuoteCheck } from './order-quote.js';
 import { digitByDigit, euro, fitting, partsText, withLead } from './format.js';
-import { SAY_INTAKE_UNREACHABLE } from './intake-unreachable.js';
+import { SAY_INTAKE_UNREACHABLE, SAY_LARGE_ORDER } from './handover.js';
 import { speakTimeQuestion, spokenMoment } from './requested-time.js';
 
 type SavedQuote = Extract<SavedOrderQuoteCheck, { readonly quote_id: string }>;
@@ -31,6 +31,8 @@ export function speakSavedQuoteCheck(result: SavedOrderQuoteCheck, now: Date): s
       return 'Wir nehmen heute leider keine Bestellungen mehr an. Ich verbinde Sie mit dem Restaurant.';
     case 'intake_unreachable':
       return SAY_INTAKE_UNREACHABLE;
+    case 'large_order':
+      return SAY_LARGE_ORDER;
     case 'preorder_too_far':
       return 'So weit im Voraus kann ich am Telefon leider nichts aufnehmen. Ich verbinde Sie mit dem Restaurant.';
     case 'day_missing':

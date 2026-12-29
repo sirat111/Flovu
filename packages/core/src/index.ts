@@ -542,3 +542,8 @@ export { isRestaurantPhone } from './phone-key-rule.js';
 export { setTenantAreaCode } from './tenant-area-code.js';
 // Zweite Nummer zum Durchstellen (Nachtrag ADR 0013)
 export { readTenantTransferPhone, setTenantTransferPhone } from './tenant-transfer-phone.js';
+export {
+  readLargeOrderSettings,
+  setLargeOrderSettings,
+  type SetLargeOrderSettingsResult,
+} from './large-order-settings.js';

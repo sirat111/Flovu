@@ -249,6 +249,9 @@ const COLUMN_UPDATE: Record<
       // Zweite Nummer zum Durchstellen (Nachtrag ADR 0013): aendert nur der Inhaber ueber den Kern; beim Einrichten
       // setzt sie das Betreiber-Skript als Wartungsrolle.
       'transfer_phone',
+      // Grossbestellung am Telefon (FA-01 9b, Migration 0078): Grenze und Vorlauf, nur der Inhaber ueber den Kern.
+      'large_order_threshold_items',
+      'large_order_lead_hours',
     ],
     notUpdatable: [
       'id',

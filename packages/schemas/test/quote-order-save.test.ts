@@ -255,6 +255,7 @@ describe('answer of quote_order without a saved quote', () => {
   const HAND_OVERS = [
     { outcome: 'quote_limit_reached', next_step: 'hand_to_human' },
     { outcome: 'day_closed', next_step: 'hand_to_human' },
+    { outcome: 'large_order', next_step: 'hand_to_human' },
   ] as const;
 
   function notSaved(result: object, extra: Record<string, unknown> = {}): unknown {
