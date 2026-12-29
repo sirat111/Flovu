@@ -43,7 +43,7 @@ Bisher stand der Stand nur verstreut in `deploy.log`, und `deploy.sh` löschte n
 - [x] Türsteher 3.7.23 mit Digest des Mehr-Plattform-Index aus der Registry; `check:proxy`, `check:server` grün
 - [x] Tests in `tools/deploy-check`, `tools/server-check`, `tools/pin-check` grün; `check:deploy`, `check:server-stack` grün gegen echtes Docker
 - [x] `pnpm check:throwaway` grün
-- [x] Am echten Server einmal ausgeliefert, Stand-Zeile in Sirats Notiz
+- [x] Am echten Server einmal ausgeliefert, die Stand-Zeile erschien; ob sie in Sirats Notiz steht, ist nicht geprüft
 
 ## Team
 
