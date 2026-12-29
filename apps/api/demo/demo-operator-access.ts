@@ -72,6 +72,7 @@ const ACTOR_KIND_LABEL: Readonly<Record<HistoryActorKind, string>> = {
   device: 'Gerät',
   system: 'System',
   operator: 'Betreiber',
+  website: 'Website',
 };
 
 const ACCESS_LABEL: Readonly<Record<string, string>> = {

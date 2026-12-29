@@ -28,11 +28,12 @@ import { dueSoonText, timeMarksOf, type OrderClock } from './order-clock';
 // einen Knopf das Detail-Blatt; der Knopf rechts quittiert mit einem Tipp oder beendet nach einer Rückfrage (die
 // stellt die Übersicht).
 
-// Nur die KI-Bestellung trägt in „Quittieren“ eine Marke; `Record` über die Kanal-Union, damit ein neuer
+// Was ohne Personal hereinkam, trägt in „Quittieren“ eine Marke; `Record` über die Kanal-Union, damit ein neuer
 // Kanal hier entschieden werden muss.
 const ACK_CHANNEL_MARK: Readonly<Record<Channel, string | null>> = {
   voice: 'KI',
   manual: null,
+  website: 'Website',
 };
 
 export type OpenOrderHandler = (id: string, orderNumber: string, trigger: HTMLElement) => void;

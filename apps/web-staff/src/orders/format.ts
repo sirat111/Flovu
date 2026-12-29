@@ -13,6 +13,7 @@ export const ORDER_TYPE_LABEL: Readonly<Record<OrderType, string>> = {
 export const CHANNEL_LABEL: Readonly<Record<Channel, string>> = {
   voice: 'KI',
   manual: 'Von Hand',
+  website: 'Website',
 };
 
 const EURO = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });

@@ -54,6 +54,7 @@ describe('mayGivePersonExceptions', () => {
     operator: `operator:${UUID}`,
     voice: 'voice',
     system: 'system',
+    website: 'website',
   } as const;
 
   it.each(HistoryActorKindSchema.options)('agrees with createOrder for %s', (kind) => {
@@ -69,5 +70,51 @@ describe('mayGivePersonExceptions', () => {
 
   it('is only true for a person of the restaurant', () => {
     expect(HistoryActorKindSchema.options.filter(mayGivePersonExceptions)).toEqual(['staff']);
+  });
+});
+
+// Die Website ist ein eigener Akteur, der weniger darf als eine Person (ADR 0081 Punkt 1): Sie bestellt wie jeder
+// andere, aber keine Personen-Ausnahme. Abgelehnt wird an der Ausnahme selbst, nicht am Akteur.
+describe('the website as actor', () => {
+  const fromWebsite = {
+    channel: 'website',
+    actor: 'website',
+    idempotency_key: 'website-ausnahme-0001',
+    contact_phone: '+49 30 23125 481',
+  } as const;
+
+  function issuesOf(input: Record<string, unknown>) {
+    const parsed = CreateOrderInputSchema.safeParse({ ...fromWebsite, ...input });
+    return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join('.'));
+  }
+
+  it('may give no person exception', () => {
+    expect(mayGivePersonExceptions('website')).toBe(false);
+  });
+
+  it('orders without an exception', () => {
+    expect(CreateOrderInputSchema.safeParse({ ...fromWebsite, ...pickup }).success).toBe(true);
+    expect(CreateOrderInputSchema.safeParse({ ...fromWebsite, ...delivery }).success).toBe(true);
+  });
+
+  it.each([
+    ['set the total', { ...pickup, manual_total_cents: 1200 }, ['manual_total_cents']],
+    [
+      'waive the minimum order value',
+      { ...delivery, waive_minimum_order: true },
+      ['waive_minimum_order'],
+    ],
+    [
+      'leave out the street',
+      { ...delivery, delivery_address: { house_number: '7a', postal_code: '99901' } },
+      ['delivery_address.street'],
+    ],
+    [
+      'leave out the house number',
+      { ...delivery, delivery_address: { street: 'Teststraße', postal_code: '99901' } },
+      ['delivery_address.house_number'],
+    ],
+  ])('may not %s', (_name, input, paths) => {
+    expect(issuesOf(input)).toEqual(paths);
   });
 });

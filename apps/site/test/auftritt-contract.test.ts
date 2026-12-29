@@ -15,7 +15,7 @@ import {
   startseite,
   type Palette,
 } from './fixtures/auftritt.js';
-import { TEST_MENU } from './fixtures/menu.js';
+import { EMPTY_TEST_MENU, TEST_MENU } from './fixtures/menu.js';
 
 // Der Vertrag eines Auftritts (ADR 0077 Punkt 3): was jeder Auftritt tragen muss und was er nie selbst tun darf. Er
 // prüft den Quelltext eines Auftritts und die Startseite, die der gebaute Server unter seiner Adresse ausliefert. Jede
@@ -581,7 +581,7 @@ describe('checkRenderedStartseite', () => {
   });
 
   it('accepts an empty menu that says so', () => {
-    const empty = PublicMenuSchema.parse({ categories: [] });
+    const empty = PublicMenuSchema.parse(EMPTY_TEST_MENU);
     const html = [
       '<!DOCTYPE html><html lang="de"><head><title>Probeküche</title></head><body><main id="inhalt">',
       '<h1>Probeküche (erfunden)</h1><section class="speisekarte"><h2>Speisekarte</h2>',

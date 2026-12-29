@@ -11,6 +11,7 @@ import {
   type FieldIssue,
   type StreetSuggestion,
 } from '@fluvo/schemas';
+import type { PublicDeliveryArea } from '@fluvo/schemas/site';
 import { isZoneComplete } from './delivery-terms.js';
 import { TENANT } from './sql-helpers.js';
 import { findStreetSuggestions } from './street-suggestions.js';
@@ -62,7 +63,12 @@ type ZoneRow = {
 };
 
 type ZoneStatus =
-  | { readonly zone: ZoneCandidate; readonly offered: true; readonly place: DeliveryPlace }
+  | {
+      readonly zone: ZoneCandidate;
+      readonly offered: true;
+      readonly place: DeliveryPlace;
+      readonly terms: Pick<PublicDeliveryArea, 'delivery_fee_cents' | 'min_order_cents'>;
+    }
   | { readonly zone: ZoneCandidate; readonly offered: false; readonly issue: DeliveryPlaceIssue };
 
 // PLZ und Name so verglichen wie die Zuordnung.
@@ -124,7 +130,16 @@ async function readZoneStatuses(
     // Unique-Index moeglich), wird die erste angeboten und jede weitere gemeldet — die Liste kippt nicht.
     if (takenNames.has(nameKey(zone))) return leaveOut({ zone_id: id, problem: 'name_collision' });
     takenNames.add(nameKey(zone));
-    return { zone, offered: true, place: place.data };
+    return {
+      zone,
+      offered: true,
+      place: place.data,
+      // `isZoneComplete` oben: Beide Werte sind gepflegt.
+      terms: {
+        delivery_fee_cents: Number(row.delivery_fee_cents),
+        min_order_cents: Number(row.min_order_cents),
+      },
+    };
   });
   return { zones, statuses };
 }
@@ -138,6 +153,15 @@ export async function listDeliveryPlaces(
     places: statuses.flatMap((s) => (s.offered ? [s.place] : [])),
     incomplete: statuses.flatMap((s) => (s.offered ? [] : [s.issue])),
   };
+}
+
+// Dieselben Zonen in derselben Reihenfolge fuer die Website (ADR 0081 Punkt 4): Name und PLZ mit Gebuehr und
+// Mindestbestellwert, ohne Kennung der Zone. Pflege-Hinweise zu ausgelassenen Zonen meldet der Leseweg der Annahme.
+export async function listPublicDeliveryAreas(tx: Tx): Promise<readonly PublicDeliveryArea[]> {
+  const { statuses } = await readZoneStatuses(tx, {});
+  return statuses.flatMap((s) =>
+    s.offered ? [{ name: s.place.name, postal_code: s.place.postal_code, ...s.terms }] : [],
+  );
 }
 
 export interface SuggestDeliveryStreetsOptions {

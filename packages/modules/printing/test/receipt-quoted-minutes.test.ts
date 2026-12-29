@@ -87,3 +87,52 @@ describe('the minutes read out on the receipt', () => {
     expect(rendered).toContain(QUOTED_LINE);
   });
 });
+
+// Die Website nennt dem Gast ihre Zeit selbst (ADR 0081 Punkte 1 und 8): Auf dem Bon steht dieselbe Zahl, aber als
+// Zeit der Website, nicht der KI; der Eingang nennt den Kanal „Website“.
+describe('the minutes shown on the website', () => {
+  const WEBSITE_QUOTED_LINE = 'WB. c a .   3 5   M i n   ( W e b s i t e )';
+
+  function fromWebsite(base: OrderDetail, changes: Record<string, unknown>): OrderDetail {
+    return OrderDetailSchema.parse({ ...base, channel: 'website', ...changes });
+  }
+
+  it('shows "ca. 35 Min (Website)" and the channel Website when no time is confirmed', () => {
+    const order = fromWebsite(takeawayWithoutTime, {
+      quoted_minutes: 35,
+      due_at: null,
+      confirmed_minutes: null,
+    });
+    const rendered = text(order, 'single');
+
+    expect(rendered.slice(0, 5)).toEqual([
+      '[logo]',
+      'WB.                 N r .   4 1 4',
+      'WB.               M I T N E H M E N',
+      WEBSITE_QUOTED_LINE,
+      '... Eingang      Mi 11.11.2026 · 19:55 Uhr · Website',
+    ]);
+    expect(rendered.some((line) => line.includes('( K I )'))).toBe(false);
+    expect(rendered.some((line) => line.includes('KI-Telefon'))).toBe(false);
+  });
+
+  it.each(['station', 'fahrer_kunde'] as const)('shows it on the %s copy of a delivery', (copy) => {
+    const order = fromWebsite(deliveryNow, {
+      quoted_minutes: 35,
+      due_at: null,
+      confirmed_minutes: null,
+    });
+    expect(text(order, copy)).toContain(WEBSITE_QUOTED_LINE);
+  });
+
+  it('shows the confirmed time instead once a time is confirmed, and still the channel Website', () => {
+    const order = fromWebsite(deliveryNow, { quoted_minutes: 35 });
+    const rendered = text(order, 'station');
+
+    expect(rendered).toContain('WB. F ü r                         2 0 : 2 7   U h r');
+    expect(rendered.some((line) => line.includes('c a .'))).toBe(false);
+    expect(
+      rendered.some((line) => line.startsWith('... Eingang') && line.endsWith('· Website')),
+    ).toBe(true);
+  });
+});

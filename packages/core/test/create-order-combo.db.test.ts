@@ -59,6 +59,7 @@ const SHARES = [834, 922, 781, 263] as const;
 const VOICE: Actor = 'voice';
 const SYSTEM: Actor = 'system';
 const DEVICE: Actor = 'device:0d0d0d0d-0000-4000-8000-000000000183';
+const WEBSITE: Actor = 'website';
 
 type StoredGroup = {
   group_no: number;
@@ -676,6 +677,7 @@ describe('choosing a combo when an order is created', () => {
     it.each([
       ['the system', SYSTEM],
       ['a device', DEVICE],
+      ['the website', WEBSITE],
     ])('rejects a choice of %s', async (_name, actor) => {
       const shown = await preview(
         a,
@@ -865,6 +867,15 @@ describe('choosing a combo when an order is created', () => {
       ['a device', DEVICE],
     ])('for %s, who may not choose a combo', async (_name, actor) => {
       const order = input(evening(a), [choice(comboId, [0, 1, 2, 3])], actor);
+      expect(await rejected(a, order)).toEqual(rejection('combo_not_allowed'));
+    });
+
+    // Die Website bestellt ueber ihren eigenen Kanal und darf keine Kombi waehlen (ADR 0081 Punkt 1).
+    it('for the website, which may not choose a combo', async () => {
+      const order: CreateOrderInput = {
+        ...input(evening(a), [choice(comboId, [0, 1, 2, 3])], WEBSITE),
+        channel: 'website',
+      };
       expect(await rejected(a, order)).toEqual(rejection('combo_not_allowed'));
     });
   });

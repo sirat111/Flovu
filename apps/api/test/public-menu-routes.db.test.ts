@@ -5,11 +5,14 @@ import {
   closeQuietly,
   connectMigrator,
   fakeSiteLabel,
+  runAsTenant,
   seedCategory,
   seedChoice,
   seedChoiceGroup,
+  seedDeliveryZone,
   seedItem,
   seedMenu,
+  seedOpeningHours,
   seedSiteHost,
   seedTenant,
   seedVariant,
@@ -29,7 +32,8 @@ import { parseLine } from './helpers/log-capture.js';
 // mitgegebene Rechnername gehoert (ADR 0078 Punkte 2, 5 und 6): ohne Anmeldung, nur lesend. Das Restaurant kommt
 // allein aus diesem Parameter, nie aus Sitzung, `Host`, `X-Forwarded-Host` oder einem weiteren Parameter. Fehlender,
 // ungueltiger und unbekannter Name bekommen dieselbe neutrale Antwort ohne Echo. Erst wird der Name nachgeschlagen,
-// dann wird unter `withTenant` gelesen. Gegen echtes PostgreSQL als Laufzeitrolle.
+// dann wird unter `withTenant` gelesen. Die Karte traegt, was eine Bestellung braucht (ADR 0081 Punkt 4): Kennungen,
+// Liefergebiete und den Oeffnungszustand zur Uhr der App. Gegen echtes PostgreSQL als Laufzeitrolle.
 //
 // Nachschlagen und Lesen bleiben echt; die Doppel zaehlen nur mit, damit sich „ohne Nachschlagen“ und die
 // Reihenfolge beobachten lassen, und ein Fall laesst das Nachschlagen scheitern. Erfundene Namen unter `.localhost`
@@ -45,7 +49,11 @@ vi.mock('@fluvo/db', async (importOriginal) => {
 });
 
 const PATH = '/api/public/menu';
+// Donnerstag 11:00 in Berlin; Nord hat donnerstags und freitags von 10:00 bis 22:00 geoeffnet.
 const START = new Date('2026-12-24T10:00:00.000Z');
+const TWELVE_HOURS = 12 * 60 * 60 * 1000;
+// Freitag 10:00 in Berlin.
+const NORTH_REOPENS = '2026-12-25T09:00:00.000Z';
 const NEUTRAL_BODY = { error: 'not_found' };
 const OPERATOR_HOST = 'betrieb.flovu.test';
 const RESTAURANT_HOST = 'app.flovu.test';
@@ -59,6 +67,8 @@ interface Site {
   readonly menu: PublicMenu;
   // Interne Kennungen, die nie in einer Antwort stehen duerfen.
   readonly internalIds: readonly string[];
+  // Kennungen, die eine Bestellung braucht: nur in der Antwort des eigenen Restaurants.
+  readonly orderIds: readonly string[];
   // Texte, an denen die Karte erkennbar ist.
   readonly marks: readonly string[];
 }
@@ -108,6 +118,30 @@ async function seedNorth(migrator: DbClient): Promise<Site> {
     sortOrder: 2,
   });
   await seedVariant(migrator, t, archived, { name: 'Standard', priceCents: 800 });
+  for (const weekday of [4, 5]) {
+    await seedOpeningHours(migrator, t, { weekday, openTime: '10:00', closeTime: '22:00' });
+  }
+  const shore = await seedDeliveryZone(migrator, t, {
+    name: 'Nordufer (erfunden)',
+    postalCode: '99971',
+    deliveryFeeCents: 250,
+    minOrderCents: 1500,
+  });
+  const incompleteZone = await seedDeliveryZone(migrator, t, {
+    name: 'Nordwald ohne Gebühr (erfunden)',
+    postalCode: '99972',
+    deliveryFeeCents: null,
+  });
+  const archivedZone = await seedDeliveryZone(migrator, t, {
+    name: 'Altes Nordufer (erfunden)',
+    postalCode: '99973',
+  });
+  await runAsTenant(migrator, t, async () => {
+    await migrator.query(`update delivery_zones set archived_at = $1 where id = $2`, [
+      ARCHIVED,
+      archivedZone,
+    ]);
+  });
   const label = fakeSiteLabel('beispiel-nord');
   const host = `${label}.localhost`;
   await seedSiteHost(migrator, t, host);
@@ -122,6 +156,7 @@ async function seedNorth(migrator: DbClient): Promise<Site> {
           name: 'Pizza (erfunden)',
           items: [
             {
+              id: north,
               name: 'Pizza Nordlicht (erfunden)',
               item_number: '11',
               description: null,
@@ -131,15 +166,17 @@ async function seedNorth(migrator: DbClient): Promise<Site> {
               options: [],
               choice_groups: [
                 {
+                  id: crust,
                   name: 'Rand (erfunden)',
                   choices: [
-                    { name: 'Dünner Rand (erfunden)', surcharge_cents: 0 },
-                    { name: 'Käserand (erfunden)', surcharge_cents: 150 },
+                    { id: thinCrust, name: 'Dünner Rand (erfunden)', surcharge_cents: 0 },
+                    { id: cheeseCrust, name: 'Käserand (erfunden)', surcharge_cents: 150 },
                   ],
                 },
               ],
             },
             {
+              id: paused,
               name: 'Pizza Pause (erfunden)',
               item_number: null,
               description: null,
@@ -152,8 +189,19 @@ async function seedNorth(migrator: DbClient): Promise<Site> {
           ],
         },
       ],
+      delivery_areas: [
+        {
+          name: 'Nordufer (erfunden)',
+          postal_code: '99971',
+          delivery_fee_cents: 250,
+          min_order_cents: 1500,
+        },
+      ],
+      opening: { open: true, open_until: '22:00' },
+      timezone: 'Europe/Berlin',
     },
-    internalIds: [t, menuId, pizza, north, paused, archived, crust, thinCrust, cheeseCrust],
+    internalIds: [t, menuId, pizza, archived, shore, incompleteZone, archivedZone],
+    orderIds: [north, northStandard, crust, thinCrust, cheeseCrust, paused, pausedStandard],
     marks: [
       'Pizza (erfunden)',
       'Pizza Nordlicht (erfunden)',
@@ -161,12 +209,17 @@ async function seedNorth(migrator: DbClient): Promise<Site> {
       'Rand (erfunden)',
       'Dünner Rand (erfunden)',
       'Käserand (erfunden)',
+      'Nordufer (erfunden)',
     ],
   };
 }
 
 async function seedSouth(migrator: DbClient): Promise<Site> {
-  const tenant = await seedTenant(migrator, { name: 'Test-Trattoria Südwind (erfunden)' });
+  // Andere Zeitzone, keine Oeffnungszeiten: geschlossen ohne naechste Oeffnung.
+  const tenant = await seedTenant(migrator, {
+    name: 'Test-Trattoria Südwind (erfunden)',
+    timezone: 'Europe/London',
+  });
   const t = tenant.id;
   const menuId = await seedMenu(migrator, t);
   const pasta = await seedCategory(migrator, t, menuId, { name: 'Pasta (erfunden)' });
@@ -177,6 +230,12 @@ async function seedSouth(migrator: DbClient): Promise<Site> {
   const penneStandard = await seedVariant(migrator, t, penne, {
     name: 'Standard',
     priceCents: 990,
+  });
+  const harbour = await seedDeliveryZone(migrator, t, {
+    name: 'Südhafen (erfunden)',
+    postalCode: '99981',
+    deliveryFeeCents: 400,
+    minOrderCents: 2000,
   });
   const label = fakeSiteLabel('beispiel-sued');
   const host = `${label}.example`;
@@ -192,6 +251,7 @@ async function seedSouth(migrator: DbClient): Promise<Site> {
           name: 'Pasta (erfunden)',
           items: [
             {
+              id: penne,
               name: 'Penne Südwind (erfunden)',
               item_number: null,
               description: null,
@@ -204,9 +264,20 @@ async function seedSouth(migrator: DbClient): Promise<Site> {
           ],
         },
       ],
+      delivery_areas: [
+        {
+          name: 'Südhafen (erfunden)',
+          postal_code: '99981',
+          delivery_fee_cents: 400,
+          min_order_cents: 2000,
+        },
+      ],
+      opening: { open: false, reopens_at: null },
+      timezone: 'Europe/London',
     },
-    internalIds: [t, menuId, pasta, penne],
-    marks: ['Pasta (erfunden)', 'Penne Südwind (erfunden)', penneStandard],
+    internalIds: [t, menuId, pasta, harbour],
+    orderIds: [penne, penneStandard],
+    marks: ['Pasta (erfunden)', 'Penne Südwind (erfunden)', penneStandard, 'Südhafen (erfunden)'],
   };
 }
 
@@ -289,7 +360,8 @@ describe('GET /api/public/menu', () => {
           const res = await getFor(api, site.host);
           expect(res.statusCode).toBe(200);
           expect(res.json()).toEqual(site.menu);
-          for (const mark of [...other.marks, ...other.internalIds]) {
+          for (const own of site.orderIds) expect(res.body).toContain(own);
+          for (const mark of [...other.marks, ...other.internalIds, ...other.orderIds]) {
             expect(res.body).not.toContain(mark);
           }
         }
@@ -320,7 +392,9 @@ describe('GET /api/public/menu', () => {
         const parsed = PublicMenuSchema.safeParse(res.json());
         expect(parsed.success).toBe(true);
         expect(parsed.data).toEqual(north.menu);
-        expect(res.body).not.toContain('tenant_id');
+        for (const key of ['tenant_id', 'zone_id', 'category_id', 'tax_rate', 'archived_at']) {
+          expect(res.body).not.toContain(key);
+        }
         for (const id of north.internalIds) expect(res.body).not.toContain(id);
       } finally {
         await api.close();
@@ -338,6 +412,35 @@ describe('GET /api/public/menu', () => {
           ['Pizza Nordlicht (erfunden)', true],
           ['Pizza Pause (erfunden)', false],
         ]);
+      } finally {
+        await api.close();
+      }
+    });
+  });
+
+  describe('opening state at the clock of the app', () => {
+    it('follows the clock of the app: open until the end of the window, later closed until the next opening', async () => {
+      const clock = movableClock(START);
+      const api = buildApp({ deps: clock.deps });
+      try {
+        const morning = await getFor(api, north.host);
+        expect(morning.statusCode).toBe(200);
+        expect(PublicMenuSchema.parse(morning.json()).opening).toEqual({
+          open: true,
+          open_until: '22:00',
+        });
+
+        // 23:00 in Berlin: Das Fenster ist vorbei, die naechste Oeffnung ist Freitag 10:00.
+        clock.advance(TWELVE_HOURS);
+        const night = await getFor(api, north.host);
+        expect(night.statusCode).toBe(200);
+        expect(night.json()).toEqual({
+          ...north.menu,
+          opening: { open: false, reopens_at: NORTH_REOPENS },
+        });
+        // Das andere Restaurant behaelt seinen eigenen Zustand und seine Zeitzone.
+        const other = await getFor(api, south.host);
+        expect(other.json()).toEqual(south.menu);
       } finally {
         await api.close();
       }
@@ -845,6 +948,7 @@ describe('GET /api/public/menu', () => {
                 name: 'Pizza (erfunden)',
                 items: [
                   {
+                    id: good,
                     name: 'Pizza Gut (erfunden)',
                     item_number: null,
                     description: null,
@@ -857,6 +961,9 @@ describe('GET /api/public/menu', () => {
                 ],
               },
             ],
+            delivery_areas: [],
+            opening: { open: false, reopens_at: null },
+            timezone: 'Europe/Berlin',
           });
         }
       } finally {

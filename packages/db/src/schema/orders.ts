@@ -75,7 +75,7 @@ export const orders = pgTable(
       sql`status in ('received', 'delivered', 'handed_over', 'ended_unpaid', 'cancelled')`,
     ),
     check('orders_order_type_ck', sql`order_type in ('delivery', 'pickup', 'takeaway')`),
-    check('orders_channel_ck', sql`channel in ('voice', 'manual')`),
+    check('orders_channel_ck', sql`channel in ('voice', 'manual', 'website')`),
     check('orders_subtotal_cents_ck', sql`subtotal_cents >= 0`),
     check('orders_total_cents_ck', sql`total_cents >= 0`),
     check('orders_manual_total_cents_ck', sql`manual_total_cents >= 0`),
