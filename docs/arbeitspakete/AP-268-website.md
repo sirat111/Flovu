@@ -1,7 +1,7 @@
 # AP-268 · Website: Bestell-Website je Restaurant (Epic)
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-28
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-29
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 6
 - **Entsteht Code?** ja — je Scheibe; S1 von Sirat angesagt am 2026-12-24
@@ -52,13 +52,14 @@ Abweichend von der Empfehlung: E8 (Empfehlung: zuerst nur Zahlung bei Übergabe)
 | # | Paket | Inhalt | Vorführung |
 |---|---|---|---|
 | S1 | [AP-269](AP-269-website-schaufenster.md) | Schaufenster: `apps/site`, erfundene Beispiel-Auftritte, Karte live aus flovu, Plätze für Rechtstexte, Vertrags-Test. Kein Bestellen. Fertig (geprüft) am 2026-12-28 | Zwei Beispiel-Websites im Browser; Preisänderung im Inhaber-Bereich erscheint nach dem Neuladen |
-| S2 | folgt | Bestellen bis zum Bon: Warenkorb, Checkout mit „Zahlen bei Übergabe“, Kanal `website`, Grenzen gegen Missbrauch, Bestätigungsseite | Bestellung auf der Website, Bon am Drucker |
+| S2a | [AP-306](AP-306-website-bestell-eingang.md) | Bestell-Eingang: Kanal `website`, öffentliche Wege für Vorschau und Bestellung, Grenzen gegen Missbrauch als Einstellung je Restaurant. In Arbeit seit 2026-12-29 | Website-Bestellung per Befehl, am Tablet quittiert, Bon am Drucker |
+| S2b | folgt | Bestellen für den Gast: Warenkorb, Checkout mit „Zahlen bei Übergabe“, Bestätigungsseite | Bestellung auf der Website, Bon am Drucker |
 | S3 | folgt | Betrieb ohne Tablet: Einstellung „ohne Bestätigen drucken“, Website schließt bei nicht bereitem Drucker | Bon ohne Tablet; Drucker aus, Website zeigt den Hinweis |
 | S4 | folgt | Online-Zahlung mit Mollie: Konto verbinden, Zahlschritt, Meldung „bezahlt“, Bon-Angabe, Zahlarten je Restaurant | Testzahlung, Bon mit „bezahlt“ |
 | S5 | folgt | Eigene Domains: Türsteher für Kundendomains, Ablauf zum Kaufen und Schalten | Beispiel-Auftritt unter eigener Domain |
 | S6 | folgt | Erster Kunden-Auftritt aus dem privaten Repo | Auftritt eines echten Restaurants |
 
-Reihenfolge S1 → S2 → S3. S4 braucht den Risikotest und die Antwort der Steuerberaterin. S5 braucht den ADR zum Türsteher. S6 braucht S5 und den ADR zu den zwei Repos.
+Reihenfolge S1 → S2a → S2b → S3. S4 braucht den Risikotest und die Antwort der Steuerberaterin. S5 braucht den ADR zum Türsteher. S6 braucht S5 und den ADR zu den zwei Repos.
 
 ## Abnahmekriterien
 
@@ -96,7 +97,6 @@ Reihenfolge S1 → S2 → S3. S4 braucht den Risikotest und die Antwort der Steu
 
 - **Anwalt** (offen seit 2026-12-24): Inhaberschaft der Domains und Vertragsklausel; genügt die Bestätigungsseite oder ist eine E-Mail Pflicht; Pflichttexte im Checkout; Q17 (Allergene auf der Website); Q57 (Straßenliste); Q123 (Pflichtangaben für Impressum und Datenschutz); vor dem ersten echten Restaurant außerdem: welche Zusatzstoffe zu zeigen sind (Q88), ob Extras eigene Allergen-Angaben brauchen (Q88), wie ein Gericht ohne Allergen-Angabe auszuweisen ist, ob Grundpreis und Pfand Pflicht sind
 - **Steuerberaterin** (offen seit 2026-12-24): Aufzeichnungspflichten bei Online-Zahlung (Q2); Storno nach Zahlung (Q3)
-- **Zahlen:** Bremsen und Höchstbetrag für unbezahlte Bestellungen (S2)
 - **Konten:** Mollie-Testkonto (Risikotest), Anbieter für Domains, privates zweites Repo
 - **Neue Unterauftragsverarbeiter, je eigene Zustimmung:** Mollie, Domain-Anbieter, bei Bedarf ein Mail-Dienst
 
