@@ -17,7 +17,7 @@ import {
   runNode,
   telemetryProbeEnv,
 } from './astro-run.js';
-import { TEST_MENU } from './fixtures/menu.js';
+import { EMPTY_TEST_MENU, TEST_MENU } from './fixtures/menu.js';
 
 // Baut die Website wirklich, über denselben Starter wie `pnpm --filter @fluvo/site build`, startet den gebauten Server
 // und ruft ihn über HTTP auf. Die Karte kommt von einer Attrappe der API in diesem Prozess. Geprüft wird, was ein Browser
@@ -241,7 +241,7 @@ describe('rendered start page', () => {
   });
 
   it('shows no dish at all for an empty menu', async () => {
-    apiMode = { kind: 'menu', body: { categories: [] } };
+    apiMode = { kind: 'menu', body: EMPTY_TEST_MENU };
     const page = await fromSite('/');
     expect(page.status).toBe(200);
     expect(page.body).not.toMatch(/class="gericht"/);

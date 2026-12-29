@@ -4,7 +4,8 @@ import { TEST_MENU } from './fixtures/menu.js';
 
 // Die Website holt die Karte per `fetch` vom öffentlichen Leseweg der API (ADR 0078 Punkt 2 und 5) und glaubt der
 // Antwort erst nach `PublicMenuSchema`. Jede Störung wird ein fester Befund ohne Teile der Antwort; daraus macht die
-// Seite die neutrale Fehlseite. Das `fetch` wird hereingereicht, es gibt kein Netz.
+// Seite die neutrale Fehlseite. Eine Antwort ohne die Felder für eine Bestellung (ADR 0081 Punkt 4) gilt als ungültig.
+// Das `fetch` wird hereingereicht, es gibt kein Netz.
 
 const HOST = 'beispiel-test.localhost';
 const API = new URL('http://api.test.invalid:3000');
@@ -145,6 +146,7 @@ describe('fetchPublicMenu', () => {
     ['an unknown allergen', allergensChangedTo(['erfunden'])],
     ['no categories field', {}],
     ['a list instead of an object', [TEST_MENU]],
+    ['the form before ids, delivery areas, opening state and time zone', formBeforeOrdering()],
   ])('reports a menu with %s as unavailable and returns nothing of it', async (_case, body) => {
     const api = fakeFetch(async () => json(body));
     expect(await fetchPublicMenu(HOST, deps(api.fetch))).toEqual({
@@ -159,6 +161,24 @@ function priceChangedTo(price: number): unknown {
   const variant = copy.categories[0]?.items[0]?.variants[0];
   if (variant !== undefined) variant.price_cents = price;
   return copy;
+}
+
+// Die Karte, wie sie vor den Bestell-Feldern aussah: ohne Kennungen ausser an den Groessen, ohne Liefergebiete,
+// Oeffnungszustand und Zeitzone.
+function formBeforeOrdering(): unknown {
+  return {
+    categories: TEST_MENU.categories.map((category) => ({
+      name: category.name,
+      items: category.items.map(({ id: _item, options, choice_groups, ...item }) => ({
+        ...item,
+        options: options.map(({ id: _option, ...option }) => option),
+        choice_groups: choice_groups.map(({ id: _group, choices, ...group }) => ({
+          ...group,
+          choices: choices.map(({ id: _choice, ...choice }) => choice),
+        })),
+      })),
+    })),
+  };
 }
 
 function allergensChangedTo(allergens: string[]): unknown {

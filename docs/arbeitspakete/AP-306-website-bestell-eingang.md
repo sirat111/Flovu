@@ -38,7 +38,7 @@ Danach nimmt flovu Website-Bestellungen an, mit Grenzen gegen Missbrauch. Warenk
 ## Abnahmekriterien
 
 - [x] `website` ist ein Bestellkanal und ein eigener Akteur; er darf keinen Preis setzen, keinen Mindestbestellwert erlassen und keine Kombi wählen
-- [ ] Die öffentliche Karte trägt die Kennungen, die eine Bestellung braucht, dazu Liefergebiete mit Gebühr und Mindestbestellwert und ob gerade geöffnet ist; sonst keine internen Felder
+- [x] Die öffentliche Karte trägt die Kennungen, die eine Bestellung braucht, dazu Liefergebiete mit Gebühr und Mindestbestellwert und ob gerade geöffnet ist; sonst keine internen Felder
 - [ ] Ohne eingestellten Dienst-Schlüssel gibt es die Wege für Vorschau und Bestellung nicht (404); mit falschem Schlüssel kommt eine neutrale Ablehnung
 - [ ] Der Gast-Adresse glaubt die API nur mit gültigem Schlüssel; Schlüssel, Adresse und Rufnummer stehen in keiner Logzeile
 - [ ] Summe, Gebühr und Zeit rechnet der Server; weicht Summe oder Zeit von der gezeigten ab, entsteht nichts
@@ -86,9 +86,9 @@ Schritte 1 und 2 laufen nebeneinander, danach 3, 4, 6 und 6a; dann 5, 6b, 7, 8. 
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-29
-- [ ] 2 · Testen zuerst — je Schritt; Schritt 1 ✓
-- [ ] 3 · Bauen — je Schritt; Schritt 1 ✓
-- [ ] 4 · Prüfen — je Schritt; Schritt 1 ✓, keine Blocker
+- [ ] 2 · Testen zuerst — je Schritt; Schritte 1 und 3 ✓
+- [ ] 3 · Bauen — je Schritt; Schritte 1 und 3 ✓
+- [ ] 4 · Prüfen — je Schritt; Schritte 1 und 3 ✓, keine Blocker
 - [ ] 5 · Verifizieren — `/verify`: betroffene Tests · Sicherheit · volle Kette grün am Pull Request …
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
@@ -101,6 +101,8 @@ Für S2b: Wortlaut der Pflicht-Auswahl. Vorschlag: „Soße: bitte eine auswähl
 ## Ergebnis
 
 **Schritt 1, 2026-12-29:** gebaut und geprüft, Entwurf auf GitHub. `website` ist Kanal und Akteur, Tablet und Bon nennen die Herkunft. 32 neue Testfälle waren zuerst rot. Sieben Prüfer und `security-reviewer` ohne Blocker; hier grün: Kurzprüfung, betroffene Tests, 66 Browser-Tests. Der Merge wartet auf AP-307.
+
+**Schritt 3, 2026-12-29:** gebaut und geprüft, Entwurf auf GitHub. `GET /api/public/menu` trägt jetzt die Kennungen von Gericht, Größe, Extra, Wahlgruppe und Wahl, die Liefergebiete der Annahme mit Gebühr und Mindestbestellwert, den Öffnungszustand und die Zeitzone. Ein Test bestellt mit genau diesen Angaben und vergleicht die Summe. Sechs Prüfer ohne Blocker. Die Website zeigt davon noch nichts; das kommt mit S2b. API und Website gehen zusammen hinaus: Die ältere Website lehnt die neue Antwort ab und umgekehrt.
 
 **Schritt 2, Versuch am 2026-12-29** (im echten Browser; nicht für `main`, weil ein Skript ohne Aufgabe dort nicht hingehört). Für S2b gilt:
 

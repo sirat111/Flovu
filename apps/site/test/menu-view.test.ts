@@ -3,7 +3,7 @@ import { ALLERGEN_LABELS_DE } from '@fluvo/schemas';
 import { PublicMenuSchema } from '@fluvo/schemas/site';
 import { NO_ALLERGEN_DATA_TEXT } from '../src/lib/format.js';
 import { toMenuView } from '../src/lib/menu-view.js';
-import { TEST_MENU } from './fixtures/menu.js';
+import { EMPTY_TEST_MENU, TEST_MENU } from './fixtures/menu.js';
 
 // Aus der geprüften Karte wird das, was die gemeinsamen Bausteine zeigen: alles als fertiger Text, Preise nur
 // formatiert, nie gerechnet. Die Reihenfolge kommt aus der Karte.
@@ -90,7 +90,7 @@ describe('toMenuView', () => {
   });
 
   it('says when the menu has no categories', () => {
-    const view = toMenuView(PublicMenuSchema.parse({ categories: [] }));
+    const view = toMenuView(PublicMenuSchema.parse(EMPTY_TEST_MENU));
     expect(view.isEmpty).toBe(true);
     expect(view.categories).toEqual([]);
   });

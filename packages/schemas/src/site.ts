@@ -1,6 +1,7 @@
 // Schmaler Eingang für die Website und ihre Wege im Server (ADR 0078): die öffentliche Karte, die Anfrage danach und
 // der Rechnername eines Auftritts. Die Namen stehen nur hier, nicht im Paket-Eingang.
 export {
+  PublicDeliveryAreaSchema,
   PublicMenuCategorySchema,
   PublicMenuChoiceGroupSchema,
   PublicMenuChoiceSchema,
@@ -8,6 +9,7 @@ export {
   PublicMenuOptionSchema,
   PublicMenuSchema,
   PublicMenuVariantSchema,
+  type PublicDeliveryArea,
   type PublicMenu,
   type PublicMenuCategory,
   type PublicMenuChoice,

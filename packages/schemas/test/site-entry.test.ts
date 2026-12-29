@@ -12,6 +12,8 @@ import { SiteHostSchema } from '../src/site-host.js';
 
 const SITE_VALUES = [
   'MAX_PUBLIC_MENU_HOST_LENGTH',
+  // Liefergebiet der oeffentlichen Karte (ADR 0081 Punkt 4).
+  'PublicDeliveryAreaSchema',
   'PublicMenuCategorySchema',
   'PublicMenuChoiceGroupSchema',
   'PublicMenuChoiceSchema',
