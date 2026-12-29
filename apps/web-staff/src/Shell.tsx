@@ -44,7 +44,7 @@ import { LiveNotes } from './live/LiveNotes';
 import type { LiveSetup } from './live/live-setup';
 import { openCallbacksOf } from './live/live-signals';
 import { LiveSheetContext, useSheetLive } from './live/SheetLiveNote';
-import { useShellLive } from './live/use-shell-live';
+import { orderListLiveProps, useShellLive } from './live/use-shell-live';
 import { NavBar, type NavPerson } from './NavBar';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from './orders/format';
 import { urlWithOrderAt } from './orders/order-url';
@@ -1149,8 +1149,7 @@ export function Shell({
                 printingApi={printingApi}
                 printStatus={printing.view}
                 callbacks={callbackTicketsApi === undefined ? undefined : callbacks}
-                ordersRevision={live.state?.orders_revision}
-                onCommandDone={live.refresh}
+                {...orderListLiveProps(live)}
                 {...(onOpenListLoaded === undefined ? {} : { onOpenListLoaded })}
                 {...amendPropsOf(orderAmendApi, newOrderApi, orderChangedBonApi, banner)}
               />
