@@ -21,6 +21,8 @@ export interface ThrottleOptions {
   readonly signInIpThrottle?: IpThrottleConfig;
   // Drossel abgelehnter Betreiber-Schluessel je Quell-IP. Ohne Angabe gilt der Standard unten.
   readonly operatorKeyThrottle?: IpThrottleConfig;
+  // Drossel abgelehnter Dienst-Schluessel der Website je Absender. Ohne Angabe gilt der Standard unten.
+  readonly siteRejectedKeyThrottle?: IpThrottleConfig;
   // Drossel der Rufnummern-Suche (ADR 0036 D2). Ohne Angabe gilt der Standard unten.
   readonly searchThrottle?: KeyedThrottleConfig;
   // Drossel der Suche nach einem gemerkten Kunden, eigene Instanz neben der Rufnummern-Suche.
@@ -110,6 +112,28 @@ const DEFAULT_SIGN_IN_IP_THROTTLE: IpThrottleConfig = {
 const DEFAULT_OPERATOR_KEY_THROTTLE: IpThrottleConfig = {
   limit: 10,
   windowMs: 60_000,
+  maxKeys: 10_000,
+};
+
+// Standard-Drossel abgelehnter Dienst-Schluessel der Website (ADR 0081 Punkt 2): 10 Ablehnungen je Minute und Absender.
+// Die Website selbst schickt den richtigen Schluessel, und der zaehlt nie mit; hier kommt nur an, wer ihn nicht hat.
+export const DEFAULT_SITE_REJECTED_KEY_THROTTLE: IpThrottleConfig = {
+  limit: 10,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+};
+
+// Startwerte je Internet-Anschluss des Gastes (ADR 0081 Punkt 6), nachzustellen nach den ersten Wochen: 5 Bestellungen
+// und 120 Vorschauen in 10 Minuten. Hinter einem Anschluss sitzt oft ein Haushalt oder ein Buero; die Vorschau rechnet
+// bei jeder Aenderung am Warenkorb neu.
+export const DEFAULT_SITE_ORDER_GUEST_THROTTLE: IpThrottleConfig = {
+  limit: 5,
+  windowMs: 600_000,
+  maxKeys: 10_000,
+};
+export const DEFAULT_SITE_PREVIEW_GUEST_THROTTLE: IpThrottleConfig = {
+  limit: 120,
+  windowMs: 600_000,
   maxKeys: 10_000,
 };
 

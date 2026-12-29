@@ -103,6 +103,7 @@ export const PII_NAMES = [
   'secret',
   'secret_key',
   'api_key',
+  'site_key',
   'private_key',
   'credentials',
   'otp',

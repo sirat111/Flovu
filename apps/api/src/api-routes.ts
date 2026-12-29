@@ -15,6 +15,7 @@ import { deliveryRoutes } from './routes/delivery.js';
 import { healthRoutes } from './routes/health.js';
 import { menuRoutes } from './routes/menu.js';
 import { DEFAULT_PUBLIC_MENU_IP_THROTTLE, publicMenuRoutes } from './routes/public-menu.js';
+import { PUBLIC_SITE_PREFIX, publicSiteRoutes, type SiteOptions } from './routes/public-site.js';
 import { orderRoutes } from './routes/orders.js';
 import { orderChangedBonRoutes } from './routes/order-changed-bon.js';
 import { orderReprintRoutes } from './routes/order-reprint.js';
@@ -60,6 +61,7 @@ import {
   DEFAULT_CLOUDPRNT_IP_THROTTLE,
   DEFAULT_CLOUDPRNT_REJECTED_PAIR_THROTTLE,
   DEFAULT_CLOUDPRNT_REJECTED_THROTTLE,
+  DEFAULT_SITE_REJECTED_KEY_THROTTLE,
   type ApiThrottles,
   type ThrottleOptions,
 } from './throttle-defaults.js';
@@ -78,6 +80,8 @@ export interface ApiRoutesOptions extends ThrottleOptions {
   readonly orderListLimit?: number;
   // Eingaenge der Telefon-KI von Retell; ohne Angabe abgeschaltet (404).
   readonly voice?: VoiceOptions;
+  // Bereich der Website mit Dienst-Schluessel; ohne Angabe oder ohne Schluessel abgeschaltet (404).
+  readonly site?: SiteOptions;
 }
 
 // Pflege-Hinweise der Karte je Tenant: genug fuer jede gepflegte Karte, gedeckelt gegen eine Flut.
@@ -129,6 +133,13 @@ export function registerApiRoutes(
     deps,
     ipThrottle: options.publicMenuIpThrottle ?? DEFAULT_PUBLIC_MENU_IP_THROTTLE,
     notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
+  });
+  // Vorschau und Bestellen der Website, hinter dem Dienst-Schluessel (ADR 0081).
+  api.register(publicSiteRoutes, {
+    prefix: PUBLIC_SITE_PREFIX,
+    deps,
+    site: options.site,
+    rejectedKeyThrottle: options.siteRejectedKeyThrottle ?? DEFAULT_SITE_REJECTED_KEY_THROTTLE,
   });
   const signIn = {
     deps,

@@ -10,6 +10,7 @@ import type { FastifyReply, FastifyRequest, onRequestAsyncHookHandler } from 'fa
 import { BlockList, isIP } from 'node:net';
 import type { ApiDeps } from '../deps.js';
 import type { ErrorReportPoint } from '../error-report/point.js';
+import { createCountingGate, type CountingGate } from '../throttle.js';
 
 // Gemeinsame Teile der beiden Eingaenge von Retell: Pruefung der Quelle und ihrer Signatur, feste Ablehnungen, Frist,
 // Warnzeilen und Meldungen. Aus Body und Kopfzeilen wird nichts geloggt, gemeldet oder zurueckgespiegelt; Logzeilen und
@@ -23,31 +24,6 @@ export type ResolveVoiceAgent = (
 // Warnzeilen und Meldungen zu Ablehnungen hoechstens einmal je Art und Fenster: Ein falsch eingestellter Agent oder
 // ein fremder Absender flutet weder Log noch Meldeweg.
 const REJECTION_WINDOW_MS = 60_000;
-
-// Laesst das Erste je Fenster durch und zaehlt den Rest; beim naechsten Durchlass nennt es, wie viele seit dem letzten
-// unterdrueckt wurden.
-export interface CountingGate {
-  // Die Zahl der seit dem letzten Durchlass unterdrueckten, wenn dieser Aufruf durchgeht; sonst `undefined`.
-  pass(now: Date): number | undefined;
-}
-
-export function createCountingGate(windowMs: number): CountingGate {
-  let windowEnd = Number.NEGATIVE_INFINITY;
-  let suppressed = 0;
-  return {
-    pass(now: Date): number | undefined {
-      const t = now.getTime();
-      if (t < windowEnd) {
-        suppressed += 1;
-        return undefined;
-      }
-      const held = suppressed;
-      suppressed = 0;
-      windowEnd = t + windowMs;
-      return held;
-    },
-  };
-}
 
 // Ein Tor je Schluessel (dem Restaurant): Ein Restaurant, dessen KI nach dem Ende weiter fragt, verdeckt so nicht die
 // Meldungen eines anderen. Begrenzt wie die Drossel: Ueber `maxKeys` faellt der am laengsten nicht getroffene

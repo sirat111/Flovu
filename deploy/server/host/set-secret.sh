@@ -25,7 +25,8 @@ case "$file_id:$name" in
   app:FLOVU_ERROR_REPORT_MODE | app:FLOVU_ERROR_REPORT_URL | app:FLOVU_ERROR_REPORT_RESET_URL | \
     app:FLOVU_ERROR_REPORT_HEARTBEAT_URL | app:FLOVU_ERROR_REPORT_CONTENT | \
     app:FLOVU_RETELL_API_KEYS | app:FLOVU_RETELL_SOURCE_IPS | \
-    app:FLOVU_RETELL_ADMIN_API_KEY | app:FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS) ;;
+    app:FLOVU_RETELL_ADMIN_API_KEY | app:FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS | \
+    app:FLOVU_SITE_KEYS) ;;
   *) die "Aufruf: set-secret.sh <app|backup> <NAME>; dieser Name ist für diese Datei nicht vorgesehen." ;;
 esac
 
