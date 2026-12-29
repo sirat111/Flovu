@@ -19,7 +19,7 @@ Pfade meinen `apps/web-staff/src/`. Grundlage: ADR 0013 (Papier statt Warteschla
 - `pageSpeaks`: pro Tipp genau eine Ansage. Wechselt die Verbindung während des Abrufs, spricht nur die Hülle; die Seite sagt das Scheitern nur an, wenn die Verbindung feststeht und die Hülle seit dem Auslösen nichts gesagt hat.
 - `useReloadOnReturn`: bei Rückkehr offline/gestört → online lädt die Seite einmal still neu, vor dem Zeichnen.
 - `firstLoadFailureView`: scheitert das erste Laden ohne Liste, steht `loading`, `paper` oder `failure` — nie eine leere Fläche.
-- Eine geladene Liste bleibt stehen und wird gekennzeichnet: online ein ruhiger Hinweis, offline/gestört genau ein Papier-Hinweis mit dem letzten geladenen Stand. Unabhängig davon sagen Leiste und Spalte der Übersicht nie „Alles im Fluss“ oder „Alles quittiert“, solange eine Bestellung fehlen kann (`useMayMiss` in `orders/use-open-orders.ts`; ausgenommen „wird geprüft“ und die ersten 20 s, bis der Ausfall feststeht). „+ Neue Bestellung“ bleibt erreichbar.
+- Eine geladene Liste bleibt stehen und wird gekennzeichnet: online ein ruhiger Hinweis, offline/gestört genau ein Papier-Hinweis mit dem letzten geladenen Stand. Unabhängig davon sagen Leiste und Spalte der Übersicht nie „Alles im Fluss“ oder „Alles quittiert“, solange eine Bestellung fehlen kann (`useMayMiss` in `orders/use-open-orders.ts`; ausgenommen „wird geprüft“, die ersten 20 s, bis der Ausfall feststeht, und der Betreiber-Zugriff, der keine Live-Meldung hat). „+ Neue Bestellung“ bleibt erreichbar.
 
 ## „Neue Bestellung“ bei Ausfall (`new-order/`)
 

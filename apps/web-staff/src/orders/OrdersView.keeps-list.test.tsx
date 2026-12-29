@@ -486,6 +486,20 @@ describe('OrdersView: bei einem Ausfall behauptet die Übersicht nicht, alles se
     expectCalm();
   });
 
+  it('nach einer überstandenen Störung der Live-Meldung lässt eine gewöhnliche Änderung den Satz nicht aufblitzen', async () => {
+    const pending = new Promise<ListOrdersResult>(() => undefined);
+    const { api, views } = makeApi(openList([pickup('8256')]), pending);
+    const { rerender } = render(view(api, 'online', 'orders-1'));
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8256'));
+    rerender(view(api, 'online', 'orders-1', true));
+    rerender(view(api, 'online', 'orders-1'));
+
+    rerender(view(api, 'online', 'orders-2'));
+
+    await waitFor(() => expect(views).toHaveLength(2));
+    expectCalm();
+  });
+
   it('eine gewöhnliche Änderung lässt den Satz nicht aufblitzen', async () => {
     const pending = new Promise<ListOrdersResult>(() => undefined);
     const { api, views } = makeApi(openList([pickup('8271')]), pending);
