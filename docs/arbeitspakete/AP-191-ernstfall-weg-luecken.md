@@ -1,14 +1,14 @@
 # AP-191 · Ernstfall-Weg: drei Lücken schließen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-30 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-30 · **Zuletzt geändert:** 2026-12-28
 - **Herkunft:** Vorschlag Jarvis (Befund des `security-reviewer` beim Gegenlesen der Ernstfall-Anleitung)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
 - **Phase:** Sichern
 - **Rang:** 2.93966 — Risiko: Beim Rückspielen landen Kundendaten im Klartext im Server-Protokoll, und der erste Start auf dem neuen Server scheitert voraussichtlich am fehlenden Zertifikat
 - **Epic:** AP-151
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-28
 
 ## Ziel
 
@@ -55,13 +55,14 @@ Die [Ernstfall-Anleitung](../betrieb-ernstfall.md) nannte seit dem 2026-11-30 di
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; `check:deploy` und `check:restore` bestanden
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `security-reviewer`, `silent-failure-hunter`, `compliance-guard` (ohne Vorwissen), Blocker: keine; ein wichtiger Fund behoben (Nachhol-Zeile hing an einem vergessbaren `pipefail`)
 - [x] 5 · Verifizieren — `/verify`: Standards und Sicherheit geprüft; `check:throwaway` (22.440 Tests und 8.552 Datenbank-Tests), `check:server`, `check:server-stack`, `check:deploy` und `check:restore` bestanden; Abdeckung (`pnpm test:coverage`) nicht gemessen
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am 2026-12-28 bestätigt; `pnpm check:restore` lief am selben Tag auf dem Stand von `main` grün
 
 ## Braucht von Sirat
 
-- Vorführung. Den drei Nachträgen vom 2026-12-24 (ADR 0064, ADR 0066) und dem Merge hat Sirat am 2026-12-24 zugestimmt.
+Für dieses Paket nichts mehr. Den drei Nachträgen vom 2026-12-24 (ADR 0064, ADR 0066) und dem Merge hat Sirat am 2026-12-24 zugestimmt. Unabhängig davon offen:
+
 - Anwaltsfrage in Q10: Genügt es nach einem Einbruch, echte Löschungen nach Rückfrage beim Restaurant von Hand zu wiederholen?
-- Antworten auf die Fragen in der Ernstfall-Anleitung (Namen der Tresor-Einträge, Kurzname im Ernstfall, Übung mit echten Daten).
+- Die sechs [Fragen an Sirat](../betrieb-ernstfall.md#fragen-an-sirat) in der Ernstfall-Anleitung. Vor der Übung nötig: Frage 2 (Namen der Tresor-Einträge), 3 (echte Daten auf dem Übungs-Server) und 4 (Schlüssel in die Zwischenablage); im Ernstfall dazu Frage 5 (Gerät für Schritt 7a).
 
 ## Ergebnis
 

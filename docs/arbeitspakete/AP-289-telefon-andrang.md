@@ -1,14 +1,14 @@
 # AP-289 · Telefon-Bestellung hält bei Andrang durch
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-26
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-29
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm, 2026-12-23)
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-26
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.995973 — Nutzen: Bestellung und letzter Satz kommen am Telefon verlässlich an
 - **Epic:** AP-192
-- **In Arbeit seit:** 2026-12-26 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-26 · **Fertig am:** 2026-12-29
 
 ## Ziel
 
@@ -33,7 +33,7 @@ Dazu bekommt der Rückweg auf eine ältere Fassung der Telefon-KI eine Warnung, 
 - [x] **Rückweg:** `pnpm voice:restore-agent` warnt bei einer Vorlage, die nicht zum laufenden Server gehört, und sperrt nicht
 - [x] Jeder Punkt hat einen Test, der vorher rot war
 - [x] Volle Prüfkette grün
-- [ ] Sirat hat die Vorführung bestätigt
+- [ ] Echter Testanruf — nicht geprüft, läuft in AP-192 (V7)
 
 ## Team
 
@@ -53,7 +53,7 @@ Bestellung und Zettel → Notfall-Agent → Rückweg-Warnung → Doku.
 - [x] 3 · Bauen
 - [x] 4 · Prüfen — alle acht nötigen Prüfer, keine Blocker; danach nur noch Textzeilen, die sie selbst vorgeschlagen hatten
 - [x] 5 · Verifizieren — `pnpm check:throwaway`, Abdeckungslauf und `pnpm audit --prod` grün am 2026-12-26
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-29 ohne Vorführung abgeschlossen; nicht geprüft: echtes Gespräch bei Retell, die Testanrufe laufen gesammelt in AP-192 (V7)
 
 ## Braucht von Sirat
 

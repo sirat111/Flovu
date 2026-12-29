@@ -1,14 +1,14 @@
 # AP-287 · Prüfstand mit der echten Telefon-Vorlage
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-25
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-29
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm, freigegeben 2026-12-23)
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (ganzes Verbesserungsprogramm)
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.995965 — Risiko: Der Prüfstand prüfte einen anderen Ablauf als den, der mit Gästen spricht; ohne belastbare Zahl gibt es keine ehrliche Freigabe
 - **Epic:** AP-192
-- **In Arbeit seit:** 2026-12-25 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-25 · **Fertig am:** 2026-12-29
 
 ## Ziel
 
@@ -58,7 +58,7 @@ Der Prüfstand lässt genau die Vorlage gegen gespielte Gäste laufen, die spät
 - [x] 3 · Bauen
 - [x] 4 · Prüfen — vier Prüfer, ein Blocker gefunden und behoben (abgebrochener Lauf galt als bestanden), keiner offen
 - [x] 5 · Verifizieren — `pnpm check:throwaway` am 2026-12-25 grün: 23.763 Unit- und 8.602 Datenbank-Tests, davon 284 für den Prüfstand
-- [ ] 6 · Vorführen und Sichern — offen: Trockenlauf mit Sirat
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-29 ohne eigene Vorführung abgeschlossen; Trockenlauf am 2026-12-28 gelaufen; nicht gelaufen: der erste echte Lauf, er braucht Sirats Obergrenze
 
 ## Braucht von Sirat
 
