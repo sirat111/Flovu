@@ -36,6 +36,7 @@ const OFFLINE_TITLE = 'Keine Verbindung.';
 const DEGRADED_TITLE = 'Server gestört.';
 const PAPER_STEP = 'Neue Bestellungen auf Papier aufnehmen. Sie werden später nicht nachgetragen.';
 const LIVE_STALE = 'Neue Bestellungen erscheinen gerade nicht von selbst.';
+const MAY_MISS_ORDER = 'Liste nicht aktuell. Hier kann eine neue Bestellung fehlen.';
 
 function pickup(orderNumber: string): OpenOrderListItem {
   return {
@@ -187,6 +188,10 @@ describe('App: ruhendes Tablet bei Ausfall', () => {
     expect(app.checks()).toBe(1);
     expect(text()).toContain(OFFLINE_TITLE);
     expect(text()).toContain(PAPER_STEP);
+    // Unter dem Papier-Hinweis steht nichts, was dem Ausfall widerspricht.
+    expect(text()).toContain(MAY_MISS_ORDER);
+    expect(text()).not.toContain('Alles im Fluss.');
+    expect(text()).not.toContain('Alles quittiert.');
   });
 
   it('zeigt „Server gestört“, wenn der Server antwortet, aber gestört ist', async () => {
@@ -217,6 +222,16 @@ describe('App: ruhendes Tablet bei Ausfall', () => {
     expect(text()).not.toContain(OFFLINE_TITLE);
     expect(text()).not.toContain(DEGRADED_TITLE);
     expect(text()).toContain(LIVE_STALE);
+    // „Erscheinen nicht von selbst“ und „erscheinen hier“ stünden sonst zugleich da.
+    expect(text()).toContain(MAY_MISS_ORDER);
+    expect(text()).not.toContain('Alles im Fluss.');
+    expect(text()).not.toContain('Alles quittiert.');
+
+    app.live.set(liveState());
+    await pass(60_000);
+    expect(text()).not.toContain(LIVE_STALE);
+    expect(text()).not.toContain(MAY_MISS_ORDER);
+    expect(text()).toContain('Alles im Fluss.');
   });
 
   it('nimmt den Papier-Hinweis zurück und zeigt die neue Bestellung, sobald der Server wieder da ist', async () => {

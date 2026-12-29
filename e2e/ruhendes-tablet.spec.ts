@@ -70,6 +70,8 @@ test('ruhendes Tablet: Papier-Hinweis ohne Tipp, nach der Rückkehr steht die ne
   // Der Server ist für dieses Tablet weg. Ab hier tippt niemand.
   await page.route('**/api/**', (route) => route.abort('connectionrefused'));
   await expect(page.getByText(PAPER_STEP).first()).toBeVisible({ timeout: NOTICE_TIMEOUT_MS });
+  // Solange die Verbindung fehlt, behauptet die Leiste nicht, es warte nichts.
+  await expect(nowBar(page)).toContainText('Hier kann eine neue Bestellung fehlen.');
 
   // Während des Ausfalls geht eine KI-Bestellung ein; das Tablet erfährt nichts davon.
   expect(inject('order').ok).toBe(true);

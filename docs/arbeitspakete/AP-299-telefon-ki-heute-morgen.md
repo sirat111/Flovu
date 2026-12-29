@@ -1,14 +1,14 @@
 # AP-299 · Telefon-KI sagt „heute“ und „morgen“ zur nächsten Öffnung
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-27
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-26 · **Zuletzt geändert:** 2026-12-29
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-26
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.995974 — Nutzen: Der Satz klingt am selben Tag falsch („wieder am Dienstag“, obwohl Dienstag ist)
 - **Epic:** AP-192
-- **In Arbeit seit:** 2026-12-26 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-26 · **Fertig am:** 2026-12-29
 
 ## Ziel
 
@@ -44,7 +44,7 @@ Ab übermorgen bleibt der Wochentag wie bisher („am Dienstag um 17:00 Uhr“).
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `/review` durch die fünf Prüfer aus „Team“ (ohne Vorwissen), Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (1.072 Testdateien ohne, 698 mit Datenbank); `pnpm audit --prod` ohne Fund; Abdeckung nicht gemessen
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-29 ohne Vorführung abgeschlossen; nicht geprüft: echtes Gespräch bei Retell, die Testanrufe laufen gesammelt in AP-192 (V7)
 
 ## Braucht von Sirat
 

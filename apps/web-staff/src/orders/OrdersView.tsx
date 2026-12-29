@@ -132,6 +132,8 @@ export interface OrdersViewProps {
   // Befehl sofort zu erfragen; ohne Angabe lädt die Übersicht nur aus den übrigen Anlässen.
   readonly ordersRevision?: string | null | undefined;
   readonly onCommandDone?: (() => void) | undefined;
+  // Der Stand ist seit einer Weile nicht abrufbar; die Hülle sagt es über der Liste.
+  readonly liveUnknown?: boolean;
 }
 
 export function OrdersView({
@@ -151,16 +153,26 @@ export function OrdersView({
   callbacks,
   ordersRevision = null,
   onCommandDone,
+  liveUnknown = false,
 }: OrdersViewProps) {
-  const { state, done, changes, returnPending, reload, reloadAfterCommand, reportExpired } =
-    useOpenOrders({
-      api,
-      connection,
-      ordersRevision,
-      onSessionExpired,
-      onOpenListLoaded,
-      onCommandDone,
-    });
+  const {
+    state,
+    done,
+    changes,
+    returnPending,
+    mayMiss,
+    reload,
+    reloadAfterCommand,
+    reportExpired,
+  } = useOpenOrders({
+    api,
+    connection,
+    ordersRevision,
+    liveUnknown,
+    onSessionExpired,
+    onOpenListLoaded,
+    onCommandDone,
+  });
   const printStatus = printView?.status ?? null;
   // Blatt und Ebenen bekommen bei unbekanntem Stand keinen alten (wie auf „Heute“).
   const knownStatus = knownPrintStatus(printView);
@@ -417,7 +429,7 @@ export function OrdersView({
     listed?.orders.some((order) => order.due_at !== null) ?? false,
   );
 
-  const nothingToday = isNothingToday(state, done, connection);
+  const nothingToday = !mayMiss && isNothingToday(state, done, connection);
 
   return (
     <>
@@ -477,7 +489,7 @@ export function OrdersView({
               onAdvance={commands.openConfirm}
               onTime={amend === undefined ? undefined : commands.openTime}
               lock={lock}
-              listOutdated={state.outdated}
+              listOutdated={mayMiss}
             />
             <OverviewNotices
               stale={stale}
@@ -507,7 +519,7 @@ export function OrdersView({
                 onAdvance={commands.openConfirm}
                 onAcknowledge={commands.acknowledgeRow}
                 lock={lock}
-                listOutdated={state.outdated}
+                listOutdated={mayMiss}
               />
             )}
             <DoneFoot
@@ -587,7 +599,6 @@ function isNothingToday(
     state.list.orders.length === 0 &&
     state.list.incomplete.length === 0 &&
     !state.list.truncated &&
-    !state.outdated &&
     connection === 'online' &&
     done !== null &&
     done.count === 0 &&
