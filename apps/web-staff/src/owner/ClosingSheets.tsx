@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type MouseEvent } from 'react';
 import type { ClosingOpenOrder } from '@fluvo/schemas';
 import { keepFocusInside } from '../focus-trap';
-import { TickIcon } from '../icons';
+import { AlertIcon, TickIcon } from '../icons';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { BlockedLine, SheetReasonScope, useBlockedReasonId } from '../operator/write-lock';
 import { CancelSheet, type CancelSheetProps } from '../orders/CancelSheet';
@@ -127,12 +127,18 @@ export function EndConfirmDialog(props: ConfirmAdvanceDialogProps) {
 
 function CloseDaySheetBody({
   dayLabel,
+  isToday,
+  openUntil,
   busy,
   blockedReason,
   onConfirm,
   onBack,
 }: {
   readonly dayLabel: string;
+  // Wieder öffnen lässt sich nur der laufende Geschäftstag (ADR 0082).
+  readonly isToday: boolean;
+  // Laut Öffnungszeiten ist noch bis dahin geöffnet; `null`: nicht.
+  readonly openUntil: string | null;
   readonly busy: boolean;
   // Fällt die Verbindung weg, während die Rückfrage offen ist: Abschließen bleibt antippbar, sagt aber warum nicht.
   readonly blockedReason: string | null;
@@ -177,15 +183,27 @@ function CloseDaySheetBody({
           </button>
         </SheetHeadRow>
         <div id={textId}>
+          {openUntil === null ? null : (
+            <div className="note note--warning">
+              <AlertIcon />
+              <div>
+                <b>{`Laut Öffnungszeiten ist noch bis ${openUntil} geöffnet.`}</b>
+              </div>
+            </div>
+          )}
           <p>Danach gilt für diesen Tag:</p>
           <ul className="consequences">
-            <li>Die Zahlen des Tages stehen fest.</li>
             <li>Erledigte Bestellungen lassen sich nicht mehr stornieren.</li>
             <li>
               Neue Bestellungen sind für diesen Tag nicht mehr möglich, auch nicht über die KI am
               Telefon.
             </li>
             <li>Kulanz läuft außerhalb von flovu.</li>
+            <li>
+              {isToday
+                ? 'Aus Versehen? Solange der Geschäftstag läuft, kannst du ihn wieder öffnen.'
+                : 'Ein vergangener Tag lässt sich danach nicht wieder öffnen.'}
+            </li>
           </ul>
         </div>
         <div className="sheet__actions">

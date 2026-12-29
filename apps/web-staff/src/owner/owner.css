@@ -223,6 +223,15 @@
 .owner-closing .sumline {
   padding-top: var(--space-2);
 }
+/* Leer bleibt der Bereich für Ergebnisse im Baum (sonst sagt ein Vorleser die erste Meldung nicht an), nimmt aber keinen
+   Platz im Raster. */
+.owner-closing .closing__result:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .owner-closing .state {
   display: grid;
   gap: var(--space-3);
@@ -337,6 +346,10 @@
   gap: var(--space-2);
   padding-left: var(--space-5);
   list-style: disc;
+}
+/* Hinweis „noch geöffnet“ über den Folgen: Abstand wie zwischen den Teilen des Blatts */
+.owner-closing .sheet .note + p {
+  margin-top: var(--space-4);
 }
 
 /* Zeile mit Symbol vorn (Profil) */
@@ -762,6 +775,7 @@
   }
   .owner-closing .page > .page__title,
   .owner-closing .page > .note,
+  .owner-closing .page > .closing__result,
   .owner-closing .page > .state,
   .owner-closing .page > p {
     grid-column: 1 / -1;

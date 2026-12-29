@@ -165,6 +165,7 @@ const ownerClosingApi: OwnerClosingApi = {
                 },
               ],
         open_orders_truncated: false,
+        open_until: null,
         counts: { orders: 3, open: day === null ? 0 : 1, cancelled: 1, ended_unpaid: 0 },
         completed_total_cents: 1590,
         by_person: [],
@@ -174,6 +175,7 @@ const ownerClosingApi: OwnerClosingApi = {
     };
   },
   closeDay: async () => ({ status: 'unclear' }),
+  reopenDay: async () => ({ status: 'unclear' }),
 };
 const ownerLogApi: OwnerLogApi = {
   readLog: async () => ({ status: 'ok', page: { entries: [], next: null } }),

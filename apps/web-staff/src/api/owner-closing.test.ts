@@ -10,6 +10,7 @@ const CLOSING: BusinessDayClosingResponse = {
   business_date: '2026-10-06',
   is_today: true,
   closed: null,
+  open_until: '22:00',
   open_orders: [
     {
       id: '0d0d0d0d-0d0d-4d0d-8d0d-000000000001',
@@ -149,6 +150,74 @@ describe('closeDay', () => {
       expect(await createOwnerClosingApi(fetchImpl, 1000).closeDay('2026-10-06')).toEqual({
         status: 'unclear',
       });
+    }
+  });
+});
+
+describe('reopenDay', () => {
+  const CLOSING_ID = '0e0e0e0e-0e0e-4e0e-8e0e-000000000001';
+  const OK = {
+    ok: true,
+    business_date: '2026-10-06',
+    closing_id: CLOSING_ID,
+    reopening_id: '0e0e0e0e-0e0e-4e0e-8e0e-000000000002',
+    changed: true,
+    day_open: true,
+  };
+  const reopen = (fetchImpl: typeof fetch) =>
+    createOwnerClosingApi(fetchImpl, 1000).reopenDay(CLOSING_ID, 'closed_by_mistake');
+
+  it('posts only which closing and why, and reports the day open', async () => {
+    const fetchImpl = reply(200, OK);
+    expect(await reopen(fetchImpl)).toEqual({ status: 'reopened', dayOpen: true });
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    expect(url).toBe('/api/business-days/reopen');
+    expect(init?.method).toBe('POST');
+    expect(init?.credentials).toBe('same-origin');
+    expect(init?.redirect).toBe('error');
+    expect(init?.body).toBe(
+      JSON.stringify({ closing_id: CLOSING_ID, reason: 'closed_by_mistake' }),
+    );
+  });
+
+  it('says so when the day has been closed again in the meantime', async () => {
+    expect(await reopen(reply(200, { ...OK, changed: false, day_open: false }))).toEqual({
+      status: 'reopened',
+      dayOpen: false,
+    });
+  });
+
+  it('tells a day that is over from every other refusal', async () => {
+    expect(await reopen(reply(409, { ok: false, error: 'not_current_day' }))).toEqual({
+      status: 'day_over',
+    });
+  });
+
+  it('calls 403 forbidden, 400 and 404 rejected: nothing was changed', async () => {
+    expect(await reopen(reply(403, { error: 'forbidden' }))).toEqual({ status: 'forbidden' });
+    expect(await reopen(reply(400, { error: 'invalid_input', issues: [] }))).toEqual({
+      status: 'rejected',
+    });
+    expect(await reopen(reply(404, { ok: false, error: 'not_found' }))).toEqual({
+      status: 'rejected',
+    });
+  });
+
+  it('calls 401 an expired session', async () => {
+    expect(await reopen(reply(401, {}))).toEqual({ status: 'session_expired' });
+  });
+
+  it('calls a server error, an unknown answer and a lost connection unclear', async () => {
+    const lost = vi.fn<typeof fetch>(() => Promise.reject(new TypeError('offline')));
+    const { day_open: _missing, ...withoutState } = OK;
+    for (const fetchImpl of [
+      reply(500, {}),
+      reply(200, withoutState),
+      reply(409, {}),
+      reply(409, OK),
+      lost,
+    ]) {
+      expect(await reopen(fetchImpl)).toEqual({ status: 'unclear' });
     }
   });
 });
