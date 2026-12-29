@@ -74,7 +74,7 @@ export const OrderingMenuChoiceGroupSchema = z
   .strict();
 export type OrderingMenuChoiceGroup = z.infer<typeof OrderingMenuChoiceGroupSchema>;
 
-function duplicates(ids: readonly string[]): number[] {
+export function duplicates(ids: readonly string[]): number[] {
   const seen = new Set<string>();
   const repeated: number[] = [];
   ids.forEach((value, index) => {
@@ -84,8 +84,8 @@ function duplicates(ids: readonly string[]): number[] {
   return repeated;
 }
 
-// Regeln an Groessen und Aufpreisen eines Artikels, fuer die Annahme und die oeffentliche Karte gleich: Eine Groesse
-// steht hoechstens einmal da; ein Aufpreis gilt nur fuer eine Groesse desselben Artikels, je Groesse hoechstens einer.
+// Regeln an Groessen, Extras und Aufpreisen eines Artikels, fuer die Annahme und die oeffentliche Karte gleich: Eine
+// Groesse und ein Extra stehen hoechstens einmal da; ein Aufpreis gilt nur fuer eine Groesse desselben Artikels, je Groesse hoechstens einer.
 export function addRepeatedSizeIssues(
   variants: readonly { readonly id: string }[],
   ctx: z.core.$RefinementCtx,
@@ -95,6 +95,19 @@ export function addRepeatedSizeIssues(
       code: 'custom',
       path: ['variants', index, 'id'],
       message: 'size listed twice',
+    });
+  }
+}
+
+export function addRepeatedExtraIssues(
+  options: readonly { readonly id: string }[],
+  ctx: z.core.$RefinementCtx,
+): void {
+  for (const index of duplicates(options.map((o) => o.id))) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['options', index, 'id'],
+      message: 'extra listed twice',
     });
   }
 }
@@ -142,13 +155,7 @@ export const OrderingMenuItemSchema = MenuItemSchema.pick({ name: true, availabl
   .strict()
   .superRefine((item, ctx) => {
     addRepeatedSizeIssues(item.variants, ctx);
-    for (const index of duplicates(item.options.map((o) => o.id))) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['options', index, 'id'],
-        message: 'extra listed twice',
-      });
-    }
+    addRepeatedExtraIssues(item.options, ctx);
     for (const index of duplicates(item.ingredients.map((i) => i.id))) {
       ctx.addIssue({
         code: 'custom',

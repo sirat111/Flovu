@@ -165,7 +165,7 @@ Daneben: Abgleich-Takte (`packages/modules/voice/src/register-voice-module.ts:re
 
 ### Website (Schaufenster)
 
-`apps/site` wählt per `Host`-Kopfzeile einen Auftritt (`apps/site/src/lib/page.ts:resolveStartPage`), liest die Karte über `GET /api/public/menu` (`apps/api/src/routes/public-menu.ts`) → `packages/db/src/site-host-resolver.ts:resolveTenantByHost` → `withTenant` → `packages/core/src/public-menu.ts:readPublicMenu`, zeigt sonst die neutrale Fehlseite und liegt in keinem Image.
+`apps/site` wählt per `Host`-Kopfzeile einen Auftritt (`apps/site/src/lib/page.ts:resolveStartPage`), liest Karte und Liefergebiete über `GET /api/public/menu` (`apps/api/src/routes/public-menu.ts`) → `packages/db/src/site-host-resolver.ts:resolveTenantByHost` → `withTenant` → `packages/core/src/public-menu.ts:readPublicMenu`, zeigt sonst die neutrale Fehlseite und liegt in keinem Image.
 
 ## Abweichungen vom Ziel
 

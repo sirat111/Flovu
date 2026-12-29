@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { HistoryActorKindSchema } from '../actor.js';
 import { BusinessDateSchema } from '../business-date.js';
+import { TimeOfDaySchema } from '../opening-hours.js';
 import { OrderTypeSchema } from '../order-type.js';
 import {
   CompletedTotalCentsSchema,
@@ -58,8 +59,13 @@ export const ClosingPersonCountSchema = z
   .strict();
 export type ClosingPersonCount = z.infer<typeof ClosingPersonCountSchema>;
 
+// Der Abschluss, der gerade gilt; seine Kennung nennt die Anfrage zum Wieder-Oeffnen (ADR 0082).
 export const ClosingClosedSchema = z
-  .object({ closed_at: z.iso.datetime(), closed_by_name: z.string().min(1).nullable() })
+  .object({
+    closing_id: z.uuid(),
+    closed_at: z.iso.datetime(),
+    closed_by_name: z.string().min(1).nullable(),
+  })
   .strict();
 export type ClosingClosed = z.infer<typeof ClosingClosedSchema>;
 
@@ -68,6 +74,9 @@ export const BusinessDayClosingResponseSchema = z
     business_date: BusinessDateSchema,
     is_today: z.boolean(),
     closed: ClosingClosedSchema.nullable(),
+    // Laufender Geschäftstag, und laut Öffnungszeiten ist gerade geöffnet: bis wann, als Uhrzeit des Restaurants. Nur ein
+    // Hinweis vor dem Abschließen, keine Sperre.
+    open_until: TimeOfDaySchema.nullable(),
     // Älteste zuerst.
     open_orders: z.array(ClosingOpenOrderSchema).max(CLOSING_OPEN_ORDERS_LIMIT),
     open_orders_truncated: z.boolean(),

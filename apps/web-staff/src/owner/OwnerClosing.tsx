@@ -1,27 +1,14 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type MouseEvent,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
-import type { BusinessDayClosingResponse, ClosingOpenOrder } from '@fluvo/schemas';
-import type { CloseDayResult, OwnerClosingApi } from '../api/owner-closing';
+import type { BusinessDayClosingResponse, ClosingOpenOrder, ReopenReason } from '@fluvo/schemas';
+import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OrdersApi } from '../api/orders';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { commandBlockedReason } from '../connectivity/outage-notice';
 import { useOutageChanges } from '../connectivity/page-reload';
-import { AlertIcon, BackIcon, NoteIcon, OfflineIcon, TickIcon } from '../icons';
+import { BackIcon, OfflineIcon } from '../icons';
 import { withoutReload } from '../link-click';
-import {
-  BlockedLine,
-  useBlockedReasonId,
-  useWriteLock,
-  PageAccessReason,
-} from '../operator/write-lock';
+import { useWriteLock, PageAccessReason } from '../operator/write-lock';
 import type { EndChoice } from '../orders/CancelSheet';
 import {
   alreadyEnded,
@@ -32,7 +19,7 @@ import {
   type EndKind,
   type OrderTarget,
 } from '../orders/end-actions';
-import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from '../orders/format';
+import { formatBusinessDay, formatClock } from '../orders/format';
 import {
   advanceRequest,
   doneOrAlready,
@@ -44,6 +31,7 @@ import { Toast } from '../orders/Toast';
 import { pushSaid } from './said';
 import { pathForOwnerClosing, pathForOwnerView } from '../view-url';
 import { ClosingFigures } from './ClosingFigures';
+import { ClosingOpenOrders } from './ClosingOpenOrders';
 import {
   CloseDaySheet,
   EndChoiceSheet,
@@ -51,6 +39,9 @@ import {
   EndReasonSheet,
   type EndChoiceKind,
 } from './ClosingSheets';
+import { ClosedDayState, OpenDayState } from './ClosingState';
+import { ClosingNotice } from './ClosingNotice';
+import { closeNoticeOf, dayOpenIn, reopenNoticeOf, type Notice } from './closing-notices';
 import { closingDetail, incompleteTitle } from './incomplete-text';
 import {
   IncompleteNote,
@@ -59,14 +50,16 @@ import {
 } from './IncompleteOrdersNotes';
 import { UnclosedEarlierNote } from './UnclosedEarlierNote';
 import { LoadOutageNote } from './LoadOutageNote';
+import { ReopenDaySheet } from './ReopenDaySheet';
+import { stillOpenUntil } from './still-open';
 
 const LOAD_SUBJECT = { name: 'Der Tagesabschluss', plural: false, pronoun: 'Er' } as const;
 
 // Seite Tagesabschluss des Inhabers (Prototyp inhaber-tagesabschluss, FA-16 Schritt b, ADR 0033): ein Tor ohne Geld.
 // Die eine große Sache ist der Stand des Tages: noch offen, alles beendet oder abgeschlossen. Offene Bestellungen
 // beendet der Inhaber hier über die Wege der Annahme (Rückfrage „als … beenden?“, Grund-Blatt), nichts schließt
-// automatisch. Abschließen fragt vorher; der Server entscheidet, jede Ablehnung steht als klare Meldung da und der Tag
-// wird neu geladen. Ohne Verbindung bleibt der letzte Stand stehen, Befehle sind gesperrt und sagen warum. Nach jedem
+// automatisch. Abschließen und Wieder-Öffnen (ADR 0082) fragen vorher; der Server entscheidet, jede Ablehnung steht als
+// klare Meldung da und der Tag wird neu geladen. Ohne Verbindung bleibt der letzte Stand stehen, Befehle sind gesperrt und sagen warum. Nach jedem
 // Befehl wird neu geladen; der neueste Abruf gewinnt.
 
 export interface OwnerClosingProps {
@@ -106,12 +99,20 @@ type Layer =
   | { readonly kind: 'choose'; readonly order: ClosingOpenOrder }
   | (CommandLayer & { readonly kind: 'confirm' })
   | (CommandLayer & { readonly kind: 'end'; readonly endKind: EndKind })
-  | { readonly kind: 'close'; readonly busy: boolean };
+  | { readonly kind: 'close'; readonly busy: boolean }
+  // Geöffnet wird der Abschluss, der beim Tippen dastand, auch wenn die Seite darunter neu lädt.
+  | {
+      readonly kind: 'reopen';
+      readonly busy: boolean;
+      readonly closingId: string;
+      readonly businessDate: string;
+    };
 
-interface Notice {
-  readonly tone: 'error' | 'info';
-  readonly title: string;
-  readonly detail?: string;
+// Die Ebenen, die eine Bestellung beenden.
+type EndLayer = Extract<Layer, CommandLayer>;
+
+function isEndLayer(layer: Layer | null): layer is EndLayer {
+  return layer?.kind === 'confirm' || layer?.kind === 'end';
 }
 
 interface Said {
@@ -121,13 +122,11 @@ interface Said {
 
 const OFFLINE_CLOSE = 'Abschließen geht erst wieder mit Verbindung.';
 const DEGRADED_CLOSE = 'Abschließen geht erst wieder, wenn der Server antwortet.';
+const OFFLINE_REOPEN = 'Öffnen geht erst wieder mit Verbindung.';
+const DEGRADED_REOPEN = 'Öffnen geht erst wieder, wenn der Server antwortet.';
 
 function targetOf(order: ClosingOpenOrder): OrderTarget {
   return { id: order.id, orderNumber: order.order_number, orderType: order.order_type };
-}
-
-function openWord(count: number): string {
-  return count === 1 ? 'Noch 1 Bestellung offen' : `Noch ${count} Bestellungen offen`;
 }
 
 // Warum der Tag nicht abgeschlossen werden kann; `null`: Es geht. Der Betreiber-Zugriff (ADR 0075) und eine fehlende
@@ -145,34 +144,6 @@ function closeWhyOf(
     : `Erst die ${openCount} offenen Bestellungen unten beenden.`;
 }
 
-function closeNoticeOf(result: CloseDayResult, dayLabel: string): Notice | null {
-  switch (result.status) {
-    case 'closed':
-      return result.changed
-        ? null
-        : { tone: 'info', title: `${dayLabel} war schon abgeschlossen.` };
-    case 'not_closable':
-      return {
-        tone: 'error',
-        title: `${openWord(result.openCount)}. Erst beenden, dann abschließen.`,
-      };
-    case 'forbidden':
-      return { tone: 'error', title: 'Das darfst du nicht. Nichts wurde geändert.' };
-    case 'rejected':
-      return {
-        tone: 'error',
-        title: 'Etwas ist schiefgelaufen. Nichts wurde geändert. Bitte erneut versuchen.',
-      };
-    case 'unclear':
-      return {
-        tone: 'error',
-        title: 'Unklar, ob der Tag abgeschlossen ist. Der Stand wird neu geladen.',
-      };
-    case 'session_expired':
-      return null;
-  }
-}
-
 export function OwnerClosing({
   closingApi,
   ordersApi,
@@ -185,7 +156,6 @@ export function OwnerClosing({
   onSessionExpired,
   onSheetChange,
 }: OwnerClosingProps) {
-  const ids = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const stateHeadingRef = useRef<HTMLHeadingElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -202,6 +172,8 @@ export function OwnerClosing({
   const triggerRef = useRef<HTMLElement | null>(null);
   const busyRef = useRef(false);
   const loadSeqRef = useRef(0);
+  // Der gezeigte Stand ist überholt, weil der Tag gerade geöffnet wurde: Lädt der neue nicht, bleibt der alte nicht stehen.
+  const outdatedRef = useRef(false);
   const mountedRef = useRef(true);
   const latest = useRef({ closingApi, ordersApi, day, now, connection, onSessionExpired });
   useLayoutEffect(() => {
@@ -216,6 +188,7 @@ export function OwnerClosing({
   const { backCount } = useOutageChanges(connection);
   const offline = isOffline(connection);
   const outageClose = connection === 'degraded' ? DEGRADED_CLOSE : OFFLINE_CLOSE;
+  const outageReopen = connection === 'degraded' ? DEGRADED_REOPEN : OFFLINE_REOPEN;
   // Im Betreiber-Zugriff (ADR 0075) sind Abschließen und Beenden gesperrt; der Grund steht an derselben Stelle wie der
   // für eine fehlende Verbindung.
   const writeLock = useWriteLock();
@@ -224,27 +197,31 @@ export function OwnerClosing({
   const say = useCallback((text: string) => pushSaid(setSaid, text), []);
   const { set: setStanding, note: standingNote } = useStandingNote(headingRef);
 
-  // Der neueste Abruf gewinnt; ein Fehler lässt den letzten Stand stehen.
-  const reload = useCallback(async () => {
+  // Der neueste Abruf gewinnt; ein Fehler lässt den letzten Stand stehen, solange er nicht überholt ist. Liefert den neuen
+  // Stand, `null`: nicht geladen.
+  const reload = useCallback(async (): Promise<BusinessDayClosingResponse | null> => {
     loadSeqRef.current += 1;
     const seq = loadSeqRef.current;
     const { closingApi: api, day: shown, now: clock } = latest.current;
     const result = await api.getClosing(shown);
-    if (!mountedRef.current || seq !== loadSeqRef.current) return;
+    if (!mountedRef.current || seq !== loadSeqRef.current) return null;
+    const outdated = outdatedRef.current;
     if (result.status === 'ok') {
+      outdatedRef.current = false;
       setLoad({ kind: 'ready', closing: result.closing, loadedAt: clock() });
     } else if (result.status === 'session_expired') {
       latest.current.onSessionExpired();
     } else if (result.status === 'not_found') {
       setLoad({ kind: 'not_found' });
     } else {
-      setLoad((current) => (current.kind === 'ready' ? current : { kind: 'failed' }));
+      setLoad((current) => (current.kind === 'ready' && !outdated ? current : { kind: 'failed' }));
     }
     // Scheitert das Laden nach einem Befehl, steht der Fokus trotzdem an einem bleibenden Ort.
     if (result.status !== 'ok' && focusAfterLoadRef.current !== null) {
       focusAfterLoadRef.current = null;
-      (stateHeadingRef.current ?? headingRef.current)?.focus();
+      ((outdated ? null : stateHeadingRef.current) ?? headingRef.current)?.focus();
     }
+    return result.status === 'ok' ? result.closing : null;
   }, []);
 
   useEffect(() => {
@@ -302,11 +279,7 @@ export function OwnerClosing({
       if (busyRef.current) return;
       if (commandBlockedReason(latest.current.connection) !== null) return;
       busyRef.current = true;
-      setLayer((current) =>
-        current !== null && current.kind !== 'choose' && current.kind !== 'close'
-          ? { ...current, busy: true }
-          : current,
-      );
+      setLayer((current) => (isEndLayer(current) ? { ...current, busy: true } : current));
       const result = await request.call(latest.current.ordersApi);
       busyRef.current = false;
       if (!mountedRef.current) return;
@@ -336,9 +309,7 @@ export function OwnerClosing({
         default: {
           const failure = commandFailureOf(result.status);
           setLayer((current) =>
-            current !== null && current.kind !== 'choose' && current.kind !== 'close'
-              ? { ...current, busy: false, failure }
-              : current,
+            isEndLayer(current) ? { ...current, busy: false, failure } : current,
           );
         }
       }
@@ -368,9 +339,33 @@ export function OwnerClosing({
     void reload();
   }, [endLayer, load, reload, say]);
 
+  // Erst der neu geladene Stand, dann die Meldung: Sie sagt nie etwas anderes als die Seite darunter.
+  const runReopen = useCallback(
+    async (asked: Extract<Layer, { readonly kind: 'reopen' }>, reason: ReopenReason) => {
+      if (busyRef.current || commandBlockedReason(latest.current.connection) !== null) return;
+      busyRef.current = true;
+      setLayer({ ...asked, busy: true });
+      const result = await latest.current.closingApi.reopenDay(asked.closingId, reason);
+      busyRef.current = false;
+      if (!mountedRef.current) return;
+      if (result.status === 'session_expired') {
+        latest.current.onSessionExpired();
+        return;
+      }
+      outdatedRef.current = result.status === 'reopened';
+      endLayer('state');
+      const loaded = await reload();
+      if (!mountedRef.current) return;
+      const label = formatBusinessDay(asked.businessDate);
+      setNotice(reopenNoticeOf(result, label, dayOpenIn(loaded, asked.businessDate)));
+    },
+    [endLayer, reload],
+  );
+
   const openCount =
     closing === null ? 0 : Math.max(closing.counts.open, closing.open_orders.length);
   const closeWhy = closeWhyOf(closing, openCount, writeLock ?? (offline ? outageClose : null));
+  const reopenWhy = writeLock ?? (offline ? outageReopen : null);
 
   // Der Grund eines gesperrten Knopfs: angesagt und sichtbar als Meldung, die Vorleser nicht noch einmal lesen.
   const sayBlocked = (why: string) => {
@@ -383,6 +378,19 @@ export function OwnerClosing({
     triggerRef.current = event.currentTarget;
     setNotice(null);
     setLayer({ kind: 'close', busy: false });
+  };
+
+  const onReopenTap = (event: MouseEvent<HTMLButtonElement>) => {
+    if (reopenWhy !== null) return sayBlocked(reopenWhy);
+    if (closing === null || closing.closed === null) return;
+    triggerRef.current = event.currentTarget;
+    setNotice(null);
+    setLayer({
+      kind: 'reopen',
+      busy: false,
+      closingId: closing.closed.closing_id,
+      businessDate: closing.business_date,
+    });
   };
 
   const onEndTap = (order: ClosingOpenOrder, event: MouseEvent<HTMLButtonElement>) => {
@@ -420,13 +428,6 @@ export function OwnerClosing({
   );
   const unlisted = incompleteOrders.filter((item) => !markedIds.has(item.id));
 
-  const stateId = `${ids}-state`;
-  const openId = `${ids}-open`;
-  const whyId = `${ids}-why`;
-  const endWhyId = `${ids}-end-why`;
-  const closeBy = useBlockedReasonId(closeWhy, whyId);
-  const endBy = useBlockedReasonId(blockedReason, endWhyId);
-
   return (
     <div className="owner-page owner-closing">
       <main className="page" ref={mainRef} inert={layer !== null}>
@@ -454,7 +455,7 @@ export function OwnerClosing({
             <div>
               <b>{connection === 'offline' ? 'Keine Verbindung' : 'Server gestört'}</b>
               <span>
-                {`Angezeigt ist der Stand von ${formatClock(load.kind === 'ready' ? load.loadedAt.toISOString() : '', timezone)}. ${outageClose}`}
+                {`Angezeigt ist der Stand von ${formatClock(load.kind === 'ready' ? load.loadedAt.toISOString() : '', timezone)}. ${closing.closed === null ? outageClose : outageReopen}`}
               </span>
             </div>
           </div>
@@ -477,18 +478,7 @@ export function OwnerClosing({
             ]}
           </IncompleteNotesRegion>
         )}
-        {notice === null ? null : (
-          <div
-            className={notice.tone === 'error' ? 'note note--error' : 'note note--info'}
-            role={notice.tone === 'error' ? 'alert' : 'status'}
-          >
-            <NoteIcon />
-            <div>
-              <b>{notice.title}</b>
-              {notice.detail === undefined ? null : <span>{notice.detail}</span>}
-            </div>
-          </div>
-        )}
+        <ClosingNotice notice={notice} />
         {load.kind === 'loading' ? (
           <p className="panel__hint" role="status">
             Einen Moment…
@@ -521,91 +511,35 @@ export function OwnerClosing({
           </section>
         ) : null}
         {closing === null ? null : closing.closed !== null ? (
-          <section className="state state--closed" aria-labelledby={stateId}>
-            <svg className="done__wave" viewBox="52 77 104 30" aria-hidden="true" focusable="false">
-              <path
-                d="M60 92 Q82 70 104 92 T148 92"
-                fill="none"
-                strokeWidth="6"
-                strokeLinecap="round"
-              />
-              <circle cx="60" cy="92" r="6" />
-              <circle cx="104" cy="92" r="6" />
-              <circle cx="148" cy="92" r="6" />
-            </svg>
-            <h2 id={stateId} ref={stateHeadingRef} tabIndex={-1}>
-              {`${dayLabel} ist abgeschlossen`}
-            </h2>
-            <p>
-              {`Um ${formatClock(closing.closed.closed_at, timezone)}${closing.closed.closed_by_name === null ? '' : ` von ${closing.closed.closed_by_name}`}. Die Zahlen stehen fest, kein Storno mehr.`}
-            </p>
-          </section>
+          <ClosedDayState
+            closed={closing.closed}
+            isToday={closing.is_today}
+            dayLabel={dayLabel}
+            timezone={timezone}
+            why={reopenWhy}
+            headingRef={stateHeadingRef}
+            onReopenTap={onReopenTap}
+          />
         ) : (
-          <section
-            className={openCount > 0 ? 'state' : 'state state--ready'}
-            aria-labelledby={stateId}
-          >
-            <h2 id={stateId} ref={stateHeadingRef} tabIndex={-1}>
-              {openCount > 0 ? <AlertIcon /> : <TickIcon />}
-              {openCount > 0 ? openWord(openCount) : 'Alles beendet'}
-            </h2>
-            <BlockedLine why={closeWhy} id={whyId} />
-            <button
-              ref={closeButtonRef}
-              type="button"
-              className="btn btn--primary btn--big"
-              aria-disabled={closeWhy === null ? undefined : true}
-              aria-describedby={closeBy}
-              aria-haspopup="dialog"
-              onClick={onCloseTap}
-            >
-              <TickIcon />
-              {`${dayLabel} abschließen`}
-            </button>
-          </section>
+          <OpenDayState
+            openCount={openCount}
+            dayLabel={dayLabel}
+            why={closeWhy}
+            headingRef={stateHeadingRef}
+            closeButtonRef={closeButtonRef}
+            onCloseTap={onCloseTap}
+          />
         )}
         {/* Auch an einem abgeschlossenen Tag: Eine danach angelegte Bestellung steht hier und wird hier beendet. */}
         {closing !== null && closing.open_orders.length > 0 ? (
-          <section className="panel" aria-labelledby={openId}>
-            <h2 id={openId}>Noch offen</h2>
-            {closing.open_orders_truncated ? (
-              <p className="panel__hint">
-                Es sind mehr offen, als hier stehen. Erst diese beenden.
-              </p>
-            ) : null}
-            <BlockedLine why={blockedReason} id={endWhyId} />
-            <ul className="open">
-              {closing.open_orders.map((order) => (
-                <li key={order.id}>
-                  <span className="open__no">{order.order_number}</span>
-                  <span className="open__who">
-                    <b>{order.contact_name ?? 'Gast ohne Namen'}</b>
-                    <span>
-                      {`${ORDER_TYPE_LABEL[order.order_type]} · ${formatClock(order.received_at, timezone)}`}
-                      {markedIds.has(order.id) ? (
-                        <>
-                          {' · '}
-                          <span className="open__mark">unvollständig gespeichert</span>
-                        </>
-                      ) : null}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn--primary"
-                    data-end-order=""
-                    aria-haspopup="dialog"
-                    aria-disabled={blockedReason === null ? undefined : true}
-                    aria-describedby={endBy}
-                    onClick={(event) => onEndTap(order, event)}
-                  >
-                    Beenden
-                    <span className="visually-hidden">{`: Bestellung ${order.order_number}`}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <ClosingOpenOrders
+            orders={closing.open_orders}
+            truncated={closing.open_orders_truncated}
+            markedIds={markedIds}
+            timezone={timezone}
+            why={blockedReason}
+            onEndTap={onEndTap}
+          />
         ) : null}
         {closing === null ? null : <ClosingFigures closing={closing} />}
         {(closing !== null && !closing.is_today) || load.kind === 'not_found' ? (
@@ -664,6 +598,12 @@ export function OwnerClosing({
       {layer?.kind === 'close' ? (
         <CloseDaySheet
           dayLabel={dayLabel}
+          isToday={closing?.is_today === true}
+          openUntil={
+            load.kind === 'ready'
+              ? stillOpenUntil(load.closing.open_until, load.loadedAt, now(), timezone)
+              : null
+          }
           busy={layer.busy}
           blockedReason={offline ? outageClose : null}
           onConfirm={() => {
@@ -674,6 +614,18 @@ export function OwnerClosing({
             }
             void runClose();
           }}
+          onBack={() => {
+            if (!layer.busy) closeLayer();
+          }}
+        />
+      ) : null}
+      {layer?.kind === 'reopen' ? (
+        <ReopenDaySheet
+          dayLabel={formatBusinessDay(layer.businessDate)}
+          busy={layer.busy}
+          blockedReason={reopenWhy}
+          onBlocked={sayBlocked}
+          onConfirm={(reason) => void runReopen(layer, reason)}
           onBack={() => {
             if (!layer.busy) closeLayer();
           }}

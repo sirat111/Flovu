@@ -16,11 +16,13 @@ export const HISTORY_ACTOR_LABEL: Readonly<Record<HistoryActorKind, string>> = {
   device: 'Gerät',
   system: 'System',
   operator: 'Betreiber',
+  website: 'Website',
 };
 
 const CREATED_VIA: Readonly<Record<Channel, string>> = {
   voice: 'Angelegt über die KI',
   manual: 'Angelegt von Hand',
+  website: 'Angelegt über die Website',
 };
 
 function withRemovals(text: string, removed: readonly string[] | undefined): string {

@@ -8,7 +8,12 @@ import {
   type CreateMenuItemResult,
 } from '@fluvo/core';
 import { importStreets } from '@fluvo/db/maintenance';
-import type { MenuItemSuggestion, StreetRow } from '@fluvo/schemas';
+import {
+  BusinessDayClosingResponseSchema,
+  OwnerLogResponseSchema,
+  type MenuItemSuggestion,
+  type StreetRow,
+} from '@fluvo/schemas';
 
 // Treffer der reinen Artikelsuche (ohne Verfuegbarkeit, die liefert erst die Karte).
 type ItemMatch = Omit<MenuItemSuggestion, 'available'>;
@@ -1488,6 +1493,60 @@ export async function runDemo(): Promise<void> {
     check(
       afterClose.body.includes('day_closed'),
       'Grund „day_closed": der abgeschlossene Tag nimmt keine Bestellung mehr an',
+    );
+
+    // Aus Versehen abgeschlossen (ADR 0082): Der Inhaber oeffnet genau diesen Abschluss wieder, mit Grund.
+    print('\n   Aus Versehen abgeschlossen? Der Inhaber öffnet den Tag wieder.');
+    const readClosing = async () =>
+      BusinessDayClosingResponseSchema.parse(
+        (
+          await expectStatus('GET /api/business-days/closing', 200, () =>
+            app.inject({
+              method: 'GET',
+              url: '/api/business-days/closing',
+              headers: { cookie: ownerPhoneCookie },
+            }),
+          )
+        ).json(),
+      );
+    const closingId = (await readClosing()).closed?.closing_id;
+    if (closingId === undefined) throw new Error('Tag gilt nicht als abgeschlossen');
+    const reopenBody = { closing_id: closingId, reason: 'closed_by_mistake' };
+    await expectStatus('POST /api/business-days/reopen (Inhaber, mit Grund)', 200, () =>
+      post('/api/business-days/reopen', ownerPhoneCookie, reopenBody),
+    );
+    const lateOrder = await expectStatus('Dieselbe Bestellung geht jetzt durch', 201, () =>
+      post('/api/orders', ownerPhoneCookie, pickupBody(a)),
+    );
+    const lateOrderId = requireField(lateOrder.json(), 'order_id');
+    await expectStatus('POST /api/orders/:id/advance (übergeben)', 200, () =>
+      post(`/api/orders/${lateOrderId}/advance`, ownerPhoneCookie, { to: 'handed_over' }),
+    );
+    await expectStatus('POST /api/business-days/close, zweiter Abschluss am Abend', 200, () =>
+      post('/api/business-days/close', ownerPhoneCookie, { business_date: businessDate }),
+    );
+    await expectStatus('Das erste Öffnen noch einmal geschickt', 200, () =>
+      post('/api/business-days/reopen', ownerPhoneCookie, reopenBody),
+    );
+    check(
+      (await readClosing()).closed !== null,
+      'Die späte Wiederholung ändert nichts: Der neue Abschluss gilt weiter',
+    );
+    const dayLog = OwnerLogResponseSchema.parse(
+      (
+        await expectStatus('GET /api/owner-log?area=business_day', 200, () =>
+          app.inject({
+            method: 'GET',
+            url: '/api/owner-log?area=business_day',
+            headers: { cookie: ownerPhoneCookie },
+          }),
+        )
+      ).json(),
+    );
+    const daySteps = dayLog.entries.map((entry) => entry.change.type).reverse();
+    check(
+      daySteps.join(', ') === 'business_day.closed, business_day.reopened, business_day.closed',
+      'Im Protokoll stehen alle drei Schritte: abgeschlossen, wieder geöffnet, abgeschlossen',
     );
 
     // ------------------------------------------------------------------ 15) Tablet widerrufen

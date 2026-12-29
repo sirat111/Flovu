@@ -131,8 +131,9 @@ const BLOCKED: readonly Key[] = [
   'POST /api/customers/search',
   // routes/callback-tickets.ts: Rückruf-Zettel erledigen
   'POST /api/callback-tickets/:id/resolve',
-  // routes/business-days.ts: Tagesabschluss
+  // routes/business-days.ts: Tagesabschluss und Wieder-Oeffnen (ADR 0082 Punkt 4)
   'POST /api/business-days/close',
+  'POST /api/business-days/reopen',
   // routes/staff-admin.ts: Personen, PINs, Geräte
   'POST /api/users',
   'POST /api/users/:id/pin',

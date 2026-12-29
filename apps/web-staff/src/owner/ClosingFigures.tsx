@@ -11,6 +11,7 @@ const ACTOR_LABEL: Readonly<Record<Exclude<ClosingActor['kind'], 'staff'>, strin
   device: 'Gerät',
   system: 'System',
   operator: 'Betreiber',
+  website: 'Website',
   unknown: 'Unbekannt',
 };
 

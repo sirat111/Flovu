@@ -337,6 +337,7 @@ const EXPECTED: readonly string[] = [
   'POST /api/auth/logout | frei | - | std | -',
   'POST /api/auth/people | frei | signInIpThrottle > throttle | std | -',
   'POST /api/business-days/close | 401 | Sitzung | std | -',
+  'POST /api/business-days/reopen | 401 | Sitzung | std | -',
   'POST /api/callback-tickets/:id/resolve | 401 | Sitzung | std | -',
   'POST /api/client-errors | 401 | Sitzung > clientErrorThrottle | 4096 | -',
   'POST /api/closures | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | opening_hours',

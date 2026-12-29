@@ -107,6 +107,14 @@ const ORDER_TYPE_LABEL: Record<OrderType, string> = {
 const CHANNEL_LABEL: Record<OrderDetail['channel'], string> = {
   voice: 'KI-Telefon',
   manual: 'von Hand',
+  website: 'Website',
+};
+
+// Wer dem Gast die unbestaetigte Zeit genannt hat; von Hand wird sie bestaetigt oder gar nicht genannt.
+const QUOTED_BY: Record<OrderDetail['channel'], string> = {
+  voice: ' (KI)',
+  manual: '',
+  website: ' (Website)',
 };
 
 const WEEKDAY = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'] as const;
@@ -201,10 +209,10 @@ function header(
     for (const detail of banner.details) lines.push(normal(center(detail, WIDTH.normal)));
   }
   if (order.is_preorder) lines.push(bar('VORBESTELLUNG'));
-  // Ohne bestaetigte Zeit steht die von der Telefon-KI vorgelesene da, als solche erkennbar (ADR 0070): Die Kueche sieht,
-  // was dem Gast gesagt wurde. Eine bestaetigte Zeit gilt immer vor ihr.
+  // Ohne bestaetigte Zeit steht die dem Gast genannte da (ADR 0070, ADR 0081 Punkt 8), mit ihrer Herkunft: Die Kueche
+  // sieht, was er gehoert oder gelesen hat. Eine bestaetigte Zeit gilt immer vor ihr.
   if (order.due_at === null && order.quoted_minutes !== null) {
-    lines.push(big(`ca. ${order.quoted_minutes} Min (KI)`));
+    lines.push(big(`ca. ${order.quoted_minutes} Min${QUOTED_BY[order.channel]}`));
   } else if (order.due_at === null) {
     lines.push(big('Ohne Zeitangabe'));
   } else {

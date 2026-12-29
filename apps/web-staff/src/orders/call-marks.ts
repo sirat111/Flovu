@@ -5,9 +5,13 @@ import type { Channel, OpenOrderListItem } from '@fluvo/schemas';
 
 export const WITHOUT_PHONE_MARK = 'ohne Rufnummer';
 
-// Nur bei Bestellungen der KI: Wer von Hand annimmt, hat selbst entschieden, keine Nummer einzutragen. `Record` über die
-// Kanal-Union, damit ein neuer Kanal hier entschieden werden muss.
-const TAKEN_WITHOUT_STAFF: Readonly<Record<Channel, boolean>> = { voice: true, manual: false };
+// Nur bei Bestellungen, die ohne Personal hereinkamen: Wer von Hand annimmt, hat selbst entschieden, keine Nummer
+// einzutragen. `Record` über die Kanal-Union, damit ein neuer Kanal hier entschieden werden muss.
+const TAKEN_WITHOUT_STAFF: Readonly<Record<Channel, boolean>> = {
+  voice: true,
+  manual: false,
+  website: true,
+};
 
 // `withoutPhone`: eine Lieferung, bei der die Rufnummer fehlt.
 export function isUnreachable(channel: Channel, withoutPhone: boolean): boolean {

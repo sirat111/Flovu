@@ -9,10 +9,11 @@ import { createTenantNotes } from '../maintenance-notes.js';
 import { hostNameOf } from '../proxy.js';
 import { createIpThrottle, ipThrottlePreHandler, type IpThrottleConfig } from '../throttle.js';
 
-// Oeffentlicher Leseweg der Karte fuer die Website (ADR 0078 Punkte 2, 5 und 6): ohne Anmeldung, nur GET. Die Website
-// gibt die vom Gast aufgerufene Adresse ausdruecklich als Parameter mit; nur aus ihm folgt das Restaurant, nie aus
-// Sitzung, `Host`, `X-Forwarded-Host` oder einem weiteren Parameter. Erst wird der Name ohne Port nachgeschlagen (eigene
-// Transaktion ohne Tenant), danach wird nur unter `withTenant` gelesen.
+// Oeffentlicher Leseweg der Karte samt Liefergebieten und Oeffnungszustand fuer die Website (ADR 0078 Punkte 2, 5 und
+// 6, ADR 0081 Punkt 4): ohne Anmeldung, nur GET. Die Website gibt die vom Gast aufgerufene Adresse ausdruecklich als
+// Parameter mit; nur aus ihm folgt das Restaurant, nie aus Sitzung, `Host`, `X-Forwarded-Host` oder einem weiteren
+// Parameter. Erst wird der Name ohne Port nachgeschlagen (eigene Transaktion ohne Tenant), danach wird nur unter
+// `withTenant` gelesen.
 //
 // Fehlender, ungueltiger und unbekannter Name bekommen dieselbe Antwort wie ein unbekannter Weg der App: kein Echo,
 // keine Auskunft, ob es das Restaurant gibt. Der Name steht in keiner Logzeile; geloggt werden Kennungen. Scheitert
@@ -66,7 +67,10 @@ export const publicMenuRoutes: FastifyPluginAsync<PublicMenuRoutesOptions> = asy
       readonly issues: readonly FieldIssue[];
     }[] = [];
     const menu = await withTenant(tenantId, (tx) =>
-      readPublicMenu(tx, { onInvalid: (entry, issues) => skipped.push({ entry, issues }) }),
+      readPublicMenu(tx, {
+        now: opts.deps.now(),
+        onInvalid: (entry, issues) => skipped.push({ entry, issues }),
+      }),
     );
     for (const { entry, issues } of skipped) {
       const decision = noteFor(tenantId, incompleteMenuItemKey(entry));

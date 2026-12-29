@@ -4,6 +4,7 @@ import {
   closeQuietly,
   connectMigrator,
   runAsTenant,
+  seedOpeningHours,
   seedTenant,
   seedUser,
   type DbClient,
@@ -88,14 +89,20 @@ describe('readBusinessDayClosing', () => {
     return id;
   }
 
-  async function seedClosing(tenantId: string, businessDate: string, closedBy: string) {
+  async function seedClosing(
+    tenantId: string,
+    businessDate: string,
+    closedBy: string,
+  ): Promise<string> {
+    const closingId = randomUUID();
     await runAsTenant(migrator, tenantId, async () => {
       await migrator.query(
         `insert into business_day_closings (id, tenant_id, business_date, closed_by, closed_at)
          values ($1, $2, $3::date, $4, '2026-10-05T21:41:00.000Z'::timestamptz)`,
-        [randomUUID(), tenantId, businessDate, closedBy],
+        [closingId, tenantId, businessDate, closedBy],
       );
     });
+    return closingId;
   }
 
   async function read(tenantId: string, date: string | null) {
@@ -269,11 +276,13 @@ describe('readBusinessDayClosing', () => {
       businessDate: '2026-10-05',
       endedAt: '2026-10-05T18:00:00.000Z',
     });
-    await seedClosing(tenant.id, '2026-10-05', owner);
+    const closingId = await seedClosing(tenant.id, '2026-10-05', owner);
 
     const closing = await read(tenant.id, '2026-10-05');
 
+    // Mit der Kennung des Abschlusses: Nur sie oeffnet ihn wieder (ADR 0082 Punkt 5).
     expect(closing.closed).toEqual({
+      closing_id: closingId,
       closed_at: '2026-10-05T21:41:00.000Z',
       closed_by_name: 'Inhaber Test (erfunden)',
     });
@@ -381,6 +390,44 @@ describe('readBusinessDayClosing', () => {
     expect(ofB.counts).toEqual({ orders: 2, open: 1, cancelled: 1, ended_unpaid: 0 });
     expect(ofB.by_person).toHaveLength(1);
     expect(ofB.unclosed_earlier).toEqual({ count: 1, oldest: '2026-10-04' });
+  });
+
+  // Fuer den Hinweis vor dem Abschliessen: Wer mitten in den Oeffnungszeiten abschliesst, tut es oft aus Versehen.
+  it('says until when the running day is open, from the window that carries now', async () => {
+    const tenant = await seedTenant(migrator);
+    await seedOpeningHours(migrator, tenant.id, {
+      weekday: 2,
+      openTime: '11:00',
+      closeTime: '22:00',
+    });
+
+    expect((await read(tenant.id, null)).open_until).toBe('22:00');
+    // Ein vergangener Tag ist nie „noch offen", auch wenn das Restaurant gerade geoeffnet hat.
+    expect((await read(tenant.id, '2026-10-05')).open_until).toBeNull();
+  });
+
+  it('names no time outside the opening hours', async () => {
+    const tenant = await seedTenant(migrator);
+    await seedOpeningHours(migrator, tenant.id, {
+      weekday: 2,
+      openTime: '17:00',
+      closeTime: '22:00',
+    });
+
+    expect((await read(tenant.id, null)).open_until).toBeNull();
+  });
+
+  it('two tenants: the opening hours of one say nothing about the other', async () => {
+    const a = await seedTenant(migrator, { name: 'Test-Pizzeria Gleich (erfunden)' });
+    const b = await seedTenant(migrator, { name: 'Test-Pizzeria Gleich (erfunden)' });
+    await seedOpeningHours(migrator, b.id, {
+      weekday: 2,
+      openTime: '11:00',
+      closeTime: '23:00',
+    });
+
+    expect((await read(a.id, null)).open_until).toBeNull();
+    expect((await read(b.id, null)).open_until).toBe('23:00');
   });
 
   it('two tenants: per-person counts stay apart, also for people with the same name', async () => {

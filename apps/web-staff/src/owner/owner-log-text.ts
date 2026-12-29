@@ -13,6 +13,11 @@ import { formatBusinessDay, formatCents, ORDER_TYPE_LABEL } from '../orders/form
 import { REASON_LABEL } from '../orders/reason-labels';
 import { ENDED_WITHOUT_HANDOVER_LABEL, STATUS_LABEL } from '../orders/status-labels';
 import { HISTORY_ACTOR_LABEL } from '../today/history-labels';
+import {
+  businessDayLogText,
+  isBusinessDayChange,
+  type BusinessDayChange,
+} from './business-day-log-text';
 import { DEVICE_KIND_LABEL } from './device-text';
 import { ALLERGENS, TAX_RATES } from './legal-text';
 import { listText } from './menu-text';
@@ -361,7 +366,9 @@ function operatorAccessText(change: OperatorAccessChange): string {
 }
 
 // Alles, was an Bestellungen, Karte, Zeiten, Zonen, Personen und Geräten geändert wurde.
-function changeLogText(change: Exclude<OwnerLogChange, OperatorAccessChange>): string {
+function changeLogText(
+  change: Exclude<OwnerLogChange, OperatorAccessChange | BusinessDayChange>,
+): string {
   if ('order' in change) return orderLogText(change);
   if (isOfferChange(change)) return offerLogText(change);
   if (isSettingChange(change)) return settingLogText(change);
@@ -595,9 +602,12 @@ function changeLogText(change: Exclude<OwnerLogChange, OperatorAccessChange>): s
   }
 }
 
-// Die Zeile einer Änderung oder, wenn der Betreiber im Betrieb war, von Beginn und Ende seines Zugriffs.
+// Die Zeile einer Änderung, eines Tagesabschlusses oder, wenn der Betreiber im Betrieb war, von Beginn und Ende seines
+// Zugriffs.
 export function ownerLogText(change: OwnerLogChange): string {
-  return isOperatorAccessChange(change) ? operatorAccessText(change) : changeLogText(change);
+  if (isOperatorAccessChange(change)) return operatorAccessText(change);
+  if (isBusinessDayChange(change)) return businessDayLogText(change);
+  return changeLogText(change);
 }
 
 // Die Bestellung, die eine Zeile öffnet; `null` für eine Zeile ohne Bestellung. Eine unvollständig gespeicherte
@@ -623,6 +633,8 @@ export function ownerLogWho(actor: OwnerLogActor): string {
       return 'flovu';
     case 'voice':
       return 'KI';
+    case 'website':
+      return 'Website';
     case 'operator':
       return 'Betreiber';
   }

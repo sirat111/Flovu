@@ -17,13 +17,23 @@ import {
 } from '@fluvo/db/testing';
 import { PublicMenuSchema, type PublicMenu } from '@fluvo/schemas/site';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 
 // Die oeffentliche Karte fuer die Website gegen echtes PostgreSQL, gelesen als `fluvo_app` unter `withTenant`
 // (ADR 0078 Punkt 5 und 6): dieselben Gerichte, Groessen und Preise wie die Karte der Annahme, dazu Beschreibung
 // und Allergene. Archiviertes fehlt, „momentan aus" bleibt erkennbar (FA-12). Fehlpflege nimmt nur den einen
-// Artikel weg. Keine internen Felder, keine fremde Karte. Erfundene, erkennbar unechte Testdaten.
+// Artikel weg. Die Karte traegt die Kennungen, die eine Bestellung braucht (ADR 0081 Punkt 4), sonst keine internen
+// Felder und nichts von einer fremden Karte. Liefergebiete und Oeffnungszustand pruefen eigene Dateien; die
+// Restaurants hier haben keine Zonen und keine Oeffnungszeiten. Erfundene, erkennbar unechte Testdaten.
 
 const ARCHIVED = '2026-10-01T00:00:00.000Z';
+const NOW = TUESDAY_NOON_BERLIN;
+// Ohne Zonen und ohne Oeffnungszeiten: kein Liefergebiet, geschlossen ohne bekannte naechste Oeffnung.
+const NOTHING_AROUND = {
+  delivery_areas: [],
+  opening: { open: false, reopens_at: null },
+  timezone: 'Europe/Berlin',
+} as const;
 
 type Seeded = {
   readonly tenantId: string;
@@ -205,7 +215,7 @@ async function seedPizzeria(migrator: DbClient): Promise<Seeded> {
 }
 
 function publicMenuOf(tenantId: string): Promise<PublicMenu> {
-  return withTenant(tenantId, (tx) => readPublicMenu(tx));
+  return withTenant(tenantId, (tx) => readPublicMenu(tx, { now: NOW }));
 }
 
 function itemsOf(menu: PublicMenu) {
@@ -232,6 +242,7 @@ describe('readPublicMenu (real PostgreSQL)', () => {
           name: 'Pizza (erfunden)',
           items: [
             {
+              id: a.salami.id,
               name: 'Pizza Salami (erfunden)',
               item_number: '7',
               description: 'Mit Salami vom Testhof (erfunden)',
@@ -242,6 +253,7 @@ describe('readPublicMenu (real PostgreSQL)', () => {
               choice_groups: [],
             },
             {
+              id: a.margherita.id,
               name: 'Pizza Margherita (erfunden)',
               item_number: '23',
               description: null,
@@ -253,10 +265,12 @@ describe('readPublicMenu (real PostgreSQL)', () => {
               ],
               options: [
                 {
+                  id: a.margherita.onion,
                   name: 'Zwiebeln (erfunden)',
                   surcharges: [{ variant_id: a.margherita.small, surcharge_cents: 80 }],
                 },
                 {
+                  id: a.margherita.cheese,
                   name: 'Extra Käse (erfunden)',
                   surcharges: [
                     { variant_id: a.margherita.small, surcharge_cents: 100 },
@@ -267,6 +281,7 @@ describe('readPublicMenu (real PostgreSQL)', () => {
               choice_groups: [],
             },
             {
+              id: a.tonno.id,
               name: 'Pizza Tonno (erfunden)',
               item_number: null,
               description: 'Mit Thunfisch aus dem Testmeer (erfunden)',
@@ -282,6 +297,7 @@ describe('readPublicMenu (real PostgreSQL)', () => {
           name: 'Getränke (erfunden)',
           items: [
             {
+              id: a.cola.id,
               name: 'Cola (erfunden)',
               item_number: '90',
               description: null,
@@ -294,6 +310,7 @@ describe('readPublicMenu (real PostgreSQL)', () => {
           ],
         },
       ],
+      ...NOTHING_AROUND,
     });
   });
 
@@ -338,8 +355,11 @@ describe('readPublicMenu (real PostgreSQL)', () => {
     ]);
   });
 
-  it('exposes no tenant id, no tax rate and no internal state or ids beyond the sizes', async () => {
-    const text = JSON.stringify(await publicMenuOf(a.tenantId));
+  // ADR 0081 Punkt 4: nach aussen nur die Kennungen, die eine Bestellung braucht (Gericht, Groesse, Extra, Wahl);
+  // die Kategorie, Archiviertes und Fehlgepflegtes bleiben drinnen.
+  it('exposes no tenant id, no tax rate and no internal state or ids beyond what an order needs', async () => {
+    const menu = await publicMenuOf(a.tenantId);
+    const text = JSON.stringify(menu);
     for (const key of [
       'tenant_id',
       'tax_rate',
@@ -350,6 +370,7 @@ describe('readPublicMenu (real PostgreSQL)', () => {
       'item_id',
       'option_id',
       'size_id',
+      'zone_id',
       'ingredients',
       'reduced',
     ]) {
@@ -360,18 +381,26 @@ describe('readPublicMenu (real PostgreSQL)', () => {
       a.categories.pizza,
       a.categories.drinks,
       a.categories.empty,
-      a.salami.id,
-      a.margherita.id,
-      a.margherita.onion,
-      a.margherita.cheese,
       a.margherita.olives,
-      a.tonno.id,
-      a.cola.id,
+      a.margherita.party,
+      a.margherita.family,
       a.archivedItem,
       a.noSize,
     ]) {
       expect(text).not.toContain(internalId);
     }
+    for (const category of menu.categories)
+      expect(Object.keys(category).sort()).toEqual(['items', 'name']);
+    expect(itemsOf(menu).map((i) => i.id)).toEqual([
+      a.salami.id,
+      a.margherita.id,
+      a.tonno.id,
+      a.cola.id,
+    ]);
+    expect(itemsOf(menu).flatMap((i) => i.options.map((o) => o.id))).toEqual([
+      a.margherita.onion,
+      a.margherita.cheese,
+    ]);
   });
 
   it('passes the public schema unchanged', async () => {
@@ -381,23 +410,26 @@ describe('readPublicMenu (real PostgreSQL)', () => {
     expect(parsed.data).toEqual(menu);
   });
 
-  it('offers the same dishes, sizes and prices as the menu of the order desk', async () => {
+  it('offers the same dishes, sizes, prices and ids as the menu of the order desk', async () => {
     const ordering = await withTenant(a.tenantId, (tx) => readOrderingMenu(tx));
     const published = await publicMenuOf(a.tenantId);
     const shape = (
       categories: readonly {
         name: string;
         items: readonly {
+          id: string;
           name: string;
           available: boolean;
           variants: readonly { id: string; name: string; price_cents: number }[];
           options: readonly {
+            id: string;
             name: string;
             surcharges: readonly { variant_id: string; surcharge_cents: number }[];
           }[];
           choice_groups: readonly {
+            id: string;
             name: string;
-            choices: readonly { name: string; surcharge_cents: number }[];
+            choices: readonly { id: string; name: string; surcharge_cents: number }[];
           }[];
         }[];
       }[],
@@ -405,13 +437,16 @@ describe('readPublicMenu (real PostgreSQL)', () => {
       categories.map((c) => ({
         name: c.name,
         items: c.items.map((i) => ({
+          id: i.id,
           name: i.name,
           available: i.available,
           variants: i.variants,
-          options: i.options.map((o) => ({ name: o.name, surcharges: o.surcharges })),
+          options: i.options.map((o) => ({ id: o.id, name: o.name, surcharges: o.surcharges })),
           choice_groups: i.choice_groups.map((g) => ({
+            id: g.id,
             name: g.name,
             choices: g.choices.map((ch) => ({
+              id: ch.id,
               name: ch.name,
               surcharge_cents: ch.surcharge_cents,
             })),
@@ -469,6 +504,7 @@ describe('readPublicMenu (real PostgreSQL)', () => {
           name: 'Pizza (erfunden)',
           items: [
             {
+              id: good,
               name: 'Pizza Gut (erfunden)',
               item_number: null,
               description: null,
@@ -481,6 +517,7 @@ describe('readPublicMenu (real PostgreSQL)', () => {
           ],
         },
       ],
+      ...NOTHING_AROUND,
     });
     expect(JSON.stringify(menu)).not.toContain('424242');
     expect(JSON.stringify(menu)).not.toContain('glitter');
@@ -510,6 +547,7 @@ describe('readPublicMenu (real PostgreSQL)', () => {
           name: 'Pasta (erfunden)',
           items: [
             {
+              id: penne,
               name: 'Penne Testgarten (erfunden)',
               item_number: null,
               description: 'Nur bei der Trattoria (erfunden)',
@@ -522,12 +560,14 @@ describe('readPublicMenu (real PostgreSQL)', () => {
           ],
         },
       ],
+      ...NOTHING_AROUND,
     });
     const textA = JSON.stringify(ofA);
     for (const ofOther of [
       'Pasta (erfunden)',
       'Penne Testgarten (erfunden)',
       'Nur bei der Trattoria (erfunden)',
+      penne,
       penneStandard,
     ]) {
       expect(textA).not.toContain(ofOther);
@@ -537,6 +577,9 @@ describe('readPublicMenu (real PostgreSQL)', () => {
       'Pizza (erfunden)',
       'Pizza Salami (erfunden)',
       'Mit Salami vom Testhof (erfunden)',
+      a.salami.id,
+      a.margherita.id,
+      a.margherita.cheese,
       a.salami.standard,
       a.margherita.small,
       a.margherita.large,
@@ -548,7 +591,7 @@ describe('readPublicMenu (real PostgreSQL)', () => {
 
   it('gives a restaurant without a menu an empty menu', async () => {
     const tenant = await seedTenant(migrator, { name: 'Test-Imbiss ohne Karte (erfunden)' });
-    expect(await publicMenuOf(tenant.id)).toEqual({ categories: [] });
+    expect(await publicMenuOf(tenant.id)).toEqual({ categories: [], ...NOTHING_AROUND });
   });
 
   it('treats a description of nothing but whitespace as none and keeps any other text as stored', async () => {
@@ -616,14 +659,16 @@ describe('readPublicMenu (real PostgreSQL)', () => {
 
     const reported: unknown[] = [];
     const menu = await withTenant(t, (tx) =>
-      readPublicMenu(tx, { onInvalid: (entry) => reported.push(entry) }),
+      readPublicMenu(tx, { now: NOW, onInvalid: (entry) => reported.push(entry) }),
     );
     expect(itemsOf(menu)[0]?.options).toEqual([
       {
+        id: onion,
         name: 'Zwiebeln (erfunden)',
         surcharges: [{ variant_id: small, surcharge_cents: 80 }],
       },
       {
+        id: cheese,
         name: 'Extra Käse (erfunden)',
         surcharges: [
           { variant_id: small, surcharge_cents: 100 },
@@ -632,6 +677,7 @@ describe('readPublicMenu (real PostgreSQL)', () => {
       },
     ]);
     expect(JSON.stringify(menu)).not.toContain('Oliven');
+    expect(JSON.stringify(menu)).not.toContain(olives);
     expect(reported).toEqual(
       expect.arrayContaining([{ item_id: item, option_id: olives, problem: 'surcharge_missing' }]),
     );
@@ -663,7 +709,10 @@ describe('readPublicMenu (real PostgreSQL)', () => {
 
     const reported: { entry: unknown; issues: unknown }[] = [];
     const menu = await withTenant(t, (tx) =>
-      readPublicMenu(tx, { onInvalid: (entry, issues) => reported.push({ entry, issues }) }),
+      readPublicMenu(tx, {
+        now: NOW,
+        onInvalid: (entry, issues) => reported.push({ entry, issues }),
+      }),
     );
 
     expect(itemsOf(menu).map((i) => i.name)).toEqual(['Pizza Gut (erfunden)']);
@@ -772,9 +821,17 @@ describe('readPublicMenu (real PostgreSQL)', () => {
       return {
         tenantId: t,
         calzone,
+        plain,
         noChoice,
-        ids: [calzone, plain, noChoice, filling, dough, oldGroup, emptyGroup],
-        choiceIds: [spinach, thick, thin, wholegrain, oldSauce, gone],
+        filling,
+        dough,
+        spinach,
+        thick,
+        thin,
+        // Was eine Bestellung waehlen kann: Gerichte, Gruppen und Wahlen auf der Karte.
+        shown: [calzone, plain, filling, dough, spinach, thick, thin],
+        // Entfernt oder nicht bestellbar: nie nach aussen.
+        hidden: [noChoice, oldGroup, emptyGroup, wholegrain, oldSauce, gone],
       };
     }
 
@@ -782,7 +839,10 @@ describe('readPublicMenu (real PostgreSQL)', () => {
       const shop = await seedCalzoneShop('A');
       const reported: { entry: unknown; issues: unknown }[] = [];
       const menu = await withTenant(shop.tenantId, (tx) =>
-        readPublicMenu(tx, { onInvalid: (entry, issues) => reported.push({ entry, issues }) }),
+        readPublicMenu(tx, {
+          now: NOW,
+          onInvalid: (entry, issues) => reported.push({ entry, issues }),
+        }),
       );
 
       expect(itemsOf(menu).map((i) => [i.name, i.choice_groups])).toEqual([
@@ -790,13 +850,18 @@ describe('readPublicMenu (real PostgreSQL)', () => {
           'Calzone A (erfunden)',
           [
             {
+              id: shop.dough,
               name: 'Teig A (erfunden)',
               choices: [
-                { name: 'dünn A', surcharge_cents: 0 },
-                { name: 'dick A', surcharge_cents: 50 },
+                { id: shop.thin, name: 'dünn A', surcharge_cents: 0 },
+                { id: shop.thick, name: 'dick A', surcharge_cents: 50 },
               ],
             },
-            { name: 'Füllung A (erfunden)', choices: [{ name: 'Spinat A', surcharge_cents: 0 }] },
+            {
+              id: shop.filling,
+              name: 'Füllung A (erfunden)',
+              choices: [{ id: shop.spinach, name: 'Spinat A', surcharge_cents: 0 }],
+            },
           ],
         ],
         ['Pizza ohne Wahl A (erfunden)', []],
@@ -819,7 +884,9 @@ describe('readPublicMenu (real PostgreSQL)', () => {
       expect(PublicMenuSchema.safeParse(menu).success).toBe(true);
     });
 
-    it('shows no ids of groups, choices or items and never the choices of another restaurant', async () => {
+    // ADR 0081 Punkt 4: Gerichte, Gruppen und Wahlen tragen ihre Kennung, weil eine Bestellung sie schickt; entfernte
+    // und nicht bestellbare nie, und nie die eines anderen Restaurants.
+    it('shows the ids of its own orderable items, groups and choices only, never those of another restaurant', async () => {
       const a = await seedCalzoneShop('Nord');
       const b = await seedCalzoneShop('Süd');
       const ofA = JSON.stringify(await publicMenuOf(a.tenantId));
@@ -827,13 +894,13 @@ describe('readPublicMenu (real PostgreSQL)', () => {
 
       expect(ofA).toContain('Teig Nord (erfunden)');
       expect(ofB).toContain('Teig Süd (erfunden)');
-      for (const fromB of ['Süd', ...b.ids, ...b.choiceIds]) expect(ofA).not.toContain(fromB);
-      for (const fromA of ['Nord', ...a.ids, ...a.choiceIds]) expect(ofB).not.toContain(fromA);
-      for (const own of [...a.ids, ...a.choiceIds]) expect(ofA).not.toContain(own);
-      for (const own of [...b.ids, ...b.choiceIds]) expect(ofB).not.toContain(own);
-      // Eine Kennung tragen nur die Groessen; ohne sie bleibt keine.
-      const withoutSizes = ofA.replace(/"variants":\[[^\]]*\]/g, '');
-      for (const key of ['"id"', 'group_id', 'choice_id']) expect(withoutSizes).not.toContain(key);
+      for (const own of a.shown) expect(ofA).toContain(own);
+      for (const own of b.shown) expect(ofB).toContain(own);
+      for (const fromB of ['Süd', ...b.shown, ...b.hidden]) expect(ofA).not.toContain(fromB);
+      for (const fromA of ['Nord', ...a.shown, ...a.hidden]) expect(ofB).not.toContain(fromA);
+      for (const gone of a.hidden) expect(ofA).not.toContain(gone);
+      for (const gone of b.hidden) expect(ofB).not.toContain(gone);
+      for (const key of ['group_id', 'choice_id', 'item_id']) expect(ofA).not.toContain(key);
     });
   });
 });

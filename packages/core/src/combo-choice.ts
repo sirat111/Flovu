@@ -37,11 +37,11 @@ import {
 // danach mit der einen Formel wie jede Zeile. Anlegen, Aendern und beide Vorschauen rufen das hier.
 
 // Waehlen duerfen das Personal, die Telefon-KI und der Betreiber (Akteur-Arten `staff`, `voice` und `operator`), nie
-// System oder ein Geraet: Eine Kombi ist ein Preis der Karte, kein Rabatt, und der Betreiber handelt im Betrieb wie der
-// Inhaber (ADR 0075 Punkt 3). Unterschieden wird nach dem Akteur wie beim Gesamtpreis von Hand, nie nach dem Kanal
-// (Regel 3); die Personen-Ausnahmen bleiben trotzdem beim Personal (ADR 0048, `refinePersonExceptions`). Ohne Akteur
-// niemand. Geprueft wird der Akteur trotzdem, weil `actorKindOf` nur gepruefte Akteure nimmt. Auch die Vorschlaege der
-// Vorschau fragen hier, damit beide dieselbe Regel haben.
+// die Website, das System oder ein Geraet: Eine Kombi ist ein Preis der Karte, kein Rabatt, und der Betreiber handelt
+// im Betrieb wie der Inhaber (ADR 0075 Punkt 3). Unterschieden wird nach dem Akteur wie beim Gesamtpreis von Hand, nie
+// nach dem Kanal (Regel 3); die Personen-Ausnahmen bleiben trotzdem beim Personal (ADR 0048, `refinePersonExceptions`).
+// Ohne Akteur niemand. Geprueft wird der Akteur trotzdem, weil `actorKindOf` nur gepruefte Akteure nimmt. Auch die
+// Vorschlaege der Vorschau fragen hier, damit beide dieselbe Regel haben.
 const COMBO_ACTOR_KINDS: ReadonlySet<ReturnType<typeof actorKindOf>> = new Set([
   'staff',
   'voice',
