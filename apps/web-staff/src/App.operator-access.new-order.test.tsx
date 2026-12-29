@@ -6,6 +6,7 @@ import type { CreateOrderOutcome, NewOrderApi } from './api/new-order';
 import { newOrderApi } from './area/area.test-support';
 import { createTransportSignal } from './connectivity/transport-signal';
 import { fakeHealth } from '../test/health-doubles';
+import { historySettled } from '../test/history-settle';
 
 // Der Weg zu „Neue Bestellung“ im Betreiber-Zugriff (ADR 0075): Mit der Befugnis für Bestellungen führen Kopfknopf und
 // Adresse hinein, ohne sie zur Übersicht. Eingaben leben nur im Arbeitsspeicher und enden mit dem Zugriff — keine
@@ -212,6 +213,7 @@ describe('Betreiber-Zugriff: Eingaben enden mit dem Zugriff', () => {
     ).toBe(RETURN_URL);
     expect(left).toEqual([]);
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+    await historySettled();
   });
 
   it('trägt keine Eingabe in einen anderen Zugriff', async () => {
@@ -263,5 +265,6 @@ describe('Betreiber-Zugriff: Eingaben enden mit dem Zugriff', () => {
     // Auch wenn sie sicher nicht entstand: Wer sie abgeschickt hat, erfährt, dass die Bestätigung fehlt.
     screen.getByText(/Eine Bestellung blieb ohne Bestätigung/);
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+    await historySettled();
   });
 });

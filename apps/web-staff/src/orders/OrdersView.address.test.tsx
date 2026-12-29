@@ -1150,6 +1150,7 @@ describe('reprint notice of a printed delivery in the detail sheet', () => {
     expect(body).not.toHaveProperty('reason');
     await waitFor(() => expect(announced()).toContain('Fahrer anders informiert, protokolliert.'));
     expect(announced()).not.toContain(STREET);
+    await historySettled();
   });
 
   it('nobody acknowledged yet: the completion is said, the sheet asks to acknowledge first, no notice opens', async () => {

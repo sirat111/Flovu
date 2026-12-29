@@ -15,6 +15,7 @@ import { createOrdersApi } from './api/orders';
 import { createStaffAccessApi } from './api/staff-access';
 import { newOrderApi } from './area/area.test-support';
 import { isNewOrderSheetEntry } from './new-order/use-sheet-history';
+import { historySettled } from '../test/history-settle';
 
 // Ein Fenster der Restaurant-App, dessen Zugriff nicht mehr der des Browsers ist (ADR 0075, Nachtrag 2026-12-25): Der
 // Betreiber ging in einem zweiten Fenster in ein anderes Restaurant, oder es meldete sich eine Person an. Der Server
@@ -89,6 +90,7 @@ describe('Betreiber-Zugriff: ein Fenster mit einem anderen Zugriff', () => {
     await heading();
 
     expect(requests).toEqual([{ path: '/api/orders', named: staffAccessNameOf(OPERATOR) }]);
+    await historySettled();
   });
 
   it('sagt nach einer abgelehnten Bestellung, dass es nicht mehr gilt, und verwirft die Eingabe', async () => {
@@ -129,6 +131,7 @@ describe('Betreiber-Zugriff: ein Fenster mit einem anderen Zugriff', () => {
     expect(screen.getByRole('link', { name: 'Neu laden und weiter' }).getAttribute('href')).toBe(
       '/',
     );
+    await historySettled();
   });
 
   it('sagt es schon bei der Rückkehr in den Tab, statt still das andere Restaurant zu zeigen', async () => {
@@ -207,6 +210,7 @@ describe('Betreiber-Zugriff: ein Fenster mit einem anderen Zugriff', () => {
     cleanup();
     await createAuthApi(fetchImpl).getSession();
     expect(requests.at(-1)).toEqual({ path: '/api/session', named: null });
+    await historySettled();
   });
 
   it('zeigt die Seite nach dem Neuladen wieder, ohne eine Sitzung abzufragen', async () => {
@@ -279,6 +283,7 @@ describe('Fenster einer Person nach dem Beginn eines Betreiber-Zugriffs', () => 
 
     await heading();
     screen.getByText(/Eine frühere Bestellung aus diesem Fenster blieb ohne Bestätigung/);
+    await historySettled();
   });
 
   it('sagt nach einer abgelehnten Bestellung, dass es nicht mehr gilt, und fragt vor dem Weitergehen nach', async () => {
@@ -292,5 +297,6 @@ describe('Fenster einer Person nach dem Beginn eines Betreiber-Zugriffs', () => 
     expect(screen.queryByText(/ohne Bestätigung/)).toBeNull();
     // Die Eingabe der Person ist noch da: Der Browser fragt, bevor sie verloren geht.
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+    await historySettled();
   });
 });

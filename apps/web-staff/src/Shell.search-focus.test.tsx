@@ -19,6 +19,7 @@ import { Shell, type ShellProps } from './Shell';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore } from './new-order/use-drafts-store';
 import { LINE_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
+import { historySettled } from '../test/history-settle';
 
 // Fokus nach dem Beginn einer neuen Bestellung (Tablet mit Bildschirmtastatur): Ein Tipp auf einen
 // Kopfknopf Lieferung/Abholung/Mitnehmen der Übersicht setzt den Fokus wie „+ Neue Bestellung“ direkt ins
@@ -481,6 +482,7 @@ describe('Shell: Fokus beim Umschalten der Bestellart und beim Schließen eines 
     await settle();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Eingabe verwerfen' }));
     expect(document.activeElement).not.toBe(await pageHeading());
+    await historySettled();
   });
 });
 
