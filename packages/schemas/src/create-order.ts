@@ -270,7 +270,8 @@ export function personExceptionsOf(input: PersonExceptionFields): readonly Perso
   return used;
 }
 
-// Eine Personen-Ausnahme gibt nur eine Person des Restaurants, nie die KI, das System, ein Geraet oder der Betreiber.
+// Eine Personen-Ausnahme gibt nur eine Person des Restaurants, nie die KI, die Website, das System, ein Geraet oder der
+// Betreiber.
 // Gefragt wird nach dem Akteur, nie nach dem Kanal (Regel 3).
 export function mayGivePersonExceptions(kind: HistoryActorKind): boolean {
   return kind === 'staff';

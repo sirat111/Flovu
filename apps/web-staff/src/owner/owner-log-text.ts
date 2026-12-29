@@ -633,6 +633,8 @@ export function ownerLogWho(actor: OwnerLogActor): string {
       return 'flovu';
     case 'voice':
       return 'KI';
+    case 'website':
+      return 'Website';
     case 'operator':
       return 'Betreiber';
   }

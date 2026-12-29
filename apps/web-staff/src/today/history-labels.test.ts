@@ -155,6 +155,23 @@ describe('historyEntryText: Wortlaut', () => {
     expect(historyEntryText(manual)).toBe('Angelegt von Hand');
   });
 
+  // Die Website ist ein eigener Kanal und ein eigener Akteur (ADR 0081 Punkt 1).
+  it('nennt eine Anlage über die Website „Angelegt über die Website“, durch die Website', () => {
+    const website = entry({
+      type: 'order.created',
+      occurred_at: AT,
+      actor_kind: 'website',
+      reason_code: null,
+      channel: 'website',
+      manual_total: false,
+    });
+    expect(historyLine(website, 'Europe/Berlin')).toEqual({
+      time: '17:55',
+      text: 'Angelegt über die Website',
+      actor: 'Website',
+    });
+  });
+
   it('nennt eine Anlage ohne bekannten Kanal nur „Angelegt“, statt einen zu raten', () => {
     const unknown = entry({
       type: 'order.created',
@@ -355,6 +372,7 @@ describe('HISTORY_ACTOR_LABEL', () => {
       device: 'Gerät',
       system: 'System',
       operator: 'Betreiber',
+      website: 'Website',
     });
   });
 

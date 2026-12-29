@@ -58,7 +58,7 @@ const NAME = 'Erika Beispiel (erfunden)';
 const ADDRESS = { street: 'Erfundene Gasse', house_number: '1', postal_code: POSTAL };
 const AI_TIME = `ca. ${DELIVERY_MINUTES} Min (KI)`;
 // Wie die Tabelle der Annahme Art und Kanal beschriftet.
-const CHANNEL_MARK = { voice: ' · KI', manual: '' } as const;
+const CHANNEL_MARK = { voice: ' · KI', manual: '', website: ' · Website' } as const;
 const ORDER_TYPE = { delivery: 'Lieferung', pickup: 'Abholung', takeaway: 'Mitnehmen' } as const;
 
 function euro(cents: number): string {

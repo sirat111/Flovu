@@ -215,3 +215,25 @@ describe('TodayTable: offener Pflicht-Hinweis', () => {
     expect(screen.getByRole('button', { name: 'Bestellung 1071 öffnen' })).toBeTruthy();
   });
 });
+
+// Die Website ist ein eigener Kanal (ADR 0081 Punkt 1): Die Spalte „Art“ nennt ihn wie „KI“ nach der Bestellart, auch
+// schmal in der Kundenzelle.
+describe('TodayTable: Kanal Website', () => {
+  const FULL = { street: 'Musterweg (erfunden)', house_number: '4', city_district: null };
+
+  it('nennt „Lieferung · Website“ in der Spalte und in der Kundenzelle', () => {
+    const { container } = render(
+      <TodayTable
+        orders={[{ ...delivery(FULL), channel: 'website', delivery_address_pending: false }]}
+        timezone="Europe/Berlin"
+        businessDate="2026-10-06"
+        captionParts={[]}
+      />,
+    );
+
+    expect(container.querySelector('td.col-type')?.textContent).toBe('Lieferung · Website');
+    expect(container.querySelector('.who__sub--small')?.textContent).toBe(
+      'Lieferung · Website · 18:00',
+    );
+  });
+});

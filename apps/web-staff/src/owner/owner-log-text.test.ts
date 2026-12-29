@@ -531,6 +531,13 @@ describe('ownerLogWho and ownerLogDay', () => {
     expect(ownerOrderWho(operator)).toBe('Betreiber');
   });
 
+  // ADR 0081 Punkt 1: Die Website ist ein eigener Akteur und steht als „Website“ da, im Protokoll und im Verlauf.
+  it('names the website as Website, in the log and in the history of an order', () => {
+    const website = OwnerLogActorSchema.parse({ kind: 'website', name: null, role: null });
+    expect(ownerLogWho(website)).toBe('Website');
+    expect(ownerOrderWho(website)).toBe('Website');
+  });
+
   it('groups by the day in the time zone of the restaurant', () => {
     // 22:30 UTC ist in Berlin schon 00:30 am nächsten Tag.
     expect(ownerLogDay('2026-10-15T22:30:00.000Z', 'Europe/Berlin')).toBe('2026-10-16');

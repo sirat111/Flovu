@@ -585,12 +585,10 @@ async function placeOrder(
 ): Promise<void> {
   const actor = `user:${actorUserId}`;
   const channel = order.channel ?? 'manual';
-  // Wie die Route: von Hand angelegt ist quittiert; die KI-Bestellung legt der Akteur `voice` an und
-  // bleibt unquittiert, bis die Annahme sie quittiert (K3).
+  // Wie die Route: von Hand angelegt ist quittiert; was ohne Personal hereinkommt, legt der Akteur
+  // seines Kanals an (`voice`, `website`) und bleibt unquittiert, bis die Annahme es quittiert (K3).
   const intake =
-    channel === 'manual'
-      ? { channel, actor, acknowledged: true }
-      : { channel, actor: 'voice' as const };
+    channel === 'manual' ? { channel, actor, acknowledged: true } : { channel, actor: channel };
   const createDeps =
     order.placedEarlierDay === true
       ? { ...deps, now: () => onEarlierBusinessDay(deps.now()) }

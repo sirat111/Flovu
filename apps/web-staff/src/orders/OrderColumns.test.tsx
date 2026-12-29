@@ -268,6 +268,16 @@ describe('Zeile: weniger Text', () => {
     expect(sub.querySelector('.visually-hidden')?.textContent).toContain('Lieferung');
   });
 
+  // Die Website ist ein eigener Kanal (ADR 0081 Punkt 1) und wird wie die KI als Wort genannt.
+  it('zeigt in „Quittieren“ „Website“ als Wort, die Bestellart nur für Vorleser', () => {
+    renderOne({ order_type: 'delivery', channel: 'website', acknowledged: false });
+
+    const sub = subOf('0600');
+    expect(visibleText(sub)).toBe('Website · Eingang 18:05');
+    expect(sub.querySelector('.is-ack')?.textContent).toBe('Website · ');
+    expect(sub.querySelector('.visually-hidden')?.textContent).toContain('Lieferung');
+  });
+
   it('nennt ohne KI in „Quittieren“ keinen Kanal und behauptet kein „KI“', () => {
     renderOne({
       order_type: 'pickup',
@@ -492,6 +502,13 @@ describe('OrderColumns: Hinweise zu einer Bestellung am Telefon', () => {
       expect(screen.getByText('ohne Rufnummer').closest('.row__sub')).not.toBeNull();
     },
   );
+
+  // Auch die Website-Bestellung hat niemand vom Personal angenommen (ADR 0081 Punkt 1).
+  it('sagt es auch bei einer Website-Bestellung ohne Rufnummer', () => {
+    show({ channel: 'website', acknowledged: false, without_phone: true });
+
+    expect(screen.getByText('ohne Rufnummer').closest('.row__sub')).not.toBeNull();
+  });
 
   it('lässt eine Lieferung von Hand ohne Rufnummer, wie sie ist', () => {
     show({ channel: 'manual', without_phone: true });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ActorSchema, actorKindOf, HistoryActorKindSchema } from '@fluvo/schemas';
 
-// Schema und Art eines Akteurs hängen an denselben Präfixen: Ein Akteur, den `ActorSchema` annimmt, hat immer eine Art.
+// Schema und Art eines Akteurs hängen an derselben Quelle, mit und ohne Kennung: Ein Akteur, den `ActorSchema` annimmt, hat immer eine Art.
 // Sonst bestünde ein Ereignis die Prüfung beim Schreiben und brächte den Leseweg zum Werfen. Erfundene ID.
 
 const ID = '7e57e57e-0000-4000-8000-0000000000a1';
@@ -28,4 +28,13 @@ describe('the prefixes of an actor', () => {
       expect(() => actorKindOf(actor)).toThrow('actorKindOf: Akteur ausserhalb von ActorSchema');
     },
   );
+});
+
+describe('the actors without an id', () => {
+  it('every word the schema accepts is its own kind', () => {
+    const words = [...HistoryActorKindSchema.options, 'user', 'guest', 'printer', 'boss'];
+    const accepted = words.filter((word) => ActorSchema.safeParse(word).success);
+    expect(new Set(accepted)).toEqual(new Set(['voice', 'website', 'system']));
+    for (const word of accepted) expect(actorKindOf(word), word).toBe(word);
+  });
 });

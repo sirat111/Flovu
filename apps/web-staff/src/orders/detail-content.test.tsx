@@ -162,6 +162,16 @@ describe('DetailContent: time', () => {
   });
 });
 
+// Die Website ist ein eigener Kanal (ADR 0081 Punkt 1): Der Stand nennt ihn als Wort wie „KI“ und „Von Hand“.
+describe('DetailContent: Kanal Website', () => {
+  it('nennt „Website“ unter den Fakten', () => {
+    const container = renderDetail(base({ channel: 'website', acknowledged: false }));
+    expect(container.querySelector('.st small')?.textContent).toBe(
+      'Abholung · Website · Eingang 17:40',
+    );
+  });
+});
+
 describe('DetailContent: Summenblock mit Gesamtpreis von Hand', () => {
   it('nennt bei Abholung Zwischensumme, „Berechnet“ und als Schlusszeile „Gesamtpreis von Hand“', () => {
     const container = renderDetail(
@@ -550,6 +560,11 @@ describe('Lieferung ohne Rufnummer im Detail', () => {
 
   it('sagt bei einer KI-Bestellung, dass die Rufnummer fehlt', () => {
     expect(customerLines({ channel: 'voice' }, null)[1]).toBe('ohne Rufnummer');
+  });
+
+  // Auch die Website-Bestellung hat niemand vom Personal angenommen (ADR 0081 Punkt 1).
+  it('sagt es auch bei einer Website-Bestellung', () => {
+    expect(customerLines({ channel: 'website' }, null)[1]).toBe('ohne Rufnummer');
   });
 
   it('warnt nur, solange die Bestellung offen ist', () => {

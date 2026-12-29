@@ -28,6 +28,8 @@ describe('mayChooseCombos', () => {
   it.each([
     ['the system', 'system'],
     ['a device', DEVICE],
+    // Die Website ist ein eigener Akteur, der weniger darf als eine Person (ADR 0081 Punkt 1).
+    ['the website', 'website'],
     ['no actor', undefined],
     ['an operator without an account id', 'operator:'],
     ['an operator with a malformed account id', 'operator:betreiber'],

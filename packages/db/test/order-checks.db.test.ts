@@ -434,3 +434,38 @@ describe('a set total never equals subtotal plus fee (CHECK 23514)', () => {
     );
   });
 });
+
+// Der Kanal ist am DB-Boden auf die bekannten Eingaenge begrenzt: Telefon-KI, Hand und Website (ADR 0081 Punkt 1).
+describe('orders.channel takes only the known channels (CHECK 23514)', () => {
+  let migrator: Client;
+  let tenant: SeededTenant;
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+    tenant = await seedTenant(migrator, { name: 'Pizzeria Kanal Pruef (erfunden)' });
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  function insertOrder(channel: string) {
+    return violation(migrator, tenant.id, () =>
+      migrator.query(
+        `insert into orders
+           (id, tenant_id, order_number, order_type, status, current_revision,
+            business_date, channel, subtotal_cents, total_cents, created_at)
+         values ($1, $2, $3, 'pickup', 'received', 1, '2026-10-06', $4, 795, 795, now())`,
+        [randomUUID(), tenant.id, `kanal-${randomUUID()}`, channel],
+      ),
+    );
+  }
+
+  it.each(['voice', 'manual', 'website'])('accepts the channel %s', async (channel) => {
+    expect(await insertOrder(channel)).toBeUndefined();
+  });
+
+  it.each(['sms', 'Website', ''])('rejects the unknown channel %j', async (channel) => {
+    expect(await insertOrder(channel)).toBe('23514:orders_channel_ck');
+  });
+});

@@ -21,11 +21,12 @@ import { ManualTotalMark } from '../orders/ManualTotalMark';
 // `onOpen` öffnet die Nummer (ein Knopf) oder ein Tipp in die Zeile das Detailblatt; ohne ist die Nummer
 // reiner Text. Alle Werte kommen vom Server, hier wird nur formatiert (Regel 5).
 
-// Nur die KI-Bestellung trägt eine Marke; `Record` über die Kanal-Union, damit ein neuer Kanal hier
+// Was ohne Personal hereinkam, trägt eine Marke; `Record` über die Kanal-Union, damit ein neuer Kanal hier
 // entschieden werden muss.
 const CHANNEL_MARK: Readonly<Record<Channel, string>> = {
   voice: ' · KI',
   manual: '',
+  website: ' · Website',
 };
 
 interface StateText {

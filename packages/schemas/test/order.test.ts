@@ -36,9 +36,17 @@ describe('ChannelSchema', () => {
     expect(ChannelSchema.safeParse('manual').success).toBe(true);
   });
 
-  it('rejects an unknown channel', () => {
-    expect(ChannelSchema.safeParse('website').success).toBe(false);
+  // Die Website ist ein dritter Kanal (ADR 0081 Punkt 1).
+  it('accepts website', () => {
+    expect(ChannelSchema.safeParse('website').success).toBe(true);
   });
+
+  it.each(['sms', 'web', 'Website', 'website ', ''])(
+    'rejects the unknown channel %j',
+    (channel) => {
+      expect(ChannelSchema.safeParse(channel).success).toBe(false);
+    },
+  );
 });
 
 describe('OrderSchema', () => {
