@@ -1,14 +1,14 @@
 # AP-274 · Geräte-Code beim Einrichten sofort prüfen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-27
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-29
 - **Herkunft:** Auftrag Sirat (Audit Dezember)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.95425 — Nutzen: Ein falsch kopierter Geräte-Code fällt sofort auf, nicht erst zwei Bildschirme später ohne Weg zurück
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-29
 
 ## Ziel
 
@@ -55,7 +55,7 @@ Bisher speicherte das Tablet jeden Code ungeprüft; ein falscher fiel erst nach 
 - [x] 3 · Bauen — gezielte Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — fünf Prüfer ohne Vorwissen, Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (22.871 Unit- und Oberflächen-Tests, 8.601 DB-Tests), Browser-Tests grün (sieben Dateien, samt axe hell und dunkel), `pnpm audit --prod` ohne Fund; geänderte Oberflächen-Dateien zu 99 % der Zeilen abgedeckt
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-29 ohne eigene Vorführung abgeschlossen; Jarvis hat sie am 2026-12-28 im Browser durchgespielt; nicht geprüft: echtes Tablet, Vorleser
 
 ## Braucht von Sirat
 

@@ -1,14 +1,14 @@
 # AP-258 · Annahme-App: Liste erholt sich, ruhendes Tablet zeigt den Weg auf Papier
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-28
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-29
 - **Herkunft:** Auftrag Sirat (Audit Dezember, Welle 1)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
-- **Phase:** Vorführen
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.95417 — Risiko: Eine neue Bestellung fehlt nach einem einzigen gescheiterten Abruf minutenlang in der Liste, und ein ruhendes Tablet verschweigt einen Ausfall
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-29
 
 ## Ziel
 
@@ -57,7 +57,7 @@ Scheitert das Nachladen nach einer gemeldeten Änderung, holt die App es von sel
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `silent-failure-hunter` (ohne Vorwissen), Blocker: keine; Nachtrag 2026-12-28 von `code-reviewer`, `react-reviewer`, `a11y-architect` geprüft, Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (Unit 21.834, DB 8.538), Browser-Test `e2e/ruhendes-tablet.spec.ts` grün, am alten Stand rot (kein Papier-Hinweis in 90 Sekunden); Nachtrag 2026-12-28: betroffene Tests grün (1.884), volle Kette auf GitHub steht aus
-- [ ] 6 · Vorführen und Sichern — offen
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-29 ohne eigene Vorführung abgeschlossen; Jarvis hat sie am 2026-12-28 im Browser durchgespielt; nicht geprüft: echtes Tablet mit Vorleser
 
 ## Braucht von Sirat
 
@@ -71,5 +71,6 @@ Scheitert das Nachladen nach einer gemeldeten Änderung, holt die App es von sel
 - Wartezeit nach einer Bremse (429): Die App wartet die volle Zeit ab, die der Server nennt. Seine Bremse zählt in festen Fenstern von einer Minute; ein früherer Versuch würde nur wieder abgelehnt.
 - Nachtrag 2026-12-28: Beim Durchspielen vor der Vorführung stand unter dem Papier-Hinweis weiter „Alles im Fluss“, weil nur ein gescheitertes Neuladen als „nicht aktuell“ zählte. Jetzt zählen auch der Ausfall selbst und eine ausgefallene Live-Meldung (`useMayMiss` in `orders/use-open-orders.ts`).
 - Barrierefreiheit geprüft (`a11y-architect`), keine Blocker: Der Papier-Hinweis wird genau einmal angesagt, der Fokus bleibt, wo er ist.
-- Offen seit dem Nachtrag: Fällt nur die Live-Meldung aus, bleibt „Liste nicht aktuell“ auch nach einem geglückten „Neu laden“ stehen, bis sie zurück ist. Die leeren Spalten daneben sagen weiter „Niemand wartet am Tresen“ und „Keine Lieferung offen“. An einem Tag ohne Bestellung geht der Fokus verloren, wenn er gerade auf der Überschrift des Leerzustands steht und die Spalten sie ersetzen (bei einem Ausfall schon vorher so). Umgekehrt ebenso: Wer nach der Rückkehr „Übergaben nachgetragen“ tippt, bevor die leere Liste geladen ist, verliert den Fokus auf „Quittieren“. Kommt die offene Liste leer vor der Zahl „Erledigt heute“ an, sagt die Seite kurz zu früh „Noch keine Bestellung heute“. Kein Neuversuch folgt, wenn ein Neuladen scheitert und die Kennung danach gleich ist oder wenn sie während des Ladens auf den alten Wert zurückspringt (bestand vorher): Der Hinweis bleibt dann bis zum nächsten Tipp oder zur nächsten Änderung, eine neue Bestellung geht nicht verloren.
+- Offen seit dem Nachtrag: Fällt nur die Live-Meldung aus, bleibt „Liste nicht aktuell“ auch nach einem geglückten „Neu laden“ stehen, bis sie zurück ist. Die leeren Spalten daneben sagen weiter „Niemand wartet am Tresen“ und „Keine Lieferung offen“. An einem Tag ohne Bestellung geht der Fokus verloren, wenn er gerade auf der Überschrift des Leerzustands steht und die Spalten sie ersetzen (bei einem Ausfall schon vorher so). Umgekehrt ebenso: Wer nach der Rückkehr „Übergaben nachgetragen“ tippt, bevor die leere Liste geladen ist, verliert den Fokus auf „Quittieren“. Kommt die offene Liste leer vor der Zahl „Erledigt heute“ an, sagt die Seite kurz zu früh „Noch keine Bestellung heute“. Kein Neuversuch folgt, wenn ein Neuladen scheitert und die Kennung danach gleich ist oder wenn sie während des Ladens oder nach einem gescheiterten auf den alten Wert zurückspringt (bestand vorher): Der Hinweis bleibt dann bis zum nächsten Tipp oder zur nächsten Änderung, eine neue Bestellung geht nicht verloren.
+- Offen, Frage ans Design-System: „Liste nicht aktuell“ steht in der Leiste auf derselben ruhigen Farbe wie „Alles im Fluss“; besser wäre die neutrale Fläche mit Hinweis-Zeichen.
 - Offen: Ein still gescheitertes Nachladen und die Rückkehr zur aktuellen Liste werden Vorlesern nicht angesagt (wie bisher; neue KI-Bestellungen klingeln unabhängig davon). Ohne Verbindung steht „Liste nicht aktuell“ zusätzlich zum Papier-Hinweis da. Der Grundtakt der Rückruf-Zettel (30 Sekunden) beachtet eine 429-Wartezeit nicht (wie bisher). Voller Browser-Lauf nur in der CI.

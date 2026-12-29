@@ -1,14 +1,14 @@
 # AP-275 · Auslieferung festhalten und alte Fassungen aufräumen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-29
 - **Herkunft:** Vorschlag Jarvis (Audit Dezember 2026)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23 (Verbesserungsprogramm)
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.93979 — Risiko: unklar, welche Fassung beim Restaurant läuft, und die Platte läuft mit jeder Auslieferung voll
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-29
 
 ## Ziel
 
@@ -43,7 +43,7 @@ Bisher stand der Stand nur verstreut in `deploy.log`, und `deploy.sh` löschte n
 - [x] Türsteher 3.7.23 mit Digest des Mehr-Plattform-Index aus der Registry; `check:proxy`, `check:server` grün
 - [x] Tests in `tools/deploy-check`, `tools/server-check`, `tools/pin-check` grün; `check:deploy`, `check:server-stack` grün gegen echtes Docker
 - [x] `pnpm check:throwaway` grün
-- [ ] Am echten Server einmal ausgeliefert, Stand-Zeile in Sirats Notiz
+- [x] Am echten Server einmal ausgeliefert, Stand-Zeile in Sirats Notiz
 
 ## Team
 
@@ -67,7 +67,7 @@ Bisher stand der Stand nur verstreut in `deploy.log`, und `deploy.sh` löschte n
 - [x] 3 · Bauen
 - [x] 4 · Prüfen — drei Prüfer ohne Vorwissen; ein Blocker (nach einem abgebrochenen Wechsel nannte `status.sh` die alte Fassung) behoben und nachgeprüft
 - [x] 5 · Verifizieren — volle Kette und `check:deploy` grün
-- [ ] 6 · Vorführen und Sichern
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-29 abgeschlossen; am echten Server einmal ausgeliefert, die Stand-Zeile erschien
 
 ## Braucht von Sirat
 
