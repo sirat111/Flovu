@@ -39,7 +39,7 @@ Danach nimmt flovu Website-Bestellungen an, mit Grenzen gegen Missbrauch. Warenk
 
 - [x] `website` ist ein Bestellkanal und ein eigener Akteur; er darf keinen Preis setzen, keinen Mindestbestellwert erlassen und keine Kombi wählen
 - [x] Die öffentliche Karte trägt die Kennungen, die eine Bestellung braucht, dazu Liefergebiete mit Gebühr und Mindestbestellwert und ob gerade geöffnet ist; sonst keine internen Felder
-- [ ] Ohne eingestellten Dienst-Schlüssel gibt es die Wege für Vorschau und Bestellung nicht (404); mit falschem Schlüssel kommt eine neutrale Ablehnung
+- [x] Ohne eingestellten Dienst-Schlüssel gibt es die Wege für Vorschau und Bestellung nicht (404); mit falschem Schlüssel kommt eine neutrale Ablehnung
 - [ ] Der Gast-Adresse glaubt die API nur mit gültigem Schlüssel; Schlüssel, Adresse und Rufnummer stehen in keiner Logzeile
 - [ ] Summe, Gebühr und Zeit rechnet der Server; weicht Summe oder Zeit von der gezeigten ab, entsteht nichts
 - [ ] Die Rufnummer ist Pflicht; bei Lieferung auch Straße und Hausnummer
@@ -53,7 +53,7 @@ Danach nimmt flovu Website-Bestellungen an, mit Grenzen gegen Missbrauch. Warenk
 - [ ] Jeder neue Weg hat einen Zwei-Tenant-Test
 - [ ] Ein Skript der Website läuft als eigene Datei, ohne die Sicherheits-Kopfzeilen für fremde Quellen oder eingebettete Skripte zu öffnen — im Versuch belegt (Ergebnis, Schritt 2); der dauerhafte Test kommt mit dem ersten Skript in S2b
 - [ ] Telefon-KI und Annahme von Hand laufen unverändert
-- [ ] Die Anleitung zum Ausliefern sagt: Dienst-Schlüssel erst setzen, wenn jedes Annahme-Tablet die neue Fassung zeigt; sonst verliert ein altes Tablet die ganze Bestellliste ([ADR 0081](../decisions/0081-website-bestellweg-kanal-und-grenzen.md) Punkt 9)
+- [x] Die Anleitung zum Ausliefern sagt: Dienst-Schlüssel erst setzen, wenn jedes Annahme-Tablet die neue Fassung zeigt; sonst verliert ein altes Tablet die ganze Bestellliste ([ADR 0081](../decisions/0081-website-bestellweg-kanal-und-grenzen.md) Punkt 9)
 
 ## Team
 
@@ -86,9 +86,9 @@ Schritte 1 und 2 laufen nebeneinander, danach 3, 4, 6 und 6a; dann 5, 6b, 7, 8. 
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-29
-- [ ] 2 · Testen zuerst — je Schritt; Schritte 1 und 3 ✓
-- [ ] 3 · Bauen — je Schritt; Schritte 1 und 3 ✓
-- [ ] 4 · Prüfen — je Schritt; Schritte 1 und 3 ✓, keine Blocker
+- [ ] 2 · Testen zuerst — je Schritt; Schritte 1, 3 und 4 ✓
+- [ ] 3 · Bauen — je Schritt; Schritte 1, 3 und 4 ✓
+- [ ] 4 · Prüfen — je Schritt; Schritte 1, 3 und 4 ✓, keine Blocker
 - [ ] 5 · Verifizieren — `/verify`: betroffene Tests · Sicherheit · volle Kette grün am Pull Request …
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
@@ -103,6 +103,8 @@ Für S2b: Wortlaut der Pflicht-Auswahl. Vorschlag: „Soße: bitte eine auswähl
 **Schritt 1, 2026-12-29:** gebaut und geprüft, Entwurf auf GitHub. `website` ist Kanal und Akteur, Tablet und Bon nennen die Herkunft. 32 neue Testfälle waren zuerst rot. Sieben Prüfer und `security-reviewer` ohne Blocker; hier grün: Kurzprüfung, betroffene Tests, 66 Browser-Tests. Der Merge wartet auf AP-307.
 
 **Schritt 3, 2026-12-29:** gebaut und geprüft, Entwurf auf GitHub. `GET /api/public/menu` trägt jetzt die Kennungen von Gericht, Größe, Extra, Wahlgruppe und Wahl, die Liefergebiete der Annahme mit Gebühr und Mindestbestellwert, den Öffnungszustand und die Zeitzone. Ein Test bestellt mit genau diesen Angaben und vergleicht die Summe. Sechs Prüfer ohne Blocker. Die Website zeigt davon noch nichts; das kommt mit S2b. API und Website gehen zusammen hinaus: Die ältere Website lehnt die neue Antwort ab und umgekehrt.
+
+**Schritt 4, 2026-12-29:** gebaut und geprüft, Entwurf auf GitHub. Der Bereich `/api/public/site/*` besteht nur mit `FLOVU_SITE_KEYS`; Vorschau und Bestellen kommen dort hinein (Schritte 5 und 7). Die Tür steht über dem ganzen Bereich, damit kein neuer Weg die Prüfung vergisst. Abgelehnte Schlüssel bremst sie je Absender, der richtige zählt nie. Fünf Prüfer ohne Blocker. Die Bremse je Internet-Anschluss ist gebaut und getestet, greift aber erst mit den Wegen. Für S2b: Die Website setzt die Gast-Adresse aus der eigenen Verbindung und verwirft eine mitgeschickte.
 
 **Schritt 2, Versuch am 2026-12-29** (im echten Browser; nicht für `main`, weil ein Skript ohne Aufgabe dort nicht hingehört). Für S2b gilt:
 

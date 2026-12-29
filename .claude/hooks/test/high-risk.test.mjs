@@ -48,6 +48,8 @@ describe('Pfade der Stufe „hoch“', () => {
     ['packages/core/src/cancel-right.ts', 'Anmeldung und Rechte'],
     ['packages/core/src/entitlement.ts', 'Anmeldung und Rechte'],
     ['apps/api/src/plugins/auth.ts', 'Anmeldung und Rechte'],
+    ['apps/api/src/site-key.ts', 'Anmeldung und Rechte'],
+    ['apps/api/src/site-gate.ts', 'Anmeldung und Rechte'],
     ['packages/core/src/order-pricing.ts', 'Geld'],
     ['packages/core/src/close-business-day.ts', 'Geld'],
     ['apps/api/src/operator/areas/contract.ts', 'Geld'],

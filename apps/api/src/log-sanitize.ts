@@ -120,6 +120,10 @@ export const REDACTED_FIELDS = [
   'forwarded',
   'x_real_ip',
   'cf_connecting_ip',
+  // Internet-Adresse des Gastes, die die Website mitschickt (ADR 0081 Punkt 2)
+  'guest_ip',
+  'guest_address',
+  'x_flovu_guest_address',
   // Anzeigenamen des Personals (ADR 0052): gehen nur an den Inhaber, nie ins Log; `name` deckt `actor.name` ab
   'display_name',
   'user_name',
@@ -186,6 +190,9 @@ export const REDACTED_FIELDS = [
   'secret',
   'secret_key',
   'api_key',
+  // Dienst-Schluessel der Website (ADR 0081 Punkt 2)
+  'site_key',
+  'x_flovu_site_key',
   'signature',
   'stripe_signature',
   'link',
@@ -354,6 +361,7 @@ const REDACTED_ENDINGS = [
   'credentials',
   'authorization',
   'apikey',
+  'sitekey',
   'privatekey',
   'signature',
   'cookie',

@@ -20,6 +20,7 @@ import {
   restaurantOriginFor,
 } from './operator/env.js';
 import { parseServerEnv } from './server-env.js';
+import { logSiteStartup, parseSiteKeys } from './site-key.js';
 import { assertBuiltApps } from './static-dir.js';
 import { throttleOptionsFor } from './throttle-defaults.js';
 import {
@@ -43,6 +44,7 @@ const config = parseServerEnv(process.env);
 const errorReportConfig = parseErrorReportEnv(process.env);
 const voiceConfig = parseVoiceEnv(process.env);
 const voiceAdminConfig = parseVoiceAdminEnv(process.env);
+const siteKeys = parseSiteKeys(process.env);
 assertDatabaseEnv(process.env);
 // Betreiber-Bereich (ADR 0071 Punkt 1): hinter dem Tuersteher erreicht der Browser ihn ueber 443, sonst ueber den Port
 // dieses Servers. Seine gebaute App braucht der Server nur, wenn der Bereich an ist.
@@ -170,6 +172,8 @@ const app = buildApp({
     : {}),
   // Eingaenge der Telefon-KI von Retell: nur mit Schluesseln in der Umgebung, sonst abgeschaltet.
   ...(voiceConfig === undefined ? {} : { voice: voiceInputsOf(voiceConfig, config) }),
+  // Vorschau und Bestellen der Website: nur mit Dienst-Schluessel in der Umgebung, sonst abgeschaltet.
+  site: siteKeys,
   // Takte der Module (ADR 0056 Punkt 5).
   timers: {},
   // Das eine Modulverzeichnis fuer Verteiler und Takte.
@@ -218,6 +222,8 @@ logVoiceSyncStartup(
   },
   app.log,
 );
+
+logSiteStartup(siteKeys, app.log);
 
 // Unbehandelte Fehler: Logzeile, Meldung, danach endet der Prozess wie bisher mit Exit-Code ungleich 0.
 installProcessErrorHandlers({

@@ -14,6 +14,7 @@ import type {
   VoiceUnavailableAction,
 } from '@fluvo/schemas';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { CountingGate } from '../throttle.js';
 import { createInboundFloodGate, type InboundFloodGate } from './voice-inbound-flood.js';
 import { noteIntakePause } from './voice-intake-pause.js';
 import {
@@ -23,7 +24,6 @@ import {
   rejectSignature,
   routeOf,
   startDeadline,
-  type CountingGate,
   type KeyedCountingGate,
   type VoiceInputs,
 } from './voice-retell-common.js';

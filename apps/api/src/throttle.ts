@@ -224,6 +224,31 @@ export function createWindowGate(windowMs: number, maxKeys = 1): WindowGate {
   };
 }
 
+// Laesst das Erste je Fenster durch und zaehlt den Rest; beim naechsten Durchlass nennt es, wie viele seit dem letzten
+// unterdrueckt wurden.
+export interface CountingGate {
+  // Die Zahl der seit dem letzten Durchlass unterdrueckten, wenn dieser Aufruf durchgeht; sonst `undefined`.
+  pass(now: Date): number | undefined;
+}
+
+export function createCountingGate(windowMs: number): CountingGate {
+  let windowEnd = Number.NEGATIVE_INFINITY;
+  let suppressed = 0;
+  return {
+    pass(now: Date): number | undefined {
+      const t = now.getTime();
+      if (t < windowEnd) {
+        suppressed += 1;
+        return undefined;
+      }
+      const held = suppressed;
+      suppressed = 0;
+      windowEnd = t + windowMs;
+      return held;
+    },
+  };
+}
+
 // Zaehler je Quell-IP OHNE Deckel ueber alle Adressen: ein solcher Deckel liesse eine einzelne flutende
 // Quelle alle anderen aussperren. Den Speicher begrenzt allein die Schluessel-Obergrenze (Verdraengung).
 // Die Adresse ist nur Schluessel im Speicher des Prozesses und wird nie geloggt (Regel 8).

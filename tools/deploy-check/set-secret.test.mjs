@@ -25,7 +25,8 @@ const it = base.extend({
 });
 
 // Genau die Namen aus Schritt 11 in docs/entwicklung.md (Regeln: apps/backup/src/config.ts,
-// apps/api/src/error-report/env.ts, apps/api/src/voice-env.ts und apps/api/src/server-env.ts).
+// apps/api/src/error-report/env.ts, apps/api/src/voice-env.ts, apps/api/src/site-key.ts und
+// apps/api/src/server-env.ts).
 const BACKUP_NAMES = [
   'FLOVU_BACKUP_STORAGE',
   'FLOVU_BACKUP_S3_ENDPOINT',
@@ -49,6 +50,7 @@ const APP_NAMES = [
   'FLOVU_RETELL_SOURCE_IPS',
   'FLOVU_RETELL_ADMIN_API_KEY',
   'FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS',
+  'FLOVU_SITE_KEYS',
 ];
 
 const linesOf = (text, name) => text.split('\n').filter((line) => line.startsWith(`${name}=`));
@@ -145,6 +147,8 @@ describe('set-secret.sh, setting a value', SUITE, () => {
     ['FLOVU_RETELL_ADMIN_API_KEY', `key_${MARKER}`],
     ['FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS', '6000'],
     ['FLOVU_RETELL_SOURCE_IPS', '192.0.2.10,198.51.100.0/24,2001:db8::/32'],
+    // Zwei Schlüssel während eines Wechsels; zufällig erzeugte Schlüssel in base64url bestehen aus A-Z a-z 0-9 - _.
+    ['FLOVU_SITE_KEYS', `site_${MARKER}_aB3-dE6_gH9-kL2_mN5,site_${MARKER}_neu_pQ8-rS1_tU4-vW7`],
   ])('writes %s verbatim and never prints its value', async ([name, value], { host }) => {
     const result = await host.run(['app', name], `${value}\n`);
     expect(result.code, result.output).toBe(0);
@@ -196,6 +200,8 @@ describe('set-secret.sh, names', SUITE, () => {
     ['backup', 'FLOVU_RETELL_SOURCE_IPS'],
     ['backup', 'FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS'],
     ['backup', 'FLOVU_RETELL_ADMIN_API_KEY'],
+    ['backup', 'FLOVU_SITE_KEYS'],
+    ['app', 'FLOVU_SITE_KEY'],
     ['app', 'FLOVU_RETELL_API_KEY'],
     // Veröffentlichen ohne Befehl einzuschalten bleibt eine Änderung von Hand.
     ['app', 'FLOVU_VOICE_AUTO_PUBLISH'],
