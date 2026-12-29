@@ -97,25 +97,26 @@ Zwei Pull Requests, beide als Entwurf. Der erste enthält eine Migration (Umbau 
 - [x] 2 · Testen zuerst — Server und Oberfläche, je rot aus dem richtigen Grund
 - [x] 3 · Bauen — Server ([Flovu#457](https://github.com/sirat111/Flovu/pull/457)) und Oberfläche ([Flovu#463](https://github.com/sirat111/Flovu/pull/463), baut darauf auf)
 - [x] 4 · Prüfen — Server: neun Prüfer, Oberfläche: sieben; kein Blocker. Behoben: Die Meldung nach dem Öffnen steht jetzt in einem dauerhaften Bereich, den ein Vorleser zuverlässig ansagt
-- [ ] 5 · Verifizieren — hier grün: `check:quick`, `test:affected`, die betroffenen Browser-Tests, `pnpm demo` Abschnitt 14 gegen eine Wegwerf-Datenbank; offen: volle Kette auf GitHub für beide Pull Requests
-- [ ] 6 · Vorführen und Sichern
+- [ ] 5 · Verifizieren — hier grün: `check:quick`, `test:affected`, die betroffenen Browser-Tests, `pnpm demo` Abschnitt 14 gegen eine Wegwerf-Datenbank; volle Kette auf GitHub für Flovu#457 grün; für Flovu#463 läuft sie vor dem Merge
+- [ ] 6 · Vorführen und Sichern — Vorführung steht aus, Merge vorher (siehe „Entschieden“ Nr. 5)
 
 ## Entschieden von Sirat (2026-12-28, „Ja, so bauen“)
 
 1. **Bauen, obwohl Q2 Punkt 2 offen ist:** ja, gebunden an „flovu kassiert nicht“. Sagt die Steuerberaterin nein, wird der Knopf abgeschaltet, ohne Daten zu verlieren. Hingenommenes Restrisiko: Stuft sie den Abschluss doch als Kassenabschluss ein, waren einzelne Öffnungen bis dahin erklärungsbedürftig.
 2. **Grenzen wie im Vorschlag:** nur Inhaber, nur der laufende Geschäftstag, Grund aus fester Liste, Storno nach dem Öffnen wieder möglich.
 3. **Bau-Platz (ADR 0018):** AP-307 nimmt den Platz von AP-221, das bis zu seiner Vorführung ruht.
+4. **Zwei Ausnahmen von „Umbauten nur hinzufügend“** (ADR 0064 §2): ja, am 2026-12-29. Die Regel „ein Abschluss je Tag“ fällt weg, „eine Nummer je Tag“ kommt dafür. Folge bei einem Rückroll: Ein wieder geöffneter Tag gilt der vorigen Fassung bis zur Tagesgrenze als abgeschlossen; verloren geht nichts (ADR 0082 Punkt 6).
+5. **Merge vor der Vorführung:** ja, am 2026-12-29. Risiko: Was erst beim Vorführen auffällt, ist dann schon in `main`.
 
 ## Braucht von Sirat
 
 - Zusatzfrage an die Steuerberaterin weitergeben (Wortlaut unten).
-- **Ja zu zwei Ausnahmen von „Umbauten nur hinzufügend“** (ADR 0064 §2), vor dem Merge des ersten Pull Requests: Die Regel „ein Abschluss je Tag“ fällt weg, „eine Nummer je Tag“ kommt dafür. Das stand nicht ausdrücklich in der Planvorlage. Folge bei einem Rückroll: Ein wieder geöffneter Tag gilt der vorigen Fassung bis zur Tagesgrenze als abgeschlossen; verloren geht nichts (Begründung in der Migration und in ADR 0082 Punkt 6).
-- Merge des ersten Pull Requests (Migration) und die Vorführung.
+- Vorführung: Er hat den Knopf noch nicht gesehen.
 
 **Zusatzfrage an die Steuerberaterin (zu Q2 Punkt 2):** „flovu kassiert nicht; der Tagesabschluss sperrt nur neue Bestellungen und Stornos. Darf der Inhaber einen versehentlichen Abschluss am selben Geschäftstag wieder öffnen und den Tag später erneut abschließen, wenn beide Abschlüsse und das Öffnen mit Person, Uhrzeit und Grund unveränderlich gespeichert bleiben? Ändert das die Einordnung des Abschlusses? Was müsste gelten, sobald flovu kassiert?“
 
 ## Ergebnis
 
-Gebaut, noch nicht vorgeführt und nicht gemergt. Offen: Vorleser-Durchgang (NVDA, VoiceOver) und 200 % Vergrößerung am Gerät.
+Gebaut, noch nicht vorgeführt. Offen: Vorleser-Durchgang (NVDA, VoiceOver) und 200 % Vergrößerung am Gerät.
 
-**Nebenbefund, nicht Teil dieses Pakets:** `pnpm demo` bricht in Abschnitt 61 ab (Teil 6, Betreiber liest die Durchstellnummer); vermutlich fehlt dort die Angabe des Zugriffs, die der Server seit dem 2026-12-25 verlangt. Die Abschnitte danach laufen deshalb nicht.
+**Nebenbefund, nicht Teil dieses Pakets:** `pnpm demo` brach in Abschnitt 61 ab, weil dort die Angabe des Betreiber-Zugriffs fehlte; behoben mit Flovu#465.
