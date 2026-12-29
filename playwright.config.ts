@@ -173,9 +173,9 @@ export default defineConfig({
   // Neuaufbau des Schemas). Darum genau ein Worker — die Dateien laufen nacheinander.
   workers: 1,
   forbidOnly: !!process.env.CI,
-  // Netz in der CI: Ein voller Lauf dauert dort rund 30 Minuten. Hängt er, endet er nach 40 Minuten
+  // Netz in der CI: Ein voller Lauf dauert dort je nach Maschine 30 bis 45 Minuten. Hängt er, endet er nach 60 Minuten
   // rot, statt bis zur Grenze des Jobs Rechenzeit zu verbrauchen. Lokal ohne Grenze (0).
-  globalTimeout: process.env.CI ? 40 * 60_000 : 0,
+  globalTimeout: process.env.CI ? 60 * 60_000 : 0,
   retries: 0,
   reporter: 'list',
   use: {
