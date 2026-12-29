@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readCallbackTickets } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import { runAsTenant, seedAlwaysOpen } from '@fluvo/db/testing';
+import { runAsTenant, seedAlwaysOpen, seedIntakeTablet } from '@fluvo/db/testing';
 import {
   createCallRepeats,
   checkAnswerBySchema,
@@ -52,6 +52,8 @@ export async function demoVoiceFlow(
   dish: FlowDish,
 ): Promise<void> {
   await seedAlwaysOpen(migrator, tenantId);
+  // Ohne erreichbares Annahme-Tablet nimmt flovu am Telefon keine Bestellung an.
+  await seedIntakeTablet(migrator, tenantId);
   const now = new Date();
 
   // Ein Aufruf wie von Retell: über den Handler, gebunden an A. Ein 503 wiederholt Retell einmal; scheitert auch die
