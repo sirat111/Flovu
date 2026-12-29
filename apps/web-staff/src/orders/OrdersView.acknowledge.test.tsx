@@ -14,6 +14,7 @@ import type {
   OrdersApi,
 } from '../api/orders';
 import { OrdersView } from './OrdersView';
+import { historySettled } from '../../test/history-settle';
 
 // Quittieren aus der Übersicht (Prototyp annahme-uebersicht, Spalte „Quittieren“, `nowBar()`,
 // `stages()`): Quittieren setzt ein Merkmal, keinen Zustand (ADR 0010) — deshalb ein Tipp ohne
@@ -651,6 +652,7 @@ describe('Quittieren im Blatt', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(openViews).toHaveLength(2));
     expect(statusTexts().some((t) => t.includes('Bestellung 0512 quittiert.'))).toBe(true);
+    await historySettled();
     expect(window.location.search).toBe('');
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Neu laden' })),

@@ -708,6 +708,7 @@ describe('Detail-Blatt: Haupt-Aktion', () => {
     expect(statusTexts().some((t) => t.includes('Bestellung 0412 als geliefert beendet.'))).toBe(
       true,
     );
+    await historySettled();
     expect(window.location.search).toBe('');
   });
 
@@ -1380,6 +1381,7 @@ describe('Grund-Blatt: Ergebnis', () => {
       statusTexts().some((t) => t.includes('Bestellung 0412 storniert. Der Küche Bescheid sagen.')),
     ).toBe(true);
     expect(screen.queryByRole('button', { name: /Rückgängig/i })).toBeNull();
+    await historySettled();
     expect(window.location.search).toBe('');
   });
 
