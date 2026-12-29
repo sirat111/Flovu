@@ -187,6 +187,7 @@ const ROOT_STEPS = [
 const API_STEPS = [
   'register healthRoutes',
   'register publicMenuRoutes',
+  'register publicSiteRoutes',
   'register authRoutes',
   'addHook onRoute',
   'register sessionRoutes',

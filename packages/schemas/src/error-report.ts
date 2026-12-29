@@ -74,6 +74,11 @@ export const SERVER_ERROR_KINDS = [
   // Eine Anfrage an die Eingaenge der Telefon-KI kam von ausserhalb der Absender-Liste; gedrosselt je Fenster. Viele
   // davon heissen womoeglich, dass Retell seine Absender-Adressen geaendert hat.
   'server.voice_source_foreign',
+  // Tuer des Website-Bereichs (ADR 0081 Punkt 2), beide gedrosselt je Fenster: ein fehlender oder falscher
+  // Dienst-Schluessel, und ein richtiger ohne brauchbare Internet-Adresse des Gastes. Kommt die zweite von der eigenen
+  // Website, ist sie falsch eingestellt, und niemand kann bestellen.
+  'server.site_key_rejected',
+  'server.site_guest_address_unusable',
   // Der Abgleich-Takt der Telefon-KI braucht einen Menschen: ein Abgleich ist aufgegeben (`failed`, beim Schritt dorthin
   // und einmal taeglich als Erinnerung), eine Sperre ging verloren, ein Restaurant oder der Rundblick scheiterte. In
   // `error_type` steht der Code des Anbieters oder der Grund, nie ein Text; der HTTP-Status steht nur in der Logzeile.

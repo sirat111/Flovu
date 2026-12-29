@@ -51,8 +51,10 @@
     "apps/api/src/plugins/**",
     "apps/api/src/routes/auth.ts",
     "apps/api/src/routes/invitations.ts",
+    "apps/api/src/routes/public-site*.ts",
     "apps/api/src/routes/session.ts",
     "apps/api/src/routes/staff-admin.ts",
+    "apps/api/src/site-*.ts",
     "apps/api/src/staff-access/**",
     "apps/api/src/throttle*.ts",
     "packages/core/src/*-device.ts",
@@ -88,10 +90,12 @@
     "packages/core/src/offer-selection.ts",
     "packages/core/src/order-lines.ts",
     "packages/core/src/update-*offer.ts",
+    "packages/core/src/website-order.ts",
     "packages/schemas/src/operator-billing-details.ts",
     "packages/schemas/src/operator-contract.ts",
     "packages/schemas/src/operator-price-list.ts",
-    "packages/schemas/src/tax-rate.ts"
+    "packages/schemas/src/tax-rate.ts",
+    "packages/schemas/src/website-order.ts"
   ],
   "Telefon-KI": [
     "packages/modules/voice/src/**",

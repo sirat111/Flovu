@@ -257,6 +257,26 @@ async function placeOrder(
   const now = deps.now();
   const priced = await priceOrderDraft(tx, data, now);
   if (!priced.ok) return priced;
+  // Angelegt wird nur, was vorgelesen wurde (ADR 0070): nach dem Urteil, damit dessen Ablehnung gewinnt, und vor dem
+  // Schreiben, damit weder Bestellung noch Ereignis noch Bestellnummer entstehen. Ein Replay kam schon oben zurueck.
+  const payableTotalCents = priced.verdict.payable_total_cents;
+  if (data.expected_total_cents !== undefined && data.expected_total_cents !== payableTotalCents) {
+    return { ok: false, error: 'total_changed', total_cents: payableTotalCents };
+  }
+  return writePricedOrder(tx, data, priced, { now, quotedMinutes }, deps);
+}
+
+// Schreibt eine schon gerechnete und angenommene Bestellung, ohne neu zu rechnen: Kopf, Fassung, Kundendaten und
+// Ereignis. Paketintern, `index.ts` exportiert sie nicht: Der Aufrufer hat vorher selbst nach dem Schluessel gesucht, mit
+// demselben `now` gerechnet und die erwartete Summe verglichen. Belegt eine parallele Anlage den Schluessel zuerst,
+// kommt deren Bestellung zurueck.
+export async function writePricedOrder(
+  tx: Tx,
+  data: CreateOrderInput,
+  priced: PricedOrderDraft,
+  { now, quotedMinutes }: { readonly now: Date; readonly quotedMinutes: number | null },
+  deps: IdSource,
+): Promise<CreatedOrder> {
   const { verdict, goods, combos, businessDate, requestedAt, minutes } = priced;
   const frozen = verdict.order;
   const comboGroups = revisionGroupsFrom(combos.groups);
@@ -273,11 +293,6 @@ async function placeOrder(
   // Betrag; die berechnete Summe steht nur im Ereignis ausdruecklich daneben. Warenwert und Gebuehr
   // bleiben berechnet und eingefroren.
   const payableTotalCents = verdict.payable_total_cents;
-  // Angelegt wird nur, was vorgelesen wurde (ADR 0070): nach dem Urteil, damit dessen Ablehnung gewinnt, und vor dem
-  // Schreiben, damit weder Bestellung noch Ereignis noch Bestellnummer entstehen. Ein Replay kam schon oben zurueck.
-  if (data.expected_total_cents !== undefined && data.expected_total_cents !== payableTotalCents) {
-    return { ok: false, error: 'total_changed', total_cents: payableTotalCents };
-  }
   const manualTotalCents = verdict.manual_total ? verdict.payable_total_cents : null;
   const manualTotal: ManualTotal = ManualTotalSchema.parse(
     verdict.manual_total

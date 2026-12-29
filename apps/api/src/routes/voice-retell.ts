@@ -14,6 +14,7 @@ import type { FastifyPluginAsync, FastifyRequest, onRequestAsyncHookHandler } fr
 import { performance } from 'node:perf_hooks';
 import type { ApiDeps } from '../deps.js';
 import {
+  createCountingGate,
   createIpThrottle,
   createKeyedThrottle,
   ipThrottlePreHandler,
@@ -22,7 +23,6 @@ import {
 } from '../throttle.js';
 import { recordPauseOf } from './voice-intake-pause.js';
 import {
-  createCountingGate,
   createKeyedCountingGate,
   createRejectionGates,
   createSourceGuard,
