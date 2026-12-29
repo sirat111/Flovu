@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 6
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-29
-- **Phase:** Testen zuerst
+- **Phase:** Verifizieren
 - **Rang:** 6.52 — Notwendigkeit: ohne sicheren Eingang gibt es keinen Bestellknopf auf der Website
 - **Epic:** AP-268
 - **In Arbeit seit:** 2026-12-29 · **Fertig am:** —
@@ -37,7 +37,7 @@ Danach nimmt flovu Website-Bestellungen an, mit Grenzen gegen Missbrauch. Warenk
 
 ## Abnahmekriterien
 
-- [ ] `website` ist ein Bestellkanal und ein eigener Akteur; er darf keinen Preis setzen, keinen Mindestbestellwert erlassen und keine Kombi wählen
+- [x] `website` ist ein Bestellkanal und ein eigener Akteur; er darf keinen Preis setzen, keinen Mindestbestellwert erlassen und keine Kombi wählen
 - [ ] Die öffentliche Karte trägt die Kennungen, die eine Bestellung braucht, dazu Liefergebiete mit Gebühr und Mindestbestellwert und ob gerade geöffnet ist; sonst keine internen Felder
 - [ ] Ohne eingestellten Dienst-Schlüssel gibt es die Wege für Vorschau und Bestellung nicht (404); mit falschem Schlüssel kommt eine neutrale Ablehnung
 - [ ] Der Gast-Adresse glaubt die API nur mit gültigem Schlüssel; Schlüssel, Adresse und Rufnummer stehen in keiner Logzeile
@@ -53,6 +53,7 @@ Danach nimmt flovu Website-Bestellungen an, mit Grenzen gegen Missbrauch. Warenk
 - [ ] Jeder neue Weg hat einen Zwei-Tenant-Test
 - [ ] Ein Skript der Website läuft als eigene Datei, ohne die Sicherheits-Kopfzeilen für fremde Quellen oder eingebettete Skripte zu öffnen — im Versuch belegt (Ergebnis, Schritt 2); der dauerhafte Test kommt mit dem ersten Skript in S2b
 - [ ] Telefon-KI und Annahme von Hand laufen unverändert
+- [ ] Die Anleitung zum Ausliefern sagt: Dienst-Schlüssel erst setzen, wenn jedes Annahme-Tablet die neue Fassung zeigt; sonst verliert ein altes Tablet die ganze Bestellliste ([ADR 0081](../decisions/0081-website-bestellweg-kanal-und-grenzen.md) Punkt 9)
 
 ## Team
 
@@ -85,9 +86,9 @@ Schritte 1 und 2 laufen nebeneinander, danach 3, 4, 6 und 6a; dann 5, 6b, 7, 8. 
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-29
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
+- [ ] 2 · Testen zuerst — je Schritt; Schritt 1 ✓
+- [ ] 3 · Bauen — je Schritt; Schritt 1 ✓
+- [ ] 4 · Prüfen — je Schritt; Schritt 1 ✓, keine Blocker
 - [ ] 5 · Verifizieren — `/verify`: betroffene Tests · Sicherheit · volle Kette grün am Pull Request …
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
@@ -98,6 +99,8 @@ Für S2a nichts mehr: Fragen, ADR 0081 und Startwerte sind seit 2026-12-29 gekl�
 Für S2b: Wortlaut der Pflicht-Auswahl. Vorschlag: „Soße: bitte eine auswählen“ statt „zur Wahl“.
 
 ## Ergebnis
+
+**Schritt 1, 2026-12-29:** gebaut und geprüft, Entwurf auf GitHub. `website` ist Kanal und Akteur, Tablet und Bon nennen die Herkunft. 32 neue Testfälle waren zuerst rot. Sieben Prüfer und `security-reviewer` ohne Blocker; hier grün: Kurzprüfung, betroffene Tests, 66 Browser-Tests. Der Merge wartet auf AP-307.
 
 **Schritt 2, Versuch am 2026-12-29** (im echten Browser; nicht für `main`, weil ein Skript ohne Aufgabe dort nicht hingehört). Für S2b gilt:
 

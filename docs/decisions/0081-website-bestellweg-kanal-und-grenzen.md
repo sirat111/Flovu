@@ -76,7 +76,9 @@ Nummern hier nicht festgelegt (nächste freie Nummern nach dem, was in `main` li
 1. **Kanal:** `orders_channel_ck` um `'website'` erweitern. Rein additiv: die vorige Fassung schreibt weiter `voice`/`manual`, der CHECK lässt mehr zu.
 2. **Website-Grenzen:** drei Spalten an `tenants` mit Vorgabewert und Bereichs-CHECK; Ereignisart `tenant.website_limits_changed` im Schema. Additiv: Spalten mit Default, alte Inserts bleiben gültig.
 
-`quoted_minutes`, `site_hosts` und die Großbestellungs-Einstellung bestehen bereits — keine Migration. Reihenfolge: Kanal zuerst (Schritt 1 des AP), Grenzen später (Schritt 6a); beide unabhängig von einander ausrollbar.
+`quoted_minutes`, `site_hosts` und die Großbestellungs-Einstellung bestehen bereits — keine Migration. **Reihenfolge beim Ausliefern:** Erst die Fassung, die `website` lesen kann, dann der erste Eingang. Eine ältere Fassung auf dem Server oder auf einem Tablet lehnt schon eine einzige Website-Bestellung ab und zeigt dann die ganze Liste nicht mehr. Der Dienst-Schlüssel (Punkt 2) ist deshalb der Schalter: Er wird erst gesetzt, wenn jedes Annahme-Tablet die neue Fassung zeigt („Fassung …“ in der App). Danach wird nie auf eine Fassung davor zurückgerollt.
+
+Reihenfolge im Bau: Kanal zuerst (Schritt 1 des AP), Grenzen später (Schritt 6a); beide unabhängig von einander ausrollbar.
 
 ## Betrachtete Alternativen
 
