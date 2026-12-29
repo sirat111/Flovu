@@ -254,6 +254,27 @@ describe('blocked actions for the operator in a restaurant', () => {
         'business_day_closings',
       );
     });
+
+    // Seine Sitzung traegt im Betrieb die Rolle „Inhaber“ (ADR 0082 Punkt 4): Die Route weist ihn trotzdem ab.
+    it('reopening the business day', async () => {
+      const r = await restaurant();
+      // Der Abschluss unmittelbar als Zeile: Die offene Bestellung des Restaurants liesse den Befehl nicht zu.
+      const closingId = randomUUID();
+      await runAsTenant(migrator, r.tenantId, () =>
+        migrator.query(
+          `insert into business_day_closings (id, tenant_id, business_date, closed_by, closed_at)
+           values ($1, $2, '2026-10-06'::date, $3, $4)`,
+          [closingId, r.tenantId, r.owner.userId, NOW],
+        ),
+      );
+      const access = openOperatorAccess(h, r.tenantId);
+      await expectRefused(
+        access,
+        '/api/business-days/reopen',
+        { closing_id: closingId, reason: 'closed_by_mistake' },
+        'business_day_reopenings',
+      );
+    });
   });
 
   describe('other blocked routes', () => {

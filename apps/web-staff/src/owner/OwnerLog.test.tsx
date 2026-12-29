@@ -167,6 +167,7 @@ describe('OwnerLog', () => {
       'Speisekarte',
       'Zeiten und Zonen',
       'KI und Stopp',
+      'Tagesabschluss',
       'Personen und Geräte',
       'Betreiber',
     ]);

@@ -2,9 +2,11 @@ import { sql, type Tx } from '@fluvo/db';
 import type { UnclosedBusinessDay, UnclosedEarlier } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
 import { TENANT } from './sql-helpers.js';
+import { STANDING_CLOSINGS } from './standing-closing.js';
 
-// Vergangene Geschaeftstage mit Bestellungen, aber ohne Abschluss, fuer den Hinweis „<Tag> noch nicht
-// abgeschlossen". Es gibt bewusst keinen automatischen Abschluss.
+// Vergangene Geschaeftstage mit Bestellungen, aber ohne geltenden Abschluss, fuer den Hinweis „<Tag> noch nicht
+// abgeschlossen"; dazu zaehlt auch ein wieder geoeffneter Tag (ADR 0082). Es gibt bewusst keinen automatischen
+// Abschluss.
 export async function listUnclosedBusinessDays(
   tx: Tx,
   now: Date,
@@ -22,7 +24,7 @@ export async function listUnclosedBusinessDays(
      where o.tenant_id = ${TENANT}
        and o.business_date < ${today}::date
        and not exists (
-         select 1 from business_day_closings c
+         select 1 from ${STANDING_CLOSINGS} c
           where c.tenant_id = o.tenant_id and c.business_date = o.business_date
        )
      order by o.business_date::text
@@ -39,7 +41,7 @@ export async function readUnclosedEarlier(tx: Tx, today: string): Promise<Unclos
      where o.tenant_id = ${TENANT}
        and o.business_date < ${today}::date
        and not exists (
-         select 1 from business_day_closings c
+         select 1 from ${STANDING_CLOSINGS} c
           where c.tenant_id = o.tenant_id and c.business_date = o.business_date
        )
   `);

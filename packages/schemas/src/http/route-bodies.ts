@@ -15,6 +15,7 @@ import {
 import { CancelOrderInputSchema } from '../cancel-order.js';
 import { ChangeOrderNoteInputSchema } from '../change-order-note.js';
 import { CloseBusinessDayInputSchema } from '../close-business-day.js';
+import { ReopenBusinessDayInputSchema } from '../reopen-business-day.js';
 import { CompleteDeliveryAddressInputSchema } from '../complete-delivery-address.js';
 import { ConfirmSettlementInputSchema } from '../confirm-settlement.js';
 import { CreateInvitationInputSchema } from '../create-invitation.js';
@@ -440,3 +441,11 @@ export const CloseBusinessDayBodySchema = CloseBusinessDayInputSchema.omit({
   closed_by: true,
 }).strict();
 export type CloseBusinessDayBody = z.infer<typeof CloseBusinessDayBodySchema>;
+
+// POST /business-days/reopen → reopenBusinessDay (role/actor/reopened_by aus der Sitzung).
+export const ReopenBusinessDayBodySchema = ReopenBusinessDayInputSchema.omit({
+  role: true,
+  actor: true,
+  reopened_by: true,
+}).strict();
+export type ReopenBusinessDayBody = z.infer<typeof ReopenBusinessDayBodySchema>;

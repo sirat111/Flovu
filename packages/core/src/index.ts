@@ -413,6 +413,7 @@ export { recordCollection } from './record-collection.js';
 export { settleShift } from './settle-shift.js';
 export { confirmSettlement } from './confirm-settlement.js';
 export { closeBusinessDay } from './close-business-day.js';
+export { reopenBusinessDay } from './reopen-business-day.js';
 export { listUnclosedBusinessDays, readUnclosedEarlier } from './business-day-reads.js';
 export {
   readBusinessDayClosing,

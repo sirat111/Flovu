@@ -15,10 +15,13 @@ import {
 // Arten, die im Protokoll fehlen, weil sie nie eine Handlung des Betreibers im Betrieb sind; je Art der Grund. Diese
 // Liste ist die Entscheidung: Eine neue Ereignisart, die weder im Protokoll noch hier steht, macht den Test rot. Schreibt
 // der Betreiber doch eine davon, weist `appendOrderEvent` sie ab.
+//
+// Abschluss und Öffnen des Tages stehen im Protokoll (ADR 0082 Punkt 9) und bleiben dem Betreiber trotzdem verschlossen:
+// Hier hält ihn nicht `appendOrderEvent` auf, sondern Route und Kern
+// (`close-business-day-operator.db.test.ts` im Kern, `operator-blocked-actions.db.test.ts` an der Route).
 const NEVER_BY_OPERATOR: Readonly<Partial<Record<OrderEventType, string>>> = {
   'order.printed_unacknowledged': 'löst flovu selbst aus',
   'counter.settlement_confirmed': 'Kasse, für den Betreiber gesperrt',
-  'business_day.closed': 'Kasse, für den Betreiber gesperrt',
   'staff.signed_in': 'Anmeldung einer Person',
   'auth.failed': 'Anmeldung einer Person',
   'auth.locked': 'Anmeldung einer Person',

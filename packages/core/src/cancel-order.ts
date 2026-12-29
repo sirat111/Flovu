@@ -6,9 +6,10 @@ import {
   type CancelOrderInput,
   type CancelOrderResult,
 } from '@fluvo/schemas';
+import { readBusinessDayClosed } from './business-day-gate.js';
 import { cashCollectionExists } from './collection-fact.js';
 import { mayCancel } from './cancel-right.js';
-import { closingLockKey, LOCK_TENANT_ID } from './closing-lock.js';
+import { lockBusinessDay } from './closing-lock.js';
 import { checkEndReason } from './end-reason-rule.js';
 import type { Clock, IdSource } from './deps.js';
 import { writeTransition } from './order-state-write.js';
@@ -66,24 +67,18 @@ export async function cancelOrder(
   // `reason_required` ist hier unerreichbar (das Schema verlangt den Grund); nur `invalid_reason` bleibt.
   if (verdict !== 'ok') return { ok: false, error: 'invalid_reason' };
 
-  // Storno aus einem Endzustand nur bis zum Tagesabschluss (ADR 0023). Der Advisory-Lock auf (Tenant,
-  // Geschaeftstag) VOR der Pruefung serialisiert gegen `closeBusinessDay`, sodass sich kein Abschluss
+  // Storno aus einem Endzustand nur, solange der Tag nicht abgeschlossen ist (ADR 0023, ADR 0082). Der Advisory-Lock
+  // auf (Tenant, Geschaeftstag) VOR der Pruefung serialisiert gegen `closeBusinessDay`, sodass sich kein Abschluss
   // zwischen Pruefung und Commit schieben kann.
   //
   // Sperr-Reihenfolge, deadlockfrei: hier erst die Bestellzeile, dann der Advisory-Lock;
   // `closeBusinessDay` erst den Advisory-Lock, dann die offenen Bestellungen. Hier geht es nur um
   // Endzustands-Zeilen, dort nur um offene, die Mengen sind disjunkt, also entsteht kein Zyklus.
   if (COMPLETED_STATES.includes(from)) {
-    const tenantRes = await tx.execute<{ tid: string }>(sql`select ${LOCK_TENANT_ID} as tid`);
-    const tid = tenantRes.rows[0]?.tid;
-    if (tid === undefined) throw new Error('cancelOrder: app.tenant_id nicht gesetzt');
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${closingLockKey(tid, row.business_date)}, 0))`,
-    );
-    const closed = await tx.execute(
-      sql`select 1 from business_day_closings where tenant_id = ${TENANT} and business_date = ${row.business_date}::date`,
-    );
-    if (closed.rows[0] !== undefined) return { ok: false, error: 'day_closed' };
+    await lockBusinessDay(tx, row.business_date);
+    if (await readBusinessDayClosed(tx, row.business_date)) {
+      return { ok: false, error: 'day_closed' };
+    }
   }
 
   // Vor dem Schreiben: Gehoert der Schluessel schon einer anderen Aktion, wird nichts geschrieben.

@@ -88,14 +88,20 @@ describe('readBusinessDayClosing', () => {
     return id;
   }
 
-  async function seedClosing(tenantId: string, businessDate: string, closedBy: string) {
+  async function seedClosing(
+    tenantId: string,
+    businessDate: string,
+    closedBy: string,
+  ): Promise<string> {
+    const closingId = randomUUID();
     await runAsTenant(migrator, tenantId, async () => {
       await migrator.query(
         `insert into business_day_closings (id, tenant_id, business_date, closed_by, closed_at)
          values ($1, $2, $3::date, $4, '2026-10-05T21:41:00.000Z'::timestamptz)`,
-        [randomUUID(), tenantId, businessDate, closedBy],
+        [closingId, tenantId, businessDate, closedBy],
       );
     });
+    return closingId;
   }
 
   async function read(tenantId: string, date: string | null) {
@@ -269,11 +275,13 @@ describe('readBusinessDayClosing', () => {
       businessDate: '2026-10-05',
       endedAt: '2026-10-05T18:00:00.000Z',
     });
-    await seedClosing(tenant.id, '2026-10-05', owner);
+    const closingId = await seedClosing(tenant.id, '2026-10-05', owner);
 
     const closing = await read(tenant.id, '2026-10-05');
 
+    // Mit der Kennung des Abschlusses: Nur sie oeffnet ihn wieder (ADR 0082 Punkt 5).
     expect(closing.closed).toEqual({
+      closing_id: closingId,
       closed_at: '2026-10-05T21:41:00.000Z',
       closed_by_name: 'Inhaber Test (erfunden)',
     });

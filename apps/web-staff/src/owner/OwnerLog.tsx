@@ -7,6 +7,7 @@ import { useOutageChanges } from '../connectivity/page-reload';
 import {
   BackIcon,
   BookIcon,
+  CalendarIcon,
   ChevronIcon,
   ClockIcon,
   ListIcon,
@@ -52,6 +53,7 @@ const AREAS: readonly { readonly id: AreaChoice; readonly label: string }[] = [
   { id: 'menu', label: 'Speisekarte' },
   { id: 'hours_zones', label: 'Zeiten und Zonen' },
   { id: 'ki_stop', label: 'KI und Stopp' },
+  { id: 'business_day', label: 'Tagesabschluss' },
   { id: 'people', label: 'Personen und Geräte' },
   { id: 'operator', label: 'Betreiber' },
 ];
@@ -66,6 +68,7 @@ const AREA_ICON: Readonly<Record<OwnerLogArea, ReactNode>> = {
   menu: <BookIcon />,
   hours_zones: <ClockIcon />,
   ki_stop: <PhoneIcon />,
+  business_day: <CalendarIcon />,
   people: <UsersIcon />,
   operator_access: <ShieldIcon />,
 };

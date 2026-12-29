@@ -1,5 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { closeBusinessDay, readBusinessDayClosing, readDaySummary } from '@fluvo/core';
+import {
+  closeBusinessDay,
+  readBusinessDayClosing,
+  readDaySummary,
+  reopenBusinessDay,
+} from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
   BusinessDayClosingQuerySchema,
@@ -7,6 +12,8 @@ import {
   CloseBusinessDayBodySchema,
   DaySummaryResponseSchema,
   CloseBusinessDayResultSchema,
+  ReopenBusinessDayBodySchema,
+  ReopenBusinessDayResultSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
@@ -19,7 +26,7 @@ import { createSeenOnce } from '../seen-once.js';
 // So viele Ursachen merkt sich der Prozess, bevor die älteste wieder als neu gilt.
 const LOG_ONCE_MEMORY = 1000;
 
-// Abschliessen: Der Kern prueft die Rolle selbst; die Rollenpruefung hier erspart nur die Transaktion. Lesen: Das
+// Abschliessen und Wieder-Oeffnen: Der Kern prueft die Rolle selbst; die Rollenpruefung hier erspart nur die Transaktion. Lesen: Das
 // Gate `requireOwner` ist die Rollenpruefung, die Leseabfrage selbst kennt keine Rollen.
 
 export interface BusinessDayRoutesOptions {
@@ -43,6 +50,24 @@ export const businessDayRoutes: FastifyPluginAsync<BusinessDayRoutesOptions> = a
       closeBusinessDay(
         tx,
         { ...body, role: auth.role, actor: actorOf(auth), closed_by: auth.userId },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  // Einen versehentlichen Abschluss wieder oeffnen (ADR 0082). Der Body nennt nur den Abschluss und den Grund; ob es der
+  // laufende Tag ist, entscheidet der Kern.
+  app.post('/business-days/reopen', { preHandler: [requireStaff] }, async (request, reply) => {
+    const auth = staffAuthOf(request);
+    const body = await parseBody(ReopenBusinessDayBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    if (auth.role !== 'owner') return reply.code(403).send({ error: 'forbidden' });
+    const result = await commandInTenant(auth.tenantId, [ReopenBusinessDayResultSchema], (tx) =>
+      reopenBusinessDay(
+        tx,
+        { ...body, role: auth.role, actor: actorOf(auth), reopened_by: auth.userId },
         opts.deps,
       ),
     );

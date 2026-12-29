@@ -1,10 +1,11 @@
 import { sql, type Tx } from '@fluvo/db';
 import { closingLockKey, LOCK_TENANT_ID } from './closing-lock.js';
-import { TENANT } from './sql-helpers.js';
+import { readStandingClosingId } from './standing-closing.js';
 
-// Tor fuer neue Bestellungen: Ein abgeschlossener Geschaeftstag nimmt keine Bestellung mehr an, seine Zahlen
-// stehen fest (Q50, FA-16). Die Pruefung laeuft unter demselben Advisory-Lock auf (Tenant, Geschaeftstag) wie
-// `closeBusinessDay`, sonst koennte sich ein Abschluss zwischen Pruefung und Commit der Bestellung schieben.
+// Tor fuer neue Bestellungen: Ein abgeschlossener Geschaeftstag nimmt keine Bestellung mehr an, solange der Inhaber
+// ihn nicht wieder oeffnet (Q50, FA-16, ADR 0082). Die Pruefung laeuft unter demselben Advisory-Lock auf (Tenant,
+// Geschaeftstag) wie `closeBusinessDay`, sonst koennte sich ein Abschluss zwischen Pruefung und Commit der Bestellung
+// schieben.
 //
 // Geteilt statt exklusiv: Anlagen schliessen einander nicht aus, nur den Abschluss. Der Lock haelt bis zum Ende
 // der Transaktion.
@@ -33,10 +34,5 @@ export async function isBusinessDayClosedForNewOrders(
 // Nur nachsehen, ohne die Sperre des Tors: fuer Auskuenfte, die nichts festschreiben und nicht warten duerfen. Ein
 // Abschluss, der sich danach dazwischenschiebt, wird beim Anlegen vom Tor abgewiesen.
 export async function readBusinessDayClosed(tx: Tx, businessDate: string): Promise<boolean> {
-  // Der Tenant-Filter ist die zweite Sicherung neben RLS (Regel 6).
-  const closed = await tx.execute(
-    sql`select 1 from business_day_closings
-         where tenant_id = ${TENANT} and business_date = ${businessDate}::date`,
-  );
-  return closed.rows[0] !== undefined;
+  return (await readStandingClosingId(tx, businessDate)) !== undefined;
 }

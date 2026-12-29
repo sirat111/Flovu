@@ -19,6 +19,7 @@ import {
   type IncompleteUnreadableHook,
 } from './owner-incomplete-orders.js';
 import { TENANT } from './sql-helpers.js';
+import { STANDING_CLOSINGS } from './standing-closing.js';
 
 // Leseweg der Seite Tagesabschluss (FA-16 Schritt b, ADR 0033 — ein Tor ohne Geld; die Summe laut Bons ist nur
 // Anzeige). Offen sind genau die Bestellungen, an denen `closeBusinessDay` den Tag scheitern liesse (`business_date` =
@@ -75,15 +76,20 @@ async function readOpenOrders(
 }
 
 async function readClosed(tx: Tx, businessDate: string): Promise<ClosingClosed | null> {
-  const res = await tx.execute<{ closed_at: Date | string; display_name: string | null }>(sql`
-    select c.closed_at, u.display_name
-      from business_day_closings c
-      left join users u on u.id = c.closed_by and u.tenant_id = c.tenant_id
+  const res = await tx.execute<{
+    id: string;
+    closed_at: Date | string;
+    display_name: string | null;
+  }>(sql`
+    select c.id, c.closed_at, u.display_name
+      from ${STANDING_CLOSINGS} c
+      left join users u on u.id = c.closed_by and u.tenant_id = ${TENANT}
      where c.tenant_id = ${TENANT} and c.business_date = ${businessDate}::date
   `);
   const row = res.rows[0];
   if (row === undefined) return null;
   return {
+    closing_id: row.id,
     closed_at: toIso(row.closed_at),
     closed_by_name: row.display_name === '' ? null : row.display_name,
   };

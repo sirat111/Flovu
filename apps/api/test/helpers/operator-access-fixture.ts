@@ -150,6 +150,7 @@ const COUNT_QUERY = {
   invitations: 'select count(*)::text as n from invitations',
   offer_holidays: 'select count(*)::text as n from offer_holidays',
   business_day_closings: 'select count(*)::text as n from business_day_closings',
+  business_day_reopenings: 'select count(*)::text as n from business_day_reopenings',
   customers: 'select count(*)::text as n from customers',
   callback_tickets: 'select count(*)::text as n from callback_tickets',
   staff_shifts: 'select count(*)::text as n from staff_shifts',
