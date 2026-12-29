@@ -152,7 +152,7 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 - [ ] 6 · Vorführen (V5.6, Schritt 2) — zusammen mit Schritt 3
 - [x] 2 bis 4 (V5.6, Schritt 3 · Vorführung und Doku) — vier neue Gänge an der Attrappe; `transfer_number` im Log geschwärzt (Test zuerst rot); sechs Prüfer ohne Vorwissen, kein Blocker
 - [x] 5 · Verifizieren (V5.6, Schritt 3) — volle Kette auf GitHub grün auf dem gemergten Kopf `3b164033`; voller Ende-zu-Ende-Lauf grün auf `6bfd80dc`, danach nicht wiederholt
-- [ ] 6 · Vorführen (V5.6) — Sirat sieht `pnpm demo:voice-agent:throwaway`, Gänge 4 bis 8. Auf `f2ec271b` laufen alle Gänge durch; seit `8bbbde8d` (AP-230 S4) bricht sie in Gang 1 ab: Sie legt kein Annahme-Tablet an, und ohne erreichbares Tablet nimmt der Server keine Bestellung an. Zuerst die Vorführung reparieren
+- [ ] 6 · Vorführen (V5.6) — steht aus: Sirat sieht `pnpm demo:voice-agent:throwaway`, Gänge 4 bis 8. Seit `8bbbde8d` (AP-230 S4) brach die Vorführung in Gang 1 ab, weil sie kein Annahme-Tablet anlegte und der Server ohne erreichbares Tablet keine Bestellung annimmt. Repariert: Sie legt eines an und läuft wieder ganz durch, mit derselben Ausgabe wie auf `f2ec271b`
 
 ## Braucht von Sirat
 
