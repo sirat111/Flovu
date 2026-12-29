@@ -1,14 +1,14 @@
 # AP-283 · Telefon-KI: geprüfte Fassung und Ausfall-Meldung
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-25
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-29
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.93969 — Risiko: Ohne feste Fassung und schnelle Ausfall-Meldung hört der erste echte Gast womöglich etwas Ungeprüftes, oder die KI schweigt einen Abend lang unbemerkt
 - **Epic:** AP-192
-- **In Arbeit seit:** 2026-12-25 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-25 · **Fertig am:** 2026-12-29
 
 ## Ziel
 
@@ -60,7 +60,7 @@ Der Server nennt je Anruf Agent und Fassung, kennt den Weg zurück zur vorigen F
 - [x] 3 · Bauen — gezielte Tests grün
 - [x] 4 · Prüfen — fünf Prüfer ohne Vorwissen, offene Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün auf `main` 4ea2cea1: 23.273 und 8.671 Tests. Der Lauf davor hatte einen roten Test außerhalb dieses Pakets (`App.owner-area.test.tsx`, offener Verlaufsschritt); allein dreimal grün, die Korrektur liegt bei AP-279. Nach dem Einmischen von `main` 42ff60aa nur Typen, Regeln und 1.886 betroffene Tests, alle grün. Abdeckung nicht eigens gemessen
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-29 ohne Vorführung abgeschlossen; nicht geprüft: echtes Gespräch bei Retell, die Testanrufe laufen gesammelt in AP-192 (V7)
 
 ## Braucht von Sirat
 

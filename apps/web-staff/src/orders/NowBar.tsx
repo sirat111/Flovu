@@ -39,7 +39,7 @@ export interface NowBarProps {
   readonly onTime?: ((target: OrderTarget, trigger: HTMLElement) => void) | undefined;
   // Es klingelt gerade hörbar (Live-Meldung, ADR 0076): „Quittieren“ leuchtet. Ohne Angabe gilt der Stand der Hülle.
   readonly ringing?: boolean;
-  // Das letzte Neuladen ist gescheitert: Die Leiste behauptet dann nicht, nichts warte aufs Quittieren.
+  // Der Liste kann eine neue Bestellung fehlen: Die Leiste behauptet dann nicht, nichts warte aufs Quittieren.
   readonly listOutdated?: boolean;
 }
 

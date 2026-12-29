@@ -19,6 +19,7 @@ const CLOSING = {
   business_date: '2026-10-06',
   is_today: true,
   closed: null,
+  open_until: '22:00',
   open_orders: [],
   open_orders_truncated: false,
   counts: COUNTS,
@@ -49,5 +50,23 @@ describe.each(RESPONSES)('%s: completed total', (_name, schema, valid) => {
 
   it.each([-1, 12.5, '2450', null])('rejects %s as total', (value) => {
     expect(schema.safeParse({ ...valid, completed_total_cents: value }).success).toBe(false);
+  });
+});
+
+describe('BusinessDayClosingResponseSchema: open until', () => {
+  it('accepts a time of day, and null when not open', () => {
+    for (const open_until of ['22:00', '02:00', null]) {
+      expect(BusinessDayClosingResponseSchema.safeParse({ ...CLOSING, open_until }).success).toBe(
+        true,
+      );
+    }
+  });
+
+  it('rejects anything else, also a response without it', () => {
+    const { open_until: _omitted, ...rest } = CLOSING;
+    expect(BusinessDayClosingResponseSchema.safeParse(rest).success).toBe(false);
+    expect(
+      BusinessDayClosingResponseSchema.safeParse({ ...CLOSING, open_until: '22 Uhr' }).success,
+    ).toBe(false);
   });
 });

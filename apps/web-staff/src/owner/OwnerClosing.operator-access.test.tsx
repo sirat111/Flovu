@@ -22,6 +22,7 @@ const OPEN_DAY: BusinessDayClosingResponse = {
   business_date: '2026-10-06',
   is_today: true,
   closed: null,
+  open_until: null,
   open_orders: [
     {
       id: '0d0d0d0d-0d0d-4d0d-8d0d-000000000418',
@@ -51,9 +52,13 @@ function apis(closing: BusinessDayClosingResponse) {
   const closeDay = vi.fn<OwnerClosingApi['closeDay']>(() =>
     Promise.resolve({ status: 'closed', changed: true }),
   );
+  const reopenDay = vi.fn<OwnerClosingApi['reopenDay']>(() =>
+    Promise.resolve({ status: 'reopened', dayOpen: true }),
+  );
   const closingApi: OwnerClosingApi = {
     getClosing: () => Promise.resolve({ status: 'ok', closing }),
     closeDay,
+    reopenDay,
   };
   const unused = () => Promise.reject(new Error('not used on the closing page'));
   const ordersApi = {
@@ -68,7 +73,7 @@ function apis(closing: BusinessDayClosingResponse) {
       Promise.resolve({ status: 'ok', changed: true }),
     ),
   } satisfies OrdersApi;
-  return { closingApi, ordersApi, closeDay };
+  return { closingApi, ordersApi, closeDay, reopenDay };
 }
 
 function renderClosing(closing: BusinessDayClosingResponse) {
@@ -107,6 +112,25 @@ describe('Tagesabschluss im Betreiber-Zugriff', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.querySelectorAll('.blocked')).toHaveLength(0);
     expect(closeDay).not.toHaveBeenCalled();
+  });
+
+  it('zeigt einen abgeschlossenen Tag und sperrt das Wieder-Öffnen mit Grund', async () => {
+    const { reopenDay } = renderClosing({
+      ...READY_DAY,
+      closed: {
+        closing_id: 'cccccccc-cccc-4ccc-8ccc-ccccccccc061',
+        closed_at: '2026-10-06T21:41:00.000Z',
+        closed_by_name: 'Inhaber Test (erfunden)',
+      },
+    });
+
+    const reopen = await screen.findByRole('button', { name: 'Tag wieder öffnen' });
+    expectReasonOnlyUnderTitle();
+    expectLockedWithReason(reopen);
+    fireEvent.click(reopen);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(reopenDay).not.toHaveBeenCalled();
   });
 
   it('sperrt „Beenden“ an einer offenen Bestellung mit Grund, ein Tipp öffnet nichts', async () => {

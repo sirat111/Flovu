@@ -66,9 +66,9 @@ jobs:
     needs: e2e-changes
     if: ${{ needs.e2e-changes.outputs.e2e == 'true' }}
     runs-on: ubuntu-24.04
-    # Ein voller Lauf dauert hier rund 30 Minuten, die Vorbereitung knapp 2. Playwright bricht selbst nach
-    # 40 Minuten ab (globalTimeout); diese Grenze fängt, was danach noch hängt, etwa das Beenden des Servers.
-    timeout-minutes: 50
+    # Ein voller Lauf dauert hier je nach Maschine 30 bis 45 Minuten, die Vorbereitung knapp 2. Playwright bricht
+    # selbst nach 60 Minuten ab (globalTimeout); diese Grenze fängt, was danach noch hängt, etwa das Beenden des Servers.
+    timeout-minutes: 70
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

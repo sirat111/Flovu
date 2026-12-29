@@ -1,8 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import type { OpenOrdersResponse } from '@fluvo/schemas';
 import type { ListOrdersResult, OrdersApi } from '../api/orders';
-import type { ConnectionStatus } from '../connectivity/connectivity';
+import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import {
+  returnedSince,
   stampOf,
   useOutageChanges,
   useReloadOnReturn,
@@ -44,6 +53,10 @@ export type ViewState =
       readonly announceId: number;
       // Das letzte Neuladen ist gescheitert; die Liste ist der Stand davor.
       readonly outdated: boolean;
+      // Stand der Verbindungswechsel beim Abruf dieser Liste.
+      readonly loadedStamp: ReloadStamp;
+      // Kennung des Stands (ADR 0076), die bei diesem Abruf bekannt war.
+      readonly loadedRevision: string | null;
       readonly fetch: Fetch;
       // Gescheitertes Neuladen mit Ansage, gesprochen, sobald feststeht, dass die Hülle schweigt.
       readonly failedSay: {
@@ -55,7 +68,12 @@ export type ViewState =
 
 type ViewAction =
   | { readonly type: 'reload'; readonly fetch: Fetch }
-  | { readonly type: 'loaded'; readonly list: OpenOrdersResponse; readonly announce: boolean }
+  | {
+      readonly type: 'loaded';
+      readonly list: OpenOrdersResponse;
+      readonly revision: string | null;
+      readonly announce: boolean;
+    }
   | { readonly type: 'failed'; readonly failure: LoadFailureKind }
   // Eine stille Wiederholung ist gescheitert: Die Liste bleibt als nicht aktuell gekennzeichnet, sonst ändert sich
   // nichts, auch keine Ansage.
@@ -83,6 +101,8 @@ function reducer(state: ViewState, action: ViewAction): ViewState {
           : null,
         announceId: state.kind === 'ready' ? state.announceId + 1 : 0,
         outdated: false,
+        loadedStamp: state.fetch.stamp,
+        loadedRevision: action.revision,
         fetch: state.fetch,
         failedSay: null,
       };
@@ -107,6 +127,36 @@ function reducer(state: ViewState, action: ViewAction): ViewState {
         ? { ...state, reloading: false }
         : { kind: 'expired', fetch: state.fetch };
   }
+}
+
+// Kann in der Liste eine neue Bestellung fehlen? Nach einem gescheiterten Neuladen, und bei einem Ausfall oder ohne
+// Live-Meldung auch ohne eines: Fasst niemand das Tablet an, lädt nichts neu. Nach der Rückkehr gilt es weiter, bis die
+// Liste neu geladen ist. „Wird geprüft“ zählt nicht: Das entscheidet sich in Sekunden, der Satz spränge sonst hin und her.
+function useMayMiss(
+  state: ViewState,
+  now: {
+    readonly connection: ConnectionStatus;
+    readonly changes: OutageChanges;
+    readonly ordersRevision: string | null;
+    readonly liveUnknown: boolean;
+  },
+): boolean {
+  // Kommt die Live-Meldung mit einer anderen Kennung zurück, ist die Liste noch die alte. Nur dann: Eine gewöhnliche
+  // Änderung ist im Nu geladen und soll den Satz nicht aufblitzen lassen.
+  const [liveGap, setLiveGap] = useState(false);
+  const behind =
+    state.kind === 'ready' &&
+    now.ordersRevision !== null &&
+    now.ordersRevision !== state.loadedRevision;
+  const gap = now.liveUnknown || (liveGap && behind);
+  if (gap !== liveGap) setLiveGap(gap);
+  return (
+    state.kind === 'ready' &&
+    (state.outdated ||
+      gap ||
+      isOffline(now.connection) ||
+      returnedSince(state.loadedStamp, now.changes))
+  );
 }
 
 // Was die Hinweise sagen, als ein Satz für die Live-Region; nie eine Nummer. Nicht anzeigbare Bestellungen nur, wenn
@@ -183,6 +233,8 @@ export interface OpenOrdersOptions {
   readonly api: OrdersApi;
   readonly connection: ConnectionStatus;
   readonly ordersRevision: string | null;
+  // Der Stand ist seit einer Weile nicht abrufbar, eine Änderung käme also nicht an.
+  readonly liveUnknown: boolean;
   readonly onSessionExpired: () => void;
   readonly onOpenListLoaded: (() => void) | undefined;
   readonly onCommandDone: (() => void) | undefined;
@@ -194,6 +246,8 @@ export interface OpenOrders {
   readonly changes: OutageChanges;
   // Die Verbindung ist zurück, das Neuladen dazu steht noch aus.
   readonly returnPending: boolean;
+  // Der Liste kann eine neue Bestellung fehlen.
+  readonly mayMiss: boolean;
   readonly reload: () => void;
   readonly reloadAfterCommand: () => void;
   // Meldet die abgelaufene Sitzung einmal nach oben; danach wird nicht mehr geladen.
@@ -204,6 +258,7 @@ export function useOpenOrders({
   api,
   connection,
   ordersRevision,
+  liveUnknown,
   onSessionExpired,
   onOpenListLoaded,
   onCommandDone,
@@ -267,7 +322,7 @@ export function useOpenOrders({
           if (!current()) return SKIPPED;
           if (result.status === 'ok') {
             if (result.view !== 'open') return fail('error');
-            dispatch({ type: 'loaded', list: result.list, announce });
+            dispatch({ type: 'loaded', list: result.list, revision, announce });
             noteLoadedRef.current(revision);
             onLoadedRef.current?.();
             return { status: 'loaded' };
@@ -366,5 +421,14 @@ export function useOpenOrders({
   const returnPending = useReloadOnReturn(state.fetch.stamp, changes, reloadAfterOutage);
 
   useOnVisible(reloadOnReturn);
-  return { state, done, changes, returnPending, reload, reloadAfterCommand, reportExpired };
+  return {
+    state,
+    done,
+    changes,
+    returnPending,
+    mayMiss: useMayMiss(state, { connection, changes, ordersRevision, liveUnknown }),
+    reload,
+    reloadAfterCommand,
+    reportExpired,
+  };
 }

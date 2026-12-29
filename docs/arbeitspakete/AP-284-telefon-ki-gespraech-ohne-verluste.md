@@ -1,14 +1,14 @@
 # AP-284 · Telefon-KI: Gespräch ohne stille Verluste
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-25
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-25 · **Zuletzt geändert:** 2026-12-29
 - **Herkunft:** Auftrag Sirat (Verbesserungsprogramm, 2026-12-23)
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.99596 — Notwendigkeit: Ein Wunsch, den die KI annimmt und den niemand sieht, kostet das Restaurant den Gast
 - **Epic:** AP-192
-- **In Arbeit seit:** 2026-12-25 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-25 · **Fertig am:** 2026-12-29
 
 ## Ziel
 
@@ -37,7 +37,7 @@ Heute sagt die KI zu manchem „notiert“, obwohl es nirgends steht. Große Bes
 - [x] **„Doppelt Salami“:** passender Satz — geprüft (Tests)
 - [x] Jeder Punkt hat einen Test, der vorher rot war; die Handannahme ändert sich sonst nicht — geprüft (Tests)
 - [x] Zwei-Restaurant-Tests und die volle Prüfkette grün — geprüft
-- [ ] Sirat hat die Vorführung bestätigt
+- [ ] Echter Testanruf — nicht geprüft, läuft in AP-192 (V7)
 
 ## Neue Sätze zum Gegenlesen
 
@@ -84,7 +84,7 @@ Reihenfolge nach Nutzen: Sicherheitsliste → Sonderwunsch und Wunschzeit → gr
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — durch die Prüfer aus „Team“ (ohne Vorwissen), Blocker: keine offen
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am ersten Commit; der Allergie-Satz danach nur gezielt (5.369 Tests, Typen, Lint). Kette: 1.011 Testdateien ohne Datenbank, 686 mit Datenbank; `pnpm audit --prod` ohne Fund; Abdeckung nicht gemessen; voller Browser-Lauf nur in der CI
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-29 ohne Vorführung abgeschlossen; nicht geprüft: echtes Gespräch bei Retell, die Testanrufe laufen gesammelt in AP-192 (V7); die neuen Sätze liest Sirat dort gegen
 
 ## Braucht von Sirat
 

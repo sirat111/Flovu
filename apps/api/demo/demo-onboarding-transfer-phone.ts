@@ -5,6 +5,11 @@ import { join } from 'node:path';
 import { createTenant } from '@fluvo/db/maintenance';
 import { runAsTenant } from '@fluvo/db/testing';
 import {
+  OperatorSessionInfoSchema,
+  STAFF_ACCESS_NAME_HEADER,
+  staffAccessNameOf,
+} from '@fluvo/schemas';
+import {
   convertWorkbook,
   filledWorkbook,
   SAMPLE_RESTAURANT,
@@ -102,14 +107,30 @@ async function newRestaurant(
   return created.tenantId;
 }
 
-function put(app: App, cookie: string, transferPhone: string, host?: string) {
+function put(
+  app: App,
+  cookie: string,
+  transferPhone: string,
+  accessHeaders: Record<string, string> = {},
+) {
   return () =>
     app.inject({
       method: 'PUT',
       url: '/api/owner/transfer-phone',
-      headers: { cookie, ...(host === undefined ? {} : { host }) },
+      headers: { cookie, ...accessHeaders },
       payload: { transfer_phone: transferPhone },
     });
+}
+
+// Was ein Fenster der Restaurant-App im Betreiber-Zugriff mitschickt: den Rechnernamen und den Zugriff, den es anzeigt.
+async function accessHeadersOf(app: App, cookie: string): Promise<Record<string, string>> {
+  const session = await app.inject({
+    method: 'GET',
+    url: '/api/session',
+    headers: { host: RESTAURANT_HOST, cookie },
+  });
+  const access = OperatorSessionInfoSchema.parse(session.json());
+  return { host: RESTAURANT_HOST, [STAFF_ACCESS_NAME_HEADER]: staffAccessNameOf(access) };
 }
 
 // Schritt 2: `pnpm tenant:create` ohne Nummer auf stdin. Jede Datenbank-Stelle wuerde laut scheitern.
@@ -194,10 +215,11 @@ async function operatorAccess(s: Section, tenantA: string, store: StaffAccess): 
     },
     tenantA,
   );
+  const headers = await accessHeadersOf(app, cookie);
   const read = await app.inject({
     method: 'GET',
     url: '/api/owner/transfer-phone',
-    headers: { host: RESTAURANT_HOST, cookie },
+    headers: { ...headers, cookie },
   });
   ui.check(
     read.statusCode === 200 &&
@@ -205,7 +227,7 @@ async function operatorAccess(s: Section, tenantA: string, store: StaffAccess): 
         (await transferPhoneOf(migrator, tenantA)),
     'Lesen: erlaubt (erwartet HTTP 200, dieselbe Nummer wie gespeichert; hier nicht gezeigt)',
   );
-  const write = await put(app, cookie, MOBILE_A, RESTAURANT_HOST)();
+  const write = await put(app, cookie, MOBILE_A, headers)();
   ui.check(
     write.statusCode === 403 && (await transferPhoneOf(migrator, tenantA)) === '+491713920081',
     'Ändern: abgelehnt (erwartet HTTP 403), die Nummer bleibt',

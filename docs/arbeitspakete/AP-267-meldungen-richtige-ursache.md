@@ -1,14 +1,14 @@
 # AP-267 · Meldungen nennen die richtige Ursache
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-24
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-29
 - **Herkunft:** Auftrag Sirat (Audit Dezember)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.95418 — Nutzen: Bei gestörtem Server sucht niemand mehr am WLAN, weil die Meldung „ohne Verbindung“ sagt
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-24 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-24 · **Fertig am:** 2026-12-29
 
 ## Ziel
 
@@ -32,7 +32,7 @@ Ist der Server gestört, steht das im Satz; „ohne Verbindung“ steht nur da, 
 - [x] Der Hinweis „Vorläufig, Angabe des Anwalts“ steht nicht mehr bei den Löschfristen; ADR 0066, FA-02 und Q10 verlangen ihn nicht — geprüft.
 - [x] Nach „Alles löschen“ zu einer Rufnummer sagt die Meldung, dass Bestellungen ohne Rufnummer nicht dabei sind — geprüft.
 - [x] Rollen und Live-Regionen der Hinweise sind unverändert — geprüft (`a11y-architect`).
-- [ ] Im Browser und am Tablet angesehen — nicht geprüft.
+- [x] Im Browser angesehen — geprüft am 2026-12-28; am Tablet nicht geprüft.
 
 ## Team
 
@@ -54,7 +54,7 @@ Ist der Server gestört, steht das im Satz; „ohne Verbindung“ steht nur da, 
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `react-reviewer`, `code-reviewer`, `a11y-architect` (ohne Vorwissen), Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün: 969 Testdateien (22.367 Tests) und 680 Datenbank-Testdateien (8.552 Tests)
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — von Sirat am 2026-12-29 ohne eigene Vorführung abgeschlossen; Jarvis hat sie am 2026-12-28 im Browser durchgespielt; nicht geprüft: echtes Tablet
 
 ## Braucht von Sirat
 

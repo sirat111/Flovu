@@ -73,7 +73,7 @@ Er ersetzt die Kette nicht: Als grün gilt nur die volle Kette, in der Regel der
 
 ### 4. Schweres in die CI
 
-- Der volle Ende-zu-Ende-Lauf (rund 30 Minuten) gehört in die CI. Dort startet er von selbst nur, wenn ein Pull Request Oberfläche, Specs oder Paket-Fassungen ändert (`E2E_PATHS` in `tools/merge-gate/merge-gate.mjs`), dazu wöchentlich auf `main`. Ändert ein Paket nur Server oder Kern, startet er nicht: dann im Bericht nennen, dass der volle Lauf fehlt; Jarvis stößt ihn von Hand an, `gh workflow run e2e.yml --ref <zweig>`, und wartet im Hintergrund mit `gh run watch <Lauf> --exit-status`. Der Merge-Wächter meldet diesen Lauf nicht.
+- Der volle Ende-zu-Ende-Lauf (30 bis 45 Minuten) gehört in die CI. Dort startet er von selbst nur, wenn ein Pull Request Oberfläche, Specs oder Paket-Fassungen ändert (`E2E_PATHS` in `tools/merge-gate/merge-gate.mjs`), dazu wöchentlich auf `main`. Ändert ein Paket nur Server oder Kern, startet er nicht: dann im Bericht nennen, dass der volle Lauf fehlt; Jarvis stößt ihn von Hand an, `gh workflow run e2e.yml --ref <zweig>`, und wartet im Hintergrund mit `gh run watch <Lauf> --exit-status`. Der Merge-Wächter meldet diesen Lauf nicht.
 - Lokal nur die betroffenen Dateien: `pnpm test:e2e e2e/<datei>.spec.ts`, im Worktree `pnpm test:e2e:throwaway e2e/<datei>.spec.ts`.
 - `pnpm check` fährt sie bei jedem Pull Request, auch bei Entwürfen. Der Merge-Wächter weckt die Sitzung, sobald das Ergebnis da ist; nicht selbst nachsehen und nicht „zur Sicherheit“ hier wiederholen. Er meldet sich **einmal**: Nach jedem weiteren Hochladen neu starten, im Hintergrund: `node .claude/hooks/pr-merge-guard.mjs <Nummer>`.
 
