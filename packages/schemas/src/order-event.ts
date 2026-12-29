@@ -36,6 +36,8 @@ export const OrderEventTypeSchema = z.enum([
   'order.incomplete_reviewed',
   'counter.settlement_confirmed',
   'business_day.closed',
+  // Ein Abschluss wieder geoeffnet (ADR 0082); Payload `business_date`, `closing_id`, `reopening_id`, `reason_code`.
+  'business_day.reopened',
   'staff.signed_in',
   'auth.failed',
   'auth.locked',

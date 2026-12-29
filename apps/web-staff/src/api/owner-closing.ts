@@ -1,7 +1,9 @@
 import {
   BusinessDayClosingResponseSchema,
   CloseBusinessDayResultSchema,
+  ReopenBusinessDayResultSchema,
   type BusinessDayClosingResponse,
+  type ReopenReason,
 } from '@fluvo/schemas';
 import type { TransportSignal } from '../connectivity/transport-signal';
 import { DEFAULT_TIMEOUT_MS, readParsed, timedRequest } from './http';
@@ -9,7 +11,8 @@ import { DEFAULT_TIMEOUT_MS, readParsed, timedRequest } from './http';
 // Tagesabschluss des Inhabers (FA-16 Schritt b, ADR 0033 — ohne Geld). Same-origin `fetch` mit Zeitlimit, jede
 // Antwort an der Grenze geprüft, nichts wird geworfen. Beim Abschließen zählt wie bei den übrigen Befehlen, ob der
 // Ausgang SICHER ist: Was der Server sicher abgelehnt hat, sagt das; alles andere ist `unclear`, die Seite lädt dann
-// neu und zeigt den echten Stand. Abschließen ist von sich aus wiederholbar: ein zweites Mal meldet `changed:false`.
+// neu und zeigt den echten Stand. Abschließen und Wieder-Öffnen sind von sich aus wiederholbar: Ein zweites Mal ändert
+// nichts. Geöffnet wird ein bestimmter Abschluss (ADR 0082), deshalb trifft eine späte Wiederholung nie einen neueren.
 
 export type GetClosingResult =
   | { readonly status: 'ok'; readonly closing: BusinessDayClosingResponse }
@@ -27,10 +30,23 @@ export type CloseDayResult =
   | { readonly status: 'session_expired' }
   | { readonly status: 'unclear' };
 
+export type ReopenDayResult =
+  // Der Abschluss ist zurückgenommen, jetzt oder schon vorher. `dayOpen` false: Der Tag wurde inzwischen neu
+  // abgeschlossen.
+  | { readonly status: 'reopened'; readonly dayOpen: boolean }
+  // Öffnen lässt sich nur der laufende Geschäftstag.
+  | { readonly status: 'day_over' }
+  | { readonly status: 'forbidden' }
+  // 400 und 404: nichts wurde geändert.
+  | { readonly status: 'rejected' }
+  | { readonly status: 'session_expired' }
+  | { readonly status: 'unclear' };
+
 export interface OwnerClosingApi {
   // `day` null: der laufende Geschäftstag.
   getClosing(day: string | null): Promise<GetClosingResult>;
   closeDay(day: string): Promise<CloseDayResult>;
+  reopenDay(closingId: string, reason: ReopenReason): Promise<ReopenDayResult>;
 }
 
 const API_BASE = '/api/business-days';
@@ -91,6 +107,42 @@ export function createOwnerClosingApi(
             return { status: 'not_closable', openCount: parsed.open_due_orders.length };
           }
           return { status: 'unclear' };
+        },
+        undefined,
+        transport,
+      );
+      return result.status === 'timeout' || result.status === 'network' || result.status === 'error'
+        ? { status: 'unclear' }
+        : result;
+    },
+
+    async reopenDay(closingId, reason) {
+      const result = await timedRequest(
+        fetchImpl,
+        `${API_BASE}/reopen`,
+        {
+          method: 'POST',
+          credentials: 'same-origin',
+          redirect: 'error',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ closing_id: closingId, reason }),
+        },
+        timeoutMs,
+        async (res): Promise<ReopenDayResult> => {
+          if (res.status === 401) return { status: 'session_expired' };
+          if (res.status === 403) return { status: 'forbidden' };
+          if (res.status === 400 || res.status === 404) return { status: 'rejected' };
+          if (res.status !== 200 && res.status !== 409) return { status: 'unclear' };
+          const parsed = await readParsed(res, ReopenBusinessDayResultSchema);
+          if (parsed === undefined) return { status: 'unclear' };
+          if (parsed.ok) {
+            return res.status === 200
+              ? { status: 'reopened', dayOpen: parsed.day_open }
+              : { status: 'unclear' };
+          }
+          return res.status === 409 && parsed.error === 'not_current_day'
+            ? { status: 'day_over' }
+            : { status: 'unclear' };
         },
         undefined,
         transport,

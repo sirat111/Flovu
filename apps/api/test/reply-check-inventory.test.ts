@@ -67,6 +67,7 @@ const CHECKED: readonly Key[] = [
   'POST /api/auth/login',
   'POST /api/auth/people',
   'POST /api/business-days/close',
+  'POST /api/business-days/reopen',
   'POST /api/callback-tickets/:id/resolve',
   'POST /api/closures',
   'POST /api/closures/:id/remove',

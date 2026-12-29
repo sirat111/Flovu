@@ -41,6 +41,7 @@ const APPEND_ONLY_BY_TRIGGER = {
   cash_settlements: 'tenant_id',
   cash_settlement_confirmations: 'tenant_id',
   business_day_closings: 'tenant_id',
+  business_day_reopenings: 'tenant_id',
   deletion_log: 'tenant_id',
 } as const;
 

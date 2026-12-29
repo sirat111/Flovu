@@ -102,6 +102,7 @@ describe('Blätter im Inhaber-Bereich', () => {
       'OwnerHoursPage',
       'OwnerZonesPage',
       'PinSheet',
+      'ReopenDaySheetBody',
     ]);
   });
 

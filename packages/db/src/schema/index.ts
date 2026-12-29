@@ -38,6 +38,7 @@ export { closures } from './closures.js';
 export { streets } from './streets.js';
 // Abschluss und Kasse
 export { businessDayClosings } from './business-day-closings.js';
+export { businessDayReopenings } from './business-day-reopenings.js';
 export { staffShifts } from './staff-shifts.js';
 export { orderCollections } from './order-collections.js';
 export { cashSettlements } from './cash-settlements.js';

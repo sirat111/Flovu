@@ -1,5 +1,7 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
+  BusinessDayClosedLogPayloadSchema,
+  BusinessDayReopenedLogPayloadSchema,
   ClosureEventPayloadSchema,
   DeliveryZoneAreaEventPayloadSchema,
   DeliveryZoneRefPayloadSchema,
@@ -14,11 +16,9 @@ import {
   OfferActiveChangedPayloadSchema,
   OfferArchivedPayloadSchema,
   ComboOfferUpdatedPayloadSchema,
-  type ComboOfferUpdatedPayload,
   OfferCreatedLogPayloadSchema,
   OfferHolidayEventPayloadSchema,
   OfferUpdatedPayloadSchema,
-  type OfferUpdatedPayload,
   MenuIngredientCreatedPayloadSchema,
   MenuIngredientRefPayloadSchema,
   MenuIngredientUpdatedPayloadSchema,
@@ -70,6 +70,7 @@ import {
   type UserRole,
 } from '@fluvo/schemas';
 import { toIso } from './order-list-rows.js';
+import { comboChanges, dishCounts } from './owner-log-offer-changes.js';
 import { TENANT } from './sql-helpers.js';
 import { LOGGED_ORDER_EVENTS, namedActorOf, USER_ID_OF_ACTOR } from './staff-names.js';
 
@@ -282,12 +283,16 @@ function pendingOf(
   if (isOrderLogType(type)) return orderPendingOf(type, payload, orderId, want);
   if (isOfferLogType(type)) return offerPendingOf(type, payload, want);
   if (isOperatorAccessType(type)) return operatorAccessPendingOf(type);
+  if (isBusinessDayType(type)) return businessDayPendingOf(type, payload);
   return maintenancePendingOf(type, payload, want);
 }
 
 // Pflege von Karte, Liefergebiet, Zeiten und Betrieb: alles ohne Bestellbezug, was keinen eigenen Zweig oben hat.
 function maintenancePendingOf(
-  type: Exclude<OwnerLogEventType, OrderLogEventType | OfferLogEventType | OperatorAccessEventType>,
+  type: Exclude<
+    OwnerLogEventType,
+    OrderLogEventType | OfferLogEventType | OperatorAccessEventType | BusinessDayLogEventType
+  >,
   payload: unknown,
   want: Wanted,
 ): Pending | undefined {
@@ -678,6 +683,29 @@ function operatorAccessPendingOf(type: OperatorAccessEventType): Pending {
   return calm(() => ({ type }));
 }
 
+// Tag abgeschlossen oder wieder geoeffnet (ADR 0082).
+type BusinessDayLogEventType = Extract<OwnerLogEventType, `business_day.${string}`>;
+
+function isBusinessDayType(type: OwnerLogEventType): type is BusinessDayLogEventType {
+  return type.startsWith('business_day.');
+}
+
+function businessDayPendingOf(
+  type: BusinessDayLogEventType,
+  payload: unknown,
+): Pending | undefined {
+  switch (type) {
+    case 'business_day.closed':
+      return read(BusinessDayClosedLogPayloadSchema, payload, (p) =>
+        calm(() => ({ type, business_date: p.business_date })),
+      );
+    case 'business_day.reopened':
+      return read(BusinessDayReopenedLogPayloadSchema, payload, (p) =>
+        calm(() => ({ type, business_date: p.business_date, reason: p.reason_code })),
+      );
+  }
+}
+
 // Die Angebots-Arten des Protokolls (ADR 0065) samt Feiertagen; Name und Bezeichnung kommen beim Lesen aus `offers`
 // und `offer_holidays`.
 type OfferLogEventType = Extract<
@@ -687,47 +715,6 @@ type OfferLogEventType = Extract<
 
 function isOfferLogType(type: OwnerLogEventType): type is OfferLogEventType {
   return type.startsWith('menu_offer.') || type.startsWith('offer_holiday.');
-}
-
-type OfferEntryRole = OfferUpdatedPayload['items_added'][number]['role'];
-
-function dishesOf(entries: OfferUpdatedPayload['items_added'], role: OfferEntryRole): Set<string> {
-  return new Set(entries.filter((e) => e.role === role).map((e) => e.item_id));
-}
-
-// Wie viele Gerichte ein Patch aufnahm, herausnahm oder nur in anderen Groessen fuehrt (dasselbe Gericht geht und kommt);
-// ein Gericht in mehreren Groessen zaehlt einmal.
-function dishCounts(p: OfferUpdatedPayload) {
-  const added = dishesOf(p.items_added, 'include');
-  const removed = dishesOf(p.items_removed, 'include');
-  const resized = [...added].filter((id) => removed.has(id)).length;
-  return {
-    dishes_added: added.size - resized,
-    dishes_removed: removed.size - resized,
-    dishes_resized: resized,
-    exceptions_added: dishesOf(p.items_added, 'exclude').size,
-    exceptions_removed: dishesOf(p.items_removed, 'exclude').size,
-  };
-}
-
-// Was eine Kombi-Aenderung im Protokoll zeigt: wie beim Tagespreis, Gerichte und Ausnahmen als 0, dazu ob die
-// Bestandteile ersetzt wurden.
-function comboChanges(p: ComboOfferUpdatedPayload) {
-  return {
-    name_changed: p.name_changed,
-    ...(p.price_cents === undefined
-      ? {}
-      : { price: { from_cents: p.price_cents.from, to_cents: p.price_cents.to } }),
-    ...(p.weekdays === undefined ? {} : { weekdays: p.weekdays }),
-    ...(p.order_types === undefined ? {} : { order_types: p.order_types }),
-    ...(p.holidays === undefined ? {} : { holidays: p.holidays }),
-    dishes_added: 0,
-    dishes_removed: 0,
-    dishes_resized: 0,
-    exceptions_added: 0,
-    exceptions_removed: 0,
-    components_changed: p.components_replaced,
-  };
 }
 
 function offerPendingOf(

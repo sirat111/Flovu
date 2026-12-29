@@ -99,10 +99,11 @@ const DEVICES: StaffDevice[] = [
   },
 ];
 
-const CLOSING: BusinessDayClosingResponse = {
+export const CLOSING: BusinessDayClosingResponse = {
   business_date: '2026-10-06',
   is_today: true,
   closed: null,
+  open_until: null,
   open_orders: [
     {
       id: '0d0d0d0d-0d0d-4d0d-8d0d-000000000417',
@@ -170,6 +171,7 @@ export function ownerApis(overrides: Partial<OwnerAreaApis> = {}): OwnerAreaApis
     closingApi: {
       getClosing: () => Promise.resolve({ status: 'ok', closing: CLOSING }),
       closeDay: () => Promise.resolve({ status: 'closed', changed: true }),
+      reopenDay: () => Promise.resolve({ status: 'unclear' }),
     },
     ordersApi: {
       listOrders: unused,

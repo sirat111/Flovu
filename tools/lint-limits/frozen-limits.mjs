@@ -54,7 +54,7 @@ export const FROZEN_LIMITS = {
   'apps/web-staff/src/owner/ItemSheet.tsx': { complexity: 82, maxLines: 774, maxFileLines: 1028 },
   'apps/web-staff/src/owner/NewItemSheet.tsx': { complexity: 25, maxLines: 352 },
   'apps/web-staff/src/owner/OwnerArea.tsx': { maxLines: 206 },
-  'apps/web-staff/src/owner/OwnerClosing.tsx': { complexity: 65, maxLines: 503 },
+  'apps/web-staff/src/owner/OwnerClosing.tsx': { complexity: 59, maxLines: 459 },
   'apps/web-staff/src/owner/OwnerHours.tsx': { complexity: 37, maxLines: 655, maxFileLines: 1419 },
   'apps/web-staff/src/owner/OwnerLog.tsx': { complexity: 26, maxLines: 291 },
   'apps/web-staff/src/owner/OwnerOrder.tsx': { maxLines: 163 },

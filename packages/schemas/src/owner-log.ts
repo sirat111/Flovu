@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { HistoryActorKindSchema } from './actor.js';
 import { AllergenSchema, AllergensSchema } from './allergen.js';
+import { BusinessDateSchema } from './business-date.js';
 import { DeliveryZoneAreaSchema } from './delivery-zone.js';
 import { AnyDeviceKindSchema } from './device.js';
 import { NonNegativeCentsSchema, PositiveCentsSchema } from './money.js';
@@ -15,6 +16,7 @@ import { UserRoleSchema } from './user-role.js';
 import { VariantMovedSchema } from './menu-size-commands.js';
 import { MenuImportCountsSchema } from './menu-import.js';
 import { OrderTypeSchema } from './order-type.js';
+import { ReopenReasonSchema } from './reopen-business-day.js';
 import { RetentionMonthsChangeSchema } from './retention.js';
 import { TenantContactChangedPayloadSchema } from './tenant-contact.js';
 
@@ -22,7 +24,8 @@ import { TenantContactChangedPayloadSchema } from './tenant-contact.js';
 // geaendert hat, und was an Bestellungen geschah, das der Inhaber nachsehen will: Storno, Aenderung, „nicht
 // abgeholt“ (ohne Uebergabe beendet), ein Gesamtpreis von Hand (ADR 0048) und das „Gesehen“ des Inhabers an einer
 // unvollstaendig gespeicherten Bestellung (ADR 0041). Nie, dass das eigene Personal quittiert, liefert, uebergibt
-// oder schlicht anlegt; nie Anmeldungen, Einladungen oder Kassen-Ereignisse. Vom Betreiber dagegen steht alles darin
+// oder schlicht anlegt; nie Anmeldungen, Einladungen oder Kassen-Ereignisse. Der Tagesabschluss traegt kein Geld (ADR
+// 0033) und steht darin, ebenso sein Wieder-Oeffnen (ADR 0082). Vom Betreiber dagegen steht alles darin
 // (ADR 0075 Punkt 4): Beginn und Ende jedes Zugriffs und jede Handlung im Betrieb. Hier steht die eine Zuordnung
 // Ereignisart → Bereich.
 
@@ -31,6 +34,8 @@ export const OwnerLogAreaSchema = z.enum([
   'menu',
   'hours_zones',
   'ki_stop',
+  // Tagesabschluss und sein Wieder-Oeffnen (ADR 0082).
+  'business_day',
   'people',
   // Wann der Betreiber im Betrieb war (ADR 0075 Punkt 4): nur Beginn und Ende eines Zugriffs.
   'operator_access',
@@ -125,6 +130,9 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'operator.left',
   // KI-Annahme ein- oder ausgeschaltet (FA-13): nur alter und neuer Wert.
   'voice_intake.switched',
+  // Tag abgeschlossen oder wieder geoeffnet (ADR 0082). Der Betreiber darf beides nicht; das sperren Route und Kern.
+  'business_day.closed',
+  'business_day.reopened',
 ]);
 export type OwnerLogEventType = z.infer<typeof OwnerLogEventTypeSchema>;
 
@@ -203,6 +211,8 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'operator.entered': 'operator_access',
   'operator.left': 'operator_access',
   'voice_intake.switched': 'ki_stop',
+  'business_day.closed': 'business_day',
+  'business_day.reopened': 'business_day',
 };
 
 // Die Arten eines Bereichs; ohne Bereich alle Arten des Protokolls.
@@ -735,6 +745,15 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
   // Akteur der Zeile; nie ein Konto, ein Name oder eine Bestellung.
   z.object({ type: z.literal('operator.entered') }).strict(),
   z.object({ type: z.literal('operator.left') }).strict(),
+  // Tag abgeschlossen oder wieder geoeffnet (ADR 0082): nur der Geschaeftstag und der Grund aus der festen Liste.
+  z.object({ type: z.literal('business_day.closed'), business_date: BusinessDateSchema }).strict(),
+  z
+    .object({
+      type: z.literal('business_day.reopened'),
+      business_date: BusinessDateSchema,
+      reason: ReopenReasonSchema,
+    })
+    .strict(),
 ]);
 export type OwnerLogChange = z.infer<typeof OwnerLogChangeSchema>;
 

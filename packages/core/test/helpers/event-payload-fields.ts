@@ -90,6 +90,8 @@ export const EVENT_PAYLOAD_FIELDS = {
     'reported_cash_cents',
   ],
   'business_day.closed': ['business_date', 'closing_id'],
+  // Nur Kennungen, Tag und Grund-Code aus der festen Liste, nie Freitext (ADR 0082 Punkt 4).
+  'business_day.reopened': ['business_date', 'closing_id', 'reopening_id', 'reason_code'],
   'staff.signed_in': ['user_id', 'device_id', 'session_id'],
   'auth.failed': ['device_id', 'user_id'],
   'auth.locked': ['device_id', 'user_id', 'device_locked', 'user_locked', 'failed_count'],
