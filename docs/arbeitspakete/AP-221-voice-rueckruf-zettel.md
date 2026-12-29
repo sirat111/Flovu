@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11 und 2026-12-12; B1, B5, B6, B7 und die Routen nach seinem Ja vom 2026-12-14. Anzeige in `apps/web-staff` nach seinem „Ja, so bauen“ vom 2026-12-14 zum Entwurf, ohne Ton und Zähler; Texte im Inhaber-Bereich nach seinem „Ja, bauen“ vom 2026-12-14; V5.6 angesagt am 2026-12-28, Plan mit P1 bis P4 am selben Tag freigegeben („Ja, so bauen“)
-- **Phase:** Vorführen und Sichern — V5.6 ist gemergt; offen sind die Vorführung, fünf Abnahmekriterien und V5.7
+- **Phase:** Vorführen und Sichern — V5.6 ist gemergt und vorgeführt; offen sind vier Abnahmekriterien und V5.7
 - **Rang:** 2.99594 — Notwendigkeit: ohne Zettel geht ein abgebrochenes Gespräch verloren (ADR 0018)
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-12 · **Fertig am:** —
@@ -36,7 +36,7 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 | V5.5b | Routen für Annahme und Inhaber: Zettel lesen, erledigen | gebaut | — |
 | V5.5c | Anzeige in der Annahme | gebaut, vorgeführt 2026-12-14 | — |
 | V5.5d | Texte im Inhaber-Bereich: 503 beim Löschen, Hinweis auf die Bestellnummer, Zettel in Auskunft, Datei und Löschblatt | gebaut, vorgeführt 2026-12-14 | — |
-| V5.6 | Übergabe an einen Menschen in der Retell-Vorlage: Zettel, Satz, Durchstellen (Plan unten) | gebaut, gemergt 2026-12-28; Vorführung offen | Live schalten: siehe „Bauen und live schalten“ |
+| V5.6 | Übergabe an einen Menschen in der Retell-Vorlage: Zettel, Satz, Durchstellen (Plan unten) | gebaut, gemergt 2026-12-28, vorgeführt 2026-12-29 | Live schalten: siehe „Bauen und live schalten“ |
 | V5.7 | Frage „Soll ich mir … merken?“ in der Vorlage | wartet | Wortlaut vom Anwalt (Q10) |
 
 **Anzeige (V5.5c):** Der Entwurf liegt im Prototyp, `annahme-uebersicht/index.html?state=rueckruf` (eigener Pull Request). Abschnitt „Zurückrufen“ zwischen Jetzt-Leiste und Bestellungen, Einzelheiten im Seitenblatt, „Erledigt“ mit fünf Sekunden „Rückgängig“. Über den Entwurf hinaus: ein Hinweis, wenn die Liste nicht abrufbar ist; eine Meldung nach der Übernahme, was nicht mitkam; ein zweites Übernehmen führt zur selben Eingabe. Wer vor Ablauf von „Rückgängig“ die Ansicht wechselt, den nächsten Zettel öffnet oder die App schließt, hat sich entschieden: „Erledigt“ geht dann sofort hinaus.
@@ -90,7 +90,7 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 - [x] Nie „nicht bestellt“, wenn der Ausgang unklar ist; nie eine zweite Bestellung — Regel `order_outcome_honest`; Wiederholung nach 503 und zwei gleichzeitige Aufrufe ergeben genau eine Bestellung (`voice-retell-create-order*.db.test.ts`)
 - [x] Rufnummern stehen in keinem Log, keiner Meldung, keiner Vorlage; zwei Restaurants sehen nichts voneinander — `voice-retell-call-inbound.db.test.ts`, `voice-retell-escalation.db.test.ts`, Schwärzung im Log, Regel `phone_number`; der Notfall-Agent bekommt die zweite Nummer beim Anlegen weiter fest (ADR 0068)
 - [ ] Neue Prüfregeln brechen einen falschen Ablauf vor dem Abgleich ab; keine bestehende Regel wird schwächer — geprüft: Vier neue Regeln, je mit absichtlich falschem Ablauf (`retell-setup-check-handover.test.ts`); bei einem Verstoß geht nichts an Retell (`retell-admin.test.ts`); nicht erfüllt nach dem Wortlaut: `handover_promise` lässt zwei feste Sätze zu, die sie vorher verbot (die Frage „Soll ich Sie mit dem Restaurant verbinden?“ und den Rückruf-Satz nach gescheitertem Durchstellen), beide durch neue Regeln abgesichert
-- [ ] Prüfstand im Trockenlauf ohne Fehler; volle Kette auf GitHub grün; Vorführung von Sirat bestätigt — geprüft: Trockenlauf ohne Befund (66 Fälle, 2026-12-29), Kette grün auf den gemergten Köpfen; offen: die Vorführung, siehe Arbeitszyklus
+- [x] Prüfstand im Trockenlauf ohne Fehler; volle Kette auf GitHub grün; Vorführung von Sirat bestätigt — Trockenlauf ohne Befund (66 Fälle, 2026-12-29), Kette grün auf den gemergten Köpfen, Vorführung von Sirat bestätigt am 2026-12-29
 
 **Bauen und live schalten.** Zum Bauen fehlt nichts. Vor `pnpm voice:publish-agent` (nur Sirat): Server mit V5.5a bis c und Schritt 1 in Programm, Betreiber-Image und Sicherungs-Container ausgeliefert, erst danach die Vorlage (ADR 0074 „Ausrollen“); Q121, Q122 und Q125 geklärt; Testanruf am echten Anschluss. Zurück geht es umgekehrt: erst Vorlage, dann Server.
 
@@ -144,15 +144,15 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 - [x] 3 · Bauen (V5.6, Schritt 1) — grün, dazu die Nachbartests der Route
 - [x] 4 · Prüfen (V5.6, Schritt 1) — acht Prüfer ohne Vorwissen, kein Blocker. Bekannt und so gelassen: Startet der Server genau zwischen Erstversuch und Wiederholung neu, fehlt die zweite Meldung; die erste kommt
 - [x] 5 · Verifizieren (V5.6, Schritt 1) — hier grün: Kurzprüfung, betroffene Tests (327 Dateien ohne, 16 mit Datenbank); volle Kette auf GitHub grün auf `bc0c08b9` und auf dem gemergten Kopf `79bf4bee`
-- [ ] 6 · Vorführen (V5.6, Schritt 1) — zusammen mit Schritt 3. **Abkürzung:** Sirat hat am 2026-12-28 in der Hauptsitzung angesagt, vor der Vorführung zu mergen; sie bleibt offen und wird nachgeholt. Risiko: Was ihm dort missfällt, braucht einen eigenen Pull Request. Live geht dadurch nichts
+- [x] 6 · Vorführen (V5.6, Schritt 1) — zusammen mit Schritt 3. **Abkürzung:** Sirat hat am 2026-12-28 in der Hauptsitzung angesagt, vor der Vorführung zu mergen; sie bleibt offen und wird nachgeholt. Risiko: Was ihm dort missfällt, braucht einen eigenen Pull Request. Live geht dadurch nichts. Nachgeholt am 2026-12-29 zusammen mit Schritt 3, von Sirat bestätigt
 - [x] 2 · Testen zuerst (V5.6, Schritt 2 · Vorlage und Prüfstand) — rot: Vorlage, 74 von 75 neuen Prüfregel-Tests, Eingang (1 Unit-, 9 Datenbank-Tests), Prüfstand (19)
 - [x] 3 · Bauen (V5.6, Schritt 2) — Vorlage 13, vier neue Prüfregeln, `transfer_number` vor dem Abheben (bewusst hier statt in Schritt 1: ADR 0067 erlaubt nur Angaben, die die Vorlage nutzt), Prüfstand mit Zettel-Erwartung und neuem Fall Z9
 - [x] 4 · Prüfen (V5.6, Schritt 2) — acht Prüfer ohne Vorwissen, kein Blocker. Bekannt: Ein gescheiterter Zettel sieht im Prüfstand aus wie ein Zettel ohne Nummer, den Unterschied decken nur Unit-Tests und Prüfliste; fehlt die zweite Nummer, steht das nur im Log (Frage 10)
 - [x] 5 · Verifizieren (V5.6, Schritt 2) — volle Kette auf GitHub grün auf `2b44b352`. Danach nachgebessert, weil die zweite Nummer auch bei älterer Vorlage mitging (gegen P3): acht Tests zuerst rot, dann grün; acht Prüfer erneut, kein Blocker; betroffene Tests grün (370 Dateien ohne, 22 mit Datenbank); volle Kette auf GitHub grün auf dem gemergten Kopf `fa77778e`
-- [ ] 6 · Vorführen (V5.6, Schritt 2) — zusammen mit Schritt 3
+- [x] 6 · Vorführen (V5.6, Schritt 2) — zusammen mit Schritt 3. Nachgeholt am 2026-12-29 zusammen mit Schritt 3, von Sirat bestätigt
 - [x] 2 bis 4 (V5.6, Schritt 3 · Vorführung und Doku) — vier neue Gänge an der Attrappe; `transfer_number` im Log geschwärzt (Test zuerst rot); sechs Prüfer ohne Vorwissen, kein Blocker
 - [x] 5 · Verifizieren (V5.6, Schritt 3) — volle Kette auf GitHub grün auf dem gemergten Kopf `3b164033`; voller Ende-zu-Ende-Lauf grün auf `6bfd80dc`, danach nicht wiederholt
-- [ ] 6 · Vorführen (V5.6) — steht aus: Sirat sieht `pnpm demo:voice-agent:throwaway`, Gänge 4 bis 8. Seit `8bbbde8d` (AP-230 S4) brach die Vorführung in Gang 1 ab, weil sie kein Annahme-Tablet anlegte und der Server ohne erreichbares Tablet keine Bestellung annimmt. Repariert: Sie legt eines an und läuft wieder ganz durch, mit derselben Ausgabe wie auf `f2ec271b`
+- [x] 6 · Vorführen (V5.6) — von Sirat bestätigt am 2026-12-29 (`pnpm demo:voice-agent:throwaway`, Gänge 4 bis 8, auf dem reparierten Stand), ohne Einwand. Seit `8bbbde8d` (AP-230 S4) brach die Vorführung in Gang 1 ab, weil sie kein Annahme-Tablet anlegte und der Server ohne erreichbares Tablet keine Bestellung annimmt. Repariert: Sie legt eines an und läuft wieder ganz durch, mit derselben Ausgabe wie auf `f2ec271b`
 
 ## Braucht von Sirat
 
