@@ -23,6 +23,8 @@ export interface ThrottleOptions {
   readonly operatorKeyThrottle?: IpThrottleConfig;
   // Drossel abgelehnter Dienst-Schluessel der Website je Absender. Ohne Angabe gilt der Standard unten.
   readonly siteRejectedKeyThrottle?: IpThrottleConfig;
+  // Drossel der Vorschau der Website je Internet-Anschluss des Gastes. Ohne Angabe gilt der Standard unten.
+  readonly sitePreviewGuestThrottle?: IpThrottleConfig;
   // Drossel der Rufnummern-Suche (ADR 0036 D2). Ohne Angabe gilt der Standard unten.
   readonly searchThrottle?: KeyedThrottleConfig;
   // Drossel der Suche nach einem gemerkten Kunden, eigene Instanz neben der Rufnummern-Suche.

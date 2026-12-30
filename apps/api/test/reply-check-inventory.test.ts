@@ -59,6 +59,7 @@ const CHECKED: readonly Key[] = [
   'GET /api/owner/large-order',
   'GET /api/owner/retention',
   'GET /api/owner/transfer-phone',
+  'GET /api/owner/website-limits',
   'GET /api/printing/status',
   'GET /api/public/menu',
   'GET /api/session',
@@ -144,6 +145,7 @@ const CHECKED: readonly Key[] = [
   'POST /api/pickup-time',
   'POST /api/privacy/erase',
   'POST /api/privacy/search',
+  'POST /api/public/site/preview',
   'POST /api/streets/search',
   'POST /api/tenant-profile',
   'POST /api/users',
@@ -154,6 +156,7 @@ const CHECKED: readonly Key[] = [
   'PUT /api/owner/large-order',
   'PUT /api/owner/retention',
   'PUT /api/owner/transfer-phone',
+  'PUT /api/owner/website-limits',
 ];
 
 // Antworten ohne Inhalt (204, Weiterleitung); im Fehlerfall nur ein Code.
@@ -262,6 +265,8 @@ describe('replies of the server are checked before they leave', () => {
       },
       // Mit Schlüsseln, damit auch die Eingänge der Telefon-KI registriert sind.
       voice: { retellApiKeys: ['erfundener-retell-schluessel'], retellSourceIps: ['192.0.2.10'] },
+      // Und mit einem Dienst-Schlüssel, damit der Bereich der Website besteht.
+      site: { keys: ['erfundener-dienst-schluessel-der-website'] },
     });
     app.addHook('onRoute', (route) => {
       const methods = Array.isArray(route.method) ? route.method : [route.method];

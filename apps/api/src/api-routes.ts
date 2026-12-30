@@ -31,6 +31,7 @@ import { ownerDeliveryZoneRoutes } from './routes/owner-delivery-zones.js';
 import { ownerOfferRoutes } from './routes/owner-offers.js';
 import { ownerTenantProfileRoutes } from './routes/owner-tenant-profile.js';
 import { ownerLargeOrderRoutes } from './routes/owner-large-order.js';
+import { ownerWebsiteLimitsRoutes } from './routes/owner-website-limits.js';
 import { ownerRetentionRoutes } from './routes/owner-retention.js';
 import { aiIntakeRoutes } from './routes/ai-intake.js';
 import { ownerTransferPhoneRoutes } from './routes/owner-transfer-phone.js';
@@ -61,6 +62,7 @@ import {
   DEFAULT_CLOUDPRNT_IP_THROTTLE,
   DEFAULT_CLOUDPRNT_REJECTED_PAIR_THROTTLE,
   DEFAULT_CLOUDPRNT_REJECTED_THROTTLE,
+  DEFAULT_SITE_PREVIEW_GUEST_THROTTLE,
   DEFAULT_SITE_REJECTED_KEY_THROTTLE,
   type ApiThrottles,
   type ThrottleOptions,
@@ -140,6 +142,7 @@ export function registerApiRoutes(
     deps,
     site: options.site,
     rejectedKeyThrottle: options.siteRejectedKeyThrottle ?? DEFAULT_SITE_REJECTED_KEY_THROTTLE,
+    previewThrottle: options.sitePreviewGuestThrottle ?? DEFAULT_SITE_PREVIEW_GUEST_THROTTLE,
   });
   const signIn = {
     deps,
@@ -221,6 +224,7 @@ export function registerApiRoutes(
   api.register(aiIntakeRoutes, { deps, ...throttles.aiIntakeThrottles });
   api.register(ownerTransferPhoneRoutes, { deps, throttle: throttles.ownerMenuThrottle });
   api.register(ownerLargeOrderRoutes, { deps, throttle: throttles.ownerMenuThrottle });
+  api.register(ownerWebsiteLimitsRoutes, { deps, throttle: throttles.ownerMenuThrottle });
   api.register(incompleteOrderRoutes, { deps, throttle: throttles.ownerMenuThrottle });
   api.register(ownerLogRoutes, { deps, throttle: throttles.ownerMenuThrottle });
   api.register(businessDayRoutes, { deps });

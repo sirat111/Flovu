@@ -215,6 +215,7 @@ const API_STEPS = [
   'register aiIntakeRoutes',
   'register ownerTransferPhoneRoutes',
   'register ownerLargeOrderRoutes',
+  'register ownerWebsiteLimitsRoutes',
   'register incompleteOrderRoutes',
   'register ownerLogRoutes',
   'register businessDayRoutes',
