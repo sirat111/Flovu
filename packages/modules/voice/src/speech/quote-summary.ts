@@ -328,8 +328,10 @@ function timeOf(quote: SavedQuote, { requested_time }: SavedQuoteDraft): string[
     const way = isDelivery ? 'zur Lieferung' : 'zur Abholung';
     return [`als Vorbestellung ${way} ${spokenMoment(requested_time)}`];
   }
+  if (quote.promised_minutes === null) {
+    return [`${isDelivery ? 'Lieferung' : 'Abholung'} so schnell wie möglich`];
+  }
   const what = isDelivery ? 'Lieferung' : 'abholbereit';
-  if (quote.promised_minutes === null) return [];
   return [`${what} in etwa ${quote.promised_minutes} Minuten`];
 }
 
