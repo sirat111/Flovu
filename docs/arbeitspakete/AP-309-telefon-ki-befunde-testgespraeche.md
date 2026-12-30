@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (2026-12-30: alle Fehler der Testgespräche in ein Verbesserungspaket)
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-30 („Verbesserungspaket anlegen und direkt loslegen in einer separaten Sitzung“)
-- **Phase:** Verifizieren (S1, S2), Planen (S2b)
+- **Phase:** Verifizieren (S1 fertig verifiziert, S2 und S2b laufen auf GitHub)
 - **Rang:** 2.995961 — Notwendigkeit: Beide Testgespräche mit Lieferung brachen ohne Bestellung ab; so gehen echte Lieferbestellungen verloren
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-30 · **Fertig am:** —
@@ -159,7 +159,7 @@ Keine Migration, keine neue Abhängigkeit, keine Vorlage. Regel: Es wird nie ger
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Antworten und Protokoll, Zuordnung mit Datenbank, Merker je Gespräch, Gesprächsablauf über die Schnittstelle, Prüfstand G21 und G22
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — acht Prüfer ohne Vorwissen (Code, Mandantentrennung, Datenschutz, Sicherheit, Datenbank, Typen, verschluckte Fehler, Telefon-KI), Blocker: keine; daraus ergänzt: `confirmed_place_used`
-- [ ] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, alle 51 Datenbank-Testdateien der Telefon-KI, Sicherheit; volle Kette grün am Pull Request [Flovu#478](https://github.com/sirat111/Flovu/pull/478) (Entwurf); Browser-Lauf von Hand gestartet, Ergebnis offen
+- [x] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, alle 51 Datenbank-Testdateien der Telefon-KI, Sicherheit; volle Kette grün am Pull Request [Flovu#478](https://github.com/sirat111/Flovu/pull/478) (Entwurf), Browser-Lauf von Hand ebenfalls grün, beide auf Stand `55eae401`
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Arbeitszyklus (S2)
@@ -168,7 +168,16 @@ Keine Migration, keine neue Abhängigkeit, keine Vorlage. Regel: Es wird nie ger
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Suche mit Datenbank und zwei Restaurants, Antwortform, Sätze, Ausweg, Gesprächsablauf über die Schnittstelle, Prüfstand G23
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; kein bestehender Test angepasst außer dem Ausweg (geänderte Anforderung: zweites statt drittes Mal)
 - [x] 4 · Prüfen — acht Prüfer ohne Vorwissen wie bei S1, Blocker: keine; daraus ergänzt: mehr Getränkewörter für den Satz des Auswegs
-- [ ] 5 · Verifizieren — `/verify`: betroffene Tests · Sicherheit · volle Kette grün am Pull Request …
+- [ ] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, 85 Datenbank-Testdateien der Telefon-KI, Sicherheit; volle Kette und Browser-Lauf am Pull Request [Flovu#479](https://github.com/sirat111/Flovu/pull/479) (Entwurf), Ergebnis offen
+- [ ] 6 · Vorführen und Sichern — mit S1 zusammen
+
+## Arbeitszyklus (S2b)
+
+- [x] 1 · Planen — Plan liegt vor; Freigabe wie S1, aus S4 vorgezogen
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Satz mit Ort, längste Angaben, Angebot mit bestätigtem Ort gegen die Datenbank
+- [x] 3 · Bauen — Tests grün; ein bestehender Test angepasst (Obergrenze 900 → 1150, geänderte Anforderung: Der Ort kommt dazu)
+- [x] 4 · Prüfen — sechs Prüfer ohne Vorwissen (Code, Datenschutz, Sicherheit, Telefon-KI, verschluckte Fehler, Schemas); ein Blocker behoben: Die Obergrenze war zu knapp bemessen, der Längentest rechnet jetzt mit allen Grenzen des Schemas
+- [ ] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, 80 Datenbank-Testdateien der Telefon-KI, Vorführung; volle Kette und Browser-Lauf am Pull Request offen
 - [ ] 6 · Vorführen und Sichern — mit S1 zusammen
 
 ## Plan S2b · Der Gast hört den Ort vor dem Ja
@@ -177,8 +186,10 @@ Aus S4 vorgezogen, eigener Pull Request nach S2. Anlass: Der Server trägt den b
 
 1. **Zusammenfassung:** Hat der Gast die Adresse genannt und steht im Entwurf ein Ortsteil, liest die KI ihn mit Straße, Hausnummer und Postleitzahl vor. Fehlt er, bleibt der Satz wie heute; hergeleitet wird nichts.
 2. **Gemerkte Adresse:** unverändert nur die Straße. Den Ort zu nennen, ginge über E25 hinaus ([ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.md) B5) und wäre eine Frage an den Anwalt (Q10).
-3. **Grenzen:** Der Ort steht nur im Satz, in keiner Logzeile und keinem Ereignis. Auch der längste Ortsteil passt in die Länge der Zusammenfassung.
-4. **Naht:** Die Stelle liegt in `speech/quote-summary.ts`, das gerade AP-230 S8.1 ändert. Erst nach deren Merge oder nach Absprache.
+3. **Grenzen:** Der Ort steht nur im Satz, in keiner Logzeile und keinem Ereignis. Die Zusammenfassung darf 1150 statt 900 Zeichen lang sein: Mit den längsten erlaubten Angaben sind es mit Ort rund 1100; schon ohne Ort lagen sie über 900, das Angebot wäre dann gescheitert. Gewöhnliche Bestellungen betrifft das nicht.
+4. **Naht:** `speech/quote-summary.ts` ändert auch AP-230 S8.1, dort nur die Wunschzeit. Am 2026-12-30 abgesprochen: Die Sitzung gibt die Zeilen zur Adresse frei.
+
+**Bleibt offen für S4:** Gehört die Postleitzahl zu einer einzigen Zone und schreibt die KI beim Angebot keinen Ort, steht keiner im Entwurf, auch nach einer bestätigten Adressprüfung. Dann hört der Gast wie bisher Straße, Hausnummer und Postleitzahl. Das Kriterium „immer Straße und Ort“ ist deshalb erst mit S4 ganz erfüllt. Auch offen: Wie die Stimme einen Zonennamen mit Schrägstrich oder Klammer ausspricht, zeigt erst ein echtes Gespräch.
 
 ## Braucht von Sirat
 

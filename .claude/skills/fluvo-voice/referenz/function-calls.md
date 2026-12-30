@@ -34,6 +34,7 @@
 ## Ort: bestätigt, unklar, nicht zugeordnet (ADR 0053, Nachtrag 2026-12-30)
 
 - **Bestätigter Ort:** Nach `in_area` merkt sich der Server je Restaurant und Anruf die Zone und einen Hash der Straße (`confirmedZone` in `call-repeats.ts`, Arbeitsspeicher). Jede neue Adressprüfung und das Gesprächsende löschen ihn. Beim Angebot setzt `withConfirmedPlace` (Kern) ihn nur ein, wenn die Angaben mehrdeutig sind, Straße und PLZ stimmen und der genannte Ortsteil nicht widerspricht. Fehlt der Merker, fragt die KI nach.
+- **Vorgelesen vor dem Ja:** Bei einer genannten Adresse nennt die Zusammenfassung Straße, Hausnummer, Ort (falls im Entwurf) und Postleitzahl, bei einer gemerkten nur die Straße (ADR 0074 B5).
 - **`district_unknown`:** Ein Ortsteil ohne Zone auf einer geteilten PLZ ergibt einmal `ask_district` mit den Orten, beim zweiten Mal in Folge `hand_to_human`. `validate_address` und `quote_order` zählen gemeinsam.
 - **Sofort `hand_to_human`:** `name_not_unique` (zwei gleichnamige Zonen), `zone_incomplete` (Gebühr oder Mindestwert fehlt).
 - `reason` steht in der Antwort und in der Logzeile; Straße und Ort nie. Hat der bestätigte Ort die Angabe der KI ersetzt, trägt die Logzeile `flag: confirmed_place_used`.
