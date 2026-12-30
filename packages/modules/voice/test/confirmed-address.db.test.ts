@@ -232,6 +232,7 @@ describe('a confirmed address on the phone stays confirmed', () => {
         ok: true,
         tool: 'quote_order',
         result: { outcome: 'ok', delivery_fee_cents: 250, total_cents: 3250 },
+        summary: expect.stringContaining(`, ${NORTH}, Postleitzahl `),
       });
       const quoteId = quoteIdOf(quoted);
       expect(await placeOfQuote(shop, quoteId)).toEqual({
@@ -310,6 +311,7 @@ describe('the guest changes the place', () => {
     expect(quoted).toMatchObject({
       ok: true,
       result: { outcome: 'ok', delivery_fee_cents: 400, total_cents: 3400 },
+      summary: expect.stringContaining(`, ${SOUTH}, Postleitzahl `),
     });
     expect(await placeOfQuote(shop, quoteIdOf(quoted))).toEqual({
       postal_code: POSTAL,

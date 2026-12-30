@@ -230,7 +230,10 @@ async function showPlace<A extends Asked>(
     `   Beim Angebot schreibt die KI „${NORTH_HEARD}“, ohne Bindestrich. Der geprüfte Ort gilt weiter:`,
   );
   line(ui, quote, answer.ok && answer.result.outcome === 'ok');
-  ui.check(summary.includes('Orange'), `Zusammenfassung mit der gewählten Sorte → „${summary}“`);
+  ui.check(
+    summary.includes('Orange') && summary.includes(`, ${NORTH}, Postleitzahl `),
+    `Zusammenfassung mit der gewählten Sorte und dem geprüften Ort → „${summary}“`,
+  );
 
   ui.print('\n   Ein anderer Gast nennt zweimal einen Ort, den es dort nicht gibt:');
   const lost = createCallRepeats().of(tenantId, 'demo-place-unknown');

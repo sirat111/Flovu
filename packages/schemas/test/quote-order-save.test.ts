@@ -178,9 +178,9 @@ describe('answer of quote_order with a saved quote', () => {
     expect(OrderCheckAnswerSchema.safeParse(savedAnswer({})).success).toBe(false);
   });
 
-  // Name, Rufnummer, Adresse und Notiz in voller Länge passen hinein; länger soll niemand zuhören müssen.
-  it('allows a summary of at most 900 characters', () => {
-    expect(MAX_SUMMARY_LENGTH).toBe(900);
+  // Name, Rufnummer, Adresse mit Ort und Notiz in voller Länge passen hinein; länger soll niemand zuhören müssen.
+  it('allows a summary of at most 1150 characters', () => {
+    expect(MAX_SUMMARY_LENGTH).toBe(1150);
     expect(
       OrderCheckAnswerSchema.safeParse(savedAnswer({ summary: 'x'.repeat(MAX_SUMMARY_LENGTH) }))
         .success,

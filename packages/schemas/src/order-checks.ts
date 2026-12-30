@@ -926,8 +926,8 @@ export const MAX_SPOKEN_LENGTH = 200;
 const SpokenSchema = z.string().min(1).max(MAX_SPOKEN_LENGTH);
 
 // Die Zusammenfassung eines abgelegten Angebots, die die KI vor dem Ja vorliest: hoechstens so viele Zeichen. Name,
-// Adresse und Hinweis passen zusammen immer hinein.
-export const MAX_SUMMARY_LENGTH = 900;
+// Rufnummer, Adresse mit Ort, Hinweis und Wunschzeit passen zusammen immer hinein, jede Angabe in voller Laenge.
+export const MAX_SUMMARY_LENGTH = 1150;
 const SummarySchema = z.string().min(1).max(MAX_SUMMARY_LENGTH);
 
 // Eine grosse Bestellung liest die KI vor der Zusammenfassung in Teilen vor, damit kein Gericht ungehoert bleibt. Die

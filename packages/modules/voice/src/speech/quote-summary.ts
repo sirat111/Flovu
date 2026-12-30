@@ -285,16 +285,18 @@ function recipientOf(draft: SavedQuoteDraft): string[] {
   if (draft.order_type !== 'delivery') return name;
   const address = draft.delivery_address;
   if (address.street === undefined || address.house_number === undefined) return name;
-  // Eine nachgeschlagene Adresse hat der Anrufer nicht genannt: nur die Strasse, wie beim Anbieten (E25).
+  // Eine nachgeschlagene Adresse hat der Anrufer nicht genannt: nur die Strasse, wie beim Anbieten (E25), kein Ort.
   if (draft.delivery_address_remembered === true) {
     const street = rememberedStreetOf(address.street);
     return [...name, street === undefined ? REMEMBERED_ADDRESS : `Lieferadresse ${street}`];
   }
   // „Lieferadresse“ statt „in die …“: Die Form traegt jeden Strassennamen, auch „Am Markt“ oder „Zum Anger“. An der
-  // Postleitzahl haengen Liefergebiet und Gebuehr, darum hoert der Gast sie vor dem Ja.
+  // Postleitzahl und am Ort haengen Liefergebiet und Gebuehr, darum hoert der Gast beide vor dem Ja. Den Ort kann der
+  // Server aus der bestaetigten Adresse eingesetzt haben; ein Irrtum faellt so dem Gast auf, nicht erst dem Fahrer.
   return [
     ...name,
     `Lieferadresse ${address.street} ${address.house_number}`,
+    ...(address.city_district === undefined ? [] : [address.city_district]),
     `Postleitzahl ${digitByDigit(address.postal_code)}`,
     ...(address.floor === undefined ? [] : [floorText(address.floor)]),
   ];
