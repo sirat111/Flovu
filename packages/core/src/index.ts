@@ -316,6 +316,12 @@ export { applyDeliveryFee, meetsMinimumOrder } from './order-pricing.js';
 export { createOrder } from './create-order.js';
 // Eingangsschicht der Website: Grenzen und Tablet pruefen, dann ueber denselben Weg anlegen (ADR 0081)
 export { createWebsiteOrder } from './website-order.js';
+export { previewWebsiteOrder } from './website-preview.js';
+export {
+  readWebsiteOrderLimits,
+  setWebsiteOrderLimits,
+  type SetWebsiteOrderLimitsResult,
+} from './website-order-limits.js';
 // Angebot mit Nummer: ablegen, daraus anlegen, verwerfen und aufraeumen (ADR 0070)
 export {
   saveOrderQuote,

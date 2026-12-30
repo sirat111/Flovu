@@ -1,12 +1,12 @@
-import type { FastifyPluginAsync, FastifyReply } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import { readPublicMenu } from '@fluvo/core';
-import { resolveTenantByHost, withTenant } from '@fluvo/db';
+import { withTenant } from '@fluvo/db';
 import { incompleteMenuItemKey, type FieldIssue, type IncompleteMenuItem } from '@fluvo/schemas';
-import { PublicMenuQuerySchema, PublicMenuSchema } from '@fluvo/schemas/site';
+import { PublicMenuSchema } from '@fluvo/schemas/site';
 import type { ApiDeps } from '../deps.js';
 import { checkReply } from '../http-result.js';
 import { createTenantNotes } from '../maintenance-notes.js';
-import { hostNameOf } from '../proxy.js';
+import { sendNeutral, tenantIdOfSite } from '../site-tenant.js';
 import { createIpThrottle, ipThrottlePreHandler, type IpThrottleConfig } from '../throttle.js';
 
 // Oeffentlicher Leseweg der Karte samt Liefergebieten und Oeffnungszustand fuer die Website (ADR 0078 Punkte 2, 5 und
@@ -35,11 +35,6 @@ export const DEFAULT_PUBLIC_MENU_IP_THROTTLE: IpThrottleConfig = {
   maxKeys: 10_000,
 };
 
-// Dieselbe Antwort wie der 404-Handler der App fuer einen unbekannten Weg.
-async function sendNeutral(reply: FastifyReply): Promise<FastifyReply> {
-  return reply.code(404).send({ error: 'not_found' });
-}
-
 export const publicMenuRoutes: FastifyPluginAsync<PublicMenuRoutesOptions> = async (app, opts) => {
   // Je App-Instanz: ein dauerhaft kaputt gepflegter Artikel steht nur einmal im Log. Schluessel tragen den Tenant,
   // damit sich Restaurants nie gegenseitig die Warnzeile wegnehmen.
@@ -52,15 +47,8 @@ export const publicMenuRoutes: FastifyPluginAsync<PublicMenuRoutesOptions> = asy
   );
 
   app.get('/public/menu', { preHandler: throttle }, async (request, reply) => {
-    const query = PublicMenuQuerySchema.safeParse(request.query);
-    if (!query.success) return sendNeutral(reply);
-    // Nur `Name` oder `Name:Port`, mit derselben Strenge wie bei der `Host`-Kopfzeile; den Rest prueft der Resolver.
-    const name = hostNameOf(query.data.host);
-    if (name === undefined) return sendNeutral(reply);
-    const site = await resolveTenantByHost(name);
-    if (site === null) return sendNeutral(reply);
-
-    const tenantId = site.tenant_id;
+    const tenantId = await tenantIdOfSite(request.query);
+    if (tenantId === undefined) return sendNeutral(reply);
     // Feldpfade und Zod-Codes je ausgelassenem Eintrag, nur fuers Log (nie Werte, nie in der Antwort).
     const skipped: {
       readonly entry: IncompleteMenuItem;

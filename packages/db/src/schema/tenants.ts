@@ -60,6 +60,11 @@ export const tenants = pgTable(
     // Wunschzeit bleiben mindestens so viele Stunden. Nur der Inhaber aendert sie.
     largeOrderThresholdItems: integer('large_order_threshold_items').notNull().default(30),
     largeOrderLeadHours: integer('large_order_lead_hours').notNull().default(24),
+    // Grenzen fuer unbezahlte Website-Bestellungen (ADR 0081 Punkt 6): hoechster Betrag je Bestellung, offene je
+    // Rufnummer, wartende je Restaurant. Nur der Inhaber aendert sie.
+    websiteMaxTotalCents: integer('website_max_total_cents').notNull().default(10_000),
+    websiteMaxOpenPerGuest: integer('website_max_open_per_guest').notNull().default(3),
+    websiteMaxWaiting: integer('website_max_waiting').notNull().default(10),
     // Testmarke (ADR 0069, ADR 0070 Punkt 6): Bestellungen und Anrufe eines Test-Restaurants zaehlen nicht fuer
     // Provision und Kennzahlen. Gesetzt nur ausserhalb der Laufzeit; die Laufzeitrolle liest sie nur, sonst naehme sich
     // ein Restaurant selbst aus der Abrechnung.
@@ -100,5 +105,9 @@ export const tenants = pgTable(
     // Zweites Netz hinter `LargeOrderSettingsSchema`.
     check('tenants_large_order_threshold_ck', sql`large_order_threshold_items between 1 and 200`),
     check('tenants_large_order_lead_ck', sql`large_order_lead_hours between 1 and 168`),
+    // Zweites Netz hinter `WebsiteOrderLimitsSchema`.
+    check('tenants_website_max_total_ck', sql`website_max_total_cents between 1 and 1000000`),
+    check('tenants_website_open_per_guest_ck', sql`website_max_open_per_guest between 1 and 100`),
+    check('tenants_website_max_waiting_ck', sql`website_max_waiting between 1 and 100`),
   ],
 );

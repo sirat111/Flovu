@@ -73,7 +73,7 @@ type TenantSettingsRow = TimeRasterSettings & {
 type TenantPreviewRow = TenantSettingsRow & TenantClock;
 
 // Der Wert zum Vorauswählen: die Zusage nach `promisedMinutesOf`, bei einer Lieferung mit dem Wert der bestimmten Zone.
-function suggestedMinutesOf(quote: OrderQuote, pickupMinutes: number): number | null {
+export function suggestedMinutesOf(quote: OrderQuote, pickupMinutes: number): number | null {
   return promisedMinutesOf(quote.order_type, pickupMinutes, zoneMinutesOf(quote));
 }
 

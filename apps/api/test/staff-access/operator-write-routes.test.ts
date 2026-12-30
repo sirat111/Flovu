@@ -153,6 +153,8 @@ const BLOCKED: readonly Key[] = [
   'PUT /api/owner/transfer-phone',
   // routes/owner-large-order.ts: Grenzen für große Bestellungen am Telefon, nicht entschieden
   'PUT /api/owner/large-order',
+  // routes/owner-website-limits.ts: Grenzen für Website-Bestellungen, nicht entschieden
+  'PUT /api/owner/website-limits',
 ];
 
 // Gesperrt und stillgelegt (ADR 0033): in `buildApp` nicht registriert. Kommen sie zurück, bleiben sie gesperrt.
@@ -164,7 +166,7 @@ const BLOCKED_DORMANT: readonly Key[] = [
   'POST /api/shifts/:id/settle',
 ];
 
-// Nicht hinter der Sitzung: Anmeldung, Drucker, Einladungen, Telefon-KI.
+// Nicht hinter der Sitzung: Anmeldung, Drucker, Einladungen, Website, Telefon-KI.
 const WITHOUT_SESSION: readonly Key[] = [
   'POST /api/auth/login',
   'POST /api/auth/people',
@@ -173,6 +175,7 @@ const WITHOUT_SESSION: readonly Key[] = [
   'DELETE /api/cloudprnt',
   'POST /api/invitations',
   'POST /api/invitations/redeem',
+  'POST /api/public/site/preview',
   'POST /api/voice/retell/events',
   'POST /api/voice/retell/functions',
 ];
@@ -262,6 +265,8 @@ describe('write routes of the app and the operator access session', () => {
       },
       // Mit Schlüsseln, damit auch die Eingänge der Telefon-KI registriert sind.
       voice: { retellApiKeys: ['erfundener-retell-schluessel'], retellSourceIps: ['192.0.2.10'] },
+      // Und mit einem Dienst-Schlüssel, damit der Bereich der Website besteht.
+      site: { keys: ['erfundener-dienst-schluessel-der-website'] },
     });
     recordWriteRoutes(app, seen);
     await app.ready();

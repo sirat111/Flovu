@@ -23,6 +23,9 @@ const SITE_VALUES = [
   'PublicMenuSchema',
   'PublicMenuVariantSchema',
   'SiteHostSchema',
+  // Vorschau einer Bestellung (ADR 0081 Punkt 5).
+  'WebsitePreviewInputSchema',
+  'WebsitePreviewResultSchema',
 ];
 
 describe('entry for the site', () => {
@@ -51,6 +54,7 @@ describe('entry for the site', () => {
       './http/public-menu-query.js',
       './http/public-menu.js',
       './site-host.js',
+      './website-preview.js',
     ]);
   });
 });
