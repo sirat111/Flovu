@@ -1,7 +1,7 @@
 # AP-205 · Betreiber-Bereich bauen: Zugang, Vertrag, Rechnungsdaten (Epic)
 
 - **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-12-08 · **Zuletzt geändert:** 2026-12-10
+- **Angelegt:** 2026-12-08 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — je Scheibe; S1 von Sirat angesagt am 2026-12-08
@@ -47,22 +47,20 @@ Reihenfolge S1 → S2a → S2b, danach S2c unabhängig von allem. S3a zuerst, da
 - [ ] S1, S2a bis S2c, S3a, S3-0, S3b bis S3d, S4a und S4b sind einzeln vorgeführt und von Sirat bestätigt
 - [x] ADR 0071 „Betreiber-Zugang“ liegt vor und ist angenommen — Sirat, 2026-12-09, nach Gegenlesen durch `security-reviewer` und Rat
 - [ ] Die Annahme am Tablet läuft unverändert
-- [ ] Nichts schaltet ein Modul frei; `hasEntitlement` ist unverändert
-- [ ] Roadmap Schritt 7 nennt den Betreiber-Bereich statt „Stripe Meters“
+- [ ] Nichts schaltet ein Modul frei; `hasEntitlement` ist unverändert — stimmt am 2026-12-30, gilt bis zum Ende des Epics
+- [x] Roadmap Schritt 7 nennt den Betreiber-Bereich statt „Stripe Meters“
 
 ## Team
 
 | Reihenfolge | Agent / Skill | Wofür |
 |---|---|---|
 | 1 | `planner` | Zerlegung (erledigt 2026-12-08) |
-| 2 | `architect` | ADR 0070: Erreichbarkeit, Sitzungen, Geheimnis des zweiten Faktors |
+| 2 | `architect` | ADR 0071: Erreichbarkeit, Sitzungen, Geheimnis des zweiten Faktors |
 | 3 | je Scheibe | siehe Scheiben-Paket |
 
 ## Schritte
 
-1. Sirat gibt Plan und S1 frei.
-2. Fragen unten klären, `architect` schreibt ADR 0070 (parallel zu S1).
-3. S1 bis S4 nacheinander im Arbeitszyklus.
+S1 bis S4a sind gebaut und stehen auf `fertig (geprüft)`. Es fehlt S4b.
 
 ## Arbeitszyklus
 
@@ -87,4 +85,4 @@ Läuft je Scheibe im Scheiben-Paket.
 
 ## Ergebnis
 
-Offen.
+Offen: S4b (Rechnungsdaten auf der Kundenseite) ist nicht begonnen und braucht Sirats Ansage. Zum selben Epic gehören AP-222, AP-223, AP-224 und AP-245, alle fertig.

@@ -1,14 +1,14 @@
 # AP-204 · Betreiber-Bereich: Abrechnung und Marge je Kunde (Konzept)
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-01 · **Zuletzt geändert:** 2026-12-08
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-01 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** nein
 - **Phase:** —
-- **Rang:** 5.5 — Notwendigkeit: die Messvorgabe muss stehen, bevor das Voice-Modul gebaut wird; der Bau selbst folgt erst danach
+- **Rang:** 5.5 — Notwendigkeit: ohne Rechenregeln und Messvorgabe lässt sich weder abrechnen noch die Marge sehen
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-01 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-01 · **Fertig am:** 2026-12-30
 
 ## Ziel
 
@@ -36,7 +36,7 @@ Dieses Paket legt nur fest: Rechenregeln, Daten, Messvorgabe für Voice und What
 - [x] Sirat hat die Ablage der Kostensätze entschieden (2026-12-08, Datei auf dem Server, außerhalb des Repos)
 - [x] Sirat hat Q110 entschieden (2026-12-08, Warenwert bei Anlage)
 - [x] Sirat hat Konzept und ADR abgenommen (2026-12-08)
-- [ ] Messvorgabe ist in die Planung des Voice-Moduls übernommen (Skill `fluvo-voice`)
+- [x] Messvorgabe ist in die Planung des Voice-Moduls übernommen (Skill `fluvo-voice`) — [AP-210](AP-210-voice-angebot-anlegen.md) V4.4, [ADR 0069](../decisions/0069-betreiber-bereich-abrechnung-und-provision.md) Nachtrag 2026-12-10; umgesetzt für Voice; was noch nicht gemessen wird, steht unter „Ergebnis“
 
 ## Team
 
@@ -62,7 +62,11 @@ Dieses Paket legt nur fest: Rechenregeln, Daten, Messvorgabe für Voice und What
 
 ## Ergebnis
 
-Offen. Auftrag für den Business Brain (führt Sirat dort aus):
+Konzept und ADR 0069 sind abgenommen (2026-12-08). Der Bau läuft im Epic [AP-205](AP-205-betreiber-bereich-bau.md).
+
+**Aus der Messvorgabe für Voice fehlt noch** (ADR 0069, Nachtrag 2026-12-10): die Kosten des Anbieters je Anruf und das Merkmal „technisch abgebrochen“. Beide brauchen ein eigenes Paket, bevor die Marge je Kunde stimmt. Für WhatsApp gilt die Vorgabe, sobald das Modul gebaut wird. Offen bleiben auch Q111 bis Q114.
+
+Auftrag für den Business Brain (führt Sirat dort aus):
 
 Ergänzung vom 2026-12-08: Es zählt der Warenwert bei Anlage, nach Angebots-Rabatten; spätere Änderungen und Teil-Storno ändern die Provision nicht.
 

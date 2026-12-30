@@ -1,11 +1,11 @@
 # AP-307 · Tag wieder öffnen nach versehentlichem Tagesabschluss
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-28 · **Zuletzt geändert:** 2026-12-28
+- **Angelegt:** 2026-12-28 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-28 (Plan freigegeben am 2026-12-28)
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 2.9542 — Risiko: Ein Fehlklick sperrt ein Restaurant bis 04:00 Uhr für jede neue Bestellung, am Telefon und von Hand, und es gibt keinen Rückweg
 - **Epic:** —
 - **In Arbeit seit:** 2026-12-28 · **Fertig am:** —
@@ -59,16 +59,16 @@ Geprüft an `main` (`9d089653`) von `architect` und `compliance-guard`, unabhän
 
 ## Abnahmekriterien
 
-- [ ] Nach dem Öffnen nimmt flovu für diesen Tag wieder Bestellungen an, von Hand und über den Weg der Telefon-KI; Storno erledigter Bestellungen geht wieder
-- [ ] Der Tag lässt sich danach erneut abschließen; beide Abschlüsse und das Öffnen stehen unverändert in der Datenbank, Ändern und Löschen scheitern auch als Eigentümer-Rolle
-- [ ] Vor der Umstellung abgeschlossene Tage bleiben zu; die vorige Programm-Fassung läuft mit der neuen Datenbank weiter
-- [ ] Nur der Inhaber: Annahme und Betreiber werden abgelehnt, der Betreiber auch im Kern
-- [ ] Nur der laufende Geschäftstag, auch wenn die Tagesgrenze zwischen Anzeigen und Tippen liegt
-- [ ] Doppeltipp und verspätete Wiederholung wirken einmal und öffnen nie einen inzwischen neu gemachten Abschluss
-- [ ] Öffnen, Abschließen, Anlegen und Stornieren gleichzeitig: nie eine Bestellung in einem geschlossenen Tag, keine gegenseitige Blockade
-- [ ] Zwei-Tenant-Test für Route und Abfragen; Ereignis und Protokoll ohne Personendaten im Speicher
-- [ ] Wird ein geöffneter Tag vergessen, meldet flovu ihn am nächsten Tag als nicht abgeschlossen
-- [ ] Knopf und Rückfrage sind mit Tastatur und Vorleser bedienbar, ohne Verbindung und im Betreiber-Zugriff gesperrt mit Grund; kein Text behauptet mehr, die Zahlen stünden endgültig fest
+- [x] Nach dem Öffnen nimmt flovu für diesen Tag wieder Bestellungen an, von Hand und über den Weg der Telefon-KI; Storno erledigter Bestellungen geht wieder — `reopen-business-day.db.test.ts`
+- [x] Der Tag lässt sich danach erneut abschließen; beide Abschlüsse und das Öffnen stehen unverändert in der Datenbank, Ändern und Löschen scheitern auch als Eigentümer-Rolle — `reopen-business-day.db.test.ts`, `operator-evidence-protection.db.test.ts`
+- [ ] Vor der Umstellung abgeschlossene Tage bleiben zu; die vorige Programm-Fassung läuft mit der neuen Datenbank weiter — geprüft: Ein Abschluss, wie ihn die vorige Fassung schreibt, schließt den Tag und lässt sich öffnen; nicht geprüft: die vorige Fassung als Ganzes gegen die neue Datenbank
+- [x] Nur der Inhaber: Annahme und Betreiber werden abgelehnt, der Betreiber auch im Kern — `close-business-day-operator.db.test.ts`, `business-days-reopen.db.test.ts`
+- [x] Nur der laufende Geschäftstag, auch wenn die Tagesgrenze zwischen Anzeigen und Tippen liegt — geprüft um 03:59 und 04:00 Uhr
+- [x] Doppeltipp und verspätete Wiederholung wirken einmal und öffnen nie einen inzwischen neu gemachten Abschluss — `reopen-business-day.db.test.ts`
+- [x] Öffnen, Abschließen, Anlegen und Stornieren gleichzeitig: nie eine Bestellung in einem geschlossenen Tag, keine gegenseitige Blockade — `reopen-business-day-concurrency.db.test.ts`
+- [x] Zwei-Tenant-Test für Route und Abfragen; Ereignis und Protokoll ohne Personendaten im Speicher — `business-days-reopen.db.test.ts`, `owner-log-business-day.db.test.ts`
+- [x] Wird ein geöffneter Tag vergessen, meldet flovu ihn am nächsten Tag als nicht abgeschlossen — `reopen-business-day.db.test.ts`
+- [ ] Knopf und Rückfrage sind mit Tastatur und Vorleser bedienbar, ohne Verbindung und im Betreiber-Zugriff gesperrt mit Grund; kein Text behauptet mehr, die Zahlen stünden endgültig fest — geprüft: Fokusführung, Sperren mit Grund und Texte (`OwnerClosing.*.test.tsx`); nicht geprüft: Durchgang nur mit Tastatur und mit einem Vorleser
 
 ## Team
 
@@ -97,8 +97,8 @@ Zwei Pull Requests, beide als Entwurf. Der erste enthält eine Migration (Umbau 
 - [x] 2 · Testen zuerst — Server und Oberfläche, je rot aus dem richtigen Grund
 - [x] 3 · Bauen — Server ([Flovu#457](https://github.com/sirat111/Flovu/pull/457)) und Oberfläche ([Flovu#463](https://github.com/sirat111/Flovu/pull/463), baut darauf auf)
 - [x] 4 · Prüfen — Server: neun Prüfer, Oberfläche: sieben; kein Blocker. Behoben: Die Meldung nach dem Öffnen steht jetzt in einem dauerhaften Bereich, den ein Vorleser zuverlässig ansagt
-- [ ] 5 · Verifizieren — hier grün: `check:quick`, `test:affected`, die betroffenen Browser-Tests, `pnpm demo` Abschnitt 14 gegen eine Wegwerf-Datenbank; volle Kette auf GitHub für Flovu#457 grün; für Flovu#463 läuft sie vor dem Merge
-- [ ] 6 · Vorführen und Sichern — Vorführung steht aus, Merge vorher (siehe „Entschieden“ Nr. 5)
+- [x] 5 · Verifizieren — hier grün: `check:quick`, `test:affected`, die betroffenen Browser-Tests, `pnpm demo` Abschnitt 14 gegen eine Wegwerf-Datenbank; volle Kette auf GitHub grün für Flovu#457 (`f66412cb`) und Flovu#463 (`28f62ca3`)
+- [ ] 6 · Vorführen und Sichern — beide Pull Requests am 2026-12-29 gemergt, vor der Vorführung (siehe „Entschieden“ Nr. 5); die Vorführung steht aus
 
 ## Entschieden von Sirat (2026-12-28, „Ja, so bauen“)
 
@@ -111,12 +111,17 @@ Zwei Pull Requests, beide als Entwurf. Der erste enthält eine Migration (Umbau 
 ## Braucht von Sirat
 
 - Zusatzfrage an die Steuerberaterin weitergeben (Wortlaut unten).
-- Vorführung: Er hat den Knopf noch nicht gesehen.
+- Vorführung: Er hat den Knopf noch nicht gesehen. Schnellster Weg, geschätzt zehn Minuten, am 2026-12-30 von Jarvis so durchgespielt:
+  1. `pnpm serve:throwaway` starten, http://127.0.0.1:3000 öffnen, Geräte-Code aus dem Fenster eintippen, „Inhaber“ mit der gezeigten PIN.
+  2. „Tagesabschluss“: die sechs offenen Testbestellungen beenden, dann abschließen.
+  3. Im Fenster `b` + Enter: Es meldet „nicht angelegt (day_closed)“.
+  4. „Tag wieder öffnen“, Grund wählen, bestätigen. `b` + Enter: Es meldet „angelegt“.
+  5. Seite neu laden, die neue Bestellung beenden, noch einmal abschließen. Unter „Protokoll“, Bereich „Tagesabschluss“, stehen die drei Schritte.
 
 **Zusatzfrage an die Steuerberaterin (zu Q2 Punkt 2):** „flovu kassiert nicht; der Tagesabschluss sperrt nur neue Bestellungen und Stornos. Darf der Inhaber einen versehentlichen Abschluss am selben Geschäftstag wieder öffnen und den Tag später erneut abschließen, wenn beide Abschlüsse und das Öffnen mit Person, Uhrzeit und Grund unveränderlich gespeichert bleiben? Ändert das die Einordnung des Abschlusses? Was müsste gelten, sobald flovu kassiert?“
 
 ## Ergebnis
 
-Gebaut, noch nicht vorgeführt. Offen: Vorleser-Durchgang (NVDA, VoiceOver) und 200 % Vergrößerung am Gerät.
+Gebaut und in `main`, noch nicht vorgeführt. Zum Abschluss fehlt die Vorführung (Sirat). Ungeprüft: Durchgang nur mit Tastatur und mit Vorleser (NVDA, VoiceOver), 200 % Vergrößerung am Gerät, die vorige Programm-Fassung als Ganzes gegen die neue Datenbank.
 
 **Nebenbefund, nicht Teil dieses Pakets:** `pnpm demo` brach in Abschnitt 61 ab, weil dort die Angabe des Betreiber-Zugriffs fehlte; behoben mit Flovu#465.
