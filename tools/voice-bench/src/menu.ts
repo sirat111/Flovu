@@ -118,6 +118,18 @@ export const DELIVERY = {
   streets: ['Teststraße', 'Musterweg'],
   outside: 'Hauptstraße',
 } as const;
+// Eine zweite Postleitzahl mit zwei Ortsteilen: Erst der Ortsteil sagt, welcher Ort gemeint ist. `heardAs`: wie die KI
+// ihn auch aufschreibt; das bestimmt keinen Ort, passt aber zu einem schon geprüften. Gebühr und Mindestwert wie oben.
+export const SHARED_AREA = {
+  postalCode: '99902',
+  streets: ['Beispielweg'],
+  districts: [
+    { name: 'Musterdorf-Nord', heardAs: ['Musterdorf Nord', 'Musterdorfnord', 'Musterdorf'] },
+    { name: 'Beispielheim', heardAs: ['Beispiel Heim', 'Beispielsheim'] },
+  ],
+  // Ein Ortsteil, den es dort nicht gibt.
+  unknownDistrict: 'Neudorf',
+} as const;
 export const PICKUP_MINUTES = 20;
 
 export const variantIdOf = (dish: Dish, size: Size | undefined): string =>

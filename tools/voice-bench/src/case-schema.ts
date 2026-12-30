@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DISHES, EXTRAS, INGREDIENTS, SIZES } from './menu.js';
+import { DISHES, EXTRAS, INGREDIENTS, SHARED_AREA, SIZES } from './menu.js';
 
 // Ein Gesprächsfall als Daten: Wer ruft an, was muss am Ende herauskommen, wie wichtig ist er. Er beschreibt erwartetes
 // Verhalten, nicht den Wortlaut der KI. Alle Angaben sind erfunden.
@@ -63,15 +63,24 @@ const AskedLineSchema = z
   .strict();
 
 // Die einzigen erfundenen Postleitzahlen; daneben liegen echte.
-const INVENTED_POSTAL_CODES = ['99901', '99999'] as const;
+const INVENTED_POSTAL_CODES = ['99901', SHARED_AREA.postalCode, '99999'] as const;
 
 const AddressSchema = z
   .object({
     street: z.string().min(1),
     house_number: z.string().min(1),
     postal_code: z.enum(INVENTED_POSTAL_CODES),
+    city_district: oneOf(
+      SHARED_AREA.districts.map(({ name }) => name),
+      'Ortsteil',
+    ).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (address) =>
+      (address.postal_code === SHARED_AREA.postalCode) === (address.city_district !== undefined),
+    { message: 'Ortsteil genau bei der geteilten Postleitzahl', path: ['city_district'] },
+  );
 
 const OrderBase = {
   lines: z.array(CaseLineSchema).min(1),

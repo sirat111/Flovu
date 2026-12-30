@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AddressCheckSchema,
   CheckMenuItemArgsSchema,
   GetCustomerByPhoneArgsSchema,
   GetOpeningStateArgsSchema,
@@ -14,9 +15,12 @@ import {
   NextStepSchema,
   OrderCheckAnswerSchema,
   OrderCheckReportSchema,
+  OrderQuoteCheckSchema,
   QuoteOrderArgsSchema,
+  SavedOrderQuoteCheckSchema,
   SavedQuoteLineSchema,
   ValidateAddressArgsSchema,
+  ZoneProblemSchema,
   type OrderQuoteDraft,
   type QuoteOrderArgs,
 } from '@fluvo/schemas';
@@ -1083,6 +1087,104 @@ describe('report of a check call', () => {
         }).success,
         outcome,
       ).toBe(false);
+    }
+  });
+});
+
+// Warum sich ein Ort nicht zuordnen laesst, unterscheidet erst das Protokoll: Ein Name, der zu keiner Zone passt, ein
+// Name, den zwei Zonen tragen, und eine Zone ohne Gebuehr oder Mindestwert sind verschiedene Fehler (ADR 0053, Nachtrag
+// 2026-12-30). Nur der Code steht da, nie der Ort.
+describe('the reason a place cannot be assigned', () => {
+  const UNAVAILABLE = { outcome: 'zone_unavailable', next_step: 'hand_to_human' } as const;
+  const AMBIGUOUS = {
+    outcome: 'ambiguous',
+    next_step: 'ask_district',
+    candidates: [
+      { postal_code: '99901', city_district: 'Testviertel-Nord (erfunden)' },
+      { postal_code: '99901', city_district: 'Testviertel-Süd (erfunden)' },
+    ],
+  } as const;
+  const RESULTS = [
+    ['the address check', AddressCheckSchema],
+    ['the quote check', OrderQuoteCheckSchema],
+    ['the saved quote', SavedOrderQuoteCheckSchema],
+  ] as const;
+
+  it('knows exactly three reasons', () => {
+    expect(ZoneProblemSchema.options).toEqual([
+      'district_unknown',
+      'name_not_unique',
+      'zone_incomplete',
+    ]);
+  });
+
+  it.each(RESULTS)('requires the reason of a zone that cannot be assigned in %s', (_l, schema) => {
+    for (const reason of ZoneProblemSchema.options) {
+      expect(schema.safeParse({ ...UNAVAILABLE, reason }).success, reason).toBe(true);
+    }
+    expect(schema.safeParse(UNAVAILABLE).success).toBe(false);
+    for (const reason of ['', 'district', STREET, 'Testviertel-Nord (erfunden)']) {
+      expect(schema.safeParse({ ...UNAVAILABLE, reason }).success, reason).toBe(false);
+    }
+  });
+
+  it.each(RESULTS)('lets a question for the district name an unknown one in %s', (_l, schema) => {
+    expect(schema.safeParse(AMBIGUOUS).success).toBe(true);
+    expect(schema.safeParse({ ...AMBIGUOUS, reason: 'district_unknown' }).success).toBe(true);
+    for (const reason of ['name_not_unique', 'zone_incomplete', 'Testviertel (erfunden)']) {
+      expect(schema.safeParse({ ...AMBIGUOUS, reason }).success, reason).toBe(false);
+    }
+  });
+
+  it('gives the AI the reason in the answer of both functions', () => {
+    const handedOver = { ...UNAVAILABLE, reason: 'district_unknown' } as const;
+    const say = 'Ich verbinde Sie mit dem Restaurant.';
+    expect(
+      OrderCheckAnswerSchema.safeParse({
+        ok: true,
+        tool: 'validate_address',
+        result: handedOver,
+        say,
+      }).success,
+    ).toBe(true);
+    expect(
+      OrderCheckAnswerSchema.safeParse({
+        ok: true,
+        tool: 'quote_order',
+        result: handedOver,
+        next_step: 'hand_to_human',
+        say,
+      }).success,
+    ).toBe(true);
+    expect(
+      OrderCheckAnswerSchema.safeParse({
+        ok: true,
+        tool: 'validate_address',
+        result: { ...AMBIGUOUS, reason: 'district_unknown' },
+        say: 'Den Ortsteil kenne ich so nicht. Ist es Nord oder Süd?',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('reports the reason with a zone that cannot be assigned and with an unknown district only', () => {
+    const report = { tool: 'validate_address', ms: 3, call_id: 'call_test_0001' } as const;
+    const accepts = (outcome: string, reason?: string): boolean =>
+      OrderCheckReportSchema.safeParse({
+        ...report,
+        outcome,
+        ...(reason === undefined ? {} : { reason }),
+      }).success;
+    for (const reason of ZoneProblemSchema.options) {
+      expect(accepts('zone_unavailable', reason), reason).toBe(true);
+    }
+    expect(accepts('zone_unavailable')).toBe(false);
+    expect(accepts('ambiguous', 'district_unknown')).toBe(true);
+    expect(accepts('ambiguous')).toBe(true);
+    for (const outcome of ['in_area', 'outside_area', 'found', 'ok']) {
+      expect(accepts(outcome, 'district_unknown'), outcome).toBe(false);
+    }
+    for (const leak of [STREET, PHONE, 'Testviertel-Nord (erfunden)', '99901']) {
+      expect(accepts('zone_unavailable', leak), leak).toBe(false);
     }
   });
 });

@@ -30,7 +30,7 @@ export function speakAddressCheck(result: AddressCheck): string {
     case 'zone_unavailable':
       return 'Diese Adresse kann ich nicht sicher zuordnen. Ich verbinde Sie mit dem Restaurant.';
     case 'ambiguous':
-      return speakDistrictChoice(result.candidates);
+      return speakDistrictChoice(result);
     // Ohne Postleitzahl war die Strasse nicht eindeutig zu finden; ob sie falsch ist, weiss niemand.
     case 'street_not_found':
       return 'Wie ist die Postleitzahl?';
