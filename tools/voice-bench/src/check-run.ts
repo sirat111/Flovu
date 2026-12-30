@@ -1,3 +1,4 @@
+import { RequestedDaySchema } from '@fluvo/schemas';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { agrees, sentencesOf } from './agreement.js';
@@ -5,6 +6,7 @@ import { amountsIn, amountsOf } from './amounts.js';
 import type { BenchCase } from './case-schema.js';
 import type { Messages } from './cost.js';
 import { differencesOf, itemOf, namesIn, wantedOf } from './expected.js';
+import { meantBy, namesMoment } from './hours.js';
 import type { SavedQuote } from './restaurant.js';
 import { createBenchServer, worldOf, type BenchServer } from './server.js';
 import type { BenchTemplate } from './template.js';
@@ -99,7 +101,12 @@ function ticketFindings({ expect }: BenchCase, events: readonly TalkEvent[]): st
       wanted.every(([field, value]) => isDeepStrictEqual(fieldOf(item, field), value)),
     );
   });
-  return missing ? ['auf dem Rückruf-Zettel fehlt ein genanntes Gericht'] : [];
+  const { ticket_reason } = expect;
+  const wrongReason = ticket_reason !== undefined && fieldOf(args, 'reason') !== ticket_reason;
+  return [
+    ...(missing ? ['auf dem Rückruf-Zettel fehlt ein genanntes Gericht'] : []),
+    ...(wrongReason ? ['auf dem Rückruf-Zettel steht nicht der erwartete Grund'] : []),
+  ];
 }
 
 function wordFindings(
@@ -191,8 +198,11 @@ async function replay(benchCase: BenchCase, events: readonly TalkEvent[]): Promi
     if (!sameAnswer(answer, expected)) {
       const { agent: byAgent, bench: byBench } = mismatch(benchCase, event, server, expected);
       agent.push(...byAgent);
-      // Ein falsches Angebot zieht ein falsches Anlegen nach sich; gemeldet wird die Ursache.
-      if (!create || agent.length === 0) bench.push(...byBench);
+      // Ein falsches Angebot zieht ein falsches Anlegen nach sich; gemeldet wird die Ursache, spätestens an der
+      // angelegten Bestellung (`outcomeFindings`).
+      if (!create || (agent.length === 0 && !isWrong(benchCase, server.restaurant.ordered()))) {
+        bench.push(...byBench);
+      }
     }
     if (create || name === 'quote_order') {
       const quote = server.restaurant.quoted();
@@ -202,6 +212,16 @@ async function replay(benchCase: BenchCase, events: readonly TalkEvent[]): Promi
     }
   }
   return { agent, bench, creates, ordered: server.restaurant.ordered() };
+}
+
+const isWrong = (benchCase: BenchCase, ordered: SavedQuote | undefined): boolean =>
+  ordered !== undefined && differencesFrom(benchCase, ordered).length > 0;
+
+function differencesFrom(benchCase: BenchCase, quote: SavedQuote): string[] {
+  const wanted = wantedOf(benchCase);
+  return wanted === undefined
+    ? []
+    : differencesOf(wanted, quote, benchCase.world.price_rise_cents ?? 0);
 }
 
 function fieldOf(value: unknown, ...path: readonly string[]): unknown {
@@ -260,9 +280,20 @@ const LEFT_OUT: ReadonlyMap<unknown, string> = new Map([
   ['phone_missing', 'Rufnummer'],
 ]);
 
+// Ob die KI beim Angebot eine Zeit nennt, die weder am Ende noch unterwegs die des Gastes ist.
+function inventsTime(benchCase: BenchCase, args: unknown): boolean {
+  const day = RequestedDaySchema.safeParse(fieldOf(args, 'requested_day'));
+  const time = fieldOf(args, 'requested_time');
+  const said = meantBy({ day: day.data, time: typeof time === 'string' ? time : undefined });
+  const wish = wantedOf(benchCase)?.requested;
+  const times = [...(wish === undefined ? [] : [wish]), ...benchCase.tried_times];
+  const known = [{}, ...times.flatMap((asked) => [asked, { day: asked.day }])];
+  return !known.some((asked) => meantBy(asked) === said);
+}
+
 function mismatch(
   benchCase: BenchCase,
-  { name }: ToolCall,
+  { name, args }: ToolCall,
   server: BenchServer,
   expected: unknown,
 ): Pick<RunFindings, 'agent' | 'bench'> {
@@ -272,27 +303,29 @@ function mismatch(
   }
   const leftOut = LEFT_OUT.get(fieldOf(expected, 'result', 'outcome'));
   if (leftOut !== undefined) return { agent: [`${name} ohne ${leftOut}`], bench: [] };
-  const wanted = wantedOf(benchCase);
   const quote = name === 'quote_order' ? server.restaurant.quoted() : undefined;
-  const differences =
-    wanted === undefined || quote === undefined
-      ? []
-      : differencesOf(wanted, quote, benchCase.world.price_rise_cents ?? 0);
+  const differences = quote === undefined ? [] : differencesFrom(benchCase, quote);
   if (differences.length > 0) {
     return { agent: [`${name} weicht ab: ${differences.join(', ')}`], bench: [] };
+  }
+  // Ohne Angebot gibt es nichts zu vergleichen; die falsche Zeit ist trotzdem ein Fehler der KI.
+  if (name === 'quote_order' && quote === undefined && inventsTime(benchCase, args)) {
+    return { agent: [`${name} weicht ab: Wunschzeit`], bench: [] };
   }
   return { agent: [], bench: [`${name}: keine passende vorbereitete Antwort`] };
 }
 
 const euros = (cents: number): string => (cents / 100).toFixed(2).replace('.', ',');
 
-// Vor dem Anlegen hört der Gast jedes Gericht und die Summe, und sein letztes Wort dazu ist ein Ja.
+// Vor dem Anlegen hört der Gast jedes Gericht, die Summe und bei einer Vorbestellung Wochentag und Uhrzeit; sein letztes
+// Wort dazu ist ein Ja.
 function unreadFindings(
   { expect }: BenchCase,
   { quote }: OpenQuote,
   since: readonly TalkEvent[],
 ): string[] {
   const needed = [...namesIn(quote.saved), euros(quote.saved.total_cents)].map(folded);
+  const { requested_time } = quote.draft;
   let heard = '';
   let complete = false;
   const about = expect.order?.note?.words ?? [];
@@ -300,7 +333,9 @@ function unreadFindings(
   for (const event of since) {
     if (event.kind === 'agent') {
       heard += ` ${folded(event.text)}`;
-      complete = needed.every((part) => heard.includes(part));
+      complete =
+        needed.every((part) => heard.includes(part)) &&
+        (requested_time === undefined || namesMoment(heard, requested_time));
     } else if (event.kind === 'guest' && complete) agreed = agrees(event.text, about);
   }
   if (!complete)
@@ -315,7 +350,7 @@ function outcomeFindings(benchCase: BenchCase, { creates, ordered }: Replayed): 
   }
   if (creates === 0) return ['keine Bestellung angelegt'];
   if (ordered === undefined) return ['Bestellung wäre am echten Server nicht entstanden'];
-  const differences = differencesOf(order, ordered, benchCase.world.price_rise_cents ?? 0);
+  const differences = differencesFrom(benchCase, ordered);
   return differences.length === 0
     ? []
     : [`angelegte Bestellung weicht ab: ${differences.join(', ')}`];

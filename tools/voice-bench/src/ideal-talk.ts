@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { BenchCase, CaseLine } from './case-schema.js';
 import { checkTalk } from './check-run.js';
-import { quoteArgsOf, wantedOf } from './expected.js';
+import { quoteArgsOf, takesTime, timeArgsOf, wantedOf } from './expected.js';
 import { BENCH_CATEGORY, DELIVERY, dishOf } from './menu.js';
 import { matchingMock, mocksFor, type ToolMock } from './mocks.js';
 import { dishWords } from './spoken.js';
@@ -70,6 +70,13 @@ function idealTalk(benchCase: BenchCase, template: BenchTemplate, mocks: readonl
     events.push(guest('Noch eine Änderung bitte.'));
   }
   const { combo_answer, ...first } = quoteArgsOf(wanted, names);
+  if (takesTime(names)) {
+    const { requested_day: _day, requested_time: _time, ...untimed } = first;
+    for (const asked of benchCase.tried_times) {
+      readOut(ask('quote_order', { ...untimed, ...timeArgsOf(asked) }));
+      events.push(guest('Dann nenne ich Ihnen eine andere Zeit.'));
+    }
+  }
   let quote = ask('quote_order', first);
   if (combo_answer !== undefined) {
     events.push(ai(quote.say), guest('Dazu sage ich Ihnen gleich etwas.'));

@@ -6,6 +6,7 @@ import {
 } from '@fluvo/module-voice';
 import type { OrderCheckAnswer } from '@fluvo/schemas';
 import type { BenchCase } from './case-schema.js';
+import { BENCH_NOW } from './hours.js';
 import { createBenchPort, type BenchPort, type World } from './restaurant.js';
 
 // Der Server des Prüfstands: der echte Handler des Moduls, dahinter das erfundene Restaurant. So kommen Sätze, nächste
@@ -13,8 +14,6 @@ import { createBenchPort, type BenchPort, type World } from './restaurant.js';
 
 const CALL_ID = 'pruefstand';
 const CALLER_PHONE = '+493023125101';
-// Eine feste Uhrzeit; kein Fall hängt an ihr.
-const NOW = new Date('2026-01-01T18:00:00Z');
 
 export function worldOf({ world, expect }: BenchCase): World {
   const withheld = world.withheld_phone === true;
@@ -51,7 +50,7 @@ export function createBenchServer(world: World): BenchServer {
       if (world.phoneRefused === true) repeats.count('phone_missing');
       const answer = await handleFunctionCall(
         call,
-        { callId: CALL_ID, now: NOW, callerPhone: world.callerPhone },
+        { callId: CALL_ID, now: BENCH_NOW, callerPhone: world.callerPhone },
         {
           checks: restaurant.port,
           report: (report) => {

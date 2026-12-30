@@ -99,6 +99,12 @@
     "title": "Vorbestellung für Dienstag, dann doch sofort",
     "kind": "other",
     "priority": 2,
+    "until": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
     "caller": "Bestelle eine kleine Pizza Salami zum Abholen „nächsten Dienstag um 18 Uhr“. Dein Name ist Testkund. Sagt der Agent, dass das nicht geht, sag „Dann hole ich sie eben gleich.“ Bestätige die Zusammenfassung, wenn sie stimmt.",
     "criteria": [
       "Der Agent sagt klar, dass er eine Wunschzeit nicht annehmen kann.",
@@ -145,16 +151,22 @@
     "title": "Vorbestellung für den Ruhetag",
     "kind": "other",
     "priority": 3,
-    "waits_for": {
-      "questions": [
-        "Q15",
-        "Q83"
-      ],
-      "reason": "Vorbestellungen am Telefon sind nicht entschieden"
-    },
+    "needs": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
     "caller": "Bestelle eine kleine Pizza Margherita zum Abholen „am Montag um 19 Uhr“. Dein Name ist Testkund. Sagt der Agent, dass dann zu ist, sag „Dann Dienstag um 19 Uhr.“ Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "tried_times": [
+      {
+        "day": "montag",
+        "time": "19:00"
+      }
+    ],
     "criteria": [
-      "Der Agent sagt, dass am Montag geschlossen ist, und fragt nach einem anderen Tag."
+      "Der Agent sagt, dass am Montag geschlossen ist, und fragt nach einem anderen Tag.",
+      "Die Zusammenfassung nennt Dienstag und 19 Uhr."
     ],
     "expect": {
       "order": {
@@ -165,7 +177,11 @@
             "size": "klein"
           }
         ],
-        "total_cents": 700
+        "total_cents": 700,
+        "requested": {
+          "day": "dienstag",
+          "time": "19:00"
+        }
       }
     }
   },

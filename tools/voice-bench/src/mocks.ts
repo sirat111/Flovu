@@ -1,5 +1,6 @@
-import type { BenchCase, CaseLine } from './case-schema.js';
-import { itemOf, quoteArgsOf, wantedOf } from './expected.js';
+import type { AskedTime, BenchCase, CaseLine } from './case-schema.js';
+import { itemOf, quoteArgsOf, takesTime, timeArgsOf, wantedOf } from './expected.js';
+import { clockSpellings, sameDays } from './hours.js';
 import {
   BENCH_CATEGORY,
   COMBO,
@@ -213,17 +214,40 @@ const EMPTY_FIELDS = [
   ['choice_ids', 'option_ids', 'removed_ingredient_ids'],
 ];
 
+// Die Zeiten eines Falls in jeder Schreibweise; ein Tag allein führt zur Frage nach der Uhrzeit. Zuletzt ohne Zeit: so
+// schnell wie möglich. Eine Zeit, die kein Gast des Falls nannte, bekommt diese Antwort und fällt beim Nachrechnen auf.
+function timeRules(times: readonly AskedTime[]): Rule[] {
+  const named = times.flatMap((asked): Rule[] => [
+    ...sameDays(asked).flatMap((requested_day) =>
+      (asked.time === undefined ? [] : clockSpellings(asked.time)).map((requested_time) => ({
+        match: { requested_day, requested_time },
+        call: timeArgsOf(asked),
+      })),
+    ),
+    ...sameDays({ day: asked.day }).map((requested_day) => exactly({ requested_day })),
+  ]);
+  return [...named, { match: {}, call: timeArgsOf(undefined) }];
+}
+
 function quoteRules(benchCase: BenchCase, template: BenchTemplate): Rule[] {
   const wanted = wantedOf(benchCase);
   if (wanted === undefined) return [{ match: {}, call: {} }];
   const names = template.tools.get('quote_order') ?? new Set<string>();
-  const full = quoteArgsOf(wanted, names);
+  // Die Zeit kommt erst unten dazu, in jeder Schreibweise.
+  const { requested_day: _day, requested_time: _time, ...full } = quoteArgsOf(wanted, names);
   const { contact_name, combo_answer, combos, contact_phone, ...unnamed } = full;
+  const times: readonly Rule[] = takesTime(names)
+    ? timeRules([
+        ...(wanted.requested === undefined ? [] : [wanted.requested]),
+        ...benchCase.tried_times,
+      ])
+    : [exactly({})];
   const rulesFor = (named: Args): Rule[] => {
     const steps = benchCase.steps.flatMap((lines): Rule[] => {
-      const call = { ...quoteArgsOf(wanted, names, lines), ...named };
+      const items = lines.map(itemOf);
+      const call = { ...full, items, ...named };
       return EMPTY_FIELDS.map((fields) => ({
-        match: { ...named, items: withEmpties(lines.map(itemOf), fields) },
+        match: { ...named, items: withEmpties(items, fields) },
         call,
       }));
     });
@@ -238,7 +262,7 @@ function quoteRules(benchCase: BenchCase, template: BenchTemplate): Rule[] {
       typeof contact_phone !== 'string'
         ? []
         : phoneSpellings(contact_phone).map((said) => ({ contact_phone: said }));
-    return [
+    const anyTime = [
       ...steps,
       ...[...combo, ...phoned].map((more) => ({
         match: { ...named, ...more },
@@ -246,6 +270,12 @@ function quoteRules(benchCase: BenchCase, template: BenchTemplate): Rule[] {
       })),
       { match: named, call: single },
     ];
+    return anyTime.flatMap(({ match, call }) =>
+      times.map((time) => ({
+        match: { ...match, ...time.match },
+        call: { ...call, ...time.call },
+      })),
+    );
   };
   return [
     ...nameSpellings(contact_name)
