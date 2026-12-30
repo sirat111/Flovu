@@ -179,21 +179,18 @@ function yesOrNo(name: string): string {
   return fitting(`Meinen Sie ${name}?`, 'Meinen Sie das?');
 }
 
+// Das Gericht mit Groesse und gewaehlten Optionen: „Softdrink, 0,5 l, Orange“.
+const pickedText = ({ item_name, variant_name, choice_names = [] }: Found): string =>
+  [item_name, ...(variant_name === null ? [] : [variant_name]), ...choice_names].join(', ');
+
 function foundText(result: Found): string {
   const price = euro(result.price_cents);
   const parts = partsText(result.option_names, result.removed_names);
-  if (parts === '') {
-    const what =
-      result.variant_name === null
-        ? result.item_name
-        : `${result.item_name}, ${result.variant_name},`;
-    return fitting(`${what} kostet ${price}.`, `Das kostet ${price}.`);
-  }
+  const picked = pickedText(result);
+  const comma = picked === result.item_name ? '' : ',';
+  if (parts === '') return fitting(`${picked}${comma} kostet ${price}.`, `Das kostet ${price}.`);
   const once = onceLead(result);
-  const what =
-    result.variant_name === null
-      ? `${result.item_name} ${parts}`
-      : `${result.item_name}, ${result.variant_name}, ${parts}`;
+  const what = `${picked}${comma} ${parts}`;
   return fitting(
     `${once}${what} kostet ${price}.`,
     `${once}${result.item_name} ${parts} kostet ${price}.`,
@@ -207,8 +204,7 @@ function foundText(result: Found): string {
 // Dasselbe ohne Betrag, bestaetigt mit „notiert“ wie im globalen Prompt vor der Zusammenfassung.
 function notedText(result: Found): string {
   const parts = partsText(result.option_names, result.removed_names);
-  const what =
-    result.variant_name === null ? result.item_name : `${result.item_name}, ${result.variant_name}`;
+  const what = pickedText(result);
   if (parts === '') return fitting(`${what}, notiert.`, 'Notiert.');
   const once = onceLead(result);
   return fitting(

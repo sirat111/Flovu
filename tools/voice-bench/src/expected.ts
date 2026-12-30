@@ -1,6 +1,14 @@
 import type { QuoteOrderArgs } from '@fluvo/schemas';
 import type { BenchCase, CaseLine, ExpectedOrder } from './case-schema.js';
-import { COMBO, dishOf, extraOf, ingredientOf, streetKey, variantIdOf } from './menu.js';
+import {
+  choiceIdOf,
+  COMBO,
+  dishOf,
+  extraOf,
+  ingredientOf,
+  streetKey,
+  variantIdOf,
+} from './menu.js';
 import { canonicalLines, type SavedOk } from './quote-pricing.js';
 import type { SavedQuote } from './restaurant.js';
 
@@ -15,6 +23,7 @@ export function itemOf(line: CaseLine): Item {
     item_id: dish.itemId,
     variant_id: variantIdOf(dish, line.size),
     quantity: line.quantity,
+    ...(line.choice === undefined ? {} : { choice_ids: [choiceIdOf(line.choice)] }),
     ...(line.extras.length === 0
       ? {}
       : { option_ids: idsOf(line.extras, (n) => extraOf(n)?.optionId) }),
@@ -63,11 +72,13 @@ const digits = (phone: string): string => phone.replace(/\D/gu, '').replace(/^(?
 
 function addressDiffers(order: ExpectedOrder, draft: SavedQuote['draft']): boolean {
   if (order.order_type !== 'delivery' || draft.order_type !== 'delivery') return false;
-  const { street, house_number, postal_code } = draft.delivery_address;
+  const { street, house_number, postal_code, city_district } = draft.delivery_address;
+  const wantedDistrict = order.address.city_district;
   return (
     streetKey(street ?? '') !== streetKey(order.address.street) ||
     words(house_number ?? '').replace(/\s/gu, '') !== words(order.address.house_number) ||
-    postal_code !== order.address.postal_code
+    postal_code !== order.address.postal_code ||
+    (wantedDistrict !== undefined && city_district !== wantedDistrict)
   );
 }
 

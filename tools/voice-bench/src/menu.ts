@@ -22,6 +22,12 @@ export interface Dish {
   readonly pizza: boolean;
   // Cent je Größe; ein Gericht ohne Größen hat genau den einen Preis `single`.
   readonly prices: Readonly<Record<Size, number>> | { readonly single: number };
+  // Sorten, die nur als Auswahl auf der Karte stehen; genau eine muss gewählt sein.
+  readonly choices?: readonly Choice[];
+}
+export interface Choice {
+  readonly name: string;
+  readonly choiceId: string;
 }
 
 // Feste, erfundene Kennungen: Dieselbe Karte ergibt immer dieselben Antworten.
@@ -66,7 +72,17 @@ export const DISHES: readonly Dish[] = [
   single('salat', 'Gemischter Salat mit Thunfisch, Ei und roten Zwiebeln', 900),
   single('suppe', 'Tomatensuppe mit Basilikum und gerösteten Brotwürfeln', 600),
   single('bruschetta', 'Bruschetta mit Tomaten, Knoblauch und frischem Basilikum', 550),
+  // Der Gast nennt nur die Sorte, nie den Artikel.
+  {
+    ...single('softdrink', 'Softdrink', 300),
+    choices: ['Zitronenlimo', 'Orangenlimo'].map((name) => ({
+      name,
+      choiceId: idOf('choice', name),
+    })),
+  },
 ];
+const CHOICES: readonly Choice[] = DISHES.flatMap((dish) => dish.choices ?? []);
+export const CHOICE_NAMES: readonly string[] = CHOICES.map(({ name }) => name);
 
 export interface Extra {
   readonly name: string;
@@ -118,6 +134,18 @@ export const DELIVERY = {
   streets: ['Teststraße', 'Musterweg'],
   outside: 'Hauptstraße',
 } as const;
+// Eine zweite Postleitzahl mit zwei Ortsteilen: Erst der Ortsteil sagt, welcher Ort gemeint ist. `heardAs`: wie die KI
+// ihn auch aufschreibt; das bestimmt keinen Ort, passt aber zu einem schon geprüften. Gebühr und Mindestwert wie oben.
+export const SHARED_AREA = {
+  postalCode: '99902',
+  streets: ['Beispielweg'],
+  districts: [
+    { name: 'Musterdorf-Nord', heardAs: ['Musterdorf Nord', 'Musterdorfnord', 'Musterdorf'] },
+    { name: 'Beispielheim', heardAs: ['Beispiel Heim', 'Beispielsheim'] },
+  ],
+  // Ein Ortsteil, den es dort nicht gibt.
+  unknownDistrict: 'Neudorf',
+} as const;
 export const PICKUP_MINUTES = 20;
 
 export const variantIdOf = (dish: Dish, size: Size | undefined): string =>
@@ -127,6 +155,12 @@ export function dishOf(key: string): Dish {
   const dish = DISHES.find((d) => d.key === key);
   if (dish === undefined) throw new Error('dishOf: unbekanntes Gericht');
   return dish;
+}
+
+export function choiceIdOf(name: string): string {
+  const choice = CHOICES.find((c) => c.name === name);
+  if (choice === undefined) throw new Error('choiceIdOf: unbekannte Sorte');
+  return choice.choiceId;
 }
 
 export const extraOf = (name: string): Extra | undefined =>
@@ -144,6 +178,7 @@ const named = (name: string, kind: MenuNameKind): MenuNames[number] => ({ name, 
 export const menuNames = (): MenuNames => [
   ...DISHES.map((dish) => named(dish.name, 'item')),
   named(COMBO.name, 'combo'),
+  ...CHOICE_NAMES.map((name) => named(name, 'choice')),
   ...SIZES.map((size) => named(size, 'size')),
   named(BENCH_CATEGORY, 'category'),
 ];

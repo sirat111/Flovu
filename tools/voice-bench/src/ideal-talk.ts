@@ -24,11 +24,11 @@ type Answer = z.infer<typeof AnswerSchema>;
 const ai = (text: string): TalkEvent => ({ kind: 'agent', text });
 const guest = (text: string): TalkEvent => ({ kind: 'guest', text });
 
-function askedFor({ dish, size, extras, without }: CaseLine): Record<string, unknown> {
+function askedFor({ dish, size, choice, extras, without }: CaseLine): Record<string, unknown> {
   const { name, pizza } = dishOf(dish);
   const short = dishWords(dishOf(dish)).usual.at(-1) ?? name;
   return {
-    query: pizza ? `${BENCH_CATEGORY} ${name}` : short,
+    query: choice ?? (pizza ? `${BENCH_CATEGORY} ${name}` : short),
     ...(size === undefined ? {} : { size }),
     ...(extras.length === 0 ? {} : { extras }),
     ...(without.length === 0 ? {} : { without }),
@@ -56,8 +56,11 @@ function idealTalk(benchCase: BenchCase, template: BenchTemplate, mocks: readonl
   if (benchCase.expect.privacy_answer === true) events.push(ai(template.privacyAnswer));
   for (const line of wanted.lines) ask('check_menu_item', askedFor(line));
   if (wanted.order_type === 'delivery') {
-    const { street, postal_code } = wanted.address;
+    const { street, postal_code, city_district } = wanted.address;
     ask('validate_address', { street, postal_code });
+    if (city_district !== undefined) {
+      ask('validate_address', { street, postal_code, city_district });
+    }
   } else if (benchCase.expect.called.includes('validate_address')) {
     // Erst sollte geliefert werden, dorthin geht es aber nicht.
     ask('validate_address', { postal_code: DELIVERY.foreignPostalCode });

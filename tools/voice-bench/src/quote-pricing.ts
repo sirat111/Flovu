@@ -1,14 +1,14 @@
 import type { QuoteOrderArgs, SavedOrderQuoteCheck, ValidateAddressArgs } from '@fluvo/schemas';
-import { checkAddress, pricedBy, withParts } from './menu-check.js';
+import { checkAddress, choiceGroupOf, chosenOf, pricedBy, withParts } from './menu-check.js';
 import { COMBO, DELIVERY, DISHES, PICKUP_MINUTES, idOf, variantIdOf, type Dish } from './menu.js';
 
 // Rechnung des erfundenen Restaurants: Positionen, Kombi, Gebühr, Mindestbestellwert.
 
 export type SavedOk = Extract<SavedOrderQuoteCheck, { readonly quote_id: string }>;
 type Line = SavedOk['lines'][number];
-type QuotedLines =
-  | { readonly ok: true; readonly lines: readonly Line[] }
-  | { readonly ok: false; readonly check: SavedOrderQuoteCheck };
+type Refused = { readonly ok: false; readonly check: SavedOrderQuoteCheck };
+type QuotedLines = { readonly ok: true; readonly lines: readonly Line[] } | Refused;
+type Item = QuoteOrderArgs['items'][number];
 
 function linesOf(args: QuoteOrderArgs): QuotedLines {
   const lines: Line[] = [];
@@ -41,18 +41,42 @@ function linesOf(args: QuoteOrderArgs): QuotedLines {
       const check = { outcome: 'part_not_on_item', next_step: 'hand_to_human' } as const;
       return { ok: false, check: { ...check, item_index: index } };
     }
+    const sort = sortNamesOf(dish, item, index);
+    if (!sort.ok) return sort;
     lines.push({
       item_index: index,
       item_name: parts.item_name,
       variant_name: parts.variant_name,
       quantity: item.quantity,
       line_total_cents: parts.price_cents * item.quantity,
-      choice_names: [],
+      choice_names: [...sort.names],
       option_names: parts.option_names,
       removed_names: parts.removed_names,
     });
   }
   return { ok: true, lines };
+}
+
+// Die gewählte Sorte. Fehlt sie, wird gefragt; an einem Gericht ohne Sorten hat eine Kennung nichts zu suchen.
+function sortNamesOf(
+  dish: Dish,
+  { choice_ids: ids = [] }: Item,
+  item_index: number,
+): { readonly ok: true; readonly names: readonly string[] } | Refused {
+  if (dish.choices === undefined) {
+    if (ids.length === 0) return { ok: true, names: [] };
+    const check = { outcome: 'part_not_on_item', next_step: 'hand_to_human' } as const;
+    return { ok: false, check: { ...check, item_index } };
+  }
+  const choice = chosenOf(dish, ids);
+  if (choice !== undefined) return { ok: true, names: [choice.name] };
+  const check = {
+    outcome: 'item_rejected',
+    next_step: 'ask_choice',
+    error: 'choice_missing',
+  } as const;
+  const groups = [choiceGroupOf(dish, dish.choices)];
+  return { ok: false, check: { ...check, item_index, groups } };
 }
 
 // Die Stellen einer großen Pizza der Kombi und einer Cola, jeweils einzeln bestellt; `undefined`, wenn eins fehlt.
@@ -131,8 +155,12 @@ export function priceQuote(args: QuoteOrderArgs): SavedOk | SavedOrderQuoteCheck
     };
   }
   const address = args.delivery_address;
-  if (address !== undefined && checkAddress(streetOnly(address)).outcome !== 'in_area') {
-    return { outcome: 'outside_area', next_step: 'offer_alternative' };
+  if (address !== undefined) {
+    const place = checkAddress(placeOf(address));
+    if (place.outcome === 'ambiguous') return place;
+    if (place.outcome !== 'in_area') {
+      return { outcome: 'outside_area', next_step: 'offer_alternative' };
+    }
   }
   if (subtotal < DELIVERY.minOrderCents) {
     return {
@@ -152,12 +180,16 @@ export function priceQuote(args: QuoteOrderArgs): SavedOk | SavedOrderQuoteCheck
   };
 }
 
-const streetOnly = (address: {
-  readonly street?: string | undefined;
-  readonly postal_code: string;
-}): ValidateAddressArgs => ({
-  postal_code: address.postal_code,
-  ...(address.street === undefined ? {} : { street: address.street }),
+const placeOf = ({
+  street,
+  postal_code,
+  city_district,
+}: NonNullable<
+  Extract<QuoteOrderArgs, { readonly order_type: 'delivery' }>['delivery_address']
+>): ValidateAddressArgs => ({
+  postal_code,
+  ...(street === undefined ? {} : { street }),
+  ...(city_district === undefined ? {} : { city_district }),
 });
 
 // Was bestellt ist, unabhängig von Reihenfolge und Schreibweise: gleiche Positionen zusammengezählt. „Zwei Salami“ und
@@ -168,6 +200,7 @@ export function canonicalLines(items: QuoteOrderArgs['items']): readonly string[
     const key = JSON.stringify([
       item.item_id,
       item.variant_id,
+      [...(item.choice_ids ?? [])].sort(),
       [...(item.option_ids ?? [])].sort(),
       [...(item.removed_ingredient_ids ?? [])].sort(),
     ]);

@@ -38,6 +38,7 @@ export interface BenchServer {
 
 export function createBenchServer(world: World): BenchServer {
   const restaurant = createBenchPort(world);
+  const { confirmedZone } = createCallRepeats().of('bench', CALL_ID);
   let invalidFields: readonly string[] = [];
   return {
     restaurant,
@@ -45,8 +46,8 @@ export function createBenchServer(world: World): BenchServer {
     answer: async (call) => {
       invalidFields = [];
       // Je Aufruf ein neuer Zähler: Vorbereitete Antworten stehen vor dem Gespräch fest und können nicht mitzählen, wie
-      // oft die KI schon gefragt hat.
-      const repeats = createCallRepeats().of('bench', CALL_ID);
+      // oft die KI schon gefragt hat. Die geprüfte Adresse gilt dagegen für das ganze Gespräch.
+      const repeats = { ...createCallRepeats().of('bench', CALL_ID), confirmedZone };
       if (world.phoneRefused === true) repeats.count('phone_missing');
       const answer = await handleFunctionCall(
         call,

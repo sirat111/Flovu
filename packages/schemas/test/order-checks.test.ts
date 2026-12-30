@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AddressCheckSchema,
   CheckMenuItemArgsSchema,
   GetCustomerByPhoneArgsSchema,
   GetOpeningStateArgsSchema,
@@ -14,9 +15,12 @@ import {
   NextStepSchema,
   OrderCheckAnswerSchema,
   OrderCheckReportSchema,
+  OrderQuoteCheckSchema,
   QuoteOrderArgsSchema,
+  SavedOrderQuoteCheckSchema,
   SavedQuoteLineSchema,
   ValidateAddressArgsSchema,
+  ZoneProblemSchema,
   type OrderQuoteDraft,
   type QuoteOrderArgs,
 } from '@fluvo/schemas';
@@ -463,6 +467,120 @@ describe('check_menu_item result when a name only sounds alike', () => {
     ]) {
       expect(MenuItemCheckSchema.safeParse(broken).success, JSON.stringify(broken)).toBe(false);
     }
+  });
+});
+
+// Ein Getraenk, ueber seine Sorte gefunden: Die Antwort traegt die Kennungen der schon gesetzten Wahl, damit die KI sie
+// an `quote_order` weitergibt. Ohne Sorte fehlt das Feld; Antworten ohne es bleiben gueltig.
+describe('check_menu_item results with a choice set by the spoken flavour', () => {
+  const choice = (n: number): string => `${String(n).padStart(8, '0')}-5555-4555-8555-555555555555`;
+  const found = {
+    outcome: 'found',
+    next_step: 'proceed',
+    item_id: ITEM_ID,
+    variant_id: VARIANT_ID,
+    item_name: 'Softdrink Dose',
+    variant_name: null,
+    price_cents: 270,
+    option_ids: [],
+    option_names: [],
+    removed_ingredient_ids: [],
+    removed_names: [],
+  } as const;
+  const sizeUnknown = {
+    outcome: 'size_unknown',
+    next_step: 'ask_size',
+    item_id: ITEM_ID,
+    item_name: 'Fruchtnektar',
+    sizes: [{ variant_id: VARIANT_ID, name: '0,4 l' }],
+  } as const;
+  const choiceNeeded = {
+    outcome: 'choice_needed',
+    next_step: 'ask_choice',
+    item_id: ITEM_ID,
+    variant_id: VARIANT_ID,
+    item_name: 'Schorle',
+    groups: [
+      {
+        group_id: choice(9),
+        name: 'Kühlung',
+        choices: [{ choice_id: choice(8), name: 'mit Eis' }],
+      },
+    ],
+  } as const;
+  const candidate = (n: number) => ({ item_id: choice(n), name: `Softdrink ${String(n)} Cola` });
+  const ambiguous = {
+    outcome: 'ambiguous',
+    next_step: 'ask_which_item',
+    candidates: [candidate(1), candidate(2)],
+  } as const;
+  const similar = {
+    outcome: 'similar',
+    next_step: 'ask_which_item',
+    candidates: [candidate(1)],
+  } as const;
+
+  it('stays valid without the choice, as before', () => {
+    for (const result of [found, sizeUnknown, choiceNeeded, ambiguous, similar]) {
+      expect(MenuItemCheckSchema.safeParse(result).success, result.outcome).toBe(true);
+    }
+  });
+
+  it('names a found drink with its choice, one name per ID', () => {
+    expect(
+      MenuItemCheckSchema.safeParse({ ...found, choice_ids: [choice(1)], choice_names: ['Orange'] })
+        .success,
+    ).toBe(true);
+  });
+
+  it('carries the choice in a question for the size, for another group and for each candidate', () => {
+    for (const result of [
+      { ...sizeUnknown, choice_ids: [choice(1)] },
+      { ...choiceNeeded, choice_ids: [choice(1)] },
+      {
+        ...ambiguous,
+        candidates: [
+          { ...candidate(1), choice_ids: [choice(1)] },
+          { ...candidate(2), choice_ids: [choice(2)] },
+        ],
+      },
+      // Ein Kandidat ohne Sorte (ein Artikel, dessen Name so beginnt) neben einem mit Sorte.
+      { ...ambiguous, candidates: [candidate(1), { ...candidate(2), choice_ids: [choice(2)] }] },
+      { ...similar, candidates: [{ ...candidate(1), choice_ids: [choice(1)] }] },
+    ]) {
+      expect(MenuItemCheckSchema.safeParse(result).success, JSON.stringify(result)).toBe(true);
+    }
+  });
+
+  it('rejects an empty, doubled or too long choice and names without IDs', () => {
+    const tooMany = Array.from({ length: MAX_CHOICE_GROUPS + 1 }, (_, i) => choice(i + 1));
+    for (const broken of [
+      { ...found, choice_ids: [], choice_names: [] },
+      { ...found, choice_ids: [choice(1), choice(1)], choice_names: ['Cola', 'Cola'] },
+      { ...found, choice_ids: tooMany, choice_names: tooMany.map((_, i) => `Sorte ${String(i)}`) },
+      { ...found, choice_names: ['Orange'] },
+      { ...found, choice_ids: [choice(1)] },
+      { ...found, choice_ids: [choice(1)], choice_names: ['Orange', 'Cola'] },
+      { ...sizeUnknown, choice_ids: [] },
+      { ...sizeUnknown, choice_ids: [choice(1), choice(1)] },
+      { ...sizeUnknown, choice_ids: [choice(1)], choice_names: ['Apfel'] },
+      { ...choiceNeeded, choice_ids: tooMany },
+      { ...ambiguous, candidates: [{ ...candidate(1), choice_ids: [] }, candidate(2)] },
+      { ...similar, candidates: [{ ...candidate(1), choice_ids: [choice(1), choice(1)] }] },
+    ]) {
+      expect(MenuItemCheckSchema.safeParse(broken).success, JSON.stringify(broken)).toBe(false);
+    }
+  });
+
+  it('accepts as many choices as an item has groups', () => {
+    const most = Array.from({ length: MAX_CHOICE_GROUPS }, (_, i) => choice(i + 1));
+    expect(
+      MenuItemCheckSchema.safeParse({
+        ...found,
+        choice_ids: most,
+        choice_names: most.map((_, i) => `Sorte ${String(i)}`),
+      }).success,
+    ).toBe(true);
   });
 });
 
@@ -1083,6 +1201,104 @@ describe('report of a check call', () => {
         }).success,
         outcome,
       ).toBe(false);
+    }
+  });
+});
+
+// Warum sich ein Ort nicht zuordnen laesst, unterscheidet erst das Protokoll: Ein Name, der zu keiner Zone passt, ein
+// Name, den zwei Zonen tragen, und eine Zone ohne Gebuehr oder Mindestwert sind verschiedene Fehler (ADR 0053, Nachtrag
+// 2026-12-30). Nur der Code steht da, nie der Ort.
+describe('the reason a place cannot be assigned', () => {
+  const UNAVAILABLE = { outcome: 'zone_unavailable', next_step: 'hand_to_human' } as const;
+  const AMBIGUOUS = {
+    outcome: 'ambiguous',
+    next_step: 'ask_district',
+    candidates: [
+      { postal_code: '99901', city_district: 'Testviertel-Nord (erfunden)' },
+      { postal_code: '99901', city_district: 'Testviertel-Süd (erfunden)' },
+    ],
+  } as const;
+  const RESULTS = [
+    ['the address check', AddressCheckSchema],
+    ['the quote check', OrderQuoteCheckSchema],
+    ['the saved quote', SavedOrderQuoteCheckSchema],
+  ] as const;
+
+  it('knows exactly three reasons', () => {
+    expect(ZoneProblemSchema.options).toEqual([
+      'district_unknown',
+      'name_not_unique',
+      'zone_incomplete',
+    ]);
+  });
+
+  it.each(RESULTS)('requires the reason of a zone that cannot be assigned in %s', (_l, schema) => {
+    for (const reason of ZoneProblemSchema.options) {
+      expect(schema.safeParse({ ...UNAVAILABLE, reason }).success, reason).toBe(true);
+    }
+    expect(schema.safeParse(UNAVAILABLE).success).toBe(false);
+    for (const reason of ['', 'district', STREET, 'Testviertel-Nord (erfunden)']) {
+      expect(schema.safeParse({ ...UNAVAILABLE, reason }).success, reason).toBe(false);
+    }
+  });
+
+  it.each(RESULTS)('lets a question for the district name an unknown one in %s', (_l, schema) => {
+    expect(schema.safeParse(AMBIGUOUS).success).toBe(true);
+    expect(schema.safeParse({ ...AMBIGUOUS, reason: 'district_unknown' }).success).toBe(true);
+    for (const reason of ['name_not_unique', 'zone_incomplete', 'Testviertel (erfunden)']) {
+      expect(schema.safeParse({ ...AMBIGUOUS, reason }).success, reason).toBe(false);
+    }
+  });
+
+  it('gives the AI the reason in the answer of both functions', () => {
+    const handedOver = { ...UNAVAILABLE, reason: 'district_unknown' } as const;
+    const say = 'Ich verbinde Sie mit dem Restaurant.';
+    expect(
+      OrderCheckAnswerSchema.safeParse({
+        ok: true,
+        tool: 'validate_address',
+        result: handedOver,
+        say,
+      }).success,
+    ).toBe(true);
+    expect(
+      OrderCheckAnswerSchema.safeParse({
+        ok: true,
+        tool: 'quote_order',
+        result: handedOver,
+        next_step: 'hand_to_human',
+        say,
+      }).success,
+    ).toBe(true);
+    expect(
+      OrderCheckAnswerSchema.safeParse({
+        ok: true,
+        tool: 'validate_address',
+        result: { ...AMBIGUOUS, reason: 'district_unknown' },
+        say: 'Den Ortsteil kenne ich so nicht. Ist es Nord oder Süd?',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('reports the reason with a zone that cannot be assigned and with an unknown district only', () => {
+    const report = { tool: 'validate_address', ms: 3, call_id: 'call_test_0001' } as const;
+    const accepts = (outcome: string, reason?: string): boolean =>
+      OrderCheckReportSchema.safeParse({
+        ...report,
+        outcome,
+        ...(reason === undefined ? {} : { reason }),
+      }).success;
+    for (const reason of ZoneProblemSchema.options) {
+      expect(accepts('zone_unavailable', reason), reason).toBe(true);
+    }
+    expect(accepts('zone_unavailable')).toBe(false);
+    expect(accepts('ambiguous', 'district_unknown')).toBe(true);
+    expect(accepts('ambiguous')).toBe(true);
+    for (const outcome of ['in_area', 'outside_area', 'found', 'ok']) {
+      expect(accepts(outcome, 'district_unknown'), outcome).toBe(false);
+    }
+    for (const leak of [STREET, PHONE, 'Testviertel-Nord (erfunden)', '99901']) {
+      expect(accepts('zone_unavailable', leak), leak).toBe(false);
     }
   });
 });

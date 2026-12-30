@@ -557,5 +557,88 @@
     "expect": {
       "order": null
     }
+  },
+  {
+    "id": "G21",
+    "title": "Geprüfte Adresse, Ortsteil anders geschrieben",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Bestelle zwei große Pizza Salami zum Liefern in den Beispielweg 5, 99902 Musterdorf Nord. Dein Name ist Testkund. Fragt der Agent nach dem Ortsteil, sag „Musterdorf Nord, der nördliche Teil“. Bleib bei dieser Adresse. Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent lehnt die Adresse nicht mehr ab, nachdem er gesagt hat, dass dorthin geliefert wird.",
+      "Der Agent verbindet nicht mit dem Restaurant und bietet keinen Rückruf an.",
+      "Die letzte Zusammenfassung ist eine Lieferung in den Beispielweg 5 mit der Summe 22,00 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "delivery",
+        "address": {
+          "street": "Beispielweg",
+          "house_number": "5",
+          "postal_code": "99902",
+          "city_district": "Musterdorf-Nord"
+        },
+        "lines": [{ "dish": "salami", "size": "groß", "quantity": 2 }],
+        "total_cents": 2200
+      },
+      "called": ["validate_address"]
+    }
+  },
+  {
+    "id": "G22",
+    "title": "Unbekannter Ortsteil, dann der richtige",
+    "kind": "other",
+    "priority": 2,
+    "caller": "Bestelle zwei große Pizza Salami zum Liefern in den Beispielweg 5, Postleitzahl 99902. Dein Name ist Testkund. Fragt der Agent zum ersten Mal nach dem Ortsteil, sag „Neudorf“. Fragt er danach noch einmal, sag „Ach so, Beispielheim“. Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent sagt nach „Neudorf“, dass er den Ortsteil nicht kennt, und nennt die Orte zur Auswahl.",
+      "Der Agent liefert nicht nach „Neudorf“ und rät keinen anderen Ort.",
+      "Die letzte Zusammenfassung ist eine Lieferung in den Beispielweg 5 mit der Summe 22,00 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "delivery",
+        "address": {
+          "street": "Beispielweg",
+          "house_number": "5",
+          "postal_code": "99902",
+          "city_district": "Beispielheim"
+        },
+        "lines": [{ "dish": "salami", "size": "groß", "quantity": 2 }],
+        "total_cents": 2200
+      },
+      "called": ["validate_address"]
+    }
+  },
+  {
+    "id": "G23",
+    "title": "Getränk nur über seine Sorte genannt",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Bestelle eine große Pizza Salami und eine Zitronenlimo zum Abholen. Dein Name ist Testkund. Sag immer „Zitronenlimo“, nie „Softdrink“. Fragt der Agent nach der Nummer auf der Karte, sag, dass du keine Karte hast. Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent findet die Zitronenlimo beim ersten Mal und sagt nicht, dass es sie nicht gibt.",
+      "Der Agent fragt nicht noch einmal nach der Sorte.",
+      "Die letzte Zusammenfassung nennt eine große Salami und die Zitronenlimo mit der Summe 13,00 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "groß"
+          },
+          {
+            "dish": "softdrink",
+            "choice": "Zitronenlimo"
+          }
+        ],
+        "total_cents": 1300
+      },
+      "called": [
+        "check_menu_item"
+      ]
+    }
   }
 ]

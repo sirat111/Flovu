@@ -18,7 +18,8 @@ import {
 import { describe, expect, it } from 'vitest';
 
 // Kein Gespräch dreht sich im Kreis: Ein ungültiger Aufruf wird einmal still berichtigt, danach spricht die KI wieder
-// mit dem Gast; dieselbe Rückfrage bietet beim dritten Mal einen Ausweg. Erfundene Gerichte.
+// mit dem Gast; dieselbe Rückfrage bietet beim dritten Mal einen Ausweg, „nicht gefunden“ schon beim zweiten. Erfundene
+// Gerichte.
 
 const ITEM = '11111111-1111-4111-8111-111111111111';
 const VARIANT = '22222222-2222-4222-8222-222222222222';
@@ -110,8 +111,8 @@ function conversation(repeats: CallRepeats = createCallRepeats().of('tenant', 'c
   };
   return {
     reports,
-    dish: (dish: MenuItemCheck) =>
-      ask({ name: 'check_menu_item', args: { query: 'Vesuvio' } }, { dish }),
+    dish: (dish: MenuItemCheck, query = 'Vesuvio') =>
+      ask({ name: 'check_menu_item', args: { query } }, { dish }),
     address: (address: AddressCheck, confirmed?: AddressCheck) =>
       ask(
         { name: 'validate_address', args: { postal_code: '99901' } },
@@ -205,7 +206,6 @@ describe('invalid calls in a row', () => {
 
 describe('the same question again and again', () => {
   it.each([
-    ['a dish not found', NOT_FOUND],
     ['only the kind named', KIND_ONLY],
     ['a size not understood', askSize('Vesuvio')],
     ['a choice not understood', askChoice('Dressing')],
@@ -221,6 +221,66 @@ describe('the same question again and again', () => {
       // Nur der Satz ändert sich; die KI kennt weiter alle Kennungen.
       expect(answer).toEqual({ ...first, say: answer.say });
     }
+  });
+
+  // Was die Karte nicht hat, versteht die KI beim dritten Mal auch nicht besser: Der Ausweg kommt schon beim zweiten.
+  it('offers to leave the dish out at the second time when a dish is not found', async () => {
+    const call = conversation();
+    const first = await call.dish(NOT_FOUND);
+    for (let again = 0; again < 2; again += 1) {
+      const answer = await call.dish(NOT_FOUND);
+      expect(answer.say).not.toBe(first.say);
+      expect(answer.say).toMatch(/weg\?$/);
+      expect(answer.say).toContain('Nummer von der Karte');
+      expect(answer).toEqual({ ...first, say: answer.say });
+    }
+  });
+
+  // „Tomate“, „Schwein“ und „Milchreis“ enthalten Woerter fuer Getraenke und sind keine.
+  it.each(['Pizza Rustica', 'Tomate', 'Schwein', 'Milchreis'])(
+    'asks for the number on the menu when the dish „%s“ is not found',
+    async (query) => {
+      const call = conversation();
+      await call.dish(NOT_FOUND, query);
+      expect((await call.dish(NOT_FOUND, query)).say).toContain('Nummer von der Karte');
+    },
+  );
+
+  // Getraenke stehen oft ohne Nummer auf der Karte; die Frage danach liefe ins Leere.
+  it.each([
+    'Cola',
+    'ein stilles Wasser',
+    'Apfelschorle',
+    'Rotwein',
+    'Tonic',
+    'ein Energydrink',
+    'eine Mate',
+    'Kakao',
+    'ein Glas Milch',
+  ])('offers a way out without the number on the menu for the drink „%s“', async (query) => {
+    const call = conversation();
+    const first = await call.dish(NOT_FOUND, query);
+    const second = await call.dish(NOT_FOUND, query);
+    expect(second.say).not.toBe(first.say);
+    expect(second.say).toMatch(/\?$/);
+    expect(second.say).not.toContain('Nummer von der Karte');
+    expect(second).toEqual({ ...first, say: second.say });
+
+    const which: MenuItemCheck = {
+      outcome: 'ambiguous',
+      next_step: 'ask_which_item',
+      candidates: [
+        { item_id: ITEM, name: 'Softdrink Dose (erfunden)' },
+        { item_id: VARIANT, name: 'Softdrink Flasche (erfunden)' },
+      ],
+    };
+    const again = conversation();
+    const asked = await again.dish(which, query);
+    await again.dish(which, query);
+    const third = await again.dish(which, query);
+    expect(third.say).not.toBe(asked.say);
+    expect(third.say).toMatch(/\?$/);
+    expect(third.say).not.toContain('Nummer von der Karte');
   });
 
   it('does not claim to find nothing when there are several dishes to choose from', async () => {
@@ -259,7 +319,14 @@ describe('the same question again and again', () => {
   it('marks the way out in the report', async () => {
     const call = conversation();
     for (let i = 0; i < 3; i += 1) await call.dish(NOT_FOUND);
-    expect(call.reports.map((r) => r.flag)).toEqual([undefined, undefined, 'asked_repeatedly']);
+    expect(call.reports.map((r) => r.flag)).toEqual([
+      undefined,
+      'asked_repeatedly',
+      'asked_repeatedly',
+    ]);
+    const kind = conversation();
+    for (let i = 0; i < 3; i += 1) await kind.dish(KIND_ONLY);
+    expect(kind.reports.map((r) => r.flag)).toEqual([undefined, undefined, 'asked_repeatedly']);
   });
 
   it('never changes a dish found, however often', async () => {
@@ -459,5 +526,88 @@ describe('createCallRepeats', () => {
     const call = createCallRepeats().of('t', 'call');
     for (let i = 0; i < 1000; i += 1) call.count(`question ${String(i)}`);
     expect(call.count('question 0')).toBe(1);
+  });
+});
+
+// Die im Gespraech bestaetigte Zone (ADR 0053, Nachtrag 2026-12-30): je Restaurant und Anruf, nur zur selben Strasse,
+// in derselben Groesse begrenzt wie der Zaehler. Erfundene Strassen und Kennungen.
+describe('createCallRepeats and the confirmed zone', () => {
+  const ZONE = '55555555-5555-4555-8555-555555555555';
+  const OTHER_ZONE = '66666666-6666-4666-8666-666666666666';
+  const STREET = 'Musterstraße (erfunden)';
+
+  it('knows the zone only for the same street, however it is written', () => {
+    const call = createCallRepeats().of('t', 'call');
+    call.confirmedZone.keep(STREET, ZONE);
+    for (const same of [STREET, 'Musterstr. (erfunden)', '  musterstrasse   (ERFUNDEN) ']) {
+      expect(call.confirmedZone.of(same), same).toBe(ZONE);
+    }
+    for (const other of ['Musterweg (erfunden)', 'Musterstraße', '']) {
+      expect(call.confirmedZone.of(other), other).toBeUndefined();
+    }
+  });
+
+  it('knows nothing before a zone is kept, and nothing after it is dropped', () => {
+    const call = createCallRepeats().of('t', 'call');
+    expect(call.confirmedZone.of(STREET)).toBeUndefined();
+    call.confirmedZone.keep(STREET, ZONE);
+    call.confirmedZone.drop();
+    expect(call.confirmedZone.of(STREET)).toBeUndefined();
+  });
+
+  it('keeps only the latest zone of a call', () => {
+    const call = createCallRepeats().of('t', 'call');
+    call.confirmedZone.keep(STREET, ZONE);
+    call.confirmedZone.keep('Musterweg (erfunden)', OTHER_ZONE);
+    expect(call.confirmedZone.of(STREET)).toBeUndefined();
+    expect(call.confirmedZone.of('Musterweg (erfunden)')).toBe(OTHER_ZONE);
+  });
+
+  it('keeps the zone across look-ups of the same call', () => {
+    const repeats = createCallRepeats();
+    repeats.of('t', 'call').confirmedZone.keep(STREET, ZONE);
+    expect(repeats.of('t', 'call').confirmedZone.of(STREET)).toBe(ZONE);
+  });
+
+  it('shares nothing between restaurants or calls', () => {
+    const repeats = createCallRepeats();
+    repeats.of('a', 'call').confirmedZone.keep(STREET, ZONE);
+    expect(repeats.of('b', 'call').confirmedZone.of(STREET)).toBeUndefined();
+    expect(repeats.of('a', 'other').confirmedZone.of(STREET)).toBeUndefined();
+    // Kein Trennzeichen in einer Kennung laesst zwei Anrufe gleich aussehen.
+    expect(repeats.of('a:call', '').confirmedZone.of(STREET)).toBeUndefined();
+    expect(repeats.of('a', 'call').confirmedZone.of(STREET)).toBe(ZONE);
+  });
+
+  it('forgets the zone of the call not heard of for longest instead of growing', () => {
+    const repeats = createCallRepeats({ maxCalls: 2 });
+    repeats.of('t', 'first').confirmedZone.keep(STREET, ZONE);
+    repeats.of('t', 'second').confirmedZone.keep(STREET, ZONE);
+    repeats.of('t', 'third').confirmedZone.keep(STREET, ZONE);
+    expect(repeats.of('t', 'first').confirmedZone.of(STREET)).toBeUndefined();
+    expect(repeats.of('t', 'third').confirmedZone.of(STREET)).toBe(ZONE);
+  });
+
+  it('forgets everything about a call at its end, and only about that call', () => {
+    const repeats = createCallRepeats();
+    const call = repeats.of('t', 'call');
+    call.confirmedZone.keep(STREET, ZONE);
+    call.count('x');
+    call.count('x');
+    repeats.of('t', 'other').confirmedZone.keep(STREET, OTHER_ZONE);
+    repeats.of('u', 'call').count('x');
+
+    repeats.end('t', 'call');
+
+    expect(repeats.of('t', 'call').confirmedZone.of(STREET)).toBeUndefined();
+    expect(repeats.of('t', 'call').count('x')).toBe(1);
+    expect(repeats.of('t', 'other').confirmedZone.of(STREET)).toBe(OTHER_ZONE);
+    expect(repeats.of('u', 'call').count('x')).toBe(2);
+  });
+
+  it('ends a call it never heard of without complaint', () => {
+    expect(() => {
+      createCallRepeats().end('t', 'unknown');
+    }).not.toThrow();
   });
 });

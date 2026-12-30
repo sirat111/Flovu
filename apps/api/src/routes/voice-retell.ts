@@ -34,7 +34,7 @@ import {
   type ResolveVoiceAgent,
   type VoiceInputs,
 } from './voice-retell-common.js';
-import { receiveCallEvent, type VoiceCallLog } from './voice-retell-events.js';
+import { receiveCallEvent, type ForgetCall, type VoiceCallLog } from './voice-retell-events.js';
 import {
   createInboundGate,
   DEFAULT_INBOUND_FLOOD_LIMIT,
@@ -189,6 +189,10 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
     testCreateOrderDeadlineMs: voice.testCreateOrderDeadlineMs,
     unreadableHandOver: handOverAnswer({ name: '', args: undefined }).answer,
   };
+  const forgetCall: ForgetCall = (tenantId, callId) => {
+    flood.release(tenantId, callId);
+    work.repeats.end(tenantId, callId);
+  };
   const sleep = voice.sleep ?? sleepUntilAborted;
 
   // Eine Instanz fuer beide Eingaenge: ein Budget je Quelle.
@@ -258,7 +262,7 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
     RETELL_EVENTS_PATH,
     { bodyLimit: VOICE_EVENTS_BODY_LIMIT_BYTES, onRequest: [inputs.guard.admit, byIp] },
     async (request, reply) =>
-      receiveCallEvent(inputs, callLog, work.elapsedMs, request, reply, flood),
+      receiveCallEvent(inputs, callLog, work.elapsedMs, request, reply, forgetCall),
   );
 
   // Der Eingang vor dem Abheben gibt es nur mit seinen Naehten; sonst antwortet der 404 des Servers.

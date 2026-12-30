@@ -110,7 +110,7 @@ Erst mit der jeweiligen Scheibe anlegen (`architect`), Nummer aus `pnpm number a
 - Ansage „Code“ je Scheibe, nach Planfreigabe
 - Offene Entscheidungen aus [AP-194](AP-194-voice-entscheidungen.md)
 - Offen aus V1 ([AP-193](AP-193-voice-pruef-funktionen.md), Ergebnis), noch keiner Scheibe zugeordnet:
-  - Geteilte PLZ: Die KI fragt nach dem Ortsteil. Passt der genannte zu keiner Zone oder ist keiner eindeutig wählbar, übergibt sie sofort an einen Menschen. So lassen oder noch einmal nachfragen? Entscheidung Sirat.
+  - ~~Geteilte PLZ, Ortsteil passt zu keiner Zone: übergeben oder nachfragen?~~ Entschieden in FA-01 7b (Sirat, 2026-09-23): einmal nachfragen, dann übergeben; umgesetzt in [AP-309](AP-309-telefon-ki-befunde-testgespraeche.md) S1.
   - Antwortzeit der Prüf-Funktionen mit der echten Karte messen (bisher 2–38 ms mit kleiner Karte; Q5).
   - Gemerkte Adresse trotz möglicherweise gefälschter Anrufernummer vorlesen: Studio E25 (Straße ohne Hausnummer) ist entschieden, die Bestätigung durch den Anwalt steht aus.
 

@@ -25,6 +25,20 @@
 - Eine Teil-ID, die nicht zum Artikel gehört, ergibt überall `part_not_on_item`.
 - Extras und „ohne“: Namen nur beim ersten Aufruf (normalisiert, gleich oder eindeutiger Präfix); unklar → `extra_unknown`/`without_unknown` mit `ask_extra` und Kandidaten; nichts Passendes → `part_not_offered`; ein Extra ohne Aufpreis für die Größe → `price_missing`. „Doppelt Salami“ → `extra_unknown` mit `once_only`: Ein Extra gibt es je Gericht einmal. „Ohne“ gibt es nur für an der Karte gepflegte Zutaten.
 
+## Getränke: über Sorte oder Namensende
+
+- **Nur Getränke**, erkannt am vollen Steuersatz (`readDrinkIds`); Nudelsorten und Soßen findet die Suche nie. Regeln in `spoken-drink.ts`, eingereiht in `spoken-item.ts` hinter Name, Nummer und Kategorie, neben „Name beginnt so“.
+- **Sorte:** „Cola“ findet „Softdrink“ mit der Wahl „Cola“; nennt der Gast sie ganz, zählt „Cola Zero“ nicht. **Namensende:** „Wasser“ findet „Mineralwasser“, ab vier Buchstaben. Jedes weitere Wort muss im Namen oder in der Kategorie stehen; mit „mit“, „ohne“, „und“, „oder“ gibt es keinen solchen Treffer. Mehrere Treffer oder nur ähnlicher Klang → Rückfrage.
+- **`choice_ids`** nennt, was schon gewählt ist (`found`, `size_unknown`, `choice_needed`, Kandidaten); die KI gibt es an `quote_order` weiter. Kommt zur genannten Sorte eine andere Kennung derselben Gruppe, gilt die Kennung nur, wenn das Wort auch auf sie passt.
+
+## Ort: bestätigt, unklar, nicht zugeordnet (ADR 0053, Nachtrag 2026-12-30)
+
+- **Bestätigter Ort:** Nach `in_area` merkt sich der Server je Restaurant und Anruf die Zone und einen Hash der Straße (`confirmedZone` in `call-repeats.ts`, Arbeitsspeicher). Jede neue Adressprüfung und das Gesprächsende löschen ihn. Beim Angebot setzt `withConfirmedPlace` (Kern) ihn nur ein, wenn die Angaben mehrdeutig sind, Straße und PLZ stimmen und der genannte Ortsteil nicht widerspricht. Fehlt der Merker, fragt die KI nach.
+- **Vorgelesen vor dem Ja:** Bei einer genannten Adresse nennt die Zusammenfassung Straße, Hausnummer, Ort (falls im Entwurf) und Postleitzahl, bei einer gemerkten nur die Straße (ADR 0074 B5).
+- **`district_unknown`:** Ein Ortsteil ohne Zone auf einer geteilten PLZ ergibt einmal `ask_district` mit den Orten, beim zweiten Mal in Folge `hand_to_human`. `validate_address` und `quote_order` zählen gemeinsam.
+- **Sofort `hand_to_human`:** `name_not_unique` (zwei gleichnamige Zonen), `zone_incomplete` (Gebühr oder Mindestwert fehlt).
+- `reason` steht in der Antwort und in der Logzeile; Straße und Ort nie. Hat der bestätigte Ort die Angabe der KI ersetzt, trägt die Logzeile `flag: confirmed_place_used`.
+
 ## `create_order` (ADR 0070, Nachtrag 2026-12-10)
 
 In `check-port.ts` (`createOrderOfCall`), unter der Sperre der Anruf-Zeile.

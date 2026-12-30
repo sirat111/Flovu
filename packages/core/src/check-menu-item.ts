@@ -12,9 +12,11 @@ import {
 } from '@fluvo/schemas';
 import { checkChoices, hasForeignPart } from './choice-check.js';
 import { comboCheckOf, findCombosByName, type ComboNameMatches } from './combo-lookup.js';
+import { readDrinkIds } from './drinks.js';
 import type { OrderCheckContext } from './order-check-context.js';
 import { quoteOrder } from './order-quote.js';
 import { readOrderingMenu } from './ordering-menu.js';
+import { withSpokenChoice, type DrinkChoice } from './spoken-drink.js';
 import {
   findSpokenItems,
   itemNameWithKind,
@@ -41,7 +43,7 @@ export async function checkMenuItem(
 ): Promise<MenuItemCheck> {
   const picked = await pickedItem(tx, args, ctx.now);
   if ('result' in picked) return picked.result;
-  const { item, sizeInName } = picked;
+  const { item, sizeInName, spokenChoices } = picked;
   const notAvailable = {
     outcome: 'unavailable',
     next_step: 'offer_alternative',
@@ -58,13 +60,18 @@ export async function checkMenuItem(
   const variant = bySizeWords
     ? pickSpokenVariant(item.variants, args.size, sizeInName)
     : (item.variants.find((v) => v.id === variantId) ?? 'not_on_item');
-  const choiceIds = args.choice_ids ?? [];
+  const choiceIds = withSpokenChoice(item.choice_groups, spokenChoices, args.choice_ids ?? []);
   const choices = checkChoices(item.choice_groups, choiceIds);
   const parts = bySizeWords ? withoutVariantId : args;
   if (variant === 'not_on_item' || choices.foreign || hasForeignPart(item, parts)) {
     return PART_NOT_ON_ITEM;
   }
   if (!item.available) return notAvailable;
+  // Was in einer Gruppe schon entschieden ist, nennt jede Rueckfrage; die KI gibt es wieder mit.
+  const isOpen = (id: string): boolean =>
+    choices.open.some((group) => group.choices.some((c) => c.choice_id === id));
+  const settled = choiceIds.filter((id) => !isOpen(id));
+  const chosen = settled.length === 0 ? {} : { choice_ids: settled };
   if (variant === null) {
     return {
       outcome: 'size_unknown',
@@ -72,6 +79,7 @@ export async function checkMenuItem(
       item_id: item.id,
       item_name: item.name,
       sizes: item.variants.map((v) => ({ variant_id: v.id, name: v.name })),
+      ...chosen,
     };
   }
   // Ohne Wahl der Pflichtgruppen hat die Position keinen Preis; erst nach den offenen Gruppen fragen, dann rechnen.
@@ -84,10 +92,11 @@ export async function checkMenuItem(
       variant_id: variant.id,
       item_name: item.name,
       groups: [firstOpen, ...moreOpen],
+      ...chosen,
     };
   }
 
-  const picks = checkParts(item, variant.id, args);
+  const picks = checkParts(item, variant.id, args, choiceIds);
   if ('result' in picks) return picks.result;
   return pricedItem(
     tx,
@@ -104,6 +113,7 @@ function checkParts(
   item: OrderingMenuItem,
   variantId: string,
   args: CheckMenuItemArgs,
+  choiceIds: readonly string[],
 ): { readonly result: MenuItemCheck } | PickedPositionParts {
   const extras = pickParts(
     item.options.map((o) => ({ id: o.id, name: o.name })),
@@ -120,7 +130,7 @@ function checkParts(
   // Was schon zugeordnet ist; jede Antwort zu einem unklaren Namen nennt es, damit die KI nur diesen einen ersetzt oder
   // weglaesst.
   const chosen = {
-    choice_ids: args.choice_ids ?? [],
+    choice_ids: choiceIds,
     option_ids: extras.picked.map((p) => p.id),
     removed_ingredient_ids: removals.picked.map((p) => p.id),
   } as const;
@@ -265,8 +275,22 @@ async function pricedItem(
     option_names: parts.extras.map((p) => p.name),
     removed_ingredient_ids: removedIds,
     removed_names: parts.removals.map((p) => p.name),
+    ...chosenChoices(item, choiceIds),
     ...(parts.onceOnly ? ({ once_only: true } as const) : {}),
   };
+}
+
+// Die gewaehlten Optionen mit Namen; ohne Wahl nichts.
+function chosenChoices(
+  item: OrderingMenuItem,
+  choiceIds: readonly string[],
+): { readonly choice_ids?: readonly string[]; readonly choice_names?: readonly string[] } {
+  const chosen = item.choice_groups
+    .flatMap((group) => group.choices)
+    .filter((choice) => choiceIds.includes(choice.id));
+  return chosen.length === 0
+    ? {}
+    : { choice_ids: chosen.map((c) => c.id), choice_names: chosen.map((c) => c.name) };
 }
 
 const NOT_FOUND = { outcome: 'not_found', next_step: 'offer_alternative' } as const;
@@ -279,6 +303,8 @@ type Picked =
       readonly item: OrderingMenuItem;
       // Die Groesse, die der Gast im Namen mitgesagt hat („Tonno in klein“).
       readonly sizeInName?: string;
+      // Die Sorten des Getraenks, die seine Worte treffen; genau eine ist damit gewaehlt.
+      readonly spokenChoices: readonly DrinkChoice[];
     }
   | { readonly result: MenuItemCheck };
 
@@ -299,14 +325,20 @@ async function pickedItem(tx: Tx, args: CheckMenuItemArgs, now: Date): Promise<P
     if (args.item_id === undefined) {
       throw new Error('checkMenuItem: weder Anfrage noch Artikel-ID');
     }
-    return byId === undefined ? { result: NOT_FOUND } : { item: asHeard(byId) };
+    return byId === undefined ? { result: NOT_FOUND } : { item: asHeard(byId), spokenChoices: [] };
   }
-  const { found, sizeInName } = findWithSize(categories, args.query);
-  const size = sizeInName === undefined ? {} : { sizeInName };
+  const { found, sizeInName } = findWithSize(categories, args.query, await readDrinkIds(tx));
+  const picked = (hit: SpokenItemHit<OrderingMenuItem>): Picked => ({
+    item: asHeard(hit),
+    ...(sizeInName === undefined ? {} : { sizeInName }),
+    spokenChoices: choicesHeard(found, hit.item.id),
+  });
+  const candidate = (hit: SpokenItemHit<OrderingMenuItem>): Candidate =>
+    candidateOf(hit, spokenItemName(categories, hit));
   const exact = found.kind === 'items' && found.exact;
   const combos = exact ? NO_COMBOS : await findCombosByName(tx, args.query);
   if (byId !== undefined && combos.exact.length === 0 && idFitsName(found, byId.item.id)) {
-    return { item: asHeard(byId), ...size };
+    return picked(byId);
   }
   const hits = found.kind === 'items' || found.kind === 'kind_only' ? found.hits : [];
   // Der ganze Name entscheidet, ein Gericht vor einer Kombi. Auf einen Teil des Namens hin gilt eine Kombi nur, wenn kein
@@ -314,23 +346,43 @@ async function pickedItem(tx: Tx, args: CheckMenuItemArgs, now: Date): Promise<P
   const offers = combos.exact.length > 0 ? combos.exact : hits.length === 0 ? combos.close : [];
   if (offers.length > 0) return { result: await comboCheckOf(tx, offers, args.order_type, now) };
   const [only, second] = hits;
-  if (only === undefined) return { result: withoutHit(found, asHeard) };
-  if (second === undefined) return { item: asHeard(only), ...size };
+  if (only === undefined) return { result: withoutHit(found, candidate) };
+  if (second === undefined) return picked(only);
   // Mehr Gerichte einer Sorte, als eine Rueckfrage nennen kann: Fuenf davon herauszugreifen, klaenge wie die ganze Wahl.
   if (found.kind === 'kind_only' && hits.length > MAX_ITEM_CANDIDATES) return { result: KIND_ONLY };
-  return { result: questionFor(hits.map(asHeard)) };
+  return { result: questionFor(hits.map(candidate)) };
+}
+
+// Die Sorten dieses Getraenks, die der Gast genannt hat. Was nur aehnlich klingt, ist keine Wahl.
+function choicesHeard(
+  found: SpokenItems<OrderingMenuItem>,
+  itemId: string,
+): readonly DrinkChoice[] {
+  if (found.kind !== 'items') return [];
+  return found.hits.flatMap(({ item, choice }) =>
+    item.id === itemId && choice !== undefined ? [choice] : [],
+  );
+}
+
+type Candidate = Extract<MenuItemCheck, { readonly outcome: 'ambiguous' }>['candidates'][number];
+
+// Zur Rueckfrage: das Gericht, bei einem Getraenk mit der genannten Sorte dahinter („Softdrink Cola“) und schon gewaehlt.
+function candidateOf({ item, choice }: SpokenItemHit<OrderingMenuItem>, name: string): Candidate {
+  return choice === undefined
+    ? { item_id: item.id, name }
+    : { item_id: item.id, name: `${name} ${choice.name}`, choice_ids: [choice.id] };
 }
 
 // Kein Gericht passt: die aehnlich klingenden zur Wahl oder „nicht gefunden“. War auch die Sorte verhoert, gehoert sie in
 // die Frage: Ein „ja“ auf „Meinen Sie Tonno?“ koennte dem Salat gelten.
 function withoutHit(
   found: SpokenItems<OrderingMenuItem>,
-  asHeard: (hit: SpokenItemHit<OrderingMenuItem>) => OrderingMenuItem,
+  asHeard: (hit: SpokenItemHit<OrderingMenuItem>) => Candidate,
 ): MenuItemCheck {
   if (found.kind !== 'similar') return NOT_FOUND;
   return askSimilar(
     found.hits.map((hit) =>
-      found.misheardKind ? { ...hit.item, name: itemNameWithKind(hit) } : asHeard(hit),
+      found.misheardKind ? candidateOf(hit, itemNameWithKind(hit)) : asHeard(hit),
     ),
   );
 }
@@ -341,12 +393,13 @@ function withoutHit(
 function findWithSize(
   categories: readonly { readonly name: string; readonly items: readonly OrderingMenuItem[] }[],
   query: string,
+  drinkIds: ReadonlySet<string>,
 ): { readonly found: SpokenItems<OrderingMenuItem>; readonly sizeInName?: string } {
-  const found = findSpokenItems(categories, query);
+  const found = findSpokenItems(categories, query, drinkIds);
   if (found.kind !== 'none' && found.kind !== 'similar') return { found };
   const split = splitSpokenSize(query);
   if (split === undefined) return { found };
-  const dish = findSpokenItems(categories, split.query);
+  const dish = findSpokenItems(categories, split.query, drinkIds);
   const isBetter =
     found.kind === 'none' ? dish.kind !== 'none' : dish.kind === 'items' && dish.exact;
   return isBetter ? { found: dish, sizeInName: split.size } : { found };
@@ -359,23 +412,21 @@ function idFitsName(found: SpokenItems<OrderingMenuItem>, itemId: string): boole
 }
 
 // Mehrere Treffer: die Rueckfrage mit IDs, oder eine Person, wenn der Name keine Wahl zulaesst.
-function questionFor(items: readonly OrderingMenuItem[]): MenuItemCheck {
-  const choosable = distinctByName(items);
+function questionFor(candidates: readonly Candidate[]): MenuItemCheck {
+  const choosable = distinctByName(candidates);
   // Bleibt nach dem Weglassen gleichnamiger Artikel keine echte Wahl, entscheidet eine Person.
   if (choosable.length < 2) return { outcome: 'indistinguishable', next_step: 'hand_to_human' };
   return {
     outcome: 'ambiguous',
     next_step: 'ask_which_item',
-    candidates: choosable
-      .slice(0, MAX_ITEM_CANDIDATES)
-      .map((candidate) => ({ item_id: candidate.id, name: candidate.name })),
+    candidates: choosable.slice(0, MAX_ITEM_CANDIDATES),
   };
 }
 
 // Aehnlich klingende Gerichte: immer die Rueckfrage, auch bei einem einzigen. Gleichnamige, die keine Antwort
 // unterscheidet, fallen weg; bleibt keines, ist nichts gefunden.
-function askSimilar(items: readonly OrderingMenuItem[]): MenuItemCheck {
-  const candidates = distinctByName(items).map((c) => ({ item_id: c.id, name: c.name }));
+function askSimilar(similar: readonly Candidate[]): MenuItemCheck {
+  const candidates = distinctByName(similar);
   return candidates.length === 0
     ? NOT_FOUND
     : { outcome: 'similar', next_step: 'ask_which_item', candidates };

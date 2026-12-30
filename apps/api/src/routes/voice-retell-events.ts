@@ -10,7 +10,6 @@ import type {
   VoiceWebhookDecision,
 } from '@fluvo/schemas';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import type { InboundFloodGate } from './voice-inbound-flood.js';
 import {
   noteUnknownAgent,
   readSignedBody,
@@ -124,7 +123,8 @@ async function reportWebhookFallback(
 }
 
 // Nach einem festgehaltenen Ende: Hob der Notfall-Agent ab, ohne dass der Server ihn gewaehlt hat, geht eine Meldung
-// hinaus (nur beim ersten Festhalten). Den Platz in der Flut-Bremse gibt schon `receiveCallEvent` bei jedem Ende frei.
+// hinaus (nur beim ersten Festhalten). Was der Server zum Anruf im Speicher haelt, gibt schon `receiveCallEvent` bei jedem
+// Ende frei.
 async function afterRecorded(
   inputs: VoiceInputs,
   callLog: VoiceCallLog,
@@ -170,6 +170,10 @@ async function answerBusy(
   return reply;
 }
 
+// Gibt frei, was der Server zu einem beendeten Anruf im Speicher haelt: den Platz in der Flut-Bremse und den Stand des
+// Gespraechs. Mehrfach aufrufen schadet nicht.
+export type ForgetCall = (tenantId: string, callId: string) => void;
+
 // Ein Ende, das sich nicht festhalten laesst, beendet den Anruf trotzdem: Sein Platz in der Flut-Bremse wird frei, sonst
 // ginge bis zum Ablauf der Frist ein Anrufer zu wenig an die Bestell-KI. Der Agent bestimmt das Restaurant, wie bei jedem
 // Ereignis; die Antwort bleibt 400, auch wenn das Nachschlagen scheitert.
@@ -177,12 +181,11 @@ async function freeEndedPlace(
   inputs: VoiceInputs,
   request: FastifyRequest,
   ended: { readonly provider_call_id: string; readonly provider_agent_id: string },
-  flood: InboundFloodGate | undefined,
+  forgetCall: ForgetCall,
 ): Promise<void> {
-  if (flood === undefined) return;
   try {
     const agent = await inputs.resolveAgent(inputs.provider.name, ended.provider_agent_id);
-    if (agent !== null) flood.release(agent.tenant_id, ended.provider_call_id);
+    if (agent !== null) forgetCall(agent.tenant_id, ended.provider_call_id);
   } catch (error) {
     request.log.warn(
       {
@@ -201,7 +204,7 @@ async function rejectUnusable(
   request: FastifyRequest,
   reply: FastifyReply,
   read: Extract<VoiceCallEventReading, { readonly ok: false }>,
-  flood: InboundFloodGate | undefined,
+  forgetCall: ForgetCall,
 ): Promise<FastifyReply> {
   // Signiert und damit in der Menge begrenzt: jedes verlorene Ereignis eine eigene Zeile.
   request.log.warn(
@@ -215,7 +218,7 @@ async function rejectUnusable(
       errorType: read.reason,
     });
   }
-  if (read.ended_call !== null) await freeEndedPlace(inputs, request, read.ended_call, flood);
+  if (read.ended_call !== null) await freeEndedPlace(inputs, request, read.ended_call, forgetCall);
   return reject(reply, 400);
 }
 
@@ -225,7 +228,7 @@ export async function receiveCallEvent(
   elapsedMs: () => number,
   request: FastifyRequest,
   reply: FastifyReply,
-  flood?: InboundFloodGate,
+  forgetCall: ForgetCall,
 ): Promise<FastifyReply> {
   const { provider, gates } = inputs;
   const signed = readSignedBody(inputs, request, inputs.deps.now());
@@ -241,7 +244,7 @@ export async function receiveCallEvent(
     return reject(reply, 400);
   }
   const read = provider.readCallEvent(signed.body);
-  if (!read.ok) return rejectUnusable(inputs, request, reply, read, flood);
+  if (!read.ok) return rejectUnusable(inputs, request, reply, read, forgetCall);
   const event = read.event;
   // Andere Ereignisse sind angenommen; ein Fehler hier liesse Retell sie nur erneut schicken. Ein Name, den der Adapter
   // nicht kennt, faellt auf: Retell hat etwas Neues eingefuehrt.
@@ -267,9 +270,9 @@ export async function receiveCallEvent(
     noteUnknownAgent(inputs, request, event.provider_call_id);
     return reject(reply, 404);
   }
-  // Jedes Ende gibt den Flut-Platz frei (idempotent), auch das mit 503 `busy` abgewiesene und ein wiederholtes: Der
-  // Anruf ist vorbei, der Platz gehoert wieder einem naechsten Anrufer.
-  if (event.kind === 'call_ended') flood?.release(agent.tenant_id, event.provider_call_id);
+  // Jedes Ende gibt den Flut-Platz und den Stand des Gespraechs frei (idempotent), auch das mit 503 `busy` abgewiesene
+  // und ein wiederholtes: Der Anruf ist vorbei, der Platz gehoert wieder einem naechsten Anrufer.
+  if (event.kind === 'call_ended') forgetCall(agent.tenant_id, event.provider_call_id);
   const started = elapsedMs();
   // Ein unerwarteter Fehler steigt bis zum Fehler-Handler auf (5xx): Retell schickt das Ereignis dann erneut.
   const result: VoiceCallRecordResult | VoiceCallEndResult =

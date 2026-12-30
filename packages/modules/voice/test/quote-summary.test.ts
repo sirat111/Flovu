@@ -1,7 +1,13 @@
 import { speakReadBack } from '@fluvo/module-voice';
 import {
+  MAX_CITY_DISTRICT_LENGTH,
+  MAX_CONTACT_NAME_LENGTH,
+  MAX_CONTACT_PHONE_LENGTH,
+  MAX_FLOOR_LENGTH,
+  MAX_HOUSE_NUMBER_LENGTH,
   MAX_ORDER_POSITIONS,
   MAX_SPOKEN_NOTE_LENGTH,
+  MAX_STREET_LENGTH,
   MAX_SUMMARY_LENGTH,
   MAX_SUMMARY_PART_LENGTH,
   SUMMARY_PART_NUMBERS,
@@ -12,7 +18,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 // Die Zusammenfassung eines abgelegten Angebots, die die KI vor dem Ja vorliest: erst die Posten mit Groesse und Wahl,
-// dann „auf den Namen …“ und bei Lieferung „Lieferadresse <Strasse> <Nr.>“, dann die Summe, zuletzt „in etwa N
+// dann „auf den Namen …“ und bei Lieferung „Lieferadresse <Strasse> <Nr.>, <Ort>“, dann die Summe, zuletzt „in etwa N
 // Minuten“. Ohne gepflegte Zeit und ohne Wunschzeit „so schnell wie moeglich“. Die Summe ist genau `total_cents` des
 // Servers; der Satz rechnet nichts nach. Erfundene Werte.
 
@@ -23,6 +29,13 @@ const QUOTE_ID = '33333333-3333-4333-8333-333333333333';
 const NAME = 'Testkund';
 const STREET = 'Erfundene Gasse';
 const HOUSE_NUMBER = '12';
+const PLACE = 'Testviertel-Mitte (erfunden)';
+const ADDRESS_WITH_PLACE = {
+  street: STREET,
+  house_number: HOUSE_NUMBER,
+  postal_code: '99901',
+  city_district: PLACE,
+} as const;
 
 const EURO = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const euro = (cents: number): string => EURO.format(cents / 100);
@@ -99,6 +112,23 @@ function deliveryArgs(overrides: Record<string, unknown> = {}): SavedQuoteDraft 
   });
 }
 
+// Jede Angabe des Gastes so lang, wie das Schema sie erlaubt.
+function longestDeliveryArgs(overrides: Record<string, unknown> = {}): SavedQuoteDraft {
+  return deliveryArgs({
+    contact_name: 'N'.repeat(MAX_CONTACT_NAME_LENGTH),
+    contact_phone: `+${'1'.repeat(MAX_CONTACT_PHONE_LENGTH - 1)}`,
+    note: 'H'.repeat(MAX_SPOKEN_NOTE_LENGTH),
+    delivery_address: {
+      street: 'S'.repeat(MAX_STREET_LENGTH),
+      house_number: '1'.repeat(MAX_HOUSE_NUMBER_LENGTH),
+      postal_code: '9'.repeat(20),
+      city_district: 'O'.repeat(MAX_CITY_DISTRICT_LENGTH),
+      floor: 'E'.repeat(MAX_FLOOR_LENGTH),
+    },
+    ...overrides,
+  });
+}
+
 // Stellen der Teile im Satz; ein fehlender Teil steht als -1 da und faellt in der Reihenfolge auf.
 function positionsOf(text: string, parts: readonly string[]): readonly number[] {
   return parts.map((part) => text.indexOf(part));
@@ -124,6 +154,15 @@ describe('the read-back with the remembered address', () => {
     const summary = summaryOf(DELIVERY_QUOTE, deliveryArgs({ delivery_address_remembered: true }));
     expect(summary).toContain(`Lieferadresse ${STREET},`);
     expect(summary).not.toContain(`${STREET} ${HOUSE_NUMBER}`);
+  });
+
+  it('leaves out the place, which the caller has not named', () => {
+    const summary = summaryOf(
+      DELIVERY_QUOTE,
+      deliveryArgs({ delivery_address: ADDRESS_WITH_PLACE, delivery_address_remembered: true }),
+    );
+    expect(summary).toContain(`, Lieferadresse ${STREET}, zusammen `);
+    expect(summary).not.toContain(PLACE);
   });
 });
 
@@ -290,6 +329,28 @@ describe('the read-back', () => {
     );
   });
 
+  // Den Ort traegt der Server ein, wenn der Gast ihn vorher bestaetigt hat; einen Irrtum hoert er so vor dem Ja.
+  it('says the place between the house number and the postal code', () => {
+    expect(
+      summaryOf(DELIVERY_QUOTE, deliveryArgs({ delivery_address: ADDRESS_WITH_PLACE })),
+    ).toContain(`, Lieferadresse ${STREET} ${HOUSE_NUMBER}, ${PLACE}, Postleitzahl 9 9 9 0 1, `);
+  });
+
+  it('says the place and „so schnell wie möglich“ in one sentence', () => {
+    const quote = { ...DELIVERY_QUOTE, lines: [PIZZA], promised_minutes: null };
+    expect(summaryOf(quote, deliveryArgs({ delivery_address: ADDRESS_WITH_PLACE }))).toBe(
+      `Ich fasse zusammen: 2 Pizza Testfall (erfunden) groß mit Salami (erfunden), auf den Namen ${NAME}, ` +
+        `Lieferadresse ${STREET} ${HOUSE_NUMBER}, ${PLACE}, Postleitzahl 9 9 9 0 1, ` +
+        `zusammen ${euro(2650)} inklusive ${euro(250)} Liefergebühr, Lieferung so schnell wie möglich.`,
+    );
+  });
+
+  it('adds nothing when the address has no place', () => {
+    expect(summaryOf(DELIVERY_QUOTE, deliveryArgs())).toContain(
+      `Lieferadresse ${STREET} ${HOUSE_NUMBER}, Postleitzahl 9 9 9 0 1, `,
+    );
+  });
+
   it('keeps the postal code of a remembered address to itself', () => {
     const summary = summaryOf(DELIVERY_QUOTE, deliveryArgs({ delivery_address_remembered: true }));
     expect(summary).not.toContain('Postleitzahl');
@@ -424,44 +485,21 @@ describe('the read-back with a note', () => {
     ['minutes', {}],
     ['a requested time', { requested_time: { date: '2026-12-31', time: '19:00' } }],
   ])('fits with the longest name, number, address and note at once, with %s', (_when, time) => {
-    const { parts, summary } = speakReadBack(
-      DELIVERY_QUOTE,
-      deliveryArgs({
-        ...time,
-        contact_name: 'N'.repeat(100),
-        contact_phone: `+${'1'.repeat(17)}`,
-        note: 'H'.repeat(MAX_SPOKEN_NOTE_LENGTH),
-        delivery_address: {
-          street: 'S'.repeat(200),
-          house_number: '1'.repeat(20),
-          postal_code: '9'.repeat(20),
-          floor: 'E'.repeat(50),
-        },
-      }),
-      'named',
-    );
+    const { parts, summary } = speakReadBack(DELIVERY_QUOTE, longestDeliveryArgs(time), 'named');
     expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
     expect([...parts, summary].join(' ')).toContain('Pizza Testfall (erfunden)');
     expect(summary).toContain('H'.repeat(MAX_SPOKEN_NOTE_LENGTH));
+    expect(summary).toContain('O'.repeat(MAX_CITY_DISTRICT_LENGTH));
   });
 
   it('fits with the longest name, number, address and note at once, as soon as possible', () => {
     const { summary } = speakReadBack(
       { ...DELIVERY_QUOTE, promised_minutes: null },
-      deliveryArgs({
-        contact_name: 'N'.repeat(100),
-        contact_phone: `+${'1'.repeat(17)}`,
-        note: 'H'.repeat(MAX_SPOKEN_NOTE_LENGTH),
-        delivery_address: {
-          street: 'S'.repeat(200),
-          house_number: '1'.repeat(20),
-          postal_code: '9'.repeat(20),
-          floor: 'E'.repeat(50),
-        },
-      }),
+      longestDeliveryArgs(),
       'named',
     );
     expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
+    expect(summary).toContain('O'.repeat(MAX_CITY_DISTRICT_LENGTH));
     expect(summary).toMatch(/, Lieferung so schnell wie möglich\.$/);
   });
 
@@ -613,6 +651,33 @@ describe('the read-back of a large order, in parts', () => {
     expect(summary).toContain(
       'Insgesamt 30 Artikel, Beilagen, Extras und Weggelassenes sind notiert, aber nicht einzeln vorgelesen, ',
     );
+  });
+
+  // Der laengste Satz: Reichen die Teile fuer die Extras oder fuer die Namen nicht, steht das dabei, und jede Angabe zur
+  // Lieferung ist so lang wie erlaubt.
+  it.each([
+    ['the extras', 'Gericht', 'Insgesamt 4950 Artikel, '],
+    ['the names', 'Ü'.repeat(147), '50 Positionen mit 5 Angeboten, '],
+  ])('fits with the longest delivery details when %s are not read out', (_what, name, counted) => {
+    const lines = many(MAX_ORDER_POSITIONS, { quantity: 99, choice_names: ['W'.repeat(100)] }).map(
+      (line, index) => ({ ...line, item_name: `${String(index)} ${name}` }),
+    );
+    const { summary } = speakReadBack(
+      {
+        ...quoteOf({ ...DELIVERY_QUOTE, delivery_fee_cents: 99_999 }, lines),
+        total_cents: 99_999_999,
+        combos: Array.from({ length: 5 }, (_combo, index) => ({
+          name: `${String(index)} ${'K'.repeat(195)}`,
+          item_indexes: [2 * index, 2 * index + 1],
+        })),
+      },
+      longestDeliveryArgs({ requested_time: { date: '2029-09-27', time: '19:30' } }),
+      'named',
+    );
+    expect(summary).toContain(counted);
+    expect(summary).toContain('nicht einzeln vorgelesen, ');
+    expect(summary).toContain('O'.repeat(MAX_CITY_DISTRICT_LENGTH));
+    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
   });
 
   it('counts the combos when not even their names fit', () => {

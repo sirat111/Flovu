@@ -158,9 +158,10 @@ function rejectedPlaceOf(zone: DeliveryZoneCheck): OrderQuoteCheck {
         outcome: 'ambiguous',
         next_step: 'ask_district',
         candidates: zone.places.slice(0, MAX_PLACE_CANDIDATES),
+        ...(zone.reason === undefined ? {} : { reason: zone.reason }),
       };
     case 'unavailable':
-      return { outcome: 'zone_unavailable', next_step: 'hand_to_human' };
+      return { outcome: 'zone_unavailable', next_step: 'hand_to_human', reason: zone.reason };
     // Die Rechnung lehnte die Adresse eben ab; eine Zone jetzt hiesse, die Pflege aenderte sich dazwischen.
     case 'zone':
       throw new Error('checkOrderQuote: abgelehnte Lieferadresse hat eine Zone');

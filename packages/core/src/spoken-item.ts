@@ -1,8 +1,20 @@
-import { MAX_SIMILAR_CANDIDATES, normalizeSearchText } from '@fluvo/schemas';
+import { MAX_SIMILAR_CANDIDATES } from '@fluvo/schemas';
 import { matchesAtWordStart } from './menu-item-suggestions.js';
 import { ARTICLES, withoutLeadingArticles } from './spoken-articles.js';
+import { drinkFit, isSort, type DrinkChoice } from './spoken-drink.js';
 import { wordNumber } from './spoken-number.js';
-import { lettersApart, phraseForm, soundDistance, soundOf } from './spoken-words.js';
+import {
+  ADDING_WORDS,
+  FILLERS,
+  lettersApart,
+  LINK_WORDS,
+  MIN_STEM,
+  phraseForm,
+  sameWord,
+  searchForm,
+  soundDistance,
+  soundOf,
+} from './spoken-words.js';
 
 // Ein Gericht finden, wie ein Gast es nennt: mit der Sorte („Pizza Vesuvio“ fuer „Vesuvio“ in der Kategorie „Pizza“),
 // mit der Nummer („die Neunundzwanzig“), mit beidem, gebeugt („einen grünen Salat“) oder nur mit dem Namen. Rein, ueber
@@ -14,12 +26,15 @@ interface NamedItem {
   readonly name: string;
   readonly item_number: string | null;
   readonly variants?: readonly { readonly name: string }[];
+  readonly choice_groups?: readonly { readonly choices: readonly DrinkChoice[] }[];
 }
 
 export interface SpokenItemHit<T> {
   readonly item: T;
   // Der Name der Kategorie, wie er auf der Karte steht.
   readonly category: string;
+  // Die Sorte eines Getraenks, die der Gast nannte („Cola“); sie ist dann schon gewaehlt.
+  readonly choice?: DrinkChoice;
 }
 
 export type SpokenItems<T> =
@@ -48,6 +63,8 @@ interface Entry<T> {
   readonly category: Category;
   readonly name: string;
   readonly number: string | null;
+  // Nur bei einem Getraenk: die Wahlen, die eine Sorte nennen koennen.
+  readonly choices: readonly DrinkChoice[] | undefined;
 }
 
 // Eine Angabe, zerlegt in Woerter, die eine Sorte nennen sollen, und den Rest, der das Gericht nennt.
@@ -63,6 +80,7 @@ type MenuCategories<T> = readonly { readonly name: string; readonly items: reado
 export function findSpokenItems<T extends NamedItem>(
   categories: MenuCategories<T>,
   query: string,
+  drinkIds: ReadonlySet<string> = new Set(),
 ): SpokenItems<T> {
   const entries = categories.flatMap((category) => {
     const parsed = categoryOf(category.name);
@@ -71,12 +89,15 @@ export function findSpokenItems<T extends NamedItem>(
       category: parsed,
       name: searchForm(item.name),
       number: item.item_number === null ? null : numberKey(searchForm(item.item_number)),
+      choices: drinkIds.has(item.id)
+        ? (item.choice_groups ?? []).flatMap((group) => group.choices)
+        : undefined,
     }));
   });
   const said = searchForm(query);
   const found = lookUp(entries, said);
   if (found.kind !== 'none') return found;
-  const similar = similarTo(entries, said);
+  const similar = similarTo([...entries, ...entries.flatMap(sortsOf)], said);
   return similar === undefined ? found : { kind: 'similar', ...similar };
 }
 
@@ -117,12 +138,13 @@ function lookUp<T extends NamedItem>(entries: readonly Entry<T>[], said: string)
   if (kind !== undefined) return { kind: 'kind_only', hits: hitsOf(kind) };
 
   // Beides zusammen: Zu „Pizza Rust“ passen „Rustica“ in der Kategorie „Pizza“ und „Pizza Rustica Spezial“. Nur eines
-  // davon zu nehmen, waere geraten.
+  // davon zu nehmen, waere geraten. Ebenso die Getraenke, bei denen Sorte oder Namensende passt.
   const close = first(phrases, (phrase) => {
     const inKind = new Set(ofKind(entries, phrase, (e, { rest }) => isClose(e, rest)));
     return entries.filter((e) => inKind.has(e) || isClose(e, phrase));
   });
-  if (close !== undefined) return { kind: 'items', exact: false, hits: hitsOf(close) };
+  const hits = withDrinks(entries, new Set(close), plain);
+  if (hits.length > 0) return { kind: 'items', exact: false, hits };
 
   const listed = first(phrases, (phrase) => onlyKind(entries, phrase, true));
   return listed === undefined ? { kind: 'none' } : { kind: 'kind_only', hits: hitsOf(listed) };
@@ -139,20 +161,40 @@ function first<P, R>(phrases: readonly P[], find: (phrase: P) => readonly R[]) {
 const hitsOf = <T>(entries: readonly Entry<T>[]): readonly SpokenItemHit<T>[] =>
   entries.map((e) => e.hit);
 
-// Bindestriche zaehlen wie Leerzeichen („Vesuvio-Pizza“), ein Satzzeichen am Rand eines Wortes gar nicht.
-const searchForm = (raw: string): string =>
-  normalizeSearchText(
-    normalizeSearchText(raw)
-      .replace(/[-–]+/g, ' ')
-      .replace(/(?<=^|\s)[.,;:!?]+|[.,;:!?]+(?=\s|$)/g, ''),
-  );
+// --- Getraenke ---------------------------------------------------------------------------------------
 
-// Woerter eines Gespraechs, die vor oder hinter einem Gericht nichts bedeuten. „mit“, „ohne“, „nicht“ gehoeren nie dazu.
-const FILLERS: ReadonlySet<string> = new Set(
-  'ja okay ok also dann noch bitte gern gerne mal äh ähm hm ich nehme nehm hätte möchte will zwar'.split(
-    ' ',
-  ),
-);
+// Die Treffer nach dem Namen und dazu die Getraenke, bei denen Sorte oder Namensende passt. Nennt der Gast irgendwo eine
+// Sorte ganz („Cola“), zaehlt eine, die sie nur enthaelt („Cola Zero“), nirgends. Am selben Getraenk geht die ganze
+// Sorte dem Namen vor, der Name einem Teil der Sorte.
+function withDrinks<T>(
+  entries: readonly Entry<T>[],
+  close: ReadonlySet<Entry<T>>,
+  phrase: string,
+): readonly SpokenItemHit<T>[] {
+  const fits = entries.map((entry) => ({
+    entry,
+    fit: drinkFit(
+      { name: entry.name, category: entry.category.words, choices: entry.choices },
+      phrase,
+    ),
+  }));
+  const isWholeSomewhere = fits.some(({ fit }) => fit.choices.some((c) => c.whole));
+  return fits.flatMap(({ entry, fit }) => {
+    const isNamed = close.has(entry) || fit.named;
+    const sorts = fit.choices.filter((c) => c.whole === isWholeSomewhere);
+    if (sorts.length === 0 || (isNamed && !isWholeSomewhere)) return isNamed ? [entry.hit] : [];
+    return sorts.map(({ choice }) => ({ ...entry.hit, choice }));
+  });
+}
+
+// Die Sorten eines Getraenks als eigene Eintraege, um sie nach dem Klang zu vergleichen („Kohla“).
+const sortsOf = <T>(entry: Entry<T>): readonly Entry<T>[] =>
+  (entry.choices ?? []).filter(isSort).map((choice) => ({
+    ...entry,
+    hit: { ...entry.hit, choice },
+    name: searchForm(choice.name),
+    number: null,
+  }));
 
 function withoutFillers(phrase: string): string {
   const words = phrase.split(' ');
@@ -260,9 +302,6 @@ function numberedOf(phrase: string): readonly Numbered[] {
     ]),
   );
 }
-
-// „mit Salami“, „ohne Salami“, „und Salami“: ein Extra, eine Zutat oder ein zweites Gericht, nie das gemeinte.
-const ADDING_WORDS: ReadonlySet<string> = new Set(['mit', 'ohne', 'und', 'oder']);
 
 // Ohne Artikel, Verbindungs- und Fuellwoerter am Rand („grünen Salat mit der“, „also der grüne Salat“).
 function betweenLinks(words: readonly string[]): string {
@@ -444,10 +483,6 @@ function namesOfLength(name: string, length: number): readonly string[] {
 
 // --- Sorte -------------------------------------------------------------------------------------------
 
-const LINK_WORDS: ReadonlySet<string> = new Set(
-  'und oder mit ohne aus vom von zum zur für der die das dem den alle alles unsere'.split(' '),
-);
-
 function categoryOf(name: string): Category {
   const text = searchForm(name);
   return {
@@ -455,18 +490,6 @@ function categoryOf(name: string): Category {
     isList: /[&,/+]|\sund\s|\soder\s/.test(text),
   };
 }
-
-// Einzahl und Mehrzahl gelten gleich („Pizza“, „Pizzen“), auch in „Nudelgerichte“ und „Pizzaspezialitäten“. Jede andere
-// Zusammensetzung ist eine andere Sorte: „Pizza“ meint nie „Pizzabrötchen“. Unter vier Buchstaben bleibt das Wort, wie
-// es ist.
-function stem(word: string): string {
-  const kind = word.replace(/(?<=\p{L}{3})(?:gerichte?|spezialität(?:en)?)$/u, '');
-  const cut = kind.replace(/(?:en|es|as|er|n|e|s|a)$/, '');
-  return cut.length >= MIN_STEM ? cut : kind;
-}
-const MIN_STEM = 4;
-
-const sameWord = (spoken: string, onMenu: string): boolean => stem(spoken) === stem(onMenu);
 
 // Nennt jedes dieser Woerter die Kategorie? Eine Zahl allein („28“ in „Pizza 28 cm“) ist keine Sorte. Ein
 // Verbindungswort muss die Kategorie selbst tragen: „Pizza ohne Salami“ meint nicht „Salami“ in „Pizza“.

@@ -208,7 +208,11 @@ describe('checkOrderQuote: same verdict as the preview', () => {
       delivery_address: { postal_code: POSTAL.noFee },
     });
     expect(preview.verdict).toEqual({ ok: false, error: 'delivery_unavailable' });
-    expect(check).toEqual({ outcome: 'zone_unavailable', next_step: 'hand_to_human' });
+    expect(check).toEqual({
+      outcome: 'zone_unavailable',
+      next_step: 'hand_to_human',
+      reason: 'zone_incomplete',
+    });
   });
 
   it('asks for the district when several zones share the postal code', async () => {
@@ -221,6 +225,7 @@ describe('checkOrderQuote: same verdict as the preview', () => {
     expect(check.outcome).toBe('ambiguous');
     if (check.outcome !== 'ambiguous') return;
     expect(check.next_step).toBe('ask_district');
+    expect(check).not.toHaveProperty('reason');
     expect(new Set(check.candidates)).toEqual(
       new Set([
         { postal_code: POSTAL_SHARED, city_district: SHARED_NORTH },
@@ -274,18 +279,41 @@ describe('checkOrderQuote: same verdict as the preview', () => {
     expect(check).toMatchObject({ item_name: expect.stringMatching(/Blech.*Rustica/) });
   });
 
-  it('hands over to a person for a district that fits twins or no zone at all', async () => {
-    for (const city_district of [TWIN_BRIDGE, 'Gibtsnichtviertel (erfunden)']) {
-      const { check } = await both({
-        order_type: 'delivery',
-        items: [one(f.pizza, 2)],
-        delivery_address: { postal_code: POSTAL_SHARED, city_district },
-      });
-      expect(check, city_district).toEqual({
-        outcome: 'zone_unavailable',
-        next_step: 'hand_to_human',
-      });
-    }
+  it('hands over to a person for a district that fits twins', async () => {
+    const { check } = await both({
+      order_type: 'delivery',
+      items: [one(f.pizza, 2)],
+      delivery_address: { postal_code: POSTAL_SHARED, city_district: TWIN_BRIDGE },
+    });
+    expect(check).toEqual({
+      outcome: 'zone_unavailable',
+      next_step: 'hand_to_human',
+      reason: 'name_not_unique',
+    });
+  });
+
+  // FA-01 7b: einmal nachfragen und die Orte nennen, wie die Adresspruefung; wie oft, zaehlt das Gespraech.
+  it('asks for the district for a district that fits no zone, and says it is unknown', async () => {
+    const { check } = await both({
+      order_type: 'delivery',
+      items: [one(f.pizza, 2)],
+      delivery_address: {
+        postal_code: POSTAL_SHARED,
+        city_district: 'Gibtsnichtviertel (erfunden)',
+      },
+    });
+    expect(check).toMatchObject({
+      outcome: 'ambiguous',
+      next_step: 'ask_district',
+      reason: 'district_unknown',
+    });
+    if (check.outcome !== 'ambiguous') return;
+    expect(new Set(check.candidates)).toEqual(
+      new Set([
+        { postal_code: POSTAL_SHARED, city_district: SHARED_NORTH },
+        { postal_code: POSTAL_SHARED, city_district: SHARED_SOUTH },
+      ]),
+    );
   });
 
   it('asks for a missing choice with the IDs to answer with', async () => {

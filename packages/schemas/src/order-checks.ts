@@ -16,10 +16,29 @@ import {
   orderPositionsSchema,
 } from './create-order.js';
 import { DeliveryAddressSchema, DeliveryAddressWithGapsSchema } from './delivery-address.js';
+import {
+  AmbiguousItemSchema,
+  ChoiceGroupCandidateSchema,
+  ChoiceNeededSchema,
+  ChosenChoicesShape,
+  hasDoubles,
+  isChoiceNamed,
+  MAX_ITEM_CANDIDATES,
+  SimilarItemSchema,
+  SizeUnknownSchema,
+} from './menu-item-question.js';
 import { NonNegativeCentsSchema, PositiveCentsSchema } from './money.js';
 import { MAX_COMBO_PIECES } from './offer-combo.js';
 import { TimeOfDaySchema } from './opening-hours.js';
 import { OrderTypeSchema } from './order-type.js';
+import {
+  AmbiguousPlaceShape,
+  MAX_PLACE_CANDIDATES,
+  OutsideAreaShape,
+  PlaceSchema,
+  ZoneProblemSchema,
+  ZoneUnavailableShape,
+} from './place-check.js';
 import { QUOTE_HANDOVERS } from './quote-handovers.js';
 import { refineOnePromise, RequestedTimeSchema } from './order-time.js';
 import { QUOTE_QUESTIONS, REQUESTED_TIME_ARGS } from './requested-time-check.js';
@@ -27,7 +46,6 @@ import { TimeZoneSchema } from './tenant.js';
 import { normalizeSearchText } from './search-normalize.js';
 import { NO_CONTROL_OR_FORMAT_CHARS, singleLineText } from './street.js';
 import { RememberedCustomerSchema } from './http/customer-reads.js';
-import { DeliveryPlaceSchema } from './http/delivery-reads.js';
 import { MAX_MENU_QUERY_LENGTH } from './http/menu-reads.js';
 import {
   DeliveryTermsSchema,
@@ -278,32 +296,13 @@ export type GetCustomerByPhoneArgs = z.infer<typeof GetCustomerByPhoneArgsSchema
 const Name = z.string().min(1);
 const ReopensAt = z.iso.datetime().nullable();
 
-export const MAX_ITEM_CANDIDATES = 5;
-// Nach dem Klang nennt eine Rueckfrage weniger: Es sind Vermutungen.
-export const MAX_SIMILAR_CANDIDATES = 3;
-export const MAX_PLACE_CANDIDATES = 5;
 // Mehr Extras oder Zutaten, als die KI am Telefon sinnvoll vorlesen kann, nennt eine Rueckfrage nicht.
 export const MAX_EXTRA_CANDIDATES = 5;
-
-const ItemCandidateSchema = z.object({ item_id: StoredIdSchema, name: Name }).strict();
-const SizeCandidateSchema = z.object({ variant_id: StoredIdSchema, name: Name }).strict();
-const ChoiceGroupCandidateSchema = z
-  .object({
-    group_id: StoredIdSchema,
-    name: Name,
-    choices: z
-      .array(z.object({ choice_id: StoredIdSchema, name: Name }).strict())
-      .min(1)
-      .readonly(),
-  })
-  .strict();
 
 const ExtraCandidateSchema = z.object({ option_id: StoredIdSchema, name: Name }).strict();
 const IngredientCandidateSchema = z.object({ ingredient_id: StoredIdSchema, name: Name }).strict();
 const OptionIdsSchema = z.array(StoredIdSchema).max(MAX_POSITION_OPTIONS).readonly();
 const RemovedIdsSchema = z.array(StoredIdSchema).max(MAX_POSITION_REMOVALS).readonly();
-
-const hasDoubles = (values: readonly string[]): boolean => new Set(values).size !== values.length;
 
 // Eine Rueckfrage zu einem Extra oder einer Zutat nennt das Gericht mit Groesse, Wahlen und, was schon zugeordnet ist: Die KI
 // gibt beim naechsten Aufruf diese IDs und die gewaehlte weiter. Die Kandidaten sind eindeutig, auch im Namen (sonst
@@ -393,12 +392,16 @@ export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
       option_names: z.array(Name).max(MAX_POSITION_OPTIONS).readonly(),
       removed_ingredient_ids: RemovedIdsSchema,
       removed_names: z.array(Name).max(MAX_POSITION_REMOVALS).readonly(),
+      ...ChosenChoicesShape,
       // Der Gast wollte von einem Extra mehr, das er schon hat; es bleibt bei einem.
       once_only: z.literal(true).optional(),
     })
     .strict()
     // Je ID genau ein Name, in derselben Reihenfolge; jedes Teil hoechstens einmal.
     .superRefine((found, ctx) => {
+      if (!isChoiceNamed(found)) {
+        ctx.addIssue({ code: 'custom', path: ['choice_names'], message: 'one name per choice' });
+      }
       if (found.option_ids.length !== found.option_names.length || hasDoubles(found.option_ids)) {
         ctx.addIssue({ code: 'custom', path: ['option_names'], message: 'one name per extra' });
       }
@@ -496,21 +499,8 @@ export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
       name: Name,
     })
     .strict(),
-  z
-    .object({
-      outcome: z.literal('ambiguous'),
-      next_step: z.literal('ask_which_item'),
-      candidates: z.array(ItemCandidateSchema).min(2).max(MAX_ITEM_CANDIDATES).readonly(),
-    })
-    .strict(),
-  // Kein Gericht heisst so, diese klingen aehnlich („Vesufio“): nur zum Nachfragen, auch bei einem einzigen.
-  z
-    .object({
-      outcome: z.literal('similar'),
-      next_step: z.literal('ask_which_item'),
-      candidates: z.array(ItemCandidateSchema).min(1).max(MAX_SIMILAR_CANDIDATES).readonly(),
-    })
-    .strict(),
+  AmbiguousItemSchema,
+  SimilarItemSchema,
   // Der Gast nannte nur die Sorte („Pizza“), und es gibt mehr Gerichte davon, als eine Rueckfrage nennen kann.
   z.object({ outcome: z.literal('kind_only'), next_step: z.literal('ask_which_item') }).strict(),
   z.object({ outcome: z.literal('not_found'), next_step: z.literal('offer_alternative') }).strict(),
@@ -532,49 +522,10 @@ export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
       item_name: Name,
     })
     .strict(),
-  z
-    .object({
-      outcome: z.literal('size_unknown'),
-      next_step: z.literal('ask_size'),
-      item_id: StoredIdSchema,
-      item_name: Name,
-      sizes: z.array(SizeCandidateSchema).min(1).readonly(),
-    })
-    .strict(),
-  z
-    .object({
-      outcome: z.literal('choice_needed'),
-      next_step: z.literal('ask_choice'),
-      item_id: StoredIdSchema,
-      variant_id: StoredIdSchema,
-      item_name: Name,
-      groups: z.array(ChoiceGroupCandidateSchema).min(1).readonly(),
-    })
-    .strict(),
+  SizeUnknownSchema,
+  ChoiceNeededSchema,
 ]);
 export type MenuItemCheck = z.infer<typeof MenuItemCheckSchema>;
-
-// Ein Ort zur Auswahl: PLZ und Name der Zone, mit denen die Zuordnung genau diese Zone wieder findet.
-// Dieselben Regeln wie ein Ort der Annahme (keine Steuer- oder Formatzeichen).
-const DELIVERY_PLACE = DeliveryPlaceSchema.shape;
-export const PlaceSchema = z
-  .object({ postal_code: DELIVERY_PLACE.postal_code, city_district: DELIVERY_PLACE.name })
-  .strict();
-export type Place = z.infer<typeof PlaceSchema>;
-
-const AmbiguousPlaceShape = {
-  outcome: z.literal('ambiguous'),
-  next_step: z.literal('ask_district'),
-  candidates: z.array(PlaceSchema).min(2).max(MAX_PLACE_CANDIDATES).readonly(),
-} as const;
-const OutsideAreaShape = {
-  outcome: z.literal('outside_area'),
-  next_step: z.literal('offer_alternative'),
-} as const;
-const ZoneUnavailableShape = {
-  outcome: z.literal('zone_unavailable'),
-  next_step: z.literal('hand_to_human'),
-} as const;
 
 // Paketintern exportiert: ein abgelegtes Angebot nennt seine Positionen in derselben Form (ADR 0070).
 export const QuoteCheckLineSchema = z
@@ -912,7 +863,11 @@ export const AddressCheckSchema = z.discriminatedUnion('outcome', [
     .object({
       outcome: z.literal('street_elsewhere'),
       next_step: z.literal('ask_postal_code'),
-      postal_codes: z.array(DELIVERY_PLACE.postal_code).min(1).max(MAX_PLACE_CANDIDATES).readonly(),
+      postal_codes: z
+        .array(PlaceSchema.shape.postal_code)
+        .min(1)
+        .max(MAX_PLACE_CANDIDATES)
+        .readonly(),
     })
     .strict(),
 ]);
@@ -971,8 +926,8 @@ export const MAX_SPOKEN_LENGTH = 200;
 const SpokenSchema = z.string().min(1).max(MAX_SPOKEN_LENGTH);
 
 // Die Zusammenfassung eines abgelegten Angebots, die die KI vor dem Ja vorliest: hoechstens so viele Zeichen. Name,
-// Adresse und Hinweis passen zusammen immer hinein.
-export const MAX_SUMMARY_LENGTH = 900;
+// Rufnummer, Adresse mit Ort, Hinweis und Wunschzeit passen zusammen immer hinein, jede Angabe in voller Laenge.
+export const MAX_SUMMARY_LENGTH = 1150;
 const SummarySchema = z.string().min(1).max(MAX_SUMMARY_LENGTH);
 
 // Eine grosse Bestellung liest die KI vor der Zusammenfassung in Teilen vor, damit kein Gericht ungehoert bleibt. Die
@@ -1189,9 +1144,10 @@ export const CheckErrorClassSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,5
 // Der Aufruf gelang, aber nicht alles darin zaehlte. `ticket_incomplete`: Am Zettel fehlt etwas, das die KI schickte.
 // `ticket_repeated`: Der Anruf hatte schon einen Zettel, der unveraendert blieb; `ticket_number_added`: Er bekam nur die
 // fehlende Rueckrufnummer; `ticket_already_resolved`: Er war schon erledigt, die neue Uebergabe steht auf keiner offenen
-// Liste. `consent_ignored`: eine Antwort auf
-// „Adresse merken?“, die weder „ja“, „nein“ noch „unklar“ ist, oder ein „ja“ oder „nein“ ohne bekannte Fassung oder ohne
-// uebermittelte Rufnummer. `asked_repeatedly`: Das Gespraech kam nicht voran, die Antwort bietet dem Gast einen Ausweg.
+// Liste. `consent_ignored`: eine Antwort auf „Adresse merken?“, die weder „ja“, „nein“ noch „unklar“ ist, oder ein „ja“
+// oder „nein“ ohne bekannte Fassung oder ohne uebermittelte Rufnummer. `asked_repeatedly`: Das Gespraech kam nicht voran,
+// die Antwort bietet dem Gast einen Ausweg. `confirmed_place_used`: Das Angebot nahm den im Gespraech bestaetigten Ort
+// statt der Angabe der KI.
 export const CheckFlagSchema = z.enum([
   'ticket_incomplete',
   'ticket_repeated',
@@ -1199,12 +1155,14 @@ export const CheckFlagSchema = z.enum([
   'ticket_already_resolved',
   'consent_ignored',
   'asked_repeatedly',
+  'confirmed_place_used',
 ]);
 export type CheckFlag = z.infer<typeof CheckFlagSchema>;
 
 // Meldung je Aufruf fuers Log: welche Funktion, welcher Ergebnis-Code, wie lange, welcher Anruf, bei einem
 // gescheiterten Aufruf die Klasse des Fehlers, bei einer Ablehnung des Kerns (`order_rejected`) dessen Code, bei einem
-// 503 nach einem unerwarteten Fehler dessen Klasse, bei ungueltigen Argumenten Feld und Art des Fehlers. Nie
+// 503 nach einem unerwarteten Fehler dessen Klasse, bei ungueltigen Argumenten Feld und Art des Fehlers, bei einem
+// Ort ohne sichere Zone der Grund (`ZoneProblemSchema`). Nie
 // Argumente, Rufnummer, Adresse, Name oder Fehlermeldung; ein unbekannter Funktionsname erscheint nicht woertlich.
 // „Feld:Code“, etwa `items.0.variant_id:invalid_format`. Die Pfade kommen aus unseren strikten Schemas; ein unbekanntes
 // Feld der KI steht nur als `unrecognized_keys` da, nie mit seinem Namen.
@@ -1218,8 +1176,17 @@ export const OrderCheckReportSchema = z
     error_class: CheckErrorClassSchema.optional(),
     flag: CheckFlagSchema.optional(),
     invalid_fields: z.array(InvalidFieldSchema).min(1).max(MAX_CHECK_ISSUES).readonly().optional(),
+    reason: ZoneProblemSchema.optional(),
   })
   .strict()
+  .refine(
+    ({ outcome, reason }) => {
+      if (outcome === 'zone_unavailable') return reason !== undefined;
+      if (outcome === 'ambiguous') return reason === undefined || reason === 'district_unknown';
+      return reason === undefined;
+    },
+    { message: 'reason belongs to a place that cannot be assigned only', path: ['reason'] },
+  )
   .refine(
     (report) => (report.outcome === 'invalid_arguments') === (report.invalid_fields !== undefined),
     { message: 'invalid_fields belong to invalid arguments only', path: ['invalid_fields'] },

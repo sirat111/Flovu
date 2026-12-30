@@ -2026,9 +2026,6 @@ export {
   type GetOpeningStateArgs,
   GetCustomerByPhoneArgsSchema,
   type GetCustomerByPhoneArgs,
-  MAX_ITEM_CANDIDATES,
-  MAX_SIMILAR_CANDIDATES,
-  MAX_PLACE_CANDIDATES,
   MAX_EXTRA_CANDIDATES,
   MenuItemCheckSchema,
   type MenuItemCheck,
@@ -2064,8 +2061,6 @@ export {
   type OpeningCheck,
   KnownCustomerCheckSchema,
   type KnownCustomerCheck,
-  PlaceSchema,
-  type Place,
   MAX_SPOKEN_LENGTH,
   MAX_CHECK_ISSUES,
   OrderCheckAnswerSchema,
@@ -2078,6 +2073,9 @@ export {
   PromisedMinutesSchema,
   SavedQuoteLineSchema,
 } from './order-checks.js';
+export { MAX_ITEM_CANDIDATES, MAX_SIMILAR_CANDIDATES } from './menu-item-question.js';
+export { MAX_PLACE_CANDIDATES, PlaceSchema, ZoneProblemSchema } from './place-check.js';
+export type { Place, ZoneProblem } from './place-check.js';
 export * from './requested-time-check.js';
 export {
   VOICE_PROVIDERS,

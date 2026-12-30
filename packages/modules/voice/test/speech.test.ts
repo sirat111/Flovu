@@ -5,6 +5,7 @@ import {
   speakMenuItemCheck,
   speakOpeningCheck,
   speakOrderQuoteCheck,
+  speakSavedQuoteCheck,
 } from '@fluvo/module-voice';
 import {
   MAX_SPOKEN_LENGTH,
@@ -231,7 +232,11 @@ const QUOTE = {
     min_order_cents: 1500,
     shortfall_cents: 705,
   },
-  zone_unavailable: { outcome: 'zone_unavailable', next_step: 'hand_to_human' },
+  zone_unavailable: {
+    outcome: 'zone_unavailable',
+    next_step: 'hand_to_human',
+    reason: 'zone_incomplete',
+  },
   ambiguous: {
     outcome: 'ambiguous',
     next_step: 'ask_district',
@@ -258,7 +263,11 @@ const ADDRESS = {
     city_district: 'Testviertel-Mitte (erfunden)',
   },
   outside_area: { outcome: 'outside_area', next_step: 'offer_alternative' },
-  zone_unavailable: { outcome: 'zone_unavailable', next_step: 'hand_to_human' },
+  zone_unavailable: {
+    outcome: 'zone_unavailable',
+    next_step: 'hand_to_human',
+    reason: 'zone_incomplete',
+  },
   ambiguous: {
     outcome: 'ambiguous',
     next_step: 'ask_district',
@@ -464,6 +473,56 @@ describe('check_menu_item sentences', () => {
       sizes: Array.from({ length: 5 }, () => ({ variant_id: VARIANT, name: LONG })),
     };
     expectSpeakable(speakMenuItemCheck(result, FOLLOW_UP_ORDER_TYPE_KNOWN), result.outcome);
+  });
+});
+
+// Ein Getraenk, ueber seine Sorte gefunden: Der Gast hoert die Sorte mit, sonst wuesste er nicht, welche notiert ist.
+describe('check_menu_item sentences for a drink with its flavour', () => {
+  const drink = {
+    ...MENU.found,
+    item_name: 'Softdrink Dose',
+    variant_name: null,
+    price_cents: 270,
+    choice_ids: [CHOICE],
+    choice_names: ['Orange'],
+  };
+
+  it('names drink, flavour and price once the order type is known', () => {
+    const text = speakMenuItemCheck(drink, FIRST_ASK_ORDER_TYPE_KNOWN);
+    expectSpeakable(text, 'found');
+    expect(text).toContain('Softdrink Dose');
+    expect(text).toContain('Orange');
+    expect(text).toMatch(/2,70\s?€/);
+  });
+
+  it('names drink and flavour without a price while the order type is open', () => {
+    const text = speakMenuItemCheck(drink, FOLLOW_UP_ORDER_TYPE_OPEN);
+    expectSpeakable(text, 'found');
+    expect(text).toContain('Softdrink Dose');
+    expect(text).toContain('Orange');
+    expect(text).toMatch(/notiert/i);
+    expect(text).not.toMatch(AMOUNT);
+  });
+
+  it('names the flavour together with size and extras, and stays short with long names', () => {
+    const text = speakMenuItemCheck(
+      {
+        ...drink,
+        item_name: LONG,
+        variant_name: LONG,
+        choice_names: [LONG],
+        option_names: [LONG],
+        option_ids: [GROUP],
+      },
+      FOLLOW_UP_ORDER_TYPE_OPEN,
+    );
+    expectSpeakable(text, 'found');
+    const sized = speakMenuItemCheck(
+      { ...drink, variant_name: '0,4 l', choice_names: ['Apfel'] },
+      FIRST_ASK_ORDER_TYPE_KNOWN,
+    );
+    expect(sized).toContain('0,4 l');
+    expect(sized).toContain('Apfel');
   });
 });
 
@@ -734,6 +793,43 @@ describe('quote_order sentences', () => {
     const text = speakOrderQuoteCheck(QUOTE.ambiguous, NOW);
     expect(text).toContain('Testviertel-Nord');
     expect(text).toContain('Testviertel-Süd');
+  });
+});
+
+// Ein genannter Ortsteil passt zu keiner Zone der Postleitzahl (FA-01 7b): Die KI fragt einmal nach, sagt dabei, dass
+// sie den Ortsteil so nicht kennt, und nennt die Orte zur Wahl.
+describe('the question for a district that is not known', () => {
+  const unknown = { reason: 'district_unknown' } as const;
+  const sentences = (candidates: typeof ADDRESS.ambiguous.candidates) => [
+    speakAddressCheck({ ...ADDRESS.ambiguous, candidates, ...unknown }),
+    speakOrderQuoteCheck({ ...QUOTE.ambiguous, candidates, ...unknown }, NOW),
+    speakSavedQuoteCheck({ ...QUOTE.ambiguous, candidates, ...unknown }, NOW),
+  ];
+
+  it('says that the named district is not known, names the places to choose from and asks', () => {
+    const plain = speakAddressCheck(ADDRESS.ambiguous);
+    expect(plain).not.toMatch(/nicht/);
+    for (const text of sentences(ADDRESS.ambiguous.candidates)) {
+      expectSpeakable(text, 'district unknown');
+      expect(text).not.toBe(plain);
+      expect(text).toMatch(/Ortsteil/);
+      expect(text).toMatch(/nicht/);
+      expect(text).toContain('Testviertel-Nord (erfunden)');
+      expect(text).toContain('Testviertel-Süd (erfunden)');
+      expect(text).toMatch(/\?$/);
+    }
+  });
+
+  it('keeps to the length of a spoken sentence with five long places', () => {
+    const long = Array.from({ length: 5 }, (_, i) => ({
+      postal_code: '99902',
+      city_district: `Langnamenviertel ${String(i)} ${'Langeck'.repeat(6)} (erfunden)`,
+    }));
+    for (const text of sentences(long)) {
+      expectSpeakable(text, 'long places');
+      expect(text).toMatch(/nicht/);
+      expect(text).toMatch(/\?$/);
+    }
   });
 });
 

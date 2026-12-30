@@ -2,15 +2,18 @@ import type { BenchCase, CaseLine } from './case-schema.js';
 import { itemOf, quoteArgsOf, wantedOf } from './expected.js';
 import {
   BENCH_CATEGORY,
+  choiceIdOf,
   COMBO,
   DELIVERY,
+  SHARED_AREA,
   dishOf,
   extraOf,
   ingredientOf,
   variantIdOf,
+  type Dish,
 } from './menu.js';
 import { createBenchServer, worldOf } from './server.js';
-import { dishWords, SIZE_WORDS } from './spoken.js';
+import { dishWords, SIZE_WORDS, sortWords } from './spoken.js';
 import type { BenchTemplate } from './template.js';
 
 // Vorbereitete Antworten eines Falls: Statt des echten Servers antwortet der Anbieter in der Simulation mit ihnen. Jede
@@ -108,7 +111,11 @@ function menuRules(lines: readonly CaseLine[]): Rule[] {
       ),
     );
     const parts = asked.flatMap(partsOf);
+    const sorts = asked.flatMap(({ choice }) =>
+      choice === undefined ? [] : sortsOf(dish, choice),
+    );
     return [
+      ...combined(sorts, ORDER_TYPES),
       ...combined(usual, [{}, ...sizes], [{}, ...parts], ORDER_TYPES),
       ...combined([...usual, ...rare], [{}, ...sizes, ...rareSizes]),
       ...combined([...rare, ...inName.map(asQuery)], [{}, ...sizes], [{}, ...parts]),
@@ -117,6 +124,15 @@ function menuRules(lines: readonly CaseLine[]): Rule[] {
     ];
   });
 }
+
+// Eine Sorte, die nur als Auswahl auf der Karte steht: beim Namen genannt oder mit ihrer Kennung aus einer Antwort.
+const sortsOf = (dish: Dish, choice: string): Args[] => [
+  ...sortWords(dish, { name: choice, choiceId: choiceIdOf(choice) })
+    .flatMap((said) => [said, `eine ${said}`])
+    .flatMap((said) => [said, said.toLocaleLowerCase('de-DE')])
+    .map(asQuery),
+  { item_id: dish.itemId, choice_ids: [choiceIdOf(choice)] },
+];
 
 const combined = (...choices: readonly (readonly Args[])[]): Rule[] =>
   choices
@@ -185,8 +201,23 @@ const ADDRESS_RULES: readonly Rule[] = [
   ),
   exactly({ postal_code: DELIVERY.postalCode }),
   exactly({ postal_code: DELIVERY.foreignPostalCode }),
+  ...SHARED_AREA.streets.flatMap((street) => [{ street }, {}]).flatMap(sharedAreaRules),
   { match: {}, call: { street: DELIVERY.outside } },
 ];
+
+// Mit und ohne Straße, jeweils mit den Ortsteilen, wie sie gepflegt sind, wie die KI sie auch schreibt, und mit einem, den
+// es dort nicht gibt.
+function sharedAreaRules(street: Args): Rule[] {
+  const districts = SHARED_AREA.districts.flatMap(({ name, heardAs }) => [name, ...heardAs]);
+  const place = { ...street, postal_code: SHARED_AREA.postalCode };
+  return [
+    ...(Object.keys(street).length === 0 ? [] : [exactly(street)]),
+    exactly(place),
+    ...[...districts, SHARED_AREA.unknownDistrict].map((city_district) =>
+      exactly({ ...place, city_district }),
+    ),
+  ];
+}
 
 // Leere Listen schickt die KI mal mit und mal nicht; als Liste verglichen sind das verschiedene Aufrufe.
 const withEmpties = (items: readonly Args[], fields: readonly string[]): Args[] =>
