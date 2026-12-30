@@ -165,7 +165,7 @@ Zurück: KI aus, `pnpm voice:restore-agent`, zehn Minuten warten (laufende Angeb
 
 **Gegengelesen** von `compliance-guard` (2026-12-30): kein Verstoß; seine Auflagen (Wortlaut-Test, kein „Allergie“ auf dem Weg zum Menschen, Grund-Sätze als feste Texte der Vorlage, Wunschzeit nie als Freitext am Zettel) stehen oben. Vorarbeit von `planner` und `retell-architekt`, am Code nachgeprüft.
 
-**Naht:** S8.1 ändert `requested-time-check.ts`, `check-requested-time.ts`, `speech/requested-time.ts`, `speech/quote-summary.ts`; S8.3 und S8.4 ändern `template/`, `voice-retell-setup.ts` und die Fälle im Prüfstand. AP-309 ändert die Vorlage erst nach Version 15 und lässt die Dateien aus S8.1 liegen; `tools/voice-bench` ändern beide, S8.2 vorher absprechen.
+**Naht:** S8.1 ändert `requested-time-check.ts`, `check-requested-time.ts`, `speech/requested-time.ts`, `speech/quote-summary.ts`; S8.3 und S8.4 ändern `template/`, `voice-retell-setup.ts` und die Fälle im Prüfstand. AP-309 ändert die Vorlage erst nach Version 15 und lässt die Dateien aus S8.1 liegen; `tools/voice-bench` ändern beide: AP-309 S1 baut dort seit 2026-12-30, S8.2 beginnt, sobald dieser Stand hochgeladen ist, und setzt darauf auf.
 
 **Entscheidungen von Sirat zu S8** (2026-12-30, alle wie empfohlen)
 
@@ -233,7 +233,7 @@ Zurück: KI aus, `pnpm voice:restore-agent`, zehn Minuten warten (laufende Angeb
 - [x] 3 · Bauen — grün, keine Hook-Blockade
 - [x] 4 · Prüfen — sechs Prüfer ohne Vorwissen, Blocker: keine
 - [ ] 5 · Verifizieren — betroffene Tests grün (10 266 ohne, 107 mit Datenbank); `pnpm audit --prod`: eine mittlere Meldung in `minimatch` über `@fastify/static`, nicht aus diesem Schritt; volle Kette auf GitHub steht aus
-- [ ] 6 · Vorführen und Sichern — Vorführung läuft durch (`pnpm demo:voice-order:throwaway`, Abschnitt 52, Teil (y5)); Sirats Bestätigung steht aus
+- [ ] 6 · Vorführen und Sichern — Vorführung läuft durch (`pnpm demo:voice-order:throwaway`, Abschnitt 52, Teil (y5)); Sirat hat die neuen Sätze am 2026-12-30 bestätigt, gezeigt im Bericht mit Vorher und Nachher. Offen: Merge von Flovu#476
 
 ## Braucht von Sirat
 
