@@ -18,7 +18,8 @@ import {
 import { describe, expect, it } from 'vitest';
 
 // Kein Gespräch dreht sich im Kreis: Ein ungültiger Aufruf wird einmal still berichtigt, danach spricht die KI wieder
-// mit dem Gast; dieselbe Rückfrage bietet beim dritten Mal einen Ausweg. Erfundene Gerichte.
+// mit dem Gast; dieselbe Rückfrage bietet beim dritten Mal einen Ausweg, „nicht gefunden“ schon beim zweiten. Erfundene
+// Gerichte.
 
 const ITEM = '11111111-1111-4111-8111-111111111111';
 const VARIANT = '22222222-2222-4222-8222-222222222222';
@@ -110,8 +111,8 @@ function conversation(repeats: CallRepeats = createCallRepeats().of('tenant', 'c
   };
   return {
     reports,
-    dish: (dish: MenuItemCheck) =>
-      ask({ name: 'check_menu_item', args: { query: 'Vesuvio' } }, { dish }),
+    dish: (dish: MenuItemCheck, query = 'Vesuvio') =>
+      ask({ name: 'check_menu_item', args: { query } }, { dish }),
     address: (address: AddressCheck, confirmed?: AddressCheck) =>
       ask(
         { name: 'validate_address', args: { postal_code: '99901' } },
@@ -205,7 +206,6 @@ describe('invalid calls in a row', () => {
 
 describe('the same question again and again', () => {
   it.each([
-    ['a dish not found', NOT_FOUND],
     ['only the kind named', KIND_ONLY],
     ['a size not understood', askSize('Vesuvio')],
     ['a choice not understood', askChoice('Dressing')],
@@ -221,6 +221,66 @@ describe('the same question again and again', () => {
       // Nur der Satz ändert sich; die KI kennt weiter alle Kennungen.
       expect(answer).toEqual({ ...first, say: answer.say });
     }
+  });
+
+  // Was die Karte nicht hat, versteht die KI beim dritten Mal auch nicht besser: Der Ausweg kommt schon beim zweiten.
+  it('offers to leave the dish out at the second time when a dish is not found', async () => {
+    const call = conversation();
+    const first = await call.dish(NOT_FOUND);
+    for (let again = 0; again < 2; again += 1) {
+      const answer = await call.dish(NOT_FOUND);
+      expect(answer.say).not.toBe(first.say);
+      expect(answer.say).toMatch(/weg\?$/);
+      expect(answer.say).toContain('Nummer von der Karte');
+      expect(answer).toEqual({ ...first, say: answer.say });
+    }
+  });
+
+  // „Tomate“, „Schwein“ und „Milchreis“ enthalten Woerter fuer Getraenke und sind keine.
+  it.each(['Pizza Rustica', 'Tomate', 'Schwein', 'Milchreis'])(
+    'asks for the number on the menu when the dish „%s“ is not found',
+    async (query) => {
+      const call = conversation();
+      await call.dish(NOT_FOUND, query);
+      expect((await call.dish(NOT_FOUND, query)).say).toContain('Nummer von der Karte');
+    },
+  );
+
+  // Getraenke stehen oft ohne Nummer auf der Karte; die Frage danach liefe ins Leere.
+  it.each([
+    'Cola',
+    'ein stilles Wasser',
+    'Apfelschorle',
+    'Rotwein',
+    'Tonic',
+    'ein Energydrink',
+    'eine Mate',
+    'Kakao',
+    'ein Glas Milch',
+  ])('offers a way out without the number on the menu for the drink „%s“', async (query) => {
+    const call = conversation();
+    const first = await call.dish(NOT_FOUND, query);
+    const second = await call.dish(NOT_FOUND, query);
+    expect(second.say).not.toBe(first.say);
+    expect(second.say).toMatch(/\?$/);
+    expect(second.say).not.toContain('Nummer von der Karte');
+    expect(second).toEqual({ ...first, say: second.say });
+
+    const which: MenuItemCheck = {
+      outcome: 'ambiguous',
+      next_step: 'ask_which_item',
+      candidates: [
+        { item_id: ITEM, name: 'Softdrink Dose (erfunden)' },
+        { item_id: VARIANT, name: 'Softdrink Flasche (erfunden)' },
+      ],
+    };
+    const again = conversation();
+    const asked = await again.dish(which, query);
+    await again.dish(which, query);
+    const third = await again.dish(which, query);
+    expect(third.say).not.toBe(asked.say);
+    expect(third.say).toMatch(/\?$/);
+    expect(third.say).not.toContain('Nummer von der Karte');
   });
 
   it('does not claim to find nothing when there are several dishes to choose from', async () => {
@@ -259,7 +319,14 @@ describe('the same question again and again', () => {
   it('marks the way out in the report', async () => {
     const call = conversation();
     for (let i = 0; i < 3; i += 1) await call.dish(NOT_FOUND);
-    expect(call.reports.map((r) => r.flag)).toEqual([undefined, undefined, 'asked_repeatedly']);
+    expect(call.reports.map((r) => r.flag)).toEqual([
+      undefined,
+      'asked_repeatedly',
+      'asked_repeatedly',
+    ]);
+    const kind = conversation();
+    for (let i = 0; i < 3; i += 1) await kind.dish(KIND_ONLY);
+    expect(kind.reports.map((r) => r.flag)).toEqual([undefined, undefined, 'asked_repeatedly']);
   });
 
   it('never changes a dish found, however often', async () => {
