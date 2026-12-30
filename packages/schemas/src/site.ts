@@ -1,5 +1,5 @@
 // Schmaler Eingang für die Website und ihre Wege im Server (ADR 0078): die öffentliche Karte, die Anfrage danach und
-// der Rechnername eines Auftritts. Die Namen stehen nur hier, nicht im Paket-Eingang.
+// der Rechnername eines Auftritts, dazu die Vorschau einer Bestellung (ADR 0081). Die Namen stehen nur hier, nicht im Paket-Eingang.
 export {
   PublicDeliveryAreaSchema,
   PublicMenuCategorySchema,
@@ -24,3 +24,9 @@ export {
   type PublicMenuQuery,
 } from './http/public-menu-query.js';
 export { SiteHostSchema, type SiteHost } from './site-host.js';
+export {
+  WebsitePreviewInputSchema,
+  WebsitePreviewResultSchema,
+  type WebsitePreviewInput,
+  type WebsitePreviewResult,
+} from './website-preview.js';
