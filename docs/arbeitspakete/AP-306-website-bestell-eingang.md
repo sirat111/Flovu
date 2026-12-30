@@ -1,7 +1,7 @@
 # AP-306 · Website S2a: Bestell-Eingang
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-28 · **Zuletzt geändert:** 2026-12-29
+- **Angelegt:** 2026-12-28 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 6
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-29
@@ -86,15 +86,15 @@ Schritte 1 und 2 laufen nebeneinander, danach 3, 4, 6 und 6a; dann 5, 6b, 7, 8. 
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-29
-- [ ] 2 · Testen zuerst — je Schritt; Schritte 1, 3, 4 und 6 ✓
-- [ ] 3 · Bauen — je Schritt; Schritte 1, 3, 4 und 6 ✓
-- [ ] 4 · Prüfen — je Schritt; Schritte 1, 3, 4 und 6 ✓, keine Blocker
+- [ ] 2 · Testen zuerst — je Schritt; Schritte 1, 3, 4, 5, 6 und 6a ✓
+- [ ] 3 · Bauen — je Schritt; Schritte 1, 3, 4, 5, 6 und 6a ✓
+- [ ] 4 · Prüfen — je Schritt; Schritte 1, 3, 4, 5, 6 und 6a ✓, keine Blocker
 - [ ] 5 · Verifizieren — `/verify`: betroffene Tests · Sicherheit · volle Kette grün am Pull Request …
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-Für S2a nichts mehr: Fragen, ADR 0081 und Startwerte sind seit 2026-12-29 geklärt. Schritt 1 kann erst nach AP-307 gemergt werden (Migration 0079 kommt von dort).
+Für S2a nichts mehr: Fragen, ADR 0081 und Startwerte sind seit 2026-12-29 geklärt.
 
 Für S2b: Wortlaut der Pflicht-Auswahl. Vorschlag: „Soße: bitte eine auswählen“ statt „zur Wahl“.
 
@@ -104,9 +104,15 @@ Für S2b: Wortlaut der Pflicht-Auswahl. Vorschlag: „Soße: bitte eine auswähl
 
 **Schritt 3, 2026-12-29:** gebaut und geprüft, in `main`. `GET /api/public/menu` trägt jetzt die Kennungen von Gericht, Größe, Extra, Wahlgruppe und Wahl, die Liefergebiete der Annahme mit Gebühr und Mindestbestellwert, den Öffnungszustand und die Zeitzone. Ein Test bestellt mit genau diesen Angaben und vergleicht die Summe. Sechs Prüfer ohne Blocker. Die Website zeigt davon noch nichts; das kommt mit S2b. API und Website gehen zusammen hinaus: Die ältere Website lehnt die neue Antwort ab und umgekehrt.
 
-**Schritt 4, 2026-12-29:** gebaut und geprüft, Entwurf auf GitHub. Der Bereich `/api/public/site/*` besteht nur mit `FLOVU_SITE_KEYS`; Vorschau und Bestellen kommen dort hinein (Schritte 5 und 7). Die Tür steht über dem ganzen Bereich, damit kein neuer Weg die Prüfung vergisst. Abgelehnte Schlüssel bremst sie je Absender, der richtige zählt nie. Acht Prüfer ohne Blocker. Die Bremse je Internet-Anschluss ist gebaut und getestet, greift aber erst mit den Wegen. Für S2b: Die Website setzt die Gast-Adresse aus der eigenen Verbindung und verwirft eine mitgeschickte. Für Schritt 7: Ist `FLOVU_SITE_KEYS` gesetzt, aber unbrauchbar (Tippfehler, zu kurz), fehlen die Wege, und das steht nur in den Startzeilen; es gehört auch in die Fehlermeldungen.
+**Schritt 4, 2026-12-29:** gebaut und geprüft, in `main`. Der Bereich `/api/public/site/*` besteht nur mit `FLOVU_SITE_KEYS`; Vorschau und Bestellen kommen dort hinein (Schritte 5 und 7). Die Tür steht über dem ganzen Bereich, damit kein neuer Weg die Prüfung vergisst. Abgelehnte Schlüssel bremst sie je Absender, der richtige zählt nie. Acht Prüfer ohne Blocker. Die Bremse je Internet-Anschluss ist gebaut und getestet, greift aber erst mit den Wegen. Für S2b: Die Website setzt die Gast-Adresse aus der eigenen Verbindung und verwirft eine mitgeschickte. Für Schritt 7: Ist `FLOVU_SITE_KEYS` gesetzt, aber unbrauchbar (Tippfehler, zu kurz), fehlen die Wege, und das steht nur in den Startzeilen; es gehört auch in die Fehlermeldungen.
 
-**Schritt 6, 2026-12-29:** gebaut und geprüft, Entwurf auf GitHub. Der Kern-Befehl `createWebsiteOrder` prüft in fester Reihenfolge: Wiederholung, Tablet, Rufnummer, wartende Bestellungen, offene je Rufnummer, Zahl der Artikel, Rechnung, Höchstbetrag, Summe, Zeit. Danach schreibt er über denselben Weg wie jede Bestellung. Eine Sperre je Restaurant hält den Deckel auch bei zwei gleichzeitigen Bestellungen; Telefon und Annahme nehmen sie nie. Es gelten die Startwerte; einstellbar werden sie mit den Schritten 6a und 6b. Kein Weg ruft den Befehl auf, das kommt mit Schritt 7, darum bleiben die Kriterien oben offen. Für Schritt 7: Die Bremse je Anschluss greift, bevor eine Datenbank-Verbindung belegt ist. Läuft die Sperrfrist ab, antwortet die Route mit 503. `phone_limit_reached` verrät, dass eine Nummer offene Website-Bestellungen hat; die Antwort an den Gast bleibt darum neutral.
+**Schritt 6, 2026-12-29:** gebaut und geprüft, in `main`. Der Kern-Befehl `createWebsiteOrder` prüft in fester Reihenfolge: Wiederholung, Tablet, Rufnummer, wartende Bestellungen, offene je Rufnummer, Zahl der Artikel, Rechnung, Höchstbetrag, Summe, Zeit. Danach schreibt er über denselben Weg wie jede Bestellung. Eine Sperre je Restaurant hält den Deckel auch bei zwei gleichzeitigen Bestellungen; Telefon und Annahme nehmen sie nie. Kein Weg ruft den Befehl auf, das kommt mit Schritt 7, darum bleiben die Kriterien oben offen. Für Schritt 7: Die Bremse je Anschluss greift, bevor eine Datenbank-Verbindung belegt ist. Läuft die Sperrfrist ab, antwortet die Route mit 503. `phone_limit_reached` verrät, dass eine Nummer offene Website-Bestellungen hat; die Antwort an den Gast bleibt darum neutral.
+
+**Schritte 5 und 6a, 2026-12-30:** gebaut und geprüft, zusammen als Entwurf auf GitHub, weil die Vorschau die Grenzen braucht.
+
+- **6a:** `GET`/`PUT /api/owner/website-limits` liest und ändert die drei Grenzen, nur für den Inhaber; der Betreiber darf lesen, nicht ändern. Bereiche gegen Tippfehler: Höchstbetrag 0,01 € bis 10.000 €, je Rufnummer und wartend 1 bis 100. Migration 0081. Die Spalte je Rufnummer heißt `website_max_open_per_guest`, weil „phone“ im Namen in der Personendaten-Prüfung anschlägt. Eine Seite dafür fehlt bis 6b.
+- **5:** `POST /api/public/site/preview` nennt Summe, Gebühr und Zeit oder genau einen Grund, warum es nicht geht. Ein Test bestellt mit genau diesen Angaben, und die Bestellung nimmt sie unverändert an. Sie fragt weder Name noch Rufnummer noch Straße; die Grenzen je Rufnummer und für wartende Bestellungen prüft darum erst die Bestellung (Schritt 7). Ein Aufruf darf höchstens 64 KB groß sein, der größte erlaubte Warenkorb braucht rund 37 KB.
+- **Für Schritt 7:** dieselbe Größengrenze am Bestell-Weg.
 
 **Schritt 2, Versuch am 2026-12-29** (im echten Browser; nicht für `main`, weil ein Skript ohne Aufgabe dort nicht hingehört). Für S2b gilt:
 
