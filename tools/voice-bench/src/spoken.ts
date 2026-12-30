@@ -1,5 +1,5 @@
 import { normalizeSearchText } from '@fluvo/schemas';
-import { BENCH_CATEGORY, DISHES, type Dish, type Size } from './menu.js';
+import { BENCH_CATEGORY, DISHES, type Choice, type Dish, type Size } from './menu.js';
 
 // Wie der echte Server Größe und Gericht aus Worten liest, so weit die Fälle es brauchen (Kern: `spoken-size.ts`,
 // `spoken-item.ts`). Hört der Prüfstand weniger als der Server, wird ein Fall rot, obwohl die KI alles richtig macht.
@@ -57,7 +57,13 @@ function splitSize(words: readonly string[]): {
 }
 
 export type SpokenDish =
-  | { readonly kind: 'dishes'; readonly dishes: readonly Dish[]; readonly size: Size | undefined }
+  | {
+      readonly kind: 'dishes';
+      readonly dishes: readonly Dish[];
+      readonly size: Size | undefined;
+      // Die Sorte, die er genannt hat; sie ist dann schon gewählt.
+      readonly choice?: Choice;
+    }
   // Nur die Sorte: „Pizza“.
   | { readonly kind: 'category'; readonly dishes: readonly Dish[] };
 
@@ -73,8 +79,23 @@ export function dishesIn(query: string): SpokenDish {
   const nameOf = (dish: Dish): string => wordsOf(dish.name).join(' ');
   const whole = pool.filter((dish) => nameOf(dish) === rest);
   const dishes = whole.length > 0 ? whole : pool.filter((d) => nameOf(d).startsWith(`${rest} `));
-  return { kind: 'dishes', dishes, size };
+  if (dishes.length > 0) return { kind: 'dishes', dishes, size };
+  const sort = pool.flatMap((dish) =>
+    (dish.choices ?? []).flatMap((choice) =>
+      sortWords(dish, choice).some((said) => wordsOf(said).join(' ') === rest)
+        ? [{ dishes: [dish], choice }]
+        : [],
+    ),
+  )[0];
+  return { kind: 'dishes', dishes, size, ...sort };
 }
+
+// Eine Sorte allein oder mit dem Artikel davor oder dahinter.
+export const sortWords = (dish: Dish, { name }: Choice): readonly string[] => [
+  name,
+  `${dish.name} ${name}`,
+  `${name} ${dish.name}`,
+];
 
 // Die übliche Form zuerst; dahinter, wie die KI es sonst noch weitergibt.
 export const SIZE_WORDS: Readonly<

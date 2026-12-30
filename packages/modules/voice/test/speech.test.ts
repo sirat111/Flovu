@@ -476,6 +476,56 @@ describe('check_menu_item sentences', () => {
   });
 });
 
+// Ein Getraenk, ueber seine Sorte gefunden: Der Gast hoert die Sorte mit, sonst wuesste er nicht, welche notiert ist.
+describe('check_menu_item sentences for a drink with its flavour', () => {
+  const drink = {
+    ...MENU.found,
+    item_name: 'Softdrink Dose',
+    variant_name: null,
+    price_cents: 270,
+    choice_ids: [CHOICE],
+    choice_names: ['Orange'],
+  };
+
+  it('names drink, flavour and price once the order type is known', () => {
+    const text = speakMenuItemCheck(drink, FIRST_ASK_ORDER_TYPE_KNOWN);
+    expectSpeakable(text, 'found');
+    expect(text).toContain('Softdrink Dose');
+    expect(text).toContain('Orange');
+    expect(text).toMatch(/2,70\s?€/);
+  });
+
+  it('names drink and flavour without a price while the order type is open', () => {
+    const text = speakMenuItemCheck(drink, FOLLOW_UP_ORDER_TYPE_OPEN);
+    expectSpeakable(text, 'found');
+    expect(text).toContain('Softdrink Dose');
+    expect(text).toContain('Orange');
+    expect(text).toMatch(/notiert/i);
+    expect(text).not.toMatch(AMOUNT);
+  });
+
+  it('names the flavour together with size and extras, and stays short with long names', () => {
+    const text = speakMenuItemCheck(
+      {
+        ...drink,
+        item_name: LONG,
+        variant_name: LONG,
+        choice_names: [LONG],
+        option_names: [LONG],
+        option_ids: [GROUP],
+      },
+      FOLLOW_UP_ORDER_TYPE_OPEN,
+    );
+    expectSpeakable(text, 'found');
+    const sized = speakMenuItemCheck(
+      { ...drink, variant_name: '0,4 l', choice_names: ['Apfel'] },
+      FIRST_ASK_ORDER_TYPE_KNOWN,
+    );
+    expect(sized).toContain('0,4 l');
+    expect(sized).toContain('Apfel');
+  });
+});
+
 describe('check_menu_item sentences for extras and removed ingredients', () => {
   const found = {
     ...MENU.found,

@@ -1,6 +1,14 @@
 import type { QuoteOrderArgs } from '@fluvo/schemas';
 import type { BenchCase, CaseLine, ExpectedOrder } from './case-schema.js';
-import { COMBO, dishOf, extraOf, ingredientOf, streetKey, variantIdOf } from './menu.js';
+import {
+  choiceIdOf,
+  COMBO,
+  dishOf,
+  extraOf,
+  ingredientOf,
+  streetKey,
+  variantIdOf,
+} from './menu.js';
 import { canonicalLines, type SavedOk } from './quote-pricing.js';
 import type { SavedQuote } from './restaurant.js';
 
@@ -15,6 +23,7 @@ export function itemOf(line: CaseLine): Item {
     item_id: dish.itemId,
     variant_id: variantIdOf(dish, line.size),
     quantity: line.quantity,
+    ...(line.choice === undefined ? {} : { choice_ids: [choiceIdOf(line.choice)] }),
     ...(line.extras.length === 0
       ? {}
       : { option_ids: idsOf(line.extras, (n) => extraOf(n)?.optionId) }),

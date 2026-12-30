@@ -25,6 +25,7 @@ import { phoneKeyOf, type OrderCheckAnswer, type OrderCheckReport } from '@fluvo
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import type { DemoUi, Migrator } from './demo-fixtures.js';
+import { demoAsSpoken } from './demo-voice-as-spoken.js';
 import { demoDishNames } from './demo-voice-dish-names.js';
 import { demoNothingLost } from './demo-voice-nothing-lost.js';
 
@@ -275,6 +276,18 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
         house_number: QUOTE_HOUSE_NUMBER,
         postal_code: POSTAL_INSIDE,
       },
+    },
+    { ask, line },
+  );
+
+  await demoAsSpoken(
+    migrator,
+    ui,
+    {
+      tenantId: shop.id,
+      menuId: shop.menuId,
+      contactName: QUOTE_NAME,
+      street: QUOTE_STREET,
     },
     { ask, line },
   );

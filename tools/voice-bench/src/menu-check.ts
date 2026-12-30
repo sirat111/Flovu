@@ -23,6 +23,7 @@ import {
   ingredientOf,
   streetKey,
   variantIdOf,
+  type Choice,
   type Dish,
   type Extra,
   type Size,
@@ -72,7 +73,8 @@ export function checkMenuItem(args: CheckMenuItemArgs): MenuItemCheck {
     return { outcome: 'not_found', next_step: 'offer_alternative' };
   }
   if (byId === undefined && read.dishes.length > 1) return askWhich(read.dishes);
-  const inName = read.kind === 'dishes' ? read.size : undefined;
+  const { size: inName, choice: heard } =
+    read.kind === 'dishes' ? read : { size: undefined, choice: undefined };
   // Die Worte des Gastes gehen vor: Eine Kennung zählt nur, wenn er keine Größe nannte.
   const spoken = args.size === undefined ? inName : sizeIn(args.size);
   const known = args.size === undefined && inName === undefined ? args.variant_id : undefined;
@@ -94,8 +96,44 @@ export function checkMenuItem(args: CheckMenuItemArgs): MenuItemCheck {
   }
   const priced = pricedBy(dish, variantId);
   if (priced === undefined) return { outcome: 'part_not_on_item', next_step: 'hand_to_human' };
-  return withParts(args, dish, variantId, priced);
+  return withChoice(
+    withParts(args, dish, variantId, priced),
+    dish,
+    variantId,
+    chosenOf(dish, args.choice_ids) ?? heard,
+  );
 }
+
+// Ein Gericht mit Sorten ist erst mit einer Sorte gefunden.
+function withChoice(
+  checked: MenuItemCheck,
+  dish: Dish,
+  variantId: string,
+  choice: Choice | undefined,
+): MenuItemCheck {
+  if (dish.choices === undefined) return checked;
+  if (choice === undefined) {
+    return {
+      outcome: 'choice_needed',
+      next_step: 'ask_choice',
+      item_id: dish.itemId,
+      variant_id: variantId,
+      item_name: dish.name,
+      groups: [choiceGroupOf(dish, dish.choices)],
+    };
+  }
+  return checked.outcome === 'found'
+    ? { ...checked, choice_ids: [choice.choiceId], choice_names: [choice.name] }
+    : checked;
+}
+
+export const chosenOf = (dish: Dish, ids: readonly string[] | undefined): Choice | undefined =>
+  dish.choices?.find(({ choiceId }) => ids?.includes(choiceId));
+export const choiceGroupOf = (dish: Dish, choices: readonly Choice[]) => ({
+  group_id: idOf('group', dish.key),
+  name: 'Sorte',
+  choices: choices.map(({ choiceId, name }) => ({ choice_id: choiceId, name })),
+});
 
 export function withParts(
   args: CheckMenuItemArgs,

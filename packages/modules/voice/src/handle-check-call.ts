@@ -43,6 +43,7 @@ import type {
 import { createHash } from 'node:crypto';
 import { breakLoop } from './break-loop.js';
 import type { CallRepeats } from './call-repeats.js';
+import { asksForDrink } from './drink-words.js';
 import { readEscalation, type EscalationRequest } from './escalation-args.js';
 import { ownField } from './own-field.js';
 import { speakCreateOrderCheck } from './speech/create-order.js';
@@ -182,7 +183,10 @@ async function handle(
       return { tool, outcome: 'order_unavailable', answer: { unavailable: 'conversation_busy' } };
     }
     if ('failedAs' in answered) return failed(tool, answered.failedAs);
-    const next = breakLoop(answered, deps.repeats, dishesIn(call.args));
+    const next = breakLoop(answered, deps.repeats, {
+      dishes: dishesIn(call.args),
+      aboutDrink: asksForDrink(call.args),
+    });
     if ('failedAs' in next) return failed(tool, next.failedAs);
     if (next.repeated) flag = 'asked_repeatedly';
     built = next.answer;

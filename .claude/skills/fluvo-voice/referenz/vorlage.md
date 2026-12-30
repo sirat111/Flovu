@@ -52,7 +52,7 @@ KI-Ansage („KI-Assistent von …“) → Aufnahme (`check_menu_item`) → bei 
 
 ## Gegen Endlosschleifen
 
-`createCallRepeats` zählt je Anruf im Arbeitsspeicher (`break-loop.ts`): zweiter ungültiger Aufruf → Satz statt stillem `retry_call`, fünfter → Übergabe; dritte gleiche Rückfrage → Ausweg-Satz; bei Adresse nach fünf, bei Angaben zu `quote_order` nach drei gleichen → Übergabe (`END_AT`, Klasse `asked_too_often`).
+`createCallRepeats` zählt je Anruf im Arbeitsspeicher (`break-loop.ts`): zweiter ungültiger Aufruf → Satz statt stillem `retry_call`, fünfter → Übergabe; dritte gleiche Rückfrage, bei „nicht gefunden“ schon die zweite → Ausweg-Satz (bei einem Getränk ohne die Frage nach der Nummer, `drink-words.ts`); bei Adresse nach fünf, bei Angaben zu `quote_order` nach drei gleichen → Übergabe (`END_AT`, Klasse `asked_too_often`).
 
 ## Notfall-Agent
 

@@ -1,3 +1,4 @@
+import { normalizeSearchText } from '@fluvo/schemas';
 import { ARTICLES } from './spoken-articles.js';
 import { wordNumber } from './spoken-number.js';
 
@@ -66,3 +67,38 @@ export function lettersApart(a: string, b: string): number {
   }
   return row[b.length] ?? 0;
 }
+
+// Bindestriche zaehlen wie Leerzeichen („Vesuvio-Pizza“), ein Satzzeichen am Rand eines Wortes gar nicht.
+export const searchForm = (raw: string): string =>
+  normalizeSearchText(
+    normalizeSearchText(raw)
+      .replace(/[-–]+/g, ' ')
+      .replace(/(?<=^|\s)[.,;:!?]+|[.,;:!?]+(?=\s|$)/g, ''),
+  );
+
+// Woerter eines Gespraechs, die vor oder hinter einem Gericht nichts bedeuten. „mit“, „ohne“, „nicht“ gehoeren nie dazu.
+export const FILLERS: ReadonlySet<string> = new Set(
+  'ja okay ok also dann noch bitte gern gerne mal äh ähm hm ich nehme nehm hätte möchte will zwar'.split(
+    ' ',
+  ),
+);
+
+// „mit Salami“, „ohne Salami“, „und Salami“: ein Extra, eine Zutat oder ein zweites Gericht, nie das gemeinte.
+export const ADDING_WORDS: ReadonlySet<string> = new Set(['mit', 'ohne', 'und', 'oder']);
+
+// Verbindungswoerter nennen allein nichts.
+export const LINK_WORDS: ReadonlySet<string> = new Set(
+  'und oder mit ohne aus vom von zum zur für der die das dem den alle alles unsere'.split(' '),
+);
+
+// Einzahl und Mehrzahl gelten gleich („Pizza“, „Pizzen“), auch in „Nudelgerichte“ und „Pizzaspezialitäten“. Jede andere
+// Zusammensetzung ist eine andere Sorte: „Pizza“ meint nie „Pizzabrötchen“. Unter vier Buchstaben bleibt das Wort, wie
+// es ist.
+export function stem(word: string): string {
+  const kind = word.replace(/(?<=\p{L}{3})(?:gerichte?|spezialität(?:en)?)$/u, '');
+  const cut = kind.replace(/(?:en|es|as|er|n|e|s|a)$/, '');
+  return cut.length >= MIN_STEM ? cut : kind;
+}
+export const MIN_STEM = 4;
+
+export const sameWord = (spoken: string, onMenu: string): boolean => stem(spoken) === stem(onMenu);

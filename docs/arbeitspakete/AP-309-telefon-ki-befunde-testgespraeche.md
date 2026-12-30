@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (2026-12-30: alle Fehler der Testgespräche in ein Verbesserungspaket)
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-30 („Verbesserungspaket anlegen und direkt loslegen in einer separaten Sitzung“)
-- **Phase:** Verifizieren (S1)
+- **Phase:** Verifizieren (S1, S2), Planen (S2b)
 - **Rang:** 2.995961 — Notwendigkeit: Beide Testgespräche mit Lieferung brachen ohne Bestellung ab; so gehen echte Lieferbestellungen verloren
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-30 · **Fertig am:** —
@@ -85,6 +85,7 @@ Den Ort liest sie immer vor: Eine gleichnamige Straße außerhalb des Liefergebi
 |---|---|---|
 | S1 | Geprüfte Adresse bleibt geprüft: Das Angebot nutzt den Ort, den der Server im Gespräch bestätigt hat. Unklarer Ortsteil: einmal nachfragen, dann übergeben. Grund im Protokoll, ohne Personendaten | F1, F2, F9 |
 | S2 | Getränk über seine Sorte finden, früherer Ausweg | F6, F7 |
+| S2b | Vor dem Ja hört der Gast auch den Ort, den der Server einträgt (vorgezogen aus S4, 2026-12-30) | Grenze aus S1 |
 | S3 | Schneller aufnehmen: Größen und kurze Namen in die Hörhilfe, Größen kurz erfragen, nicht jedes Gericht einzeln bestätigen | F13, F14, F15 |
 | S4 | Adresse von der Straße her, Ort als eigene Angabe, „Meinen Sie …?“, Straßen in der Hörhilfe | F3, F4, F5, F8 |
 
@@ -140,14 +141,44 @@ Mit `architect` geklärt am 2026-12-30; Regeln im Nachtrag zu [ADR 0053](../deci
 
 **Bleibt offen für S4:** Ändert der Gast nur den Ort, Straße und Postleitzahl bleiben gleich und die KI gibt den neuen Ort nicht weiter, kann der Server das nicht merken. Erst wenn die Zusammenfassung den Ort nennt, hört der Gast es vor dem Ja.
 
+## Plan S2 · Getränk über seine Sorte finden
+
+Keine Migration, keine neue Abhängigkeit, keine Vorlage. Regel: Es wird nie geraten; passt mehr als eines, fragt die KI.
+
+1. **Nur Getränke.** Der Kern sucht zusätzlich in den Namen der Auswahlmöglichkeiten, aber nur bei Artikeln mit dem vollen Steuersatz (`menu_items.tax_rate = 'standard'`). Das ist das einzige gepflegte Merkmal, das Getränke von Speisen trennt. Nudelsorten und Soßen bleiben außen vor. Auswahlnamen, die mit „mit“ oder „ohne“ beginnen („ohne Eis“), zählen nicht.
+2. **Rangfolge.** Der Name eines Gerichts geht vor wie bisher. Erst danach zählen gemeinsam: Namen, die so beginnen, zusammengesetzte Getränkenamen („Wasser“ in „Mineralwasser“) und Sorten. Gleicht eine Sorte dem Gesagten genau („Cola“), zählen „Cola Zero“ und „Cola light“ nicht. Übrige Worte müssen im Namen des Getränks oder seiner Kategorie stehen („Dose Cola“).
+3. **Auswahl gleich gesetzt.** Die Antwort trägt `choice_ids` (und beim Treffer `choice_names`), damit die KI sie an `quote_order` weitergibt, auch bei der Rückfrage nach Größe oder Artikel. Bei mehreren Treffern nennt die Frage Artikel und Sorte („Softdrink 0,33 l Cola oder Softdrink 1,0 l Cola“). Klingt eine Sorte nur ähnlich, wird gefragt. Die Worte des Gastes gehen vor: Schickt die KI dazu die Kennung einer anderen Sorte mit, gilt die nur, wenn das Wort auch auf sie passt („Cola“ mit der Kennung von „Cola Zero“).
+4. **Ausweg.** Zweites „nicht gefunden“ statt drittes. Klingt das Gesagte nach einem Getränk, fragt der Satz nicht nach der Nummer auf der Karte.
+5. **Prüfstand:** ein Getränk, das seine Sorte nur als Auswahl führt, Fall G23.
+
+**Bleibt offen für S3 (Vorlage):** Die Beschreibung von `choice_ids` nennt nur Kennungen „aus einer Rückfrage“. Dort gehört „oder aus dem Ergebnis“ dazu. Bis dahin gilt: Lässt die KI die Sorte beim Angebot weg, fragt der Server nach ihr; falsch gebucht wird nichts.
+
 ## Arbeitszyklus (S1)
 
 - [x] 1 · Planen — Plan liegt vor; Freigabe von Sirat am 2026-12-30 mit dem Auftrag (siehe „Entsteht Code?“)
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Antworten und Protokoll, Zuordnung mit Datenbank, Merker je Gespräch, Gesprächsablauf über die Schnittstelle, Prüfstand G21 und G22
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — acht Prüfer ohne Vorwissen (Code, Mandantentrennung, Datenschutz, Sicherheit, Datenbank, Typen, verschluckte Fehler, Telefon-KI), Blocker: keine; daraus ergänzt: `confirmed_place_used`
-- [ ] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, alle 51 Datenbank-Testdateien der Telefon-KI, Sicherheit; volle Kette läuft am Pull Request
+- [ ] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, alle 51 Datenbank-Testdateien der Telefon-KI, Sicherheit; volle Kette grün am Pull Request [Flovu#478](https://github.com/sirat111/Flovu/pull/478) (Entwurf); Browser-Lauf von Hand gestartet, Ergebnis offen
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+
+## Arbeitszyklus (S2)
+
+- [x] 1 · Planen — Plan liegt vor; Freigabe wie S1
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Suche mit Datenbank und zwei Restaurants, Antwortform, Sätze, Ausweg, Gesprächsablauf über die Schnittstelle, Prüfstand G23
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; kein bestehender Test angepasst außer dem Ausweg (geänderte Anforderung: zweites statt drittes Mal)
+- [x] 4 · Prüfen — acht Prüfer ohne Vorwissen wie bei S1, Blocker: keine; daraus ergänzt: mehr Getränkewörter für den Satz des Auswegs
+- [ ] 5 · Verifizieren — `/verify`: betroffene Tests · Sicherheit · volle Kette grün am Pull Request …
+- [ ] 6 · Vorführen und Sichern — mit S1 zusammen
+
+## Plan S2b · Der Gast hört den Ort vor dem Ja
+
+Aus S4 vorgezogen, eigener Pull Request nach S2. Anlass: Der Server trägt den bestätigten Ort selbst ein; einen Irrtum muss der Gast hören, nicht erst der Fahrer bemerken.
+
+1. **Zusammenfassung:** Hat der Gast die Adresse genannt und steht im Entwurf ein Ortsteil, liest die KI ihn mit Straße, Hausnummer und Postleitzahl vor. Fehlt er, bleibt der Satz wie heute; hergeleitet wird nichts.
+2. **Gemerkte Adresse:** unverändert nur die Straße. Den Ort zu nennen, ginge über E25 hinaus ([ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.md) B5) und wäre eine Frage an den Anwalt (Q10).
+3. **Grenzen:** Der Ort steht nur im Satz, in keiner Logzeile und keinem Ereignis. Auch der längste Ortsteil passt in die Länge der Zusammenfassung.
+4. **Naht:** Die Stelle liegt in `speech/quote-summary.ts`, das gerade AP-230 S8.1 ändert. Erst nach deren Merge oder nach Absprache.
 
 ## Braucht von Sirat
 
