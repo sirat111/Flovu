@@ -1,12 +1,12 @@
 # AP-230 · Anrufmanager KI V4.6: Regeln vor echten Gästen
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-29
+- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Teilscheibe V4.6 aus [AP-210](AP-210-voice-angebot-anlegen.md), eigenes Paket, weil V4.5b dort noch läuft
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17
-- **Phase:** Sichern
-- **Stand:** S1 bis S7 gemergt und vorgeführt; S8 und S9 nicht gebaut, sie brauchen Sirats Ansage
+- **Phase:** Planen
+- **Stand:** S1 bis S7 gemergt und vorgeführt; S8 und S9 geplant (Abschnitt „Plan S8“), nicht gebaut; Freigabe und Code-Ansage von Sirat stehen aus
 - **Rang:** 2.99597 — Risiko: ohne diese Regeln sagt die KI Bestellungen zu, die der Laden nicht schafft oder nicht sieht; Pflicht vor echten Anrufen
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
@@ -86,6 +86,95 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 
 **Naht:** S1 besitzt die zweite Nummer; V3c-a (AP-240) gibt sie je Anruf als `transfer_number` an die KI (feste Nummern in der Vorlage verbietet die Prüfregel `phone_number`) und liest `isIntakeDeviceReachable`; V3c-b (AP-239) schreibt sie in den Notfall-Agenten; V6 (AP-236) liest nichts aus AP-230. Vorlagen-PRs (V5.6, S8, V3c, AP-233) nacheinander, sonst kollidiert `TEMPLATE_VERSION`.
 
+## Plan S8 (vorgelegt 2026-12-30, wartet auf Sirats Freigabe)
+
+**Ziel:** Die KI nimmt am Telefon eine Wunschzeit auf, nennt vor dem Verbinden den Grund und bietet bei einer Allergie einen Menschen an.
+
+**Was Vorlage 13 schon kann, was fehlt**
+
+| Fall | Heute (Vorlage 13) | Fehlt |
+|---|---|---|
+| Wunschzeit | Die KI sagt, dass sie Bestellungen nur für sofort aufnimmt. Der Server kann Vorbestellungen seit S7, erfährt aber nichts davon | Argumente, Weg für die Rückfragen (`ask_time` landet heute in der Übergabe) |
+| `large_order` | „Einen Moment bitte.“, Zettel mit Grund, Durchstellen | Der Grund wird nicht gesagt |
+| `preorder_too_far` | derselbe Weg, tritt mangels Argument nie ein | Der Grund wird nicht gesagt |
+| `intake_unreachable` | derselbe Weg, Zettel mit Grund `technical` | nichts. Die KI nennt absichtlich keinen Grund; ein eigener Zettel-Grund bräuchte eine Migration und hülfe niemandem, das Tablet ist ja aus |
+| Allergie | feste Sätze ohne Angebot; „Ja, verbinden“ führt schon in die Übergabe | Die Frage selbst |
+
+**Ablauf der neuen Vorlage**
+
+1. **Tag und Uhrzeit gehen bei jedem `quote_order` mit.** `requested_day` ist Pflicht und eine feste Liste samt `none`; so kann die KI ihn nach einer Rückfrage zu Name oder Straße nicht still weglassen (sonst würde aus „morgen“ „sofort“). `requested_time` nur, wenn der Gast eine nennt.
+2. **Die KI rechnet nie ein Datum** und bekommt keine Uhr. „Halb acht“ schickt sie als `19:30`, „um acht“ ohne Tag als heute. Bei „heute Abend“, „in einer Stunde“, „zwischen sieben und acht“ fragt sie nach der genauen Uhrzeit, bei einem Datum nach dem Wochentag. Mehr als sieben Tage voraus heißt `later`. Was sie verstanden hat, liest die Zusammenfassung mit Wochentag, Datum und Uhrzeit zurück.
+3. **Sie sagt keine Zeit zu.** Nennt der Gast eine, antwortet sie höchstens „Ob das passt, prüfe ich gleich.“
+4. **`ask_time`** spricht den Satz des Servers und wartet, wie bei Name und Straße. Beim dritten gleichen Satz übergibt der Server von selbst (S7).
+5. **Grund vor der Übergabe** als feste Knoten nach dem Ergebnis des Servers, vor dem allgemeinen Weg `hand_to_human`: „Eine so große Bestellung nimmt das Restaurant lieber selbst auf. Einen Moment bitte.“ und „So weit im Voraus kann ich am Telefon leider nichts aufnehmen. Einen Moment bitte.“ Dabei entsteht der Zettel; „Ich verbinde Sie“ kommt wie heute erst danach. Dass es mit genug Vorlauf auch ohne Menschen ginge, sagt sie nicht: Wer 40 Pizzen für heute will, dem hilft ein anderer Tag selten.
+6. **Allergie:** Nach den heutigen, wörtlich unveränderten Sätzen fragt die KI „Soll ich Sie mit dem Restaurant verbinden?“, bei der ersten Frage nach Allergenen und immer, wenn der Gast zum ersten Mal eine Allergie nennt. Die Frage steht dann allein, ohne eine zweite im selben Satz. „Ja“ führt in die bestehende Übergabe mit dem Grund `asked_for_human`, „Nein“ zurück zur offenen Frage der Bestellung. Kein „Ja“ darauf legt je eine Bestellung an.
+
+**Schritte, je ein Entwurfs-PR, alle Stufe hoch (mergt nur Sirat), Reihenfolge fest**
+
+| Nr. | Inhalt | Zuerst rot | Prüfer |
+|---|---|---|---|
+| S8.1 | **Server**, ohne Migration: Rückfragen offen statt mit Ja oder Nein (Ruhetag: „Welcher Tag passt Ihnen stattdessen?“; zu knapp: „… so schnell wie möglich, oder zu einer späteren Uhrzeit?“), denn auf ein bloßes „Ja“ käme sonst dieselbe Frage; die Zusammenfassung sagt „so schnell wie möglich“, wenn keine Abhol- oder Lieferzeit gepflegt ist; Kennwort für „übermorgen“ | Ruhetag endet auf eine Ja/Nein-Frage; Sofort-Bestellung ohne gepflegte Zeit nennt keine Zeit; „übermorgen“ wird abgelehnt, auch über Monatsende und Zeitumstellung | `code-reviewer`, `voice-integrator`, `type-design-analyzer` |
+| S8.2 | **Prüfstand lernt Zeit und Menge** (`tools/voice-bench`): Uhr, Öffnungszeiten mit Ruhetag, Großbestellungs-Grenze, erwartete Wunschzeit und erwarteter Zettel-Grund im Fall; neue Fälle ruhen, bis die Vorlage `requested_day` anbietet | Eine Bestellung für die falsche Zeit gilt als bestanden; 40 Pizzen ergeben ein Angebot; Fall mit Ruhetag kennt keinen Ruhetag | `code-reviewer`, `voice-integrator` |
+| S8.3 | **Vorlage 14:** Wunschzeit und Gründe (Ablauf 1 bis 5). `RETELL_NO_DESIRED_TIME_TEXT` und die Regel `desired_time_refused` entfallen, die drei Test-Ausnahmen kommen zurück; neue Prüfregeln: Tag ist Pflicht-Argument mit Weg für `ask_time`; Grund-Sätze nur vor dem passenden Ergebnis und immer mit Zettel. Fälle umstellen (unten), ADR 0068, Skill `fluvo-voice` | Test-Ausnahmen gestrichen; `ask_time` endet in der Übergabe; je Prüfregel ein absichtlich falscher Ablauf; Grund-Satz ohne Zettel; Fingerabdruck der Vorlage | `voice-integrator`, `code-reviewer`, `compliance-guard`, `silent-failure-hunter`, `security-reviewer` |
+| S8.4 | **Vorlage 15:** Angebot bei Allergie (Ablauf 6), Fall C9 frei | Angebot fehlt in der Vorlage; ein „Ja“ darauf führt in irgendeinem Knoten zu `create_order`; ein eigener Knoten, Grund oder eine Variable mit „Allergie“ im Namen auf dem Weg zum Menschen; ein geänderter Allergie-Satz (Wortlaut-Test) | `compliance-guard`, `voice-integrator`, `code-reviewer` |
+| S8.5 | **Vorführung und Doku (S9):** `pnpm demo:voice-agent:throwaway` um die neuen Gänge erweitern; Nachträge ADR 0013, 0074, FA-01 3b und 9b, FA-13, FA-14 („KI sagt ab“) | Der Gang durch den Ablauf kennt `ask_time` und die Grund-Sätze nicht | `code-reviewer` |
+
+Zwei Vorlagen-Versionen, weil jede gemergte Änderung eine eigene braucht; veröffentlicht wird nur die letzte.
+
+**Wartet auf Q120, eigener späterer Schritt:** der Wortlaut der Allergie- und Allergen-Sätze samt „ohne Nüsse“ (Fall C5). Ob eine weggelassene Zutat am Zettel schon eine Gesundheitsangabe ist, liegt ebenfalls beim Anwalt (ADR 0074, Q10); S8 ändert daran nichts. Bis dahin bleiben alle Sätze, wie sie sind. Kommt die Antwort des Anwalts vor S8.4, wandert sie dort hinein, sonst wird es die nächste Version.
+
+**Fälle für den Prüfstand**
+
+- Umschreiben, weil sie heute das Ablehnen prüfen: V3 (morgen 19 Uhr), V12 (in drei Wochen → Grund-Satz, Zettel), W1 („um halb acht“ → 19:30), Z4 (Dienstag, dann doch sofort).
+- Frei: G3 und G10 (große Bestellung) mit S8.3, C9 (Allergie) mit S8.4. Z6 (Ruhetag) wartet mit überholtem Grund: Der Gast ruft an, während offen ist, also kommt auch er mit S8.3 frei. W9 (Anruf bei geschlossenem Laden) wartet weiter auf Q15 und Q83.
+- Neu: Wunschzeit bleibt nach der Rückfrage zum Namen erhalten · „heute Abend“ → genaue Uhrzeit · zu knapp, dann „so schnell wie möglich“ · Zeit nach dem Vorlesen geändert · „Samstag in zwei Wochen“ · 31 Artikel für übermorgen → die KI nimmt selbst an · Allergie genannt, Angebot abgelehnt, Bestellung geht weiter und wird erst nach dem Ja zur Zusammenfassung angelegt · Allergie erst nach der Zusammenfassung genannt.
+- C4, C10, C11: weiter wörtlich dieselben Sätze, dazu das Angebot.
+
+**Abnahmekriterien S8**
+
+- [ ] Jeder `quote_order` trägt den Tag, auch nach jeder Rückfrage; fehlt er, bricht die Prüfliste vor dem Abgleich ab
+- [ ] Die Vorbestellung steht mit genau dem Tag und der Uhrzeit in der Annahme, die die KI vorgelesen hat; ohne Wunschzeit sagt sie „so schnell wie möglich“ oder die gepflegte Zeit
+- [ ] Bei Ruhetag, geschlossener, vergangener oder zu knapper Zeit fragt sie nach und legt nichts an; nach dem dritten Mal übergibt sie
+- [ ] Bei großer und zu weit entfernter Bestellung hört der Gast den Grund, der Zettel mit Grund entsteht, dann wird durchgestellt; bei stillem Tablet nennt sie keinen Grund
+- [ ] Bei der ersten Frage nach Allergenen und bei jeder erstmals genannten Allergie bietet sie einen Menschen an, sagt nie „frei von“, und die Allergie steht weder am Zettel noch in einem Argument; die heutigen Allergie-Sätze sind wörtlich gleich
+- [ ] Keine bestehende Prüfregel wird schwächer; kein Personendatum und keine Gesundheitsangabe in Log, Meldung oder Zettel
+- [ ] Prüfstand im Trockenlauf ohne Fehler; volle Kette auf GitHub grün; Vorführung von Sirat bestätigt
+
+**Nur am echten Retell prüfbar (Sirat):** ob das Sprachmodell den Tag wirklich jedes Mal mitschickt (die Doku sichert es nicht zu; Lauf mit `--run`) · „halb acht“, „übermorgen“, „heute Abend“ in echter Sprache · ob beide Grund-Sätze ganz zu hören sind, bevor verbunden wird · ob „Ja, bitte“ auf die Allergie-Frage verbindet und nichts bestellt (Web-Call) · Durchstellen über die echte Leitung · Antwortzeit unter einer Sekunde mit dem längeren Text.
+
+**Live schalten, in dieser Reihenfolge (nur Sirat)**
+
+1. Klären: Q121, Q122, Q125, Testanruf über die echte Leitung, Fragen 10 bis 12 in AP-221. Dazu Q120, falls Sirat E5 mit Ja beantwortet.
+2. KI am Restaurant aus.
+3. Server ausliefern (Programm, Betreiber-Image, Sicherungs-Container), dann die neue App am Tablet laden, sonst gehen alle Anrufe an den Notfall-Agenten.
+4. Erst danach die letzte Vorlage veröffentlichen, direkt von 12. Umgekehrt lehnt der heutige Server jedes Angebot ab: Er kennt das Argument für den Tag nicht.
+5. Prüfstand-Lauf und Testanrufe, dann KI an.
+
+Zurück: KI aus, `pnpm voice:restore-agent`, zehn Minuten warten (laufende Angebote), erst dann den Server zurück.
+
+**Risiken:** Die KI übersetzt eine Zeit falsch (Netz: Die Zusammenfassung liest Wochentag, Datum und Uhrzeit vor, ohne Ja keine Bestellung) · längere Anweisung, langsamere Antwort (vorher und nachher messen) · ein bestätigter Wochentag meint die übernächste Woche (Netz: Das Datum wird vorgelesen) · die Grund-Sätze klingen nach Absage und der Gast legt auf (Testanrufe).
+
+**Befunde aus den Testgesprächen T1 bis T11** (gegen Vorlage 12): noch keine gemeldet. Was die Vorlage betrifft, kommt hier als Zeile dazu und in die nächste noch nicht gebaute Version, alles andere wird ein eigener PR. Der Bau wartet nicht darauf.
+
+| Befund | Betrifft | Kommt in |
+|---|---|---|
+| — | — | — |
+
+**Gegengelesen** von `compliance-guard` (2026-12-30): kein Verstoß; seine Auflagen (Wortlaut-Test, kein „Allergie“ auf dem Weg zum Menschen, Grund-Sätze als feste Texte der Vorlage, Wunschzeit nie als Freitext am Zettel) stehen oben. Vorarbeit von `planner` und `retell-architekt`, am Code nachgeprüft.
+
+**Naht:** S8.1 ändert `requested-time-check.ts`, `check-requested-time.ts`, `speech/requested-time.ts`, `speech/quote-summary.ts`; S8.3 und S8.4 ändern `template/`, `voice-retell-setup.ts` und die Fälle im Prüfstand. Andere Vorlagen-Änderungen warten so lange oder gehen vor.
+
+**Fragen an Sirat zu S8** (noch nicht entschieden)
+
+| Nr. | Frage | Empfehlung |
+|---|---|---|
+| E1 | Soll S8 gebaut werden (S8.1 bis S8.5)? | Ja |
+| E2 | Sagt die KI vor dem Verbinden den Grund, mit den zwei Sätzen aus Ablauf 5? | Ja, ohne Hinweis auf einen späteren Tag: Sonst weiß der Gast nicht, warum er plötzlich verbunden wird |
+| E3 | Passen die neuen Sätze zur Zeit (Ablauf 3, S8.1)? | Ja |
+| E4 | Wie oft bietet die KI bei Allergien an zu verbinden? | Bei der ersten Allergen-Frage und immer, wenn erstmals eine Allergie genannt wird; nach einem Nein bei bloßen Nachfragen nicht noch einmal |
+| E5 | Muss der Anwalt Q120 (Allergie-Sätze, „ohne Nüsse“) beantwortet haben, bevor echte Gäste mit der KI sprechen? | Ja. Gebaut und mit Testanrufen geprüft wird vorher |
+| E6 | Soll am Rückruf-Zettel stehen, für wann der Gast bestellen wollte? Heute fehlt das | Noch nicht: Wer zurückruft, fragt ohnehin nach. Wenn doch, ein eigener kleiner PR ohne Migration (Server, Tablet, Vorlage), nur als Datum mit Uhrzeit, das der Server liest, nie als freier Text (ADR 0074) |
+
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-17 (mit den fünf Empfehlungen unten)
@@ -109,7 +198,7 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 - [x] 1 · Planen — Plan vom 2026-12-17 gilt; Sirat hat S7 vor S5 und S6 gezogen, weil S5 auf zwei fremde Migrationen wartet
 - [x] 2 · Testen zuerst — alle neuen Tests waren rot
 - [x] 3 · Bauen — grün, keine Hook-Blockade
-- [x] 4 · Prüfen — acht Prüfer ohne Vorwissen, Blocker: keine; Befunde behoben oder unter „Für S8“ notiert
+- [x] 4 · Prüfen — acht Prüfer ohne Vorwissen, Blocker: keine; Befunde behoben oder in den „Plan S8“ übernommen
 - [x] 5 · Verifizieren — betroffene Tests grün (18 146 ohne, 864 mit Datenbank); volle Kette auf GitHub vor dem Merge grün auf dem gemergten Kopf: Flovu#451 `35e06edf`
 - [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-29 (`pnpm demo:voice-order:throwaway`, Abschnitt 52, Teil (y5))
 
@@ -131,11 +220,20 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 - [x] 5 · Verifizieren — betroffene Tests grün, Zahlen wie S5; volle Kette auf GitHub vor dem Merge grün auf dem gemergten Kopf: Flovu#455 `5764f381`; Browser-Lauf dort von Hand angestoßen, grün (enthält S4 bis S7)
 - [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-29 (`pnpm demo:voice-order:throwaway`, Abschnitt 52, Teil (y6))
 
+**S8 Vorlage und S9 Doku:**
+
+- [ ] 1 · Planen — Plan liegt seit 2026-12-30 vor; Sirats Freigabe steht aus
+- [ ] 2 · Testen zuerst
+- [ ] 3 · Bauen
+- [ ] 4 · Prüfen
+- [ ] 5 · Verifizieren
+- [ ] 6 · Vorführen und Sichern
+
 ## Braucht von Sirat
 
 - **Offen, noch nicht entschieden:** Ist das Tablet gesperrt oder die App nicht im Vordergrund, gehen nach zwei Minuten alle Anrufe an die zweite Nummer. Braucht es vor dem Start beim Piloten einen Hinweis am Tablet, dass die KI gerade nicht annimmt? Heute gibt es keinen: Der Kopf der Annahme sagt während der Öffnungszeit weiter „KI an“, weil er nur Schalter und Öffnungszeit kennt (`readAiIntakeState`), und im Protokoll des Inhabers fehlt die Pause. Gefragt am 2026-12-29, Antwort steht aus.
 - Die Probe am echten Tablet: Bleibt es einen Abend lang wach und meldet es sich?
-- Die Ansage für S8 (Vorlage) und S9 (Doku).
+- Freigabe und Code-Ansage für S8 samt S9: Fragen E1 bis E6 im „Plan S8“.
 - Die konkrete zweite Nummer des Piloten nur beim Einrichten, nicht im Repo.
 
 ## Ergebnis
@@ -166,14 +264,6 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 - Den Hinweis „große Bestellung“ bei der Annahme von Hand gibt es nicht (spätere Zusatzregel, AP-060 L53).
 
 **S7 Wunschzeit am Telefon (in `main`, vorgeführt 2026-12-29):** `quote_order` nimmt Tag und Uhrzeit an, das Datum rechnet der Server nach der Uhr des Restaurants, höchstens sieben Tage voraus. Fehlt etwas, ist der Tag ein Ruhetag oder die Uhrzeit geschlossen, vorbei oder zu knapp, fragt die KI nach und nennt, was geht. Die Zusammenfassung und der Abschlusssatz nennen Wochentag, Datum und Uhrzeit statt Minuten; es entsteht eine Vorbestellung, die die Annahme quittiert. Keine Migration.
-
-**Für S8 (Vorlage), aus S6:** Übergeben wird bei `large_order` schon mit Vorlage 13, die auch den Grund `large_order` für den Rückruf-Zettel kennt. Fragt der Gast nach einem späteren Tag, geht dieselbe Bestellung mit Wunschzeit noch einmal an `quote_order`.
-
-**Für S8 (Vorlage), aus S7:**
-- Argumente `requested_day` und `requested_time` an `quote_order`; der Satz `RETELL_NO_DESIRED_TIME_TEXT` entfällt.
-- Weg für `ask_time` (Satz des Servers, dann neu fragen) und Übergabe bei `preorder_too_far`.
-- Die KI schickt beide Angaben bei **jedem** `quote_order` mit, auch nach einer Rückfrage zu Name oder Straße; sonst wird daraus „sofort“. Hörbar ist das nur, wenn das Restaurant eine Abhol- oder Lieferzeit gepflegt hat. Die Kennwörter für den Tag schreibt sie klein, sonst sind die Argumente ungültig.
-- Ausnahmen für die Wunschzeit in `retell-template.test.ts`, `retell-template-parts.test.ts` und `retell-template-edges.test.ts` zurücknehmen.
 
 **Offene Reste S7:**
 - Solange geschlossen ist, nimmt die KI keine Vorbestellung an (Q15, Q83 offen). Ein Angebot von kurz vor Ladenschluss gilt nach dem Ja weiter.
