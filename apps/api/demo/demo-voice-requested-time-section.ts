@@ -79,6 +79,17 @@ export async function demoRequestedTimeCall(
     `Angelegt als Vorbestellung für ${tomorrow.date}, ${TIME} Uhr; die Annahme muss sie noch quittieren`,
   );
 
+  const dayAfter = dayAhead(now, 2);
+  const spoken = text(
+    await ask(newCall(), { requested_day: 'day_after_tomorrow', requested_time: TIME }),
+    'summary',
+  );
+  ui.print(`       „Übermorgen um 19 Uhr.“ Satz: „${spoken}“`);
+  ui.check(
+    spoken.includes(`als Vorbestellung zur Abholung am ${dayAfter.weekday}, dem `),
+    `„Übermorgen“ rechnet der Server aus: ${dayAfter.weekday}, ${dayAfter.date}`,
+  );
+
   const holiday = dayAhead(now, HOLIDAY_IN_DAYS);
   await seedClosure(migrator, tenantId, {
     kind: 'urlaub',
@@ -93,7 +104,11 @@ export async function demoRequestedTimeCall(
     requested_time: TIME,
   });
   ui.print(`       Ergebnis: ${outcomeText(closed)}, die KI sagt: „${text(closed, 'say')}“`);
-  ui.check(outcome(closed) === 'rest_day', 'Rückfrage nach einem anderen Tag, kein Angebot');
+  ui.check(
+    outcome(closed) === 'rest_day' &&
+      text(closed, 'say').endsWith('Welcher Tag passt Ihnen stattdessen?'),
+    'Offene Frage nach einem anderen Tag, kein Angebot; ein bloßes „Ja“ führt nicht im Kreis',
+  );
 
   ui.print('       Der nächste fragt: „Und in drei Wochen?“');
   const later = await ask(newCall(), { requested_day: 'later' });

@@ -4,9 +4,9 @@
 - **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Teilscheibe V4.6 aus [AP-210](AP-210-voice-angebot-anlegen.md), eigenes Paket, weil V4.5b dort noch läuft
 - **Roadmap-Schritt:** 2
-- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17
-- **Phase:** Planen
-- **Stand:** S1 bis S7 gemergt und vorgeführt; S8 und S9 geplant (Abschnitt „Plan S8“), nicht gebaut; Freigabe und Code-Ansage von Sirat stehen aus
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17, S8 am 2026-12-30
+- **Phase:** Verifizieren
+- **Stand:** S1 bis S7 gemergt und vorgeführt; S8 samt S9 am 2026-12-30 freigegeben (Abschnitt „Plan S8“), S8.1 im Bau
 - **Rang:** 2.99597 — Risiko: ohne diese Regeln sagt die KI Bestellungen zu, die der Laden nicht schafft oder nicht sieht; Pflicht vor echten Anrufen
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
@@ -86,7 +86,7 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 
 **Naht:** S1 besitzt die zweite Nummer; V3c-a (AP-240) gibt sie je Anruf als `transfer_number` an die KI (feste Nummern in der Vorlage verbietet die Prüfregel `phone_number`) und liest `isIntakeDeviceReachable`; V3c-b (AP-239) schreibt sie in den Notfall-Agenten; V6 (AP-236) liest nichts aus AP-230. Vorlagen-PRs (V5.6, S8, V3c, AP-233) nacheinander, sonst kollidiert `TEMPLATE_VERSION`.
 
-## Plan S8 (vorgelegt 2026-12-30, wartet auf Sirats Freigabe)
+## Plan S8 (freigegeben 2026-12-30)
 
 **Ziel:** Die KI nimmt am Telefon eine Wunschzeit auf, nennt vor dem Verbinden den Grund und bietet bei einer Allergie einen Menschen an.
 
@@ -113,7 +113,7 @@ Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt
 
 | Nr. | Inhalt | Zuerst rot | Prüfer |
 |---|---|---|---|
-| S8.1 | **Server**, ohne Migration: Rückfragen offen statt mit Ja oder Nein (Ruhetag: „Welcher Tag passt Ihnen stattdessen?“; zu knapp: „… so schnell wie möglich, oder zu einer späteren Uhrzeit?“), denn auf ein bloßes „Ja“ käme sonst dieselbe Frage; die Zusammenfassung sagt „so schnell wie möglich“, wenn keine Abhol- oder Lieferzeit gepflegt ist; Kennwort für „übermorgen“ | Ruhetag endet auf eine Ja/Nein-Frage; Sofort-Bestellung ohne gepflegte Zeit nennt keine Zeit; „übermorgen“ wird abgelehnt, auch über Monatsende und Zeitumstellung | `code-reviewer`, `voice-integrator`, `type-design-analyzer` |
+| S8.1 | **Server**, ohne Migration: Rückfragen offen statt mit Ja oder Nein (Ruhetag: „Welcher Tag passt Ihnen stattdessen?“; zu knapp: „… so schnell wie möglich oder zu einer späteren Uhrzeit?“), denn auf ein bloßes „Ja“ käme sonst dieselbe Frage; die Zusammenfassung sagt „so schnell wie möglich“, wenn für die Lieferzone keine Zeit gepflegt ist (eine Abholzeit hat jedes Restaurant); Kennwort für „übermorgen“ | Ruhetag endet auf eine Ja/Nein-Frage; Sofort-Bestellung ohne gepflegte Zeit nennt keine Zeit; „übermorgen“ wird abgelehnt, auch über Monatsende und Zeitumstellung | `code-reviewer`, `voice-integrator`, `type-design-analyzer` |
 | S8.2 | **Prüfstand lernt Zeit und Menge** (`tools/voice-bench`): Uhr, Öffnungszeiten mit Ruhetag, Großbestellungs-Grenze, erwartete Wunschzeit und erwarteter Zettel-Grund im Fall; neue Fälle ruhen, bis die Vorlage `requested_day` anbietet | Eine Bestellung für die falsche Zeit gilt als bestanden; 40 Pizzen ergeben ein Angebot; Fall mit Ruhetag kennt keinen Ruhetag | `code-reviewer`, `voice-integrator` |
 | S8.3 | **Vorlage 14:** Wunschzeit und Gründe (Ablauf 1 bis 5). `RETELL_NO_DESIRED_TIME_TEXT` und die Regel `desired_time_refused` entfallen, die drei Test-Ausnahmen kommen zurück; neue Prüfregeln: Tag ist Pflicht-Argument mit Weg für `ask_time`; Grund-Sätze nur vor dem passenden Ergebnis und immer mit Zettel. Fälle umstellen (unten), ADR 0068, Skill `fluvo-voice` | Test-Ausnahmen gestrichen; `ask_time` endet in der Übergabe; je Prüfregel ein absichtlich falscher Ablauf; Grund-Satz ohne Zettel; Fingerabdruck der Vorlage | `voice-integrator`, `code-reviewer`, `compliance-guard`, `silent-failure-hunter`, `security-reviewer` |
 | S8.4 | **Vorlage 15:** Angebot bei Allergie (Ablauf 6), Fall C9 frei | Angebot fehlt in der Vorlage; ein „Ja“ darauf führt in irgendeinem Knoten zu `create_order`; ein eigener Knoten, Grund oder eine Variable mit „Allergie“ im Namen auf dem Weg zum Menschen; ein geänderter Allergie-Satz (Wortlaut-Test) | `compliance-guard`, `voice-integrator`, `code-reviewer` |
@@ -144,7 +144,7 @@ Zwei Vorlagen-Versionen, weil jede gemergte Änderung eine eigene braucht; verö
 
 **Live schalten, in dieser Reihenfolge (nur Sirat)**
 
-1. Klären: Q121, Q122, Q125, Testanruf über die echte Leitung, Fragen 10 bis 12 in AP-221. Dazu Q120, falls Sirat E5 mit Ja beantwortet.
+1. Klären: Q121, Q122, Q125, Testanruf über die echte Leitung, Fragen 10 bis 12 in AP-221. Dazu Q120 (E5).
 2. KI am Restaurant aus.
 3. Server ausliefern (Programm, Betreiber-Image, Sicherungs-Container), dann die neue App am Tablet laden, sonst gehen alle Anrufe an den Notfall-Agenten.
 4. Erst danach die letzte Vorlage veröffentlichen, direkt von 12. Umgekehrt lehnt der heutige Server jedes Angebot ab: Er kennt das Argument für den Tag nicht.
@@ -154,19 +154,22 @@ Zurück: KI aus, `pnpm voice:restore-agent`, zehn Minuten warten (laufende Angeb
 
 **Risiken:** Die KI übersetzt eine Zeit falsch (Netz: Die Zusammenfassung liest Wochentag, Datum und Uhrzeit vor, ohne Ja keine Bestellung) · längere Anweisung, langsamere Antwort (vorher und nachher messen) · ein bestätigter Wochentag meint die übernächste Woche (Netz: Das Datum wird vorgelesen) · die Grund-Sätze klingen nach Absage und der Gast legt auf (Testanrufe).
 
-**Befunde aus den Testgesprächen T1 bis T11** (gegen Vorlage 12): noch keine gemeldet. Was die Vorlage betrifft, kommt hier als Zeile dazu und in die nächste noch nicht gebaute Version, alles andere wird ein eigener PR. Der Bau wartet nicht darauf.
+**Befunde aus den Testgesprächen T1 bis T11** (2026-12-30, gegen Vorlage 12; Runde beendet, alle Fehler in AP-309). Hier nur, was S8 betrifft; Umfang und Schritte bleiben gleich.
 
 | Befund | Betrifft | Kommt in |
 |---|---|---|
-| — | — | — |
+| „Abholen. In dreißig Minuten.“ lehnt die KI als Wunschzeit ab, obwohl die Abholung ohnehin rund 20 Minuten dauert | Wunschzeit | S8.3; Fall im Prüfstand mit S8.2 |
+| Der Ablehnungssatz kam zweimal, weil die Antwort dazwischen unverständlich war | Wunschzeit | S8.3: Der Satz entfällt; Fall „unverständliche Antwort auf die Frage nach der Zeit“ |
+| Bei einer Lieferung kam das Angebot vor der geprüften Adresse (`address_missing`); Ursache nicht belegt | Ablauf der Adresse | AP-309 |
+| Allergie (T7, T8) und geschlossener Laden (T11) wurden nicht geführt | Allergie | bleibt offen: Web-Call nach S8.4 |
 
 **Gegengelesen** von `compliance-guard` (2026-12-30): kein Verstoß; seine Auflagen (Wortlaut-Test, kein „Allergie“ auf dem Weg zum Menschen, Grund-Sätze als feste Texte der Vorlage, Wunschzeit nie als Freitext am Zettel) stehen oben. Vorarbeit von `planner` und `retell-architekt`, am Code nachgeprüft.
 
-**Naht:** S8.1 ändert `requested-time-check.ts`, `check-requested-time.ts`, `speech/requested-time.ts`, `speech/quote-summary.ts`; S8.3 und S8.4 ändern `template/`, `voice-retell-setup.ts` und die Fälle im Prüfstand. Andere Vorlagen-Änderungen warten so lange oder gehen vor.
+**Naht:** S8.1 ändert `requested-time-check.ts`, `check-requested-time.ts`, `speech/requested-time.ts`, `speech/quote-summary.ts`; S8.3 und S8.4 ändern `template/`, `voice-retell-setup.ts` und die Fälle im Prüfstand. AP-309 ändert die Vorlage erst nach Version 15 und lässt die Dateien aus S8.1 liegen; `tools/voice-bench` ändern beide, S8.2 vorher absprechen.
 
-**Fragen an Sirat zu S8** (noch nicht entschieden)
+**Entscheidungen von Sirat zu S8** (2026-12-30, alle wie empfohlen)
 
-| Nr. | Frage | Empfehlung |
+| Nr. | Frage | Entschieden |
 |---|---|---|
 | E1 | Soll S8 gebaut werden (S8.1 bis S8.5)? | Ja |
 | E2 | Sagt die KI vor dem Verbinden den Grund, mit den zwei Sätzen aus Ablauf 5? | Ja, ohne Hinweis auf einen späteren Tag: Sonst weiß der Gast nicht, warum er plötzlich verbunden wird |
@@ -222,18 +225,20 @@ Zurück: KI aus, `pnpm voice:restore-agent`, zehn Minuten warten (laufende Angeb
 
 **S8 Vorlage und S9 Doku:**
 
-- [ ] 1 · Planen — Plan liegt seit 2026-12-30 vor; Sirats Freigabe steht aus
-- [ ] 2 · Testen zuerst
-- [ ] 3 · Bauen
-- [ ] 4 · Prüfen
-- [ ] 5 · Verifizieren
-- [ ] 6 · Vorführen und Sichern
+- [x] 1 · Planen — Plan und Code von Sirat freigegeben am 2026-12-30, alle sechs Empfehlungen übernommen; gilt für S8.1 bis S8.5; S8.2 bis S8.5 noch nicht begonnen
+
+**S8.1 Rückfragen des Servers (2026-12-30):**
+
+- [x] 2 · Testen zuerst — 13 neue oder geänderte Tests waren rot
+- [x] 3 · Bauen — grün, keine Hook-Blockade
+- [x] 4 · Prüfen — sechs Prüfer ohne Vorwissen, Blocker: keine
+- [ ] 5 · Verifizieren — betroffene Tests grün (10 266 ohne, 107 mit Datenbank); `pnpm audit --prod`: eine mittlere Meldung in `minimatch` über `@fastify/static`, nicht aus diesem Schritt; volle Kette auf GitHub steht aus
+- [ ] 6 · Vorführen und Sichern — Vorführung läuft durch (`pnpm demo:voice-order:throwaway`, Abschnitt 52, Teil (y5)); Sirats Bestätigung steht aus
 
 ## Braucht von Sirat
 
 - **Offen, noch nicht entschieden:** Ist das Tablet gesperrt oder die App nicht im Vordergrund, gehen nach zwei Minuten alle Anrufe an die zweite Nummer. Braucht es vor dem Start beim Piloten einen Hinweis am Tablet, dass die KI gerade nicht annimmt? Heute gibt es keinen: Der Kopf der Annahme sagt während der Öffnungszeit weiter „KI an“, weil er nur Schalter und Öffnungszeit kennt (`readAiIntakeState`), und im Protokoll des Inhabers fehlt die Pause. Gefragt am 2026-12-29, Antwort steht aus.
 - Die Probe am echten Tablet: Bleibt es einen Abend lang wach und meldet es sich?
-- Freigabe und Code-Ansage für S8 samt S9: Fragen E1 bis E6 im „Plan S8“.
 - Die konkrete zweite Nummer des Piloten nur beim Einrichten, nicht im Repo.
 
 ## Ergebnis

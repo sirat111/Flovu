@@ -13,8 +13,8 @@ import { describe, expect, it } from 'vitest';
 
 // Die Zusammenfassung eines abgelegten Angebots, die die KI vor dem Ja vorliest: erst die Posten mit Groesse und Wahl,
 // dann „auf den Namen …“ und bei Lieferung „Lieferadresse <Strasse> <Nr.>“, dann die Summe, zuletzt „in etwa N
-// Minuten“. Ohne zugesagte Zeit faellt der Zeitsatz weg. Die Summe ist genau `total_cents` des Servers; der Satz
-// rechnet nichts nach. Erfundene Werte.
+// Minuten“. Ohne gepflegte Zeit und ohne Wunschzeit „so schnell wie moeglich“. Die Summe ist genau `total_cents` des
+// Servers; der Satz rechnet nichts nach. Erfundene Werte.
 
 const ITEM = '11111111-1111-4111-8111-111111111111';
 const VARIANT = '22222222-2222-4222-8222-222222222222';
@@ -296,7 +296,7 @@ describe('the read-back', () => {
     expect(summary).not.toContain('9 9 9 0 1');
   });
 
-  it('leaves out the time when none is promised', () => {
+  it('promises no minutes when none are kept', () => {
     for (const [quote, args] of [
       [{ ...PICKUP_QUOTE, promised_minutes: null }, pickupArgs()],
       [{ ...DELIVERY_QUOTE, promised_minutes: null }, deliveryArgs()],
@@ -305,6 +305,44 @@ describe('the read-back', () => {
       expect(summary).not.toContain('Minuten');
       expect(summary).not.toContain('in etwa');
       expect(summary).toContain(euro(quote.total_cents));
+    }
+  });
+
+  // Ohne gepflegte Abhol- oder Lieferzeit hoert der Gast trotzdem, wann es kommt: sofort, nicht zu einer Zeit, die
+  // niemand zugesagt hat. Minuten und Wunschzeit klingen wie bisher.
+  it('says as soon as possible only when neither minutes nor a requested time are kept', () => {
+    const friday = { requested_time: { date: '2026-10-09', time: '19:00' } };
+    const pickupAt = SavedQuoteDraftSchema.parse({ ...pickupArgs(), ...friday });
+    const cases = [
+      [
+        { ...PICKUP_QUOTE, promised_minutes: null },
+        pickupArgs(),
+        /, Abholung so schnell wie möglich\.$/,
+      ],
+      [
+        { ...DELIVERY_QUOTE, promised_minutes: null },
+        deliveryArgs(),
+        /, Lieferung so schnell wie möglich\.$/,
+      ],
+      [PICKUP_QUOTE, pickupArgs(), /, abholbereit in etwa 20 Minuten\.$/],
+      [DELIVERY_QUOTE, deliveryArgs(), /, Lieferung in etwa 35 Minuten\.$/],
+      [
+        { ...PICKUP_QUOTE, promised_minutes: null },
+        pickupAt,
+        /, als Vorbestellung zur Abholung am Freitag, dem neunten Oktober, um 19:00 Uhr\.$/,
+      ],
+      [
+        { ...DELIVERY_QUOTE, promised_minutes: null },
+        deliveryArgs(friday),
+        /, als Vorbestellung zur Lieferung am Freitag, dem neunten Oktober, um 19:00 Uhr\.$/,
+      ],
+    ] as const;
+    for (const [quote, args, ending] of cases) {
+      const summary = summaryOf(quote, args);
+      expect(summary).toMatch(ending);
+      expect(summary.match(/so schnell wie möglich/gu) ?? []).toHaveLength(
+        quote.promised_minutes === null && args.requested_time === undefined ? 1 : 0,
+      );
     }
   });
 
@@ -405,6 +443,26 @@ describe('the read-back with a note', () => {
     expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
     expect([...parts, summary].join(' ')).toContain('Pizza Testfall (erfunden)');
     expect(summary).toContain('H'.repeat(MAX_SPOKEN_NOTE_LENGTH));
+  });
+
+  it('fits with the longest name, number, address and note at once, as soon as possible', () => {
+    const { summary } = speakReadBack(
+      { ...DELIVERY_QUOTE, promised_minutes: null },
+      deliveryArgs({
+        contact_name: 'N'.repeat(100),
+        contact_phone: `+${'1'.repeat(17)}`,
+        note: 'H'.repeat(MAX_SPOKEN_NOTE_LENGTH),
+        delivery_address: {
+          street: 'S'.repeat(200),
+          house_number: '1'.repeat(20),
+          postal_code: '9'.repeat(20),
+          floor: 'E'.repeat(50),
+        },
+      }),
+      'named',
+    );
+    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
+    expect(summary).toMatch(/, Lieferung so schnell wie möglich\.$/);
   });
 
   it('says a plus as a word and leaves out what only separates the digits', () => {
