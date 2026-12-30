@@ -177,7 +177,7 @@ Keine Migration, keine neue Abhängigkeit, keine Vorlage. Regel: Es wird nie ger
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Satz mit Ort, längste Angaben, Angebot mit bestätigtem Ort gegen die Datenbank
 - [x] 3 · Bauen — Tests grün; ein bestehender Test angepasst (Obergrenze 900 → 1150, geänderte Anforderung: Der Ort kommt dazu)
 - [x] 4 · Prüfen — sechs Prüfer ohne Vorwissen (Code, Datenschutz, Sicherheit, Telefon-KI, verschluckte Fehler, Schemas); ein Blocker behoben: Die Obergrenze war zu knapp bemessen, der Längentest rechnet jetzt mit allen Grenzen des Schemas
-- [ ] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, 80 Datenbank-Testdateien der Telefon-KI, Vorführung; die volle Kette läuft am Pull Request [Flovu#481](https://github.com/sirat111/Flovu/pull/481) über S1, S2 und S2b zusammen mit dem neuen `main`, Ergebnis dort
+- [x] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, 80 Datenbank-Testdateien der Telefon-KI, Vorführung; volle Kette und Browser-Lauf grün am Pull Request [Flovu#481](https://github.com/sirat111/Flovu/pull/481), Stand `f2feff40`. Danach kam der neue Stand von `main` dazu; dafür zählt der letzte Lauf dort
 - [ ] 6 · Vorführen und Sichern — mit S1 zusammen, noch nicht bestätigt
 
 ## Plan S2b · Der Gast hört den Ort vor dem Ja
