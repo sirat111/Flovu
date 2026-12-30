@@ -1,7 +1,7 @@
 # AP-070 · Bestellung von Hand (Oberfläche) gegen createOrder
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-10-27 · **Zuletzt geändert:** 2026-11-05
+- **Angelegt:** 2026-10-27 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (Epic AP-060, je Scheibe nach Planfreigabe); Bau erst nach Freigabe des Plans
@@ -32,7 +32,7 @@ Die Seite „Neue Bestellung“ nutzt die Lesewege aus AP-069 (Karte, Suche, Ort
 - [x] Jede Ablehnung beim Anlegen ist sichtbar und führt zum betroffenen Feld oder zur betroffenen Position.
 - [x] Ohne Netz: Hinweis „auf Papier aufnehmen“, keine Summe, keine Anlage-Anfrage.
 - [x] OpenStreetMap-Quellenhinweis sichtbar unter dem Adressfeld, sobald Straßenvorschläge angezeigt werden.
-- [ ] WCAG 2.2 AA: axe hell/dunkel je Zustand, Tastatur-Durchgang, 320/360/800 px — geprüft; **Vorleser-Durchgang von Hand nicht gemacht** (E-e, siehe Ergebnis).
+- [ ] WCAG 2.2 AA: axe hell/dunkel je Zustand, Tastatur-Durchgang, 320/360/800 px — geprüft; **Vorleser-Durchgang von Hand nicht gemacht** (E-e, siehe Ergebnis); braucht Sirat am Tablet.
 - [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung je Teil bestätigt.
 
 ## Team

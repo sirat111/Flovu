@@ -1,12 +1,12 @@
 # AP-087 · Druck-Modul: Bon über Star CloudPRNT (packages/modules/printing)
 
 - **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-12-16
+- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Vorschlag Jarvis, Plan `planner` (Anlass: Auftrag Sirat zu [AP-086](AP-086-nachdruck-heute.md))
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — Sirat 2026-11-11 (S1, AP-116), 2026-11-12 (Kette S2–S6) und 2026-12-02 (Scheiben A und B); für die nächste Scheibe steht die Ansage aus
-- **Phase:** Planen
-- **Rang:** 2.94 — Notwendigkeit: ohne Modul kein Durchstich bis zum Bon, und AP-086 (2.95) hängt daran
+- **Entsteht Code?** ja — Sirat 2026-11-11 (S1, AP-116), 2026-11-12 (Kette S2–S6) und 2026-12-02 (Scheiben A und B)
+- **Phase:** —
+- **Rang:** 2.94 — Notwendigkeit: ohne Bon am echten Drucker kein Durchstich beim Piloten
 - **Epic:** eigenes Epic, belegt keinen WIP-Platz; die Scheiben werden bei Freigabe eigene APs. Nicht Teil von AP-060, das den Druck ausschließt.
 - **In Arbeit seit:** 2026-11-11 · **Fertig am:** —
 
@@ -18,7 +18,7 @@ Danach druckt fluvo: Bestellungen werden zu Druckaufträgen in einer Warteschlan
 
 **Vorführung:** Eine Lieferung von Hand anlegen, zwei Bons „Station“ und „Fahrer/Kunde“ kommen aus dem echten Drucker. Papier herausnehmen, die Annahme sieht „Bon nicht gedruckt: Papier leer“.
 
-**Stand 2026-12-08 (GitHub-main `f7dd3959`):** Für Bestellungen, die von Hand am Tablet angelegt werden, ist der Druck fertig gebaut: Bon, Abholen, Nachdruck, Störungsanzeige, geänderter Bon und Pflicht-Hinweis. Offen sind der Druck einer KI-Bestellung nach dem Quittieren, der Notdruck und alles am echten Drucker mit dem heutigen Code. Keine offenen Pull Requests zum Druck.
+**Stand 2026-12-30:** Der Druck ist fertig gebaut, für Bestellungen von Hand und für quittierte KI-Bestellungen: Bon, Abholen, Nachdruck, Notdruck, Störungsanzeige, geänderter Bon und Pflicht-Hinweis. Offen ist S9: die Probe am echten Drucker mit dem heutigen Code.
 
 ## Einordnung
 
@@ -30,14 +30,14 @@ Danach druckt fluvo: Bestellungen werden zu Druckaufträgen in einer Warteschlan
   - **[AP-086](AP-086-nachdruck-heute.md):** Knopf, Route, Ereignis, Verlauf und Exemplar-Wahl beim Nachdruck.
   - **[AP-159](AP-159-produktions-start.md):** Drucker im Restaurant einrichten, Probebestellung bis zum Bon an der Produktion.
   - **[AP-171](AP-171-bon-logo-flovu.md):** Bon-Logo „flovu“.
-  - **[AP-073](AP-073-zeitwahl-quittieren.md):** Zeitwahl. Der Bon druckt die Zeit, wenn sie vorhanden ist; FA-06-T16 bis T18 ruhen bis dahin.
+  - **[AP-073](AP-073-zeitwahl-handbestellung.md):** Zeitwahl. Der Bon druckt die Zeit, wenn sie vorhanden ist; FA-06-T16 bis T18 ruhen bis dahin.
   - **Q8:** lokaler Druck ohne Internet. AP-087 baut Ende B (ADR 0013), kein WebPRNT.
   - TSE-Block (Andockstelle ja, Inhalt nein), Fahrer-QR, Küchen-Bons je Station.
 
 ## Abnahmekriterien
 
 - [x] Lieferung von Hand ergibt je einen Auftrag `station` und `fahrer_kunde`; Abholung und Mitnehmen je einen `single` — AP-128, am Drucker vorgeführt
-- [ ] KI-Bestellung: vor der Quittierung kein Auftrag, danach genau die vorgesehenen; doppelte Quittierung und erneute Ereigniszustellung erzeugen keinen weiteren — **nur die erste Hälfte gilt:** das Modul hört nur auf `order.created`, nicht auf `order.acknowledged`; eine später quittierte KI-Bestellung bekommt heute nie einen Bon
+- [x] KI-Bestellung: vor der Quittierung kein Auftrag, danach genau die vorgesehenen; doppelte Quittierung und erneute Ereigniszustellung erzeugen keinen weiteren — AP-210 (V4.4), `printing-order-acknowledged.db.test.ts`
 - [x] Nach 2 Minuten (Uhr hereingereicht) Notdruck mit Hinweis und eigenem Ereignis; spätes Quittieren erzeugt keinen zweiten Bon — AP-229
 - [x] Storno erzeugt keinen Auftrag und zieht wartende zurück; Bon ohne QR und ohne Zahlart, mit Rufnummer, Notiz und Fahrer-Hinweis; eine Lieferung ohne Straße trägt „ADRESSE NACHTRAGEN“ (ADR 0022) — AP-126, Scheibe B
 - [x] Ein Nachdruck-Bon trägt „NACHDRUCK“ (Sirat 2026-11-04) — AP-086 S1
@@ -69,14 +69,12 @@ Danach druckt fluvo: Bestellungen werden zu Druckaufträgen in einer Warteschlan
 | S1 | Ereignis-Verteiler | fertig — [AP-116](AP-116-ereignis-weg-module.md), dazu [AP-150](AP-150-ereignis-weg-fehler-auffindbar.md) |
 | S2 | Warteschlange und Drucker als Gerät | fertig — [AP-125](AP-125-druckauftraege-drucker.md) |
 | S3 | Bon-Layout und StarPRNT-Befehle | fertig — [AP-124](AP-124-restaurant-stammdaten.md), [AP-126](AP-126-bon-layout.md), [AP-127](AP-127-bon-druckbefehle.md) |
-| S4 | Auslöser nach Quittierung oder Handanlage | gebaut — Handanlage [AP-128](AP-128-druck-ausloeser.md), nach Quittierung einer KI-Bestellung [AP-210](AP-210-voice-angebot-anlegen.md) |
+| S4 | Auslöser nach Quittierung oder Handanlage | fertig — Handanlage [AP-128](AP-128-druck-ausloeser.md), nach Quittierung einer KI-Bestellung [AP-210](AP-210-voice-angebot-anlegen.md) |
 | S5 | Notdruck nach 2 Minuten | fertig — [AP-229](AP-229-notdruck.md), vorgeführt 2026-12-16 |
 | S6 | Abfrage-Route, `PrintProvider`, Test-Drucker | fertig — [AP-129](AP-129-cloudprnt-route.md) |
 | S7 | Warnung „Bon nicht gedruckt“, Druckzustand in den Lese-Schemas | fertig — Scheibe A (#279), vorgeführt 2026-12-02 |
 | S8 | Pflicht-Hinweis beim Adress-Nachtrag, Sperre in `recordReprintDecision` | fertig — Scheibe B (#283, #286, #288), vorgeführt 2026-12-05 |
 | S9 | Am echten Star TSP143IV | offen — Lieferung zwei Bons, Abholung einen, Papier leer, Nachdruck, „GEÄNDERT“-Bon, offline; am besten zusammen mit AP-159 im Restaurant |
-
-**Vorschlag nächste Scheibe:** „KI-Bestellung druckt“ = S4-Rest und S5 zusammen. Pflicht, bevor das KI-Telefon ([AP-192](AP-192-anrufmanager-ki.md)) live geht, nicht vor dem ersten Bon am Tablet.
 
 **Weitere Reste (je eigenes kleines Stück, keine Eile):**
 - F5: Nach der Warnung druckt ein wartender Bon heute weiter von selbst (bewusste Abweichung, Sirat 2026-12-02); „nur per Tipp“ ist nicht gebaut.
@@ -90,22 +88,13 @@ Die Widersprüche aus der Planung vom 2026-11-04 sind bis auf den Verlauf mit Na
 
 ## Arbeitszyklus
 
-Scheiben A und B haben alle sechs Phasen durchlaufen (vorgeführt 2026-12-02 bzw. 2026-12-05, am echten Drucker und Pilot-Tablet ungeprüft). Der Nachzug zu den Fragen 13–20 (#288) ist geprüft und gemergt, eine Vorführung ist nicht vermerkt. Die Zeilen unten gelten für die nächste Scheibe.
-
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+Läuft je Scheibe im Scheiben-Paket. Scheiben A und B haben alle sechs Phasen durchlaufen (vorgeführt 2026-12-02 bzw. 2026-12-05, am echten Drucker und Pilot-Tablet ungeprüft). Der Nachzug zu den Fragen 13–20 (#288) ist geprüft und gemergt, eine Vorführung ist nicht vermerkt.
 
 ## Braucht von Sirat
 
 **Offen:**
-- Code-Ansage und Planfreigabe für die nächste Scheibe („KI-Bestellung druckt“).
-- Zeit am echten Drucker für S9, am besten mit AP-159 im Restaurant. Vorher den heutigen Stand auf app.flovu.de ausliefern: laut AP-159 lief die Produktion zuletzt auf dem Stand vom 2026-11-21, Scheiben A und B kamen danach (Auslieferung seither ungeprüft).
+- Zeit am echten Drucker für S9, am besten mit AP-159 im Restaurant.
 - „Fahrer unterwegs: nur ‚anders informiert‘“ als Folgepaket? Braucht einen neuen Zustand oder ein neues Ereignis (`architect`, ADR); unbeantwortet.
-- F6: Reicht die Anzeige beim nächsten Abruf der App (alle 30 s), solange es die Live-Meldung (AP-067) nicht gibt?
 - Aus Scheibe A: Bündelung der Meldungen über mehrere Restaurants (ADR 0060), Entwarnung „Drucker läuft wieder“, „unbekannt“ auch ohne Netz.
 
 **Entschieden (gebaut, Wortlaut in Git):**
@@ -116,4 +105,4 @@ Scheiben A und B haben alle sechs Phasen durchlaufen (vorgeführt 2026-12-02 bzw
 
 ## Ergebnis
 
-Gebaut und gemergt: S1–S3, S4 für die Handanlage, S6, S7 (Scheibe A, #279) und S8 (Scheibe B, #283, #286, #288). Bei Scheibe A wurden Bestandstests an geänderte Anforderungen angepasst; Liste und Gründe in der Fassung dieses AP vom 2026-12-05 in Git. Offen: S4 für KI-Bestellungen, S5, S9 und die Reste oben.
+Gebaut und gemergt: S1–S3, S4 für die Handanlage, S6, S7 (Scheibe A, #279) und S8 (Scheibe B, #283, #286, #288). Bei Scheibe A wurden Bestandstests an geänderte Anforderungen angepasst; Liste und Gründe in der Fassung dieses AP vom 2026-12-05 in Git. S4 für KI-Bestellungen kam mit AP-210 (V4.4), S5 mit AP-229 (vorgeführt 2026-12-16). Offen: S9 und die Reste oben.

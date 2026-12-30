@@ -1,7 +1,7 @@
 # AP-206 · Betreiber-Bereich S1: eigener Datenbank-Zugang
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-12-08 · **Zuletzt geändert:** 2026-12-08
+- **Angelegt:** 2026-12-08 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-08
@@ -26,7 +26,7 @@ Danach gibt es den Zugang `fluvo_operator`, die ersten zwei Betreiber-Tabellen (
 
 ## Abnahmekriterien
 
-- [ ] Die Rolle `fluvo_operator` existiert in jeder Umgebung (lokal, Wegwerf-Datenbank, CI, Server) ohne Sonderrechte und ohne Mitgliedschaften — geprüft: Wegwerf-Datenbank; verdrahtet, aber nicht gelaufen: CI, Server; lokal und Server brauchen Sirats Handschritte
+- [ ] Die Rolle `fluvo_operator` existiert in jeder Umgebung (lokal, Wegwerf-Datenbank, CI, Server) ohne Sonderrechte und ohne Mitgliedschaften — geprüft: Wegwerf-Datenbank und CI (`operator-access.db.test.ts`), Server am 2026-12-15 (AP-210); nicht belegt: Sirats lokale Datenbank (`pnpm db:operator-role`)
 - [x] Test aus dem Datenbank-Katalog: `fluvo_operator` hat auf keine Restaurant-Tabelle irgendein Recht; neue Restaurant-Tabellen fallen automatisch unter den Test
 - [x] Test: `fluvo_app` hat kein Recht auf Betreiber-Tabellen
 - [x] Test: Das Betreiber-Protokoll lässt sich nicht ändern oder löschen

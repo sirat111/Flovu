@@ -1,7 +1,7 @@
 # AP-268 · Website: Bestell-Website je Restaurant (Epic)
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-29
+- **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 6
 - **Entsteht Code?** ja — je Scheibe; S1 von Sirat angesagt am 2026-12-24
@@ -52,7 +52,7 @@ Abweichend von der Empfehlung: E8 (Empfehlung: zuerst nur Zahlung bei Übergabe)
 | # | Paket | Inhalt | Vorführung |
 |---|---|---|---|
 | S1 | [AP-269](AP-269-website-schaufenster.md) | Schaufenster: `apps/site`, erfundene Beispiel-Auftritte, Karte live aus flovu, Plätze für Rechtstexte, Vertrags-Test. Kein Bestellen. Fertig (geprüft) am 2026-12-28 | Zwei Beispiel-Websites im Browser; Preisänderung im Inhaber-Bereich erscheint nach dem Neuladen |
-| S2a | [AP-306](AP-306-website-bestell-eingang.md) | Bestell-Eingang: Kanal `website`, öffentliche Wege für Vorschau und Bestellung, Grenzen gegen Missbrauch als Einstellung je Restaurant. In Arbeit seit 2026-12-29 | Website-Bestellung per Befehl, am Tablet quittiert, Bon am Drucker |
+| S2a | [AP-306](AP-306-website-bestell-eingang.md) | Bestell-Eingang: Kanal `website`, öffentliche Wege für Vorschau und Bestellung, Grenzen gegen Missbrauch als Einstellung je Restaurant. In Arbeit seit 2026-12-29; die Schritte 1, 3, 4 und 6 sind in `main` | Website-Bestellung per Befehl, am Tablet quittiert, Bon am Drucker |
 | S2b | folgt | Bestellen für den Gast: Warenkorb, Checkout mit „Zahlen bei Übergabe“, Bestätigungsseite | Bestellung auf der Website, Bon am Drucker |
 | S3 | folgt | Betrieb ohne Tablet: Einstellung „ohne Bestätigen drucken“, Website schließt bei nicht bereitem Drucker | Bon ohne Tablet; Drucker aus, Website zeigt den Hinweis |
 | S4 | folgt | Online-Zahlung mit Mollie: Konto verbinden, Zahlschritt, Meldung „bezahlt“, Bon-Angabe, Zahlarten je Restaurant | Testzahlung, Bon mit „bezahlt“ |

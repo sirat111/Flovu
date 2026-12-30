@@ -1,7 +1,7 @@
 # AP-170 · Umgebungsvariablen `FLUVO_*` → `FLOVU_*` mit Startsperre; Gespeichertes bleibt
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-11-17
+- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** Stufe 3 (vor dem Pilot-Start)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-16
@@ -62,8 +62,8 @@ Teil D, erste Scheibe. Grundsatz nach ADR 0063 (Empfehlung): **Was nur Konfigura
 - [x] Die Fassung im gebauten Image ist die echte, nicht „dev“ (Build-Argument). — geprüft in Phase 2–5
 - [x] `pnpm env:rename` gibt nie Werte aus und bricht ab, wenn alter und neuer Name zugleich stehen. — geprüft in Phase 2–5
 - [x] Hook-Sperre und Wegwerf-Filter erkennen beide Präfixe; `.claude/hooks/test/pilot-guards.test.mjs` unverändert grün. — geprüft in Phase 2–5
-- [ ] Jeder Name aus „Bleibt `fluvo`“ kommt genauso oft vor wie vorher (Zählskript). — nicht eigens belegt (kein Zählskript im PR); die Liste „Bleibt `fluvo`“ hält #191 im Text fest
-- [ ] Umstell-Liste je Umgebung liegt im AP; Sirat hat umgestellt; die Pilot-Kopie zeigt dieselben Daten. — teilweise: Sirats `.env` umgestellt und der Testserver mit `FLOVU_*` eingerichtet (2026-11-17); Pilot-Kopie nicht eigens geprüft
+- [ ] Jeder Name aus „Bleibt `fluvo`“ kommt genauso oft vor wie vorher (Zählskript). — nicht belegt: Es gab kein Zählskript; Stichprobe über Git vor und nach #191 am 2026-12-30: `fluvo_migrator`, `fluvo_session` und `fluvoSheet` gleich oft, `fluvo_app` viermal mehr (nur in Tests); den Rest kann ein Agent zählen
+- [ ] Umstell-Liste je Umgebung liegt im AP; Sirat hat umgestellt; die Pilot-Kopie zeigt dieselben Daten. — teilweise: Sirats `.env` umgestellt und der Testserver mit `FLOVU_*` eingerichtet (2026-11-17); nicht geprüft: die Pilot-Kopie, das kann nur Sirat
 - [x] `pnpm check` grün, Images bauen und bestehen `check:image`. — geprüft in Phase 2–5
 
 ## Team

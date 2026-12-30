@@ -1,7 +1,7 @@
 # AP-157 · Sicherung automatisch, verschlüsselt, zweiter Ort, Alarm
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-19
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
@@ -31,10 +31,10 @@ Baut auf `pnpm db:backup` und `pnpm db:restore-check` (AP-117) auf: Zeitplan, Ve
 - [x] Die nächtliche Rückspiel-Probe läuft gegen eine leere Datenbank und prüft den Inhalt, nicht nur die Datei — geprüft lokal: Wegwerf-Instanz, 35 Tabellen, Rechte, Restaurant-Kontext, Vergleich mit der Quelle
 - [x] Fehlschlag von Sicherung oder Probe erzeugt eine Nachricht an Sirat; ausbleibende Läufe fallen ebenfalls auf — Testserver 2026-11-18: absichtlicher Fehlschlag → Nachricht nach wenigen Sekunden (laut Sirat); ausbleibende Läufe über Zeitraum 1 Tag + 2 Stunden Nachfrist bei Healthchecks.io
 - [x] Alte Stände werden nach einer einstellbaren Frist entfernt — geprüft: lokal nach Aufbewahrung, jüngste nur bis zur Höchstdauer; am zweiten Ort per Ablaufregel des Anbieters (Sirat)
-- [ ] Ernstfall geübt: neuer Server, letzte Sicherung, App läuft; Dauer und möglicher Datenverlust stehen im Ergebnis — **zurückgestellt (Sirat 2026-11-19), keine Voraussetzung für den Pilot (ADR 0059, Nachtrag 2026-11-19).** Belegt: Zurückspielen in eine leere Datenbank (`pnpm check:restore`, #221), Holen von OVH und Öffnen mit dem echten Schlüssel auf dem Testserver (2026-11-19). Offen: frischer Server, Dauer mit Stoppuhr — Anleitung [betrieb-ernstfall.md](../betrieb-ernstfall.md)
+- [ ] Ernstfall geübt: neuer Server, letzte Sicherung, App läuft; Dauer und möglicher Datenverlust stehen im Ergebnis — **zurückgestellt (Sirat 2026-11-19), keine Voraussetzung für den Pilot (ADR 0059, Nachtrag 2026-11-19).** Belegt: Zurückspielen in eine leere Datenbank (`pnpm check:restore`, #221), Holen von OVH und Öffnen mit dem echten Schlüssel auf dem Testserver (2026-11-19). Offen: frischer Server, Dauer mit Stoppuhr; braucht Sirat — Anleitung [betrieb-ernstfall.md](../betrieb-ernstfall.md)
 - [x] Speicher mit Versionen und Sperre gegen Überschreiben; der Server darf nur neu anlegen; Sperrdauer unter der Frist aus Q10 (ADR 0059) — Adapter geprüft am Ersatz; Speicher bei OVHcloud eingerichtet und im Probelauf geprüft (2026-11-17: Versionen, Sperre COMPLIANCE 14 Tage, `IfNoneMatch` → 412 beim zweiten Anlegen, Löschen/Lesen/Auflisten → 403); Lauf aus dem Container auf dem Server 2026-11-18 grün (`run_succeeded`, 35 Tabellen, Datei im Speicher von Sirat gesehen)
-- [ ] Abzug aus eigenem Container ohne Zugriff auf Docker; Klartext nur flüchtig; Rückspiel-Probe nie auf dem Testserver; Öffnungsschlüssel an zwei Orten, geöffnet wird nur auf dem Ziel-Server — Container und „Klartext nur flüchtig“ geprüft; Netze, `pg_hba` und Probe-Container gebaut und lokal geprüft mit AP-155 (#183, `check:server-stack`); Öffnungsschlüssel an zwei Orten laut Sirat 2026-11-18; Rückspiel-Probe läuft im eigenen Probe-Container, nicht in der Datenbank des Testservers
-- [ ] Löschregister am zweiten Ort; nach einem Rückspielen: System-Ereignis mit der Lücke, Nummernsprung, Vorfall-Protokoll (Q87) — nicht hier: Register AP-088, Schritte nach Rückspielen AP-165
+- [x] Abzug aus eigenem Container ohne Zugriff auf Docker; Klartext nur flüchtig; Rückspiel-Probe nie auf dem Testserver; Öffnungsschlüssel an zwei Orten, geöffnet wird nur auf dem Ziel-Server — `check:server` (kein Docker-Zugriff, Probe nur im Arbeitsspeicher), `check:restore` (Öffnen); Schlüssel an zwei Orten laut Sirat 2026-11-18; „nie auf dem Testserver“ heißt nie eine Produktions-Sicherung (ADR 0062)
+- [ ] Löschregister am zweiten Ort; nach einem Rückspielen: System-Ereignis mit der Lücke, Nummernsprung, Vorfall-Protokoll (Q87) — Register gebaut (AP-088); die Schritte nach einem Rückspielen fehlen, AP-165 ist verworfen; bis dahin gilt die Start-Regel in [betrieb-ernstfall.md](../betrieb-ernstfall.md); klären müssen es Sirat und die Steuerberaterin (Q87)
 
 ## Team
 

@@ -1,7 +1,7 @@
 # AP-007 · Konzept K5: Datenmodell und Datenwörterbuch
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-10-06
+- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** K5
 - **Entsteht Code?** nein
@@ -24,11 +24,11 @@ ER-Diagramm und Datenwörterbuch liegen vor. Jedes Feld hat Typ, Bedeutung und v
 
 ## Abnahmekriterien
 
-- [ ] ER-Diagramm mit allen Tabellen aus Briefing §5.2 und Kardinalitäten
-- [ ] Datenwörterbuch je Tabelle: Feld, Typ, Pflicht, Bedeutung, erfundenes Beispiel, Personenbezug, Klasse, Löschung
-- [ ] Keine Tabelle der Klasse (b) enthält Personendaten — nur Verweise
-- [ ] DSFinV-K-relevante Angaben sind vorhanden oder als Frage an die Steuerberaterin markiert
-- [ ] Von `database-reviewer` und `compliance-guard` gegengelesen, von Sirat abgenommen
+- [ ] ER-Diagramm mit allen Tabellen aus Briefing §5.2 und Kardinalitäten — es fehlen `drivers`, `driver_shifts`, `payments` und `fiscal_transactions`; sie kommen mit Fahrer-Teil und TSE (ADR 0008, Q2); liefert dann `requirements-engineer`
+- [ ] Datenwörterbuch je Tabelle: Feld, Typ, Pflicht, Bedeutung, erfundenes Beispiel, Personenbezug, Klasse, Löschung — die erfundenen Beispiele fehlen; kann `requirements-engineer` liefern
+- [ ] Keine Tabelle der Klasse (b) enthält Personendaten — nur Verweise — geprüft: jede Spalte eingeordnet, Ereignisse ohne Personendaten (`personal-data-columns.db.test.ts`, `order-events-personal-data-gate.db.test.ts`); offen: Zählen Lieferzone (Q46, Anwalt) und Anruf-ID (Q124, Sirat, ggf. Anwalt) dazu?
+- [x] DSFinV-K-relevante Angaben sind vorhanden oder als Frage an die Steuerberaterin markiert — Fragen S1 bis S3 an die Steuerberaterin im Datenwörterbuch
+- [x] Von `database-reviewer` und `compliance-guard` gegengelesen, von Sirat abgenommen — `_gegenlesen-K5-db.md` und `_gegenlesen-K5-compliance.md`; Abnahme 2026-10-06 (Runde 57, `_gespraechsnotizen-K1.md`, alle in `docs/archiv/`)
 
 ## Team
 
@@ -71,4 +71,4 @@ Löschfristen vom Anwalt (Q10) · Rückmeldung der Steuerberaterin zu DSFinV-K-P
 
 ## Ergebnis
 
-_Noch offen — Entwurf steht und ist von `database-reviewer` und `compliance-guard` gegengelesen; die Befunde sind eingearbeitet bzw. als Frage markiert. Durchgang mit Sirat und Abnahme ausstehend._
+Ausschnitt für den Durchstich von Sirat abgenommen am 2026-10-06, mit vier Vorbehalten (S1, Q2, A1–A6, A4). Offen: die drei leeren Kriterien oben.

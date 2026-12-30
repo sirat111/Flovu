@@ -1,7 +1,7 @@
 # AP-129 · Drucker holt Bons per CloudPRNT ab (Druck-Modul S6)
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-19
+- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Plan `planner` 2026-11-12 für das Druck-Modul, Scheiben aus AP-087
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-12: Code für die Druck-Kette freigegeben, ohne Ansage je Paket
@@ -23,7 +23,7 @@
 
 - [x] Route für Abfrage, Abholen, Bestätigen hinter `PrintProvider`; Ausweis per HTTP Basic (am Gerät geprüft), Token nie in URL oder Log; Rate-Limit
 - [x] Bon wird beim Abholen gerendert, gedruckt zählt erst nach Bestätigung
-- [ ] Zwei-Tenant-Test, Test-Drucker; Vorführung am echten Star TSP143IV
+- [x] Zwei-Tenant-Test, Test-Drucker; Vorführung am echten Star TSP143IV — `printing-cloudprnt-tenant-isolation.db.test.ts`; am Drucker vorgeführt 2026-11-19 (Phase 6)
 - [x] `pnpm check` grün, Prüfung ohne Vorwissen ohne Blocker
 
 ## Team
@@ -45,7 +45,7 @@
 
 ## Braucht von Sirat
 
-- Vorführung am echten Star TSP143IV.
+- ~~Vorführung am echten Star TSP143IV~~ — erledigt am 2026-11-19.
 - Einzelheiten zur Löschfrist der Druckaufträge.
 - Ob die Auslegung der Bremse (je Paar aus Adresse und Geräte-ID) als Nachtrag in ADR 0058 soll.
 
