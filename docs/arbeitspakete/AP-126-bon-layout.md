@@ -1,7 +1,7 @@
 # AP-126 · Bon-Layout als reine Funktion (Druck-Modul S3a)
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-19
+- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Plan `planner` 2026-11-12 für das Druck-Modul, Scheiben aus AP-087
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-12: Code für die Druck-Kette freigegeben, ohne Ansage je Paket
@@ -21,10 +21,10 @@
 
 ## Abnahmekriterien
 
-- [ ] `renderReceipt` ohne Datenbank: Lieferung zwei Exemplare, Abholung und Mitnehmen eines, Vorbestellung, Preis von Hand, Adresse fehlt, ohne Zeit
-- [ ] Größenregel und Aufbau nach Bon-Muster (Testdruck 2026-11-11), Zeitzone des Restaurants, Tausenderpunkt (E9)
-- [ ] Schnappschuss-Tests
-- [ ] `pnpm check` grün, Prüfung ohne Vorwissen ohne Blocker
+- [x] `renderReceipt` ohne Datenbank: Lieferung zwei Exemplare, Abholung und Mitnehmen eines, Vorbestellung, Preis von Hand, Adresse fehlt, ohne Zeit — `receipt-layout.test.ts`
+- [x] Größenregel und Aufbau nach Bon-Muster (Testdruck 2026-11-11), Zeitzone des Restaurants, Tausenderpunkt (E9) — `receipt-layout.test.ts`
+- [x] Schnappschuss-Tests — ganze Bons Zeile für Zeile in `receipt-layout.test.ts`
+- [x] `pnpm check` grün, Prüfung ohne Vorwissen ohne Blocker — siehe Phase 4 und 5
 
 ## Team
 

@@ -1,7 +1,7 @@
 # AP-207 · Betreiber-Bereich S2a: Konten, Server-Befehle, Anmeldung im Hintergrund
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-12-09 · **Zuletzt geändert:** 2026-12-09
+- **Angelegt:** 2026-12-09 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-09
@@ -33,10 +33,10 @@ Danach gibt es Betreiber-Konten mit Passwort und Code aus der Authenticator-App,
 - [x] Test: 10 falsche Passwörter in Folge von einer Herkunft → 15 Minuten Pause nur für diese Herkunft; eine andere Herkunft kann sich weiter anmelden
 - [x] Test: 5 falsche Codes bei richtigem Passwort → Konto gesperrt, bis der Befehl freigibt; die Sperre übersteht einen Neustart
 - [x] Test: Die gemeinsame Obergrenze zählt nur Fehlversuche; wird sie erreicht, entsteht eine Meldung
-- [ ] Test: Jede fehlgeschlagene Anmeldung bekommt dieselbe Antwort und leistet dieselbe Arbeit, gleich aus welchem Grund — geprüft: gleiche Antwort, je Zweig genau eine Passwort- und eine Code-Prüfung; nicht geprüft: die Antwortzeit, sie wird auf dem Server gemessen (AP-209)
+- [x] Test: Jede fehlgeschlagene Anmeldung bekommt dieselbe Antwort und leistet dieselbe Arbeit, gleich aus welchem Grund — `sign-in.db.test.ts`, `sign-in-locking.db.test.ts`, `operator-routes.db.test.ts`; die Antwortzeit wurde nie gemessen (ADR 0071)
 - [x] Das Protokoll unterscheidet den Grund eines Fehlversuchs (Passwort, Code, gesperrt), ohne Namen
 - [x] Eine Importregel verhindert, dass Routen die Konto-Schreibfunktionen der Befehle erreichen; ein Gegenbeispiel macht die Prüfung rot
-- [ ] Gemessen: Speicherspitze, wenn ein Konto-Befehl und eine Anmeldung gleichzeitig laufen, bleibt unter dem Limit des Containers — nicht geprüft: braucht den Container, steht als Kriterium in AP-209
+- [x] Gemessen: Speicherspitze, wenn ein Konto-Befehl und eine Anmeldung gleichzeitig laufen, bleibt unter dem Limit des Containers — auf dem Server höchstens 237 von 512 MiB (Sirat, 2026-12-16, AP-209)
 - [x] Test: Sitzung endet nach 30 Minuten ohne Anfrage und spätestens nach 8 Stunden; ein Zurücksetzen oder Sperren per Befehl beendet laufende Sitzungen
 - [x] Test: Die Routen antworten nur unter dem Betreiber-Rechnernamen, sonst 404; schreibende Anfragen ohne passende Herkunft werden abgelehnt
 - [x] Test: Betreiber-Routen erreichen keine Restaurant-Daten; Restaurant-Sitzungen erreichen keine Betreiber-Routen
@@ -85,7 +85,7 @@ Konten mit Passwort und Code aus der App, Sperren, Sitzungen, Anmelde-Wege unter
 
 Offen:
 
-- AP-209: Antwortzeit der Fehlerfälle messen; Speicher bei gleichzeitigem Befehl und Anmeldung messen; Befehle ins Programm-Image; Container-Protokoll auf den gezeigten Schlüssel prüfen; der Türsteher darf die Herkunft nicht fälschbar durchreichen
+- AP-209: Antwortzeit der Fehlerfälle messen; Speicher bei gleichzeitigem Befehl und Anmeldung messen (erledigt 2026-12-16); Befehle ins Programm-Image; Container-Protokoll auf den gezeigten Schlüssel prüfen; der Türsteher darf die Herkunft nicht fälschbar durchreichen
 - AP-208: Die Seite schickt beim Abmelden einen JSON-Body; lokaler Weg mit zwei Rechnernamen ohne HTTPS ist ungeklärt
 - Nicht gebaut: eigene Typen für Schlüssel und Geheimnis (nur Längenprüfung); das Feld `code` wird im Log nicht geschwärzt, weil dort Fehlercodes stehen
 - Ist der Schlüssel falsch eingestellt, löst jeder Anmeldeversuch eine interne Meldung aus, ohne Bremse gegen Wiederholungen

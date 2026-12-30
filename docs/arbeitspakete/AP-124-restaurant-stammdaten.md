@@ -1,7 +1,7 @@
 # AP-124 · Restaurant-Adresse und -Telefon als Stammdaten (Druck-Modul E10)
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-19
+- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Plan `planner` 2026-11-12 für das Druck-Modul, Scheiben aus AP-087
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-12: Code für die Druck-Kette freigegeben, ohne Ansage je Paket
@@ -21,10 +21,10 @@
 
 ## Abnahmekriterien
 
-- [ ] Spalten für Adresse und Telefon an `tenants` (neue Migration), Zod-Schema, Lese- und Schreibweg im Inhaber-Profil
-- [ ] Zwei-Tenant-Test der Route; Pflichtfelder geprüft
-- [ ] Bon-Layout kann die Daten lesen
-- [ ] `pnpm check` grün, Prüfung ohne Vorwissen ohne Blocker
+- [x] Spalten für Adresse und Telefon an `tenants` (neue Migration), Zod-Schema, Lese- und Schreibweg im Inhaber-Profil — Migration 0036, `tenant-contact.ts`, `owner-tenant-profile.ts`
+- [x] Zwei-Tenant-Test der Route; Pflichtfelder geprüft — `owner-tenant-profile-routes.db.test.ts`
+- [x] Bon-Layout kann die Daten lesen — `receipt-layout.test.ts`
+- [x] `pnpm check` grün, Prüfung ohne Vorwissen ohne Blocker — siehe Phase 4 und 5
 
 ## Team
 

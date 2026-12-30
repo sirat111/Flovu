@@ -1,7 +1,7 @@
 # AP-179 · Angebote S2b: Seite „Angebote“ im Inhaber-Bereich
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-18 · **Zuletzt geändert:** 2026-11-18
+- **Angelegt:** 2026-11-18 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („ohne meine Freigabe bauen“)
@@ -26,14 +26,14 @@ Baut auf den Routen aus AP-178 und dem dort abgenommenen Prototyp auf.
 
 ## Abnahmekriterien
 
-- [ ] Kachel „Angebote“ in der Inhaber-Übersicht; Liste mit Name, Preis, Tagen, Bestellarten, Auswahl in Kurzform, Zustand als Wort
-- [ ] Anlegen in beiden Arten der Auswahl samt Größenwahl; Ändern; an/aus; Entfernen mit Rückfrage
-- [ ] Suche nach Name oder Nummer; gewählte Gerichte immer sichtbar
-- [ ] Zustände: laden, Fehler, offline (Ändern gesperrt mit Grund), leer, gespeichert, unklarer Ausgang
-- [ ] Hinweise: neue Gerichte der Kategorie sind automatisch im Angebot; keine Kundennamen im Namen; nicht günstiger als die Karte; gilt ab der nächsten Bestellung
-- [ ] Ablehnungen des Servers stehen am Feld
-- [ ] Prototyp-Abgleich des ganzen Bildschirms; axe ohne Befund; Ende-zu-Ende-Test grün
-- [ ] `pnpm check` grün
+- [x] Kachel „Angebote“ in der Inhaber-Übersicht; Liste mit Name, Preis, Tagen, Bestellarten, Auswahl in Kurzform, Zustand als Wort — `OwnerOverview.test.tsx`, `OwnerOffers.test.tsx`
+- [x] Anlegen in beiden Arten der Auswahl samt Größenwahl; Ändern; an/aus; Entfernen mit Rückfrage — `OwnerOffers.create`, `.edit`, `.toggle` und `.remove` (`.test.tsx`)
+- [x] Suche nach Name oder Nummer; gewählte Gerichte immer sichtbar — `OwnerOffers.create.test.tsx`
+- [x] Zustände: laden, Fehler, offline (Ändern gesperrt mit Grund), leer, gespeichert, unklarer Ausgang — `OwnerOffers.test.tsx`, `OwnerOffers.blocked.test.tsx`, `OwnerOffers.remove.test.tsx`
+- [x] Hinweise: neue Gerichte der Kategorie sind automatisch im Angebot; keine Kundennamen im Namen; nicht günstiger als die Karte; gilt ab der nächsten Bestellung — `OwnerOffers.create.test.tsx`, `OwnerOffers.test.tsx`
+- [x] Ablehnungen des Servers stehen am Feld — `OwnerOffers.answers.test.tsx`
+- [ ] Prototyp-Abgleich des ganzen Bildschirms; axe ohne Befund; Ende-zu-Ende-Test grün — geprüft: axe und Ende-zu-Ende-Test (`e2e/inhaber-angebote.spec.ts`, Lauf auf `main` 2026-12-27 grün); nicht belegt: Prototyp-Abgleich (in AP-183 für dieselbe Seite abgehakt, dort ohne Beleg); kann ein Agent nachholen
+- [x] `pnpm check` grün — siehe Phase 5
 
 ## Mitzunehmen aus dem Entwurf (Prüfung `a11y-architect`, 2026-11-18)
 
@@ -89,4 +89,4 @@ Größe: rund 1.600–1.800 Zeilen; 3–4 Arbeitstage.
 
 ## Ergebnis
 
-Seite „Angebote“ mit Liste, Blatt zum Anlegen und Ändern, An-/Ausschalten und Entfernen auf `main` (Pull Requests 209 und 213). Sirat hat sie selbst vorgeführt. Nicht gelaufen: der Ende-zu-Ende-Test `e2e/inhaber-angebote.spec.ts` und ein Prototyp-Abgleich im Browser durch einen Agenten. Offene Punkte stehen oben unter „Offen nach der Prüfung“. Aus der Vorführung: Ein Angebot für einen anderen Wochentag wirkt heute nicht, die Liste sagt das nicht ausdrücklich.
+Seite „Angebote“ mit Liste, Blatt zum Anlegen und Ändern, An-/Ausschalten und Entfernen auf `main` (Pull Requests 209 und 213). Sirat hat sie selbst vorgeführt. Beim Abschluss nicht gelaufen: der Ende-zu-Ende-Test `e2e/inhaber-angebote.spec.ts` (seither grün) und ein Prototyp-Abgleich im Browser durch einen Agenten. Offene Punkte stehen oben unter „Offen nach der Prüfung“. Aus der Vorführung: Ein Angebot für einen anderen Wochentag wirkt heute nicht, die Liste sagt das nicht ausdrücklich.

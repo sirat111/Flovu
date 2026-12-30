@@ -1,7 +1,7 @@
 # AP-117 · Pilot-Karte sicher erfassen
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-12-08
+- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-11
@@ -26,14 +26,14 @@ Heute gibt es nur eine lokale Datenbank (`fluvo`). `pnpm check`, `pnpm demo`, `p
 
 ## Abnahmekriterien
 
-- [ ] Im lokalen Docker gibt es einen eigenen Pilot-Container mit eigenem Volume und eigenen Passwörtern, darin `fluvo_pilot` mit allen Migrationen. Die App läuft dort als `fluvo_app`, RLS greift. `pnpm db:reset` im Hauptordner erreicht ihn nicht.
-- [ ] `pnpm seed`, `pnpm demo`, das Setup von `pnpm test:db`, die Ende-zu-Ende-Tests und `pnpm db:reset` brechen auf einer Pilot-Datenbank ab und löschen nichts. `resetDatabase` prüft selbst die verbundene Datenbank. Tests belegen das.
-- [ ] Eine getrennte Pilot-Kopie des Repos startet die App gegen `fluvo_pilot`, mit eigener `.env` (legt Sirat an) und eigenem Port. Prüfungen im Hauptordner und in den Bau-Kopien berühren sie nicht.
-- [ ] Ein Betreiber-Skript (`pnpm tenant:create`, läuft als `fluvo_migrator` unter RLS, ADR 0026 Teilentscheidung 6-A) legt ein leeres Restaurant mit leerer Speisekarte an (Name, Zeitzone, Geschäftstagsgrenze), ohne Testdaten. Keine neue Route, kein neues Recht für `fluvo_app`. Ein Zwei-Tenant-Test belegt die Trennung.
-- [ ] Danach lässt sich die Inhaber-Einladung für dieses Restaurant ausstellen und einlösen. Der Inhaber sieht eine leere Speisekarte.
-- [ ] Ein Befehl schreibt eine Sicherung der Pilot-Datenbank in einen Ordner außerhalb des Repos. Das Zurückspielen in eine leere Datenbank ist einmal ausprobiert.
-- [ ] Die Erfassungsliste der Karte liegt nur lokal außerhalb des Repos. Eine Suche im Repo findet weder Namen noch Preise des Piloten.
-- [ ] `pnpm check` grün.
+- [ ] Im lokalen Docker gibt es einen eigenen Pilot-Container mit eigenem Volume und eigenen Passwörtern, darin `fluvo_pilot` mit allen Migrationen. Die App läuft dort als `fluvo_app`, RLS greift. `pnpm db:reset` im Hauptordner erreicht ihn nicht. — geprüft: `pnpm db:reset` verweigert (`db-guard.test.mjs`); nicht festgehalten: dass der Container bei Sirat steht; das kann nur Sirat
+- [x] `pnpm seed`, `pnpm demo`, das Setup von `pnpm test:db`, die Ende-zu-Ende-Tests und `pnpm db:reset` brechen auf einer Pilot-Datenbank ab und löschen nichts. `resetDatabase` prüft selbst die verbundene Datenbank. Tests belegen das. — `assert-local-db.test.ts`, `reset-database-guard.test.ts`, `db-guard.test.mjs`; dass alle Befehle den Schutz nutzen, ist am Code geprüft
+- [ ] Eine getrennte Pilot-Kopie des Repos startet die App gegen `fluvo_pilot`, mit eigener `.env` (legt Sirat an) und eigenem Port. Prüfungen im Hauptordner und in den Bau-Kopien berühren sie nicht. — Anleitung steht in `docs/entwicklung.md`; ob die Kopie je lief, ist nicht festgehalten; das kann nur Sirat
+- [x] Ein Betreiber-Skript (`pnpm tenant:create`, läuft als `fluvo_migrator` unter RLS, ADR 0026 Teilentscheidung 6-A) legt ein leeres Restaurant mit leerer Speisekarte an (Name, Zeitzone, Geschäftstagsgrenze), ohne Testdaten. Keine neue Route, kein neues Recht für `fluvo_app`. Ein Zwei-Tenant-Test belegt die Trennung. — `create-tenant.db.test.ts`
+- [x] Danach lässt sich die Inhaber-Einladung für dieses Restaurant ausstellen und einlösen. Der Inhaber sieht eine leere Speisekarte. — `fresh-tenant-onboarding.db.test.ts`
+- [ ] Ein Befehl schreibt eine Sicherung der Pilot-Datenbank in einen Ordner außerhalb des Repos. Das Zurückspielen in eine leere Datenbank ist einmal ausprobiert. — Befehl gebaut und mit Ersatz-Docker geprüft; ein echtes Zurückspielen ist nicht festgehalten; das kann nur Sirat
+- [ ] Die Erfassungsliste der Karte liegt nur lokal außerhalb des Repos. Eine Suche im Repo findet weder Namen noch Preise des Piloten. — geprüft 2026-12-30: keine Liste im Repo, Name und Ort des Piloten ohne Treffer; nicht geprüft: Preise; das kann nur Sirat
+- [x] `pnpm check` grün. — siehe Phase 5
 
 ## Team
 

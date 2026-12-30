@@ -1,7 +1,7 @@
 # AP-119 · Speisekarte importieren (Kern)
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-12-08
+- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-11 (als AP-118)
@@ -26,15 +26,15 @@ Eine Kern-Funktion liest `kategorien.csv`, `gerichte.csv`, `extras.csv` und `pfl
 
 ## Abnahmekriterien
 
-- [ ] Der CSV-Leser nimmt UTF-8 mit und ohne BOM, `;` und `,`, Felder in Anführungszeichen auch mit Zeilenumbruch, und lehnt anderes (z. B. Windows-1252) mit klarer Meldung ab; Zeilennummern entsprechen Excel.
-- [ ] Probelauf: Alle Fehler kommen auf einmal als `{Blatt, Zeile, Spalte, Grund}` mit Gründen aus einer festen Liste; kein Zelleninhalt in Meldungen oder Logs.
-- [ ] Beträge werden über den Text in Cent umgerechnet (keine Kommazahlen); 7 %/19 % → `reduced`/`standard`; deutsche Allergen-Namen aus einer einzigen Liste (zieht aus `apps/web-staff` nach `schemas`).
-- [ ] Schreiben in einem `withTenant`: Karte sperren, nur wenn leer (auch keine entfernten Kategorien oder Gerichte), dann die Kern-Befehle; jedes erwartbare Scheitern rollt alles zurück. Der Probelauf rollt am Ende immer zurück.
-- [ ] Extras mit Aufpreis je Größe und Wahlgruppen werden je Gericht aus den Gruppen der Tabelle angelegt.
-- [ ] Akteur „fluvo“ (System); ein Sammel-Eintrag `menu.imported` (nur Anzahlen) erscheint im Inhaber-Protokoll.
-- [ ] Zwei-Tenant-Test: Ein Import in A lässt B unverändert.
-- [ ] Vorlage mit erfundenen Zeilen liegt im Repo und dient als Testdaten.
-- [ ] `pnpm check` grün.
+- [x] Der CSV-Leser nimmt UTF-8 mit und ohne BOM, `;` und `,`, Felder in Anführungszeichen auch mit Zeilenumbruch, und lehnt anderes (z. B. Windows-1252) mit klarer Meldung ab; Zeilennummern entsprechen Excel. — `import-csv.test.ts`
+- [x] Probelauf: Alle Fehler kommen auf einmal als `{Blatt, Zeile, Spalte, Grund}` mit Gründen aus einer festen Liste; kein Zelleninhalt in Meldungen oder Logs. — `plan-menu-import.test.ts`, `menu-import-cells.test.ts`
+- [x] Beträge werden über den Text in Cent umgerechnet (keine Kommazahlen); 7 %/19 % → `reduced`/`standard`; deutsche Allergen-Namen aus einer einzigen Liste (zieht aus `apps/web-staff` nach `schemas`). — `menu-import-cells.test.ts`; Liste in `packages/schemas/src/allergen.ts`
+- [x] Schreiben in einem `withTenant`: Karte sperren, nur wenn leer (auch keine entfernten Kategorien oder Gerichte), dann die Kern-Befehle; jedes erwartbare Scheitern rollt alles zurück. Der Probelauf rollt am Ende immer zurück. — `import-menu.db.test.ts`, `import-menu-abort.db.test.ts`
+- [x] Extras mit Aufpreis je Größe und Wahlgruppen werden je Gericht aus den Gruppen der Tabelle angelegt. — `import-menu.db.test.ts`
+- [x] Akteur „fluvo“ (System); ein Sammel-Eintrag `menu.imported` (nur Anzahlen) erscheint im Inhaber-Protokoll. — `import-menu.db.test.ts`; dazu trägt der Eintrag die Prüfsumme der Datei
+- [x] Zwei-Tenant-Test: Ein Import in A lässt B unverändert. — `import-menu.db.test.ts`
+- [x] Vorlage mit erfundenen Zeilen liegt im Repo und dient als Testdaten. — `docs/vorlagen/speisekarte-import/`, `plan-menu-import-template.test.ts`
+- [x] `pnpm check` grün. — siehe Phase 5
 
 ## Team
 

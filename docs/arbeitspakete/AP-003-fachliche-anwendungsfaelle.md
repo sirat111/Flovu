@@ -1,7 +1,7 @@
 # AP-003 · Konzept K1: Fachliche Anwendungsfälle für den Piloten
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-10-06
+- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** K1
 - **Entsteht Code?** nein
@@ -25,11 +25,11 @@ Die fachlichen Anwendungsfälle (FA-xx) für den Piloten-Durchstich liegen im Ad
 ## Abnahmekriterien
 
 - [x] Schnitt und Liste der Anwendungsfälle von Sirat bestätigt (FA-01 … FA-17, FA-20 … FA-22 in `docs/konzept/README.md`; bestätigt 2026-09-18)
-- [ ] Jeder Anwendungsfall hat Ziel, Akteur, Auslöser, Vor-/Nachbedingungen, Normalablauf, Ausnahmeabläufe, „Darf nicht“
-- [ ] Je Anwendungsfall eine Testszenario-Tabelle mit Normalfall, jeder Ausnahme und einem Grenzfall
-- [ ] Ist-Ablauf (heute mit Zetteln) je Fall einmal von Sirat erzählt und festgehalten
-- [ ] Alle Regeln tragen Stufe und Quelle; Unbekanntes steht als Frage, nicht als Annahme
-- [ ] Einmal ins Kreuzverhör genommen, danach von Sirat abgenommen
+- [x] Jeder Anwendungsfall hat Ziel, Akteur, Auslöser, Vor-/Nachbedingungen, Normalablauf, Ausnahmeabläufe, „Darf nicht“ — an allen 23 Dateien geprüft
+- [ ] Je Anwendungsfall eine Testszenario-Tabelle mit Normalfall, jeder Ausnahme und einem Grenzfall — nicht belegt: FA-01 fehlen Szenarien zu 3c, 10a und 10b, FA-24 der Grenzfall; die übrigen sind nur nach Überschriften verglichen; kann `requirements-engineer` liefern
+- [ ] Ist-Ablauf (heute mit Zetteln) je Fall einmal von Sirat erzählt und festgehalten — fehlt in FA-02, FA-04, FA-15, FA-16, FA-18 und FA-19; braucht Sirat
+- [ ] Alle Regeln tragen Stufe und Quelle; Unbekanntes steht als Frage, nicht als Annahme — geprüft: Stufe und Quelle in allen 23 Regeltabellen; FA-20 führt die Reihenfolge des Onboardings als entschieden, obwohl die Bestätigung aussteht; braucht Sirat
+- [ ] Einmal ins Kreuzverhör genommen, danach von Sirat abgenommen — abgenommen sind acht (FA-01, 05, 11, 12, 15, 16, 17, 18); die übrigen 15 folgen fallweise mit Sirat (ADR 0014)
 
 ## Team
 

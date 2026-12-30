@@ -1,7 +1,7 @@
 # AP-027 · Scheibe 10: Inhaber-Zugang per E-Mail-Link und reguläre Geräte-/Personenverwaltung
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-10-13 · **Zuletzt geändert:** 2026-10-14
+- **Angelegt:** 2026-10-13 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat (2026-10-13, „Vorschlag A") — löst das Betreiber-Bootstrap-Provisorium aus ADR 0025 Punkt 9 ab
 - **Roadmap-Schritt:** 1
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-13 (Bau beginnt erst nach Freigabe des Plans)
@@ -27,13 +27,13 @@ Der Betreiber erzeugt einen einmaligen, ablaufenden Einladungs-Link (FA-20 Schri
 
 ## Abnahmekriterien
 
-- [ ] Einladung: einmaliger Token (≥ 128 Bit, nur Hash, Tenant + Zweck + Nutzer gebunden, ablaufend), Klartext genau einmal, nie geloggt; Einlösen setzt `used_at`, zweites/abgelaufenes Einlösen abgelehnt ohne Existenz-Auskunft
-- [ ] Einlösen registriert `owner_phone` für diesen Tenant und setzt den Inhaber-Code (scrypt), ohne Sitzung aus dem Link (danach reguläre Anmeldung per Code)
-- [ ] Inhaber-Routen (nur `owner`, Sitzung aus AP-026): Mitarbeiter anlegen/deaktivieren/PIN, Geräte registrieren/widerrufen; Zwei-Tenant- und Q40-Test je Route; `annahme` → 403
-- [ ] Betreiber-Pfad auf Minimum: Tenant + erste Einladung; `POST /devices` am Schlüssel entfällt
-- [ ] Ereignisse im Trail personenfrei (Einladung, Mitarbeiter, Gerät)
-- [ ] Versandweg entschieden (manuell, kein Mail-Dienst im Piloten) mit Eintrag in `open-questions.md`
-- [ ] `pnpm typecheck`/`test`/`test:db`/`depcruise` grün; `security-reviewer`, `tenant-isolation-guard`, `compliance-guard` ohne Blocker
+- [x] Einladung: einmaliger Token (≥ 128 Bit, nur Hash, Tenant + Zweck + Nutzer gebunden, ablaufend), Klartext genau einmal, nie geloggt; Einlösen setzt `used_at`, zweites/abgelaufenes Einlösen abgelehnt ohne Existenz-Auskunft — `create-invitation.db.test.ts`, `redeem-invitation.db.test.ts`, `logger-no-pii.db.test.ts`
+- [x] Einlösen registriert `owner_phone` für diesen Tenant und setzt den Inhaber-Code (scrypt), ohne Sitzung aus dem Link (danach reguläre Anmeldung per Code) — `invitations-redeem.db.test.ts`; Geräteart seit ADR 0050 `annahme_tablet` statt `owner_phone`
+- [ ] Inhaber-Routen (nur `owner`, Sitzung aus AP-026): Mitarbeiter anlegen/deaktivieren/PIN, Geräte registrieren/widerrufen; Zwei-Tenant- und Q40-Test je Route; `annahme` → 403 — geprüft: `users-create`, `users-deactivate`, `users-pin` und `devices-revoke` (`.db.test.ts`); bei `POST /devices` fehlt der Zwei-Tenant-Test an der Route, geprüft ist er nur im Kern (`register-device.db.test.ts`); kann `tdd-guide` liefern
+- [x] Betreiber-Pfad auf Minimum: Tenant + erste Einladung; `POST /devices` am Schlüssel entfällt — `invitations-create.db.test.ts`, `devices-bootstrap.db.test.ts`; das Restaurant selbst kam weiter aus dem Seed (Plan, Punkt 5)
+- [x] Ereignisse im Trail personenfrei (Einladung, Mitarbeiter, Gerät) — je Befehl in `packages/core/test` geprüft
+- [x] Versandweg entschieden (manuell, kein Mail-Dienst im Piloten) mit Eintrag in `open-questions.md` — ADR 0026, Eintrag Q65
+- [x] `pnpm typecheck`/`test`/`test:db`/`depcruise` grün; `security-reviewer`, `tenant-isolation-guard`, `compliance-guard` ohne Blocker — siehe Phase 4 und 5
 
 ## Team
 

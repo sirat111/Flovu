@@ -1,7 +1,7 @@
 # AP-151 · Pilot-Betrieb einrichten: fluvo ins Internet bringen
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-12-08
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot, erster Schritt: Tablet plus Bon)
 - **Entsteht Code?** ja — je Scheibe (siehe Übersicht unten)
@@ -35,7 +35,7 @@ Dieses Epic sind die Folge-Pakete aus [AP-149](AP-149-pilot-betrieb-server.md). 
 | 2.93965 | [AP-165](AP-165-nach-dem-rueckspielen.md) | Schritte nach einem Rückspielen | ja — Ansage steht aus | verworfen 2026-12-08 (Sirat) |
 | 2.9397 | [AP-158](AP-158-waechter-von-aussen.md) | Wächter von außen und Notfallplan | ja — Sirat 2026-11-18 | blockiert — läuft auf dem Testserver; AVV Healthchecks.io offen (Q90) |
 | 2.93975 | [AP-185](AP-185-kunden-ordner-auf-dem-server.md) | Kunden-Ordner auf dem Server einspielen | ja — Sirat 2026-11-20 | fertig (geprüft) 2026-11-21 |
-| 2.9398 | [AP-159](AP-159-produktions-start.md) | Produktions-Server und Pilot-Restaurant | nein | vorgeschlagen — Testserver wird neu installiert und zu `app.flovu.de` (Sirat 2026-11-20) |
+| 2.9398 | [AP-159](AP-159-produktions-start.md) | Produktions-Server und Pilot-Restaurant | nein | in Arbeit — Testserver wird neu installiert und zu `app.flovu.de` (Sirat 2026-11-20) |
 
 Außerhalb des Epics, aber Voraussetzung: [AP-089](AP-089-fehler-sichtbarkeit.md) Meldeweg, [AP-170](AP-170-betriebsnamen-flovu.md) Umgebungsvariablen `FLOVU_*`, [AP-129](AP-129-cloudprnt-route.md) Abhol-Route des Druckers, [AP-088](AP-088-loeschweg-betroffenenrechte.md) Löschweg — alle fertig.
 
@@ -43,10 +43,10 @@ Der Testserver ist vollständig. Offen bis zum Pilot: AP-165, die Rechtsseite un
 
 ## Abnahmekriterien
 
-- [ ] Alle Scheiben `fertig (geprüft)`.
-- [ ] Eine Probebestellung am Pilot-Tablet endet als gedruckter Bon, über den Server im Internet.
-- [ ] Der Ernstfall wurde einmal geübt: neuer Server aus der Sicherung, Dauer gemessen.
-- [ ] Keine Geheimnisse, keine Kundendaten und kein Name des Piloten im Repo.
+- [ ] Alle Scheiben `fertig (geprüft)`. — offen: AP-158 blockiert (Vertrag mit Healthchecks.io, Q90), AP-159 in Arbeit; beides braucht Sirat; AP-165 verworfen
+- [ ] Eine Probebestellung am Pilot-Tablet endet als gedruckter Bon, über den Server im Internet. — nicht belegt; Sirat im Restaurant (AP-159)
+- [ ] Der Ernstfall wurde einmal geübt: neuer Server aus der Sicherung, Dauer gemessen. — nie geübt, zurückgestellt (AP-157); braucht Sirat und einen Wegwerf-Server
+- [x] Keine Geheimnisse, keine Kundendaten und kein Name des Piloten im Repo. — per Suche geprüft 2026-12-30: Name und Ort des Piloten und gängige Schlüssel-Muster ohne Treffer in Dateien und Historie, Rufnummern nur aus Test-Reihen oder erkennbar erfunden
 
 ## Braucht von Sirat
 
@@ -58,4 +58,4 @@ Der Testserver ist vollständig. Offen bis zum Pilot: AP-165, die Rechtsseite un
 
 Von Sirat am 2026-12-08 abgeschlossen. Server, Auslieferung, Sicherung und Produktion unter app.flovu.de stehen (AP-152 bis AP-157, AP-185). AP-165 ist verworfen.
 
-**Beim Abschluss nicht erfüllt, als eigene Pakete weitergeführt:** Probebestellung am Pilot-Tablet bis zum gedruckten Bon (AP-159); Ernstfall-Übung auf neuem Server (AP-200); Wächter von außen, blockiert durch den AVV mit Healthchecks.io (AP-158, Q90).
+**Beim Abschluss nicht erfüllt, als eigene Pakete weitergeführt:** Probebestellung am Pilot-Tablet bis zum gedruckten Bon (AP-159); Ernstfall-Übung auf neuem Server (vorbereitet in AP-200, geübt nicht; heute trägt sie kein offenes Paket); Wächter von außen, blockiert durch den AVV mit Healthchecks.io (AP-158, Q90).

@@ -1,7 +1,7 @@
 # AP-128 · Druckaufträge beim Anlegen von Hand (Druck-Modul S4)
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-19
+- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Plan `planner` 2026-11-12 für das Druck-Modul, Scheiben aus AP-087
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-12: Code für die Druck-Kette freigegeben, ohne Ansage je Paket
@@ -21,9 +21,9 @@
 
 ## Abnahmekriterien
 
-- [ ] Handler auf `order.created` mit Quittierung: Lieferung zwei Aufträge, sonst einer; doppelte Zustellung ohne zweiten Auftrag; KI-Bestellung ohne Quittierung ohne Auftrag
-- [ ] Zwei-Tenant-Test, `pnpm demo` zeigt die Aufträge
-- [ ] `pnpm check` grün, Prüfung ohne Vorwissen ohne Blocker
+- [x] Handler auf `order.created` mit Quittierung: Lieferung zwei Aufträge, sonst einer; doppelte Zustellung ohne zweiten Auftrag; KI-Bestellung ohne Quittierung ohne Auftrag — `printing-order-created.db.test.ts`
+- [x] Zwei-Tenant-Test, `pnpm demo` zeigt die Aufträge — `printing-order-created-tenant-isolation.db.test.ts`, `demo-dispatch.ts`
+- [x] `pnpm check` grün, Prüfung ohne Vorwissen ohne Blocker — siehe Phase 4 und 5
 
 ## Team
 
