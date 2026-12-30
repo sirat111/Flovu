@@ -122,7 +122,11 @@ Der Prüfstand (F10) wächst in jeder Scheibe zuerst: Der neue Fall muss rot sei
 3. Straßen in der Hörhilfe über eine eigene Liste am Knoten „Lieferung“ prüfen (ADR 0068 Punkt 3): Sie nähme der Karte keine Plätze weg.
 4. Die offene Zeile zum Ortsteil in [AP-192](AP-192-anrufmanager-ki.md) schließen: FA-01 7b hat sie am 2026-09-23 entschieden.
 
-Dieses Paket geht vor AP-230 S8: Beide ändern die Vorlage, also nacheinander, nie gleichzeitig. Die nächste freie Vorlagen-Nummer bekommt, wer zuerst baut.
+**Naht zu AP-230 S8** (läuft seit 2026-12-30 gleichzeitig, ebenfalls von Sirat angesagt; damit sind zwei Bau-Pakete offen statt eines):
+
+- S1 und S2 ändern nur den Server: Adress- und Gerichtssuche, Antworten, Protokoll. Keine Datei unter `template/`, keine Datei zur Wunschzeit (`requested-time*`, `quote-summary.ts`). Sie laufen neben S8.1.
+- S3 und S4 ändern die Vorlage und kommen nach S8.3 und S8.4, die Version 14 und 15 belegen.
+- `tools/voice-bench` ändern beide (dort S8.2): nacheinander, vorher bei der anderen Sitzung nachfragen.
 
 ## Arbeitszyklus
 
