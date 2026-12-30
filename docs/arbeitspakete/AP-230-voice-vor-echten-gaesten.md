@@ -6,7 +6,7 @@
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17, S8 am 2026-12-30
 - **Phase:** Verifizieren
-- **Stand:** S1 bis S7 gemergt und vorgeführt; S8 samt S9 am 2026-12-30 freigegeben (Abschnitt „Plan S8“), S8.1 im Bau
+- **Stand:** S1 bis S7 gemergt und vorgeführt; S8 samt S9 am 2026-12-30 freigegeben (Abschnitt „Plan S8“); S8.1 geprüft, wartet auf den Merge; S8.2 geprüft, volle Kette auf GitHub steht aus
 - **Rang:** 2.99597 — Risiko: ohne diese Regeln sagt die KI Bestellungen zu, die der Laden nicht schafft oder nicht sieht; Pflicht vor echten Anrufen
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
@@ -225,15 +225,23 @@ Zurück: KI aus, `pnpm voice:restore-agent`, zehn Minuten warten (laufende Angeb
 
 **S8 Vorlage und S9 Doku:**
 
-- [x] 1 · Planen — Plan und Code von Sirat freigegeben am 2026-12-30, alle sechs Empfehlungen übernommen; gilt für S8.1 bis S8.5; S8.2 bis S8.5 noch nicht begonnen
+- [x] 1 · Planen — Plan und Code von Sirat freigegeben am 2026-12-30, alle sechs Empfehlungen übernommen; gilt für S8.1 bis S8.5; S8.3 bis S8.5 noch nicht begonnen
 
 **S8.1 Rückfragen des Servers (2026-12-30):**
 
 - [x] 2 · Testen zuerst — 13 neue oder geänderte Tests waren rot
 - [x] 3 · Bauen — grün, keine Hook-Blockade
 - [x] 4 · Prüfen — sechs Prüfer ohne Vorwissen, Blocker: keine
-- [ ] 5 · Verifizieren — betroffene Tests grün (10 266 ohne, 107 mit Datenbank); `pnpm audit --prod`: eine mittlere Meldung in `minimatch` über `@fastify/static`, nicht aus diesem Schritt; volle Kette auf GitHub steht aus
+- [x] 5 · Verifizieren — betroffene Tests grün (10 266 ohne, 107 mit Datenbank); volle Kette und Browser-Lauf auf GitHub grün auf Flovu#476 `a34ddff1`; `pnpm audit --prod`: eine mittlere Meldung in `minimatch` über `@fastify/static`, nicht aus diesem Schritt
 - [ ] 6 · Vorführen und Sichern — Vorführung läuft durch (`pnpm demo:voice-order:throwaway`, Abschnitt 52, Teil (y5)); Sirat hat die neuen Sätze am 2026-12-30 bestätigt, gezeigt im Bericht mit Vorher und Nachher. Offen: Merge von Flovu#476
+
+**S8.2 Prüfstand lernt Zeit und Menge (2026-12-30):** baut auf Flovu#476 und Flovu#478 (AP-309 S1) auf
+
+- [x] 2 · Testen zuerst — 62 neue Tests waren rot, weil das Verhalten fehlte
+- [x] 3 · Bauen — grün, keine Hook-Blockade. Datum, Öffnungszeit, Vorlauf und Großbestellung entscheidet der Prüfstand mit den Regeln des Kerns statt mit einer Kopie; dafür bekam die Zeitregel dort einen Teil ohne Datenbank, und der Prüfstand hängt jetzt am Kern (eigenes Paket, nichts Fremdes)
+- [x] 4 · Prüfen — fünf Prüfer ohne Vorwissen, Blocker: keine. Hinweis für S8.3: Es fehlen Fälle für eine Vorbestellung zur Lieferung, für eine Uhrzeit außerhalb der Öffnungszeit und für eine schon vergangene
+- [ ] 5 · Verifizieren — betroffene Tests grün (12 041 ohne, 464 mit Datenbank), dazu 98 gezielte Datenbank-Tests zu Angebot, Wunschzeit und Großbestellung; `pnpm audit --prod` unverändert (`minimatch`, mittel); volle Kette auf GitHub steht aus
+- [ ] 6 · Vorführen und Sichern — Trockenlauf `pnpm voice:bench` ohne Fehler: 76 Fälle, 58 zählen; G3, G10, Z6 und W12 bis W19 ruhen bis Vorlage 14
 
 ## Braucht von Sirat
 
