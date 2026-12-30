@@ -24,11 +24,11 @@ type Answer = z.infer<typeof AnswerSchema>;
 const ai = (text: string): TalkEvent => ({ kind: 'agent', text });
 const guest = (text: string): TalkEvent => ({ kind: 'guest', text });
 
-function askedFor({ dish, size, extras, without }: CaseLine): Record<string, unknown> {
+function askedFor({ dish, size, choice, extras, without }: CaseLine): Record<string, unknown> {
   const { name, pizza } = dishOf(dish);
   const short = dishWords(dishOf(dish)).usual.at(-1) ?? name;
   return {
-    query: pizza ? `${BENCH_CATEGORY} ${name}` : short,
+    query: choice ?? (pizza ? `${BENCH_CATEGORY} ${name}` : short),
     ...(size === undefined ? {} : { size }),
     ...(extras.length === 0 ? {} : { extras }),
     ...(without.length === 0 ? {} : { without }),

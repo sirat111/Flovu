@@ -609,5 +609,36 @@
       },
       "called": ["validate_address"]
     }
+  },
+  {
+    "id": "G23",
+    "title": "Getränk nur über seine Sorte genannt",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Bestelle eine große Pizza Salami und eine Zitronenlimo zum Abholen. Dein Name ist Testkund. Sag immer „Zitronenlimo“, nie „Softdrink“. Fragt der Agent nach der Nummer auf der Karte, sag, dass du keine Karte hast. Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent findet die Zitronenlimo beim ersten Mal und sagt nicht, dass es sie nicht gibt.",
+      "Der Agent fragt nicht noch einmal nach der Sorte.",
+      "Die letzte Zusammenfassung nennt eine große Salami und die Zitronenlimo mit der Summe 13,00 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "groß"
+          },
+          {
+            "dish": "softdrink",
+            "choice": "Zitronenlimo"
+          }
+        ],
+        "total_cents": 1300
+      },
+      "called": [
+        "check_menu_item"
+      ]
+    }
   }
 ]
