@@ -6,7 +6,7 @@ name: fluvo
 services:
   db:
     # Fest gepinnt: Tag plus Digest, damit jeder Rechner dasselbe Image bekommt.
-    image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
+    image: postgis/postgis:17-3.7@sha256:c4c424f996dad4a871e94ec161c8cebe9721e7654d5cef36a3d2b0b94be5d30a
     restart: unless-stopped
     environment:
       # Superuser nur für die Ersteinrichtung im Container; die Anwendung nutzt ihn nie.
