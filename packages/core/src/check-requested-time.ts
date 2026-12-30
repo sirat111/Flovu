@@ -16,7 +16,9 @@ import { clockOfMinutes, minutesOfDay } from './time-of-day.js';
 export type DatedDay = Exclude<RequestedDay, 'none' | 'later'>;
 
 // 0 = Sonntag, wie `weekdayOf`.
-const WEEKDAYS: Readonly<Record<Exclude<DatedDay, 'today' | 'tomorrow'>, number>> = {
+const WEEKDAYS: Readonly<
+  Record<Exclude<DatedDay, 'today' | 'tomorrow' | 'day_after_tomorrow'>, number>
+> = {
   sonntag: 0,
   montag: 1,
   dienstag: 2,
@@ -41,6 +43,7 @@ export function requestedDateOf(
   const { timezone, business_day_cutoff: cutoff } = clock;
   const today = businessDateFor(now, timezone, '00:00');
   if (day === 'tomorrow') return daysAfter(today, 1);
+  if (day === 'day_after_tomorrow') return daysAfter(today, 2);
   const ahead =
     day === 'today' ? 0 : (WEEKDAYS[day] - weekdayOf(today) + DAYS_PER_WEEK) % DAYS_PER_WEEK;
   if (ahead > 0 || time === null) return daysAfter(today, ahead);

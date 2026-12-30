@@ -1,14 +1,14 @@
 # AP-015 · Kern-Durchstich: Bestellung anlegen, Zustandsmaschine, Event-Log, Mandantentrennung
 
-- **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-09-23 · **Zuletzt geändert:** 2026-10-20
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-09-23 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Vorschlag Jarvis (Durchstich-Spur, ADR 0014, Stufe 1)
 - **Roadmap-Schritt:** 1
 - **Entsteht Code?** ja — je Scheibe von Sirat angesagt
 - **Phase:** —
-- **Rang:** 4 — Nutzen: erstes fachliches Software-Inkrement; **Epic**, gebaut wird in Scheiben (alle APs mit „Epic: AP-015", Stand in der AP-Übersicht)
+- **Rang:** 4 — Nutzen: erstes fachliches Software-Inkrement; **Epic**, gebaut in 14 Scheiben
 - **Epic:** —
-- **In Arbeit seit:** 2026-10-06 · **Fertig am:** —
+- **In Arbeit seit:** 2026-10-06 · **Fertig am:** 2026-12-30
 
 > **Epic seit 2026-10-06 (ADR 0018).** Dieses AP wird nicht als Ganzes gebaut, sondern in Scheiben mit je eigenem Arbeitszyklus und Vorführung — alle APs mit „Epic: AP-015"; Status und Reihenfolge stehen nur in der [AP-Übersicht](README.md). Die Abnahmekriterien unten bleiben die Gesamtsicht.
 >
@@ -28,30 +28,30 @@ Der Kern existiert als Code und ist getestet: `createOrder` nimmt eine kanalneut
 
 Tests zuerst (Pflichtbereiche laut `.claude/rules/testing.md`): Zustandsmaschine, Preise/Summen, `createOrder`, Mandantentrennung, Idempotenz, Event-Log.
 
-- [ ] Zod-Schemas in `packages/schemas` für den K5-Ausschnitt: `tenants` (mit `timezone`), `menus`/`menu_categories`/`menu_items`/`menu_options`, `delivery_zones`, `opening_hours`/`closures`, `orders`, `order_items` (eingefrorene Texte/Preise, `tax_cents`, `options_snapshot` mit festem Schema), `order_customer_details` (getrennt, Klasse a), `order_events` (`seq`, `idempotency_key`), Status als Literal-Union nach ADR 0015 — keine Doppel-Typen
-- [ ] Drizzle-Schema + erste Migration in `packages/db` für genau diese Tabellen: jede mit `tenant_id`, RLS-Policy in derselben Migration, zusammengesetzte FKs `(tenant_id, id)`, `unique (tenant_id, order_number)`, partieller Unique auf `idempotency_key`, Rolle `fluvo_app` nur INSERT/SELECT auf `order_events`
-- [ ] `withTenant(tenantId, fn)` setzt den Tenant per `SET LOCAL` in jeder Transaktion; **Zwei-Tenant-Test** für jede Tabelle des Ausschnitts (A sieht B nicht — gegen echte PostgreSQL als `fluvo_app`)
-- [ ] `createOrder(input, ctx)` in `packages/core`: kanalneutral; erwartbare Fehler als typisiertes Ergebnis (Artikel nicht verfügbar, außerhalb Liefergebiet, außerhalb Öffnungszeit, unter Mindestbestellwert nach Warenwert); Uhr und Zufall hereingereicht
-- [ ] Preisrechnung als reine Funktion: Cent-Ganzzahlen, Optionen-Aufpreis, Liefergebühr der Zone, Mindestbestellwert gegen Warenwert ohne Liefergebühr (FA-01 9a), Steuerbetrag je Position, eine Rundungsstelle; Tests mit den Testszenarien aus FA-01 (T1, T9, T10, T13, T14, T16) und FA-05
-- [ ] Zustandsmaschine als Übergangstabelle nach ADR 0015: erlaubte Übergänge grün, jeder Rückwärts-Übergang rot; Storno-Recht am Merkmal „bezahlt"; Merkmale (quittiert, Vorbestellung, Test) sind keine Zustände
-- [ ] Idempotenz: zweiter `createOrder` mit demselben `idempotency_key` erzeugt keine zweite Bestellung (FA-01 13a / T‑Szenarien)
-- [ ] `order_events`: `UPDATE`/`DELETE` als `fluvo_app` schlägt fehl (Test); `seq` lückenlos je Bestellung; Payload ohne Personendaten (Test mit Notiz und Name im Input: beides fehlt im Event)
-- [ ] Kein Modul-Import in `core`; `pnpm typecheck`, `pnpm test`, `pnpm depcruise` grün
-- [ ] Skills `fluvo-core-domain` und `fluvo-multi-tenant` an den gebauten Stand angepasst (Phase 6)
+- [x] Zod-Schemas in `packages/schemas` für den K5-Ausschnitt: `tenants` (mit `timezone`), `menus`/`menu_categories`/`menu_items`/`menu_options`, `delivery_zones`, `opening_hours`/`closures`, `orders`, `order_items` (eingefrorene Texte/Preise, `tax_cents`, `options_snapshot` mit festem Schema), `order_customer_details` (getrennt, Klasse a), `order_events` (`seq`, `idempotency_key`), Status als Literal-Union nach ADR 0015 — keine Doppel-Typen
+- [x] Drizzle-Schema + erste Migration in `packages/db` für genau diese Tabellen: jede mit `tenant_id`, RLS-Policy in derselben Migration, zusammengesetzte FKs `(tenant_id, id)`, `unique (tenant_id, order_number)`, partieller Unique auf `idempotency_key`, Rolle `fluvo_app` nur INSERT/SELECT auf `order_events`
+- [x] `withTenant(tenantId, fn)` setzt den Tenant per `SET LOCAL` in jeder Transaktion; **Zwei-Tenant-Test** für jede Tabelle des Ausschnitts (A sieht B nicht — gegen echte PostgreSQL als `fluvo_app`)
+- [x] `createOrder(input, ctx)` in `packages/core`: kanalneutral; erwartbare Fehler als typisiertes Ergebnis (Artikel nicht verfügbar, außerhalb Liefergebiet, außerhalb Öffnungszeit, unter Mindestbestellwert nach Warenwert); Uhr und Zufall hereingereicht
+- [x] Preisrechnung als reine Funktion: Cent-Ganzzahlen, Optionen-Aufpreis, Liefergebühr der Zone, Mindestbestellwert gegen Warenwert ohne Liefergebühr (FA-01 9a), Steuerbetrag je Position, eine Rundungsstelle; Tests mit den Testszenarien aus FA-01 (T1, T9, T10, T13, T14, T16) und FA-05
+- [x] Zustandsmaschine als Übergangstabelle nach ADR 0015: erlaubte Übergänge grün, jeder Rückwärts-Übergang rot; Storno-Recht am Merkmal „bezahlt"; Merkmale (quittiert, Vorbestellung, Test) sind keine Zustände
+- [x] Idempotenz: zweiter `createOrder` mit demselben `idempotency_key` erzeugt keine zweite Bestellung (FA-01 13a / T‑Szenarien)
+- [x] `order_events`: `UPDATE`/`DELETE` als `fluvo_app` schlägt fehl (Test); `seq` lückenlos je Bestellung; Payload ohne Personendaten (Test mit Notiz und Name im Input: beides fehlt im Event)
+- [x] Kein Modul-Import in `core`; `pnpm typecheck`, `pnpm test`, `pnpm depcruise` grün
+- [x] Skills `fluvo-core-domain` und `fluvo-multi-tenant` an den gebauten Stand angepasst (Phase 6)
 
 ## Vorgaben aus AP-014
 
 Beim Bau von AP-014 (2026-09-23) entstandene, an dieses Paket weitergereichte Auflagen. Als Checkliste beim Planen und Prüfen abzuhaken:
 
-- [ ] Je Tabelle in **derselben Migration**: `ENABLE` + `FORCE ROW LEVEL SECURITY`, Policy mit `current_setting('app.tenant_id')` **ohne** `missing_ok`, expliziter `GRANT` nur der nötigen Rechte an `fluvo_app` (keine DEFAULT PRIVILEGES); `order_events` nur `SELECT` und `INSERT`.
-- [ ] `withTenant` als **einziger** DB-Zugang; kein roher Pool-Export aus `packages/db`.
-- [ ] Zwei-Tenant-Test Pflicht je Tabelle und je Abfrage; die CI/Prüfkette muss `pnpm test:db` **wirklich aufrufen** (nicht stillschweigend überspringen).
-- [ ] Fastify-Logger erst mit Redaktion ohne Personendaten aktivieren.
-- [ ] Abdeckungswerkzeug `@vitest/coverage-v8` einführen (aus AP-014 verschoben) — **nach Rückfrage bei Sirat** (neue Abhängigkeit).
-- [ ] esbuild-Dev-Lücke (≤0.24.2, moderate, via drizzle-kit) beheben — per pnpm-`overrides` oder drizzle-kit-Update.
-- [ ] drizzle-kit lädt `.env` **nicht** selbst; die Variablen müssen in der Umgebung liegen (siehe `docs/entwicklung.md`, Abschnitt 4).
-- [ ] Optional: `REVOKE CONNECT` für `PUBLIC` auf den DBs `postgres` und `template_postgis`.
-- [ ] Optional: Migrator-Test um `rolcreatedb` ergänzen; Positivtest „`fluvo_app` darf `spatial_ref_sys` lesen".
+- [x] Je Tabelle in **derselben Migration**: `ENABLE` + `FORCE ROW LEVEL SECURITY`, Policy mit `current_setting('app.tenant_id')` **ohne** `missing_ok`, expliziter `GRANT` nur der nötigen Rechte an `fluvo_app` (keine DEFAULT PRIVILEGES); `order_events` nur `SELECT` und `INSERT`.
+- [x] `withTenant` als **einziger** DB-Zugang; kein roher Pool-Export aus `packages/db`. Spätere Ausnahmen: ADR 0062, 0069 und 0076.
+- [x] Zwei-Tenant-Test Pflicht je Tabelle und je Abfrage; die CI/Prüfkette muss `pnpm test:db` **wirklich aufrufen** (nicht stillschweigend überspringen).
+- [x] Fastify-Logger erst mit Redaktion ohne Personendaten aktivieren.
+- [x] Abdeckungswerkzeug `@vitest/coverage-v8` einführen (aus AP-014 verschoben) — **nach Rückfrage bei Sirat** (neue Abhängigkeit).
+- [x] esbuild-Dev-Lücke (≤0.24.2, moderate, via drizzle-kit) beheben — per pnpm-`overrides` oder drizzle-kit-Update.
+- [x] drizzle-kit lädt `.env` **nicht** selbst; die Variablen müssen in der Umgebung liegen (siehe `docs/entwicklung.md`, Abschnitt 4).
+- Optional, nicht gemacht: `REVOKE CONNECT` für `PUBLIC` auf den DBs `postgres` und `template_postgis`.
+- Optional, nicht gemacht: Migrator-Test um `rolcreatedb` ergänzen; Positivtest „`fluvo_app` darf `spatial_ref_sys` lesen".
 - Hinweis: `spatial_ref_sys` gehört `postgres`; eigene SRIDs einzutragen bräuchte den Superuser.
 
 ## Team
@@ -68,23 +68,18 @@ Beim Bau von AP-014 (2026-09-23) entstandene, an dieses Paket weitergereichte Au
 
 ## Schritte
 
-Vom `planner` zu erzeugen. Grobe Reihenfolge: Schemas (1 PR) → DB-Schema, Migration, Rollen, RLS, `withTenant`, Zwei-Tenant-Tests (1–2 PRs) → Preisrechnung (1 PR) → Zustandsmaschine (1 PR) → `createOrder` + Event-Log + Idempotenz (1–2 PRs).
+Reihenfolge: Schemas (1 PR) → DB-Schema, Migration, Rollen, RLS, `withTenant`, Zwei-Tenant-Tests (1–2 PRs) → Preisrechnung (1 PR) → Zustandsmaschine (1 PR) → `createOrder` + Event-Log + Idempotenz (1–2 PRs).
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Sichern — `/handoff`, Doku und Skills nachgezogen
+Lief je Scheibe im Scheiben-Paket.
 
 ## Braucht von Sirat
 
-- Ansage „Code darf entstehen" für dieses Paket (angefragt 2026-09-23) — Voraussetzung: AP-014 fertig
-- Entscheidung Brutto-Preise mit `tax_cents` je Position (K5 [VORSCHLAG], Steuerberaterin S1) — bis zur Antwort so bauen, dass Netto-Umstellung eine Migration wäre, keine Neuberechnung alter Zeilen
-- Q26 (Optionen-/Varianten-Modell) kann offen bleiben: `options_snapshot` friert den Aufpreis je Position ein, egal wie er später hinterlegt wird
+- Brutto-Preise mit `tax_cents` je Position bestätigen lassen (K5 [VORSCHLAG], Steuerberaterin S1). Gebaut ist es so; sagt sie Netto, wird es eine eigene Migration.
 
 ## Ergebnis
 
-_Noch offen._
+Alle 14 Scheiben sind `fertig (geprüft)` und einzeln von Sirat bestätigt (2026-10-06 bis 2026-10-19): AP-017 bis AP-024, AP-026, AP-027, AP-029, AP-030, AP-032 und AP-040. Die Kriterien oben sind am 2026-12-30 gegen Code und Tests gehalten; die volle Kette auf GitHub ist auf `42d0c365` grün.
+
+Reste: die zwei optionalen Punkte aus AP-014 und die Bestätigung der Steuerberaterin (S1). In AP-027 sind sieben Kriterien nie einzeln abgehakt worden, obwohl das Paket abgenommen ist.

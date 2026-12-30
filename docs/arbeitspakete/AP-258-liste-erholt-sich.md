@@ -1,7 +1,7 @@
 # AP-258 · Annahme-App: Liste erholt sich, ruhendes Tablet zeigt den Weg auf Papier
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-29
+- **Angelegt:** 2026-12-24 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat (Audit Dezember, Welle 1)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-23
@@ -34,7 +34,7 @@ Scheitert das Nachladen nach einer gemeldeten Änderung, holt die App es von sel
 - [x] „Alles quittiert“ und „Alles im Fluss“ stehen nicht da, solange die Liste nicht aktuell ist: nach einem gescheiterten Neuladen, bei einem Ausfall und ohne Live-Meldung auch ohne Tipp, bis die Liste wieder stimmt — geprüft (`OrdersView.keeps-list.test.tsx`, `App.live-outage.test.tsx`).
 - [x] Rückruf-Zettel verhalten sich gleich — geprüft.
 - [x] Scheitert die Abfrage des Stands etwa 20 Sekunden, erscheint der Papier-Hinweis ohne Tipp; ein kurzer Aussetzer löst ihn nicht aus; er verschwindet bei der Rückkehr — geprüft (`App.live-outage.test.tsx`, `e2e/ruhendes-tablet.spec.ts`).
-- [ ] Am echten Tablet mit Vorleser — nicht geprüft.
+- [ ] Am echten Tablet mit Vorleser — nicht geprüft; braucht Sirat.
 
 ## Team
 

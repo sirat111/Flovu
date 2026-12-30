@@ -1,7 +1,7 @@
 # AP-068 · Quittieren: Merkmal, Spalte und Jetzt-Leiste
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-10-21 · **Zuletzt geändert:** 2026-10-21 (Plan)
+- **Angelegt:** 2026-10-21 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Epic AP-060 (Ansage 2026-10-19), Bau nach Planfreigabe
@@ -27,14 +27,14 @@ Quittieren ist ein Merkmal (`orders.acknowledged`), kein Zustand (ADR 0010, K3).
 
 ## Abnahmekriterien
 
-- [ ] Kern-Befehl `acknowledgeOrder` quittiert nur **offene** Bestellungen (`OPEN_STATES`, nicht `status='received'` fest) des eigenen Tenants; zweite Quittierung `changed:false` ohne Ereignis und ohne Fehler (K3-T17); beendete Bestellung typisiert abgelehnt (409, K3-T18); fremder Tenant 404 und Zeile unverändert (K3-T19); genau ein `order.acknowledged` mit Akteur = Mitarbeiter-ID, Payload leer und personenfrei; der Kern liest `channel` nicht (Regel 3).
-- [ ] Migration: `GRANT UPDATE ("acknowledged")` für `fluvo_app`, Grant-Matrix-Test erweitert, Belegspalten bleiben gesperrt; keine neue Spalte.
-- [ ] Route `POST /api/orders/:id/acknowledge` mit strengem Body (nur `idempotency_key`), Akteur nur aus der Sitzung, 404 identisch für fremd/unbekannt/ungültig, Herkunftsprüfung (ADR 0037) greift, Log ohne Personendaten.
-- [ ] Falls Frage 2 = ja: `createOrder` nimmt `acknowledged` als Tatsache vom Eingang entgegen (manuelle Route setzt `true`, KI/Demo `false`); der HTTP-Body darf das Feld **nicht** öffnen (400); der Kern verzweigt weiterhin nicht nach Kanal.
-- [ ] App: Spalte „Quittieren“ als erste von drei (unquittierte Bestellungen nur dort), Jetzt-Leiste mit Eingangszeit groß, „Eingang“-Vorlese-Zusatz und echtem Quittieren-Knopf, „+ N weitere“, Blatt mit Quittieren als Haupt-Aktion und Wellen-Text „Quittiert“ (nie „Bon gedruckt“); ein Tipp ohne Rückfrage (Frage 3), Doppeltipp abgefangen; die Regel „wer muss quittieren“ steht an **einer** Stelle.
-- [ ] Reste aus AP-066: Toast bei `changed:false` („war bereits …“), 403-Text ohne „Erneut versuchen“, genau eine Ansage je Befehl — je mit Test.
-- [ ] Fehlerwege sichtbar: Konflikt/404 → Hinweis „inzwischen geändert“, Netz/Zeitlimit/Serverfehler → Hinweis, Sitzung abgelaufen → Anmeldung; nichts hängt stumm.
-- [ ] Drei Spalten bei 360 px ohne seitliches Scrollen, Tippziele ≥ 44 px, axe hell/dunkel ohne Verstöße; `pnpm check` und `pnpm test:e2e` grün; `pnpm demo` hat einen Quittieren-Abschnitt; Vorführung von Sirat bestätigt.
+- [x] Kern-Befehl `acknowledgeOrder` quittiert nur **offene** Bestellungen (`OPEN_STATES`, nicht `status='received'` fest) des eigenen Tenants; zweite Quittierung `changed:false` ohne Ereignis und ohne Fehler (K3-T17); beendete Bestellung typisiert abgelehnt (409, K3-T18); fremder Tenant 404 und Zeile unverändert (K3-T19); genau ein `order.acknowledged` mit Akteur = Mitarbeiter-ID, Payload leer und personenfrei; der Kern liest `channel` nicht (Regel 3). — `acknowledge-order.db.test.ts`, `acknowledge-order-tenant-isolation.db.test.ts`
+- [x] Migration: `GRANT UPDATE ("acknowledged")` für `fluvo_app`, Grant-Matrix-Test erweitert, Belegspalten bleiben gesperrt; keine neue Spalte. — Migration 0016, `grants-matrix.db.test.ts`
+- [x] Route `POST /api/orders/:id/acknowledge` mit strengem Body (nur `idempotency_key`), Akteur nur aus der Sitzung, 404 identisch für fremd/unbekannt/ungültig, Herkunftsprüfung (ADR 0037) greift, Log ohne Personendaten. — `orders-acknowledge.db.test.ts`, `logger-no-pii.db.test.ts`
+- [x] Falls Frage 2 = ja: `createOrder` nimmt `acknowledged` als Tatsache vom Eingang entgegen (manuelle Route setzt `true`, KI/Demo `false`); der HTTP-Body darf das Feld **nicht** öffnen (400); der Kern verzweigt weiterhin nicht nach Kanal. — `create-order-acknowledged.db.test.ts`, `orders-create.db.test.ts`
+- [x] App: Spalte „Quittieren“ als erste von drei (unquittierte Bestellungen nur dort), Jetzt-Leiste mit Eingangszeit groß, „Eingang“-Vorlese-Zusatz und echtem Quittieren-Knopf, „+ N weitere“, Blatt mit Quittieren als Haupt-Aktion und Wellen-Text „Quittiert“ (nie „Bon gedruckt“); ein Tipp ohne Rückfrage (Frage 3), Doppeltipp abgefangen; die Regel „wer muss quittieren“ steht an **einer** Stelle. — `e2e/uebersicht.spec.ts`, `OrdersView.acknowledge.test.tsx`, `needs-ack-single-source.test.ts`; seit dem Druck-Modul zeigt das Blatt auch „Bon gedruckt“, sobald der Drucker bestätigt
+- [x] Reste aus AP-066: Toast bei `changed:false` („war bereits …“), 403-Text ohne „Erneut versuchen“, genau eine Ansage je Befehl — je mit Test. — `OrdersView.acknowledge.test.tsx`, `OrdersView.acknowledge-flow.test.tsx`
+- [x] Fehlerwege sichtbar: Konflikt/404 → Hinweis „inzwischen geändert“, Netz/Zeitlimit/Serverfehler → Hinweis, Sitzung abgelaufen → Anmeldung; nichts hängt stumm. — `OrdersView.acknowledge.test.tsx`
+- [x] Drei Spalten bei 360 px ohne seitliches Scrollen, Tippziele ≥ 44 px, axe hell/dunkel ohne Verstöße; `pnpm check` und `pnpm test:e2e` grün; `pnpm demo` hat einen Quittieren-Abschnitt; Vorführung von Sirat bestätigt. — `e2e/uebersicht.spec.ts`; Rest siehe Phase 3, 5 und 6
 
 ## Team
 

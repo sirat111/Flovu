@@ -1,7 +1,7 @@
 # AP-138 · Große Oberflächen-Dateien zerlegen
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
+- **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat (Entscheidung 2026-11-13 zum Qualitätsaudit AP-130, Workstream WS-11, Befunde I1-01 und I2-01)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-12 (Wellen des Verbesserungsplans), Entscheidung am 2026-11-13
@@ -25,7 +25,7 @@
 ## Abnahmekriterien
 
 - [x] Scheiben vom `planner` geschnitten: `NewOrderPage.tsx`, `App.tsx`, `OwnerShell.tsx`, `AmendPage.tsx`
-- [ ] Keine Funktion in `apps/web-staff/src` über 800 Zeilen; `DraftPage` unter 600 — für die vier Dateien des Epics erreicht; `owner/ChoicesSection.tsx` liegt mit 903 Zeilen noch darüber und war nicht geschnitten — offener Rest, Epic trotzdem abgeschlossen (Sirat 2026-11-13)
+- [ ] Keine Funktion in `apps/web-staff/src` über 800 Zeilen; `DraftPage` unter 600 — für die vier Dateien des Epics erreicht; `owner/ChoicesSection.tsx` liegt mit 903 Zeilen noch darüber und war nicht geschnitten — offener Rest, ob er ein eigenes Paket bekommt, entscheidet Sirat; Epic trotzdem abgeschlossen (Sirat 2026-11-13)
 - [x] Kein Test wurde geändert, um grün zu bleiben
 - [x] Eingefrorene Größenwerte nach jeder Scheibe nach unten angepasst
 

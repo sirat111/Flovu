@@ -1,12 +1,12 @@
 # AP-002 · Bon-Druck: Gerätetest Star TSP143IV über CloudPRNT
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-11-05
+- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Vorschlag Jarvis; am 2026-10-06 umgebaut nach dem Pilot-Befund (Auftrag Sirat)
 - **Roadmap-Schritt:** R2
 - **Entsteht Code?** ja — nur Wegwerf-Testserver unter `tools/risikotests/ap-002/`, nicht im Produkt (Ansage Sirat 2026-11-05)
 - **Phase:** —
-- **Rang:** 5 — Risiko: CloudPRNT und lokaler Rückfall (Q8) sind noch nie am echten Gerät geprüft; Druck ist Voraussetzung für den Pilot-Betrieb
+- **Rang:** 5 — Risiko: Druck ohne Internet (Q8) ist nie am echten Gerät geprüft; der Pilot hängt nicht daran
 - **Epic:** —
 - **In Arbeit seit:** 2026-11-05 · **Fertig am:** —
 
@@ -33,7 +33,7 @@ Eine Entscheidungsvorlage, wie fluvo beim Piloten (und künftig bei ähnlichen R
 - [ ] Testbon gedruckt: Umlaute, €-Zeichen, QR, 80 mm und 58 mm, Autocutter, Druckzeit vom Auftrag bis Papier — _alles geprüft außer 58 mm und Stoppen bis Papier fertig (Server misst bis Bestätigung)_
 - [ ] Q8 am Gerät geprüft: kann die PWA ohne Internet lokal drucken (WebPRNT / TLS auf dem Drucker / Private Network Access)? Ergebnis als Antwort auf Q8
 - [x] Für den Piloten geklärt: Netzwerkdose/Router und Steckdose in Kabelreichweite des Tresens — _laut Sirat möglich, 2026-11-05_
-- [ ] Ergebnis im AP, Folgen für Skill `fluvo-printing` und FA-06 benannt; Planung des Moduls `printing` als eigenes AP
+- [x] Ergebnis im AP, Folgen für Skill `fluvo-printing` und FA-06 benannt; Planung des Moduls `printing` als eigenes AP — Skill nennt die Befunde am Gerät, FA-06 die Warnung und Q8; Modul: [AP-087](AP-087-druck-modul.md)
 
 ## Team
 
@@ -52,9 +52,8 @@ Eine Entscheidungsvorlage, wie fluvo beim Piloten (und künftig bei ähnlichen R
 
 ## Braucht von Sirat
 
-- Das bestellte Gerät (Star TSP143IV) nach Lieferung; Vorarbeit: [testprotokoll-AP-002-bondruck.md](testprotokoll-AP-002-bondruck.md)
-- Ansage, ob ein Wegwerf-Testskript geschrieben werden darf
-- Antwort, ob beim Piloten ein Netzwerkkabel am Tresen möglich ist
+- Entscheidung, ob 58 mm und der Druck ohne Internet (Q8) in diesem Paket bleiben. Der Pilot druckt auf 80 mm, und bei Internetausfall gilt der Zettel ([ADR 0013](../decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md)).
+- Bleiben sie: Zeit am Drucker mit einer 58-mm-Rolle und einem Android-Gerät am USB-Anschluss. Protokoll: [testprotokoll-AP-002-bondruck.md](testprotokoll-AP-002-bondruck.md)
 
 ## Ergebnis
 
@@ -75,4 +74,4 @@ Eine Entscheidungsvorlage, wie fluvo beim Piloten (und künftig bei ähnlichen R
 - **2026-11-05 — Befund Datenschutz:** Der Testausdruck zeigt „Star Micronics Cloud: Service ENABLE, Receipt Upload ENABLE“. Laut Star bietet der Dienst digitalisierte Bondaten und Fernkonfiguration; ob ohne Konto und Registrierung etwas übertragen wird und ob das der Werkszustand ist, sagt das Handbuch nicht. Die Weboberfläche zeigt ohne Konto nur „Connect your printer“ und hat keinen Schalter; auch in der Star-Konfigurationsspezifikation fand sich keiner. Bisher liefen nur erfundene Testdaten. Vor echten Bons muss geklärt sein, ob etwas übertragen wird (Anfrage an Star).
 - **2026-11-05 — Gerätedaten:** Modell TSP143IV-UE, Firmware 3.4 (laut Star Device Monitor). Der Drucker ist testweise mit einem Star-Konto verbunden.
 - **2026-11-05 — Q87 erledigt (Sirat):** Bon-Inhalte landen nicht in der Star-Cloud, das Thema ist für fluvo irrelevant. Digital Journal zeigte nur Anzahl und Länge der Drucke.
-- Offen: 58 mm nicht getestet, Druck über USB mit Android nicht getestet, Modul-AP anlegen.
+- Offen: 58 mm nicht getestet, Druck über USB mit Android nicht getestet (Q8).

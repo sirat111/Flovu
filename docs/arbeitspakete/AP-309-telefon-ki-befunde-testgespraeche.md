@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (2026-12-30: alle Fehler der Testgespräche in ein Verbesserungspaket)
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-30 („Verbesserungspaket anlegen und direkt loslegen in einer separaten Sitzung“)
-- **Phase:** Verifizieren (S1 fertig verifiziert, S2 und S2b laufen auf GitHub)
+- **Phase:** Vorführen und Sichern (S1, S2, S2b); S3 und S4 noch nicht begonnen
 - **Rang:** 2.995961 — Notwendigkeit: Beide Testgespräche mit Lieferung brachen ohne Bestellung ab; so gehen echte Lieferbestellungen verloren
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-30 · **Fertig am:** —
@@ -93,16 +93,16 @@ Der Prüfstand (F10) wächst in jeder Scheibe zuerst: Der neue Fall muss rot sei
 
 ## Abnahmekriterien
 
-- [ ] Eine vom Server bestätigte Adresse führt im selben Gespräch nie zu `zone_unavailable` beim Angebot, gleich wie die KI den Ortsteil schreibt; ändert der Gast die Adresse, wird neu geprüft
-- [ ] Nach einem unklaren Ortsteil fragt die KI genau einmal nach und nennt die Orte; danach übergibt sie
-- [ ] Das Protokoll unterscheidet „Name passt nicht“ und „Zone nicht gepflegt“, ohne Straße, Ort oder Rufnummer
-- [ ] „Cola“ findet Getränke, die Cola nur als Auswahl führen; bei mehreren fragt die KI nach der Größe
+- [x] Eine vom Server bestätigte Adresse führt im selben Gespräch nie zu `zone_unavailable` beim Angebot, gleich wie die KI den Ortsteil schreibt; ändert der Gast die Adresse, wird neu geprüft (S1, Tests mit Datenbank)
+- [x] Nach einem unklaren Ortsteil fragt die KI genau einmal nach und nennt die Orte; danach übergibt sie (S1, Tests mit Datenbank)
+- [x] Das Protokoll unterscheidet „Name passt nicht“ und „Zone nicht gepflegt“, ohne Straße, Ort oder Rufnummer (S1)
+- [x] „Cola“ findet Getränke, die Cola nur als Auswahl führen; bei mehreren fragt die KI nach der Größe (S2, Tests mit Datenbank)
 - [ ] Alle Größen der Karte und auch Namen unter vier Buchstaben stehen in der Hörhilfe, auch bei einer Karte mit mehr als 100 Namen
 - [ ] Die Frage nach der Größe nennt keine Maße, außer der Gast fragt danach
 - [ ] Mehrere Gerichte in einem Satz bestätigt die KI zusammen; nachgefragt wird nur, was unklar ist
 - [ ] Nennt der Gast Straße und Ort in einem Satz, fragt die KI weder nach Ort noch nach Postleitzahl
 - [ ] Liegt die Straße in mehreren Orten des Liefergebiets, fragt die KI nach dem Ort, nicht nach der Postleitzahl
-- [ ] Vor dem Ja hört der Gast immer Straße und Ort
+- [ ] Vor dem Ja hört der Gast immer Straße und Ort — S2b: ja, sobald der Ort im Entwurf steht; der Rest kommt mit S4
 - [ ] Zwei-Tenant-Test: Keine Straße und kein Ort aus dem Gebiet eines anderen Restaurants
 - [ ] Der Prüfstand enthält je einen Fall zu F1, F2, F5 und F6, vorher rot
 - [ ] Zwei echte Testgespräche mit Lieferung enden mit einer angelegten Bestellung
@@ -160,7 +160,7 @@ Keine Migration, keine neue Abhängigkeit, keine Vorlage. Regel: Es wird nie ger
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — acht Prüfer ohne Vorwissen (Code, Mandantentrennung, Datenschutz, Sicherheit, Datenbank, Typen, verschluckte Fehler, Telefon-KI), Blocker: keine; daraus ergänzt: `confirmed_place_used`
 - [x] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, alle 51 Datenbank-Testdateien der Telefon-KI, Sicherheit; volle Kette grün am Pull Request [Flovu#478](https://github.com/sirat111/Flovu/pull/478) (Entwurf), Browser-Lauf von Hand ebenfalls grün, beide auf Stand `55eae401`
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [ ] 6 · Vorführen und Sichern — Vorführung von Sirat noch nicht bestätigt, sie wird nachgeholt (`pnpm demo:voice:throwaway`, für S1, S2 und S2b zusammen). Das Mergen ist angesagt, das ersetzt sie nicht. Doku und Skills nachgezogen
 
 ## Arbeitszyklus (S2)
 
@@ -168,8 +168,8 @@ Keine Migration, keine neue Abhängigkeit, keine Vorlage. Regel: Es wird nie ger
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Suche mit Datenbank und zwei Restaurants, Antwortform, Sätze, Ausweg, Gesprächsablauf über die Schnittstelle, Prüfstand G23
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; kein bestehender Test angepasst außer dem Ausweg (geänderte Anforderung: zweites statt drittes Mal)
 - [x] 4 · Prüfen — acht Prüfer ohne Vorwissen wie bei S1, Blocker: keine; daraus ergänzt: mehr Getränkewörter für den Satz des Auswegs
-- [ ] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, 85 Datenbank-Testdateien der Telefon-KI, Sicherheit; volle Kette und Browser-Lauf am Pull Request [Flovu#479](https://github.com/sirat111/Flovu/pull/479) (Entwurf), Ergebnis offen
-- [ ] 6 · Vorführen und Sichern — mit S1 zusammen
+- [x] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, 85 Datenbank-Testdateien der Telefon-KI, Sicherheit; volle Kette und Browser-Lauf grün am Pull Request [Flovu#479](https://github.com/sirat111/Flovu/pull/479), Stand `7b900159`
+- [ ] 6 · Vorführen und Sichern — mit S1 zusammen, noch nicht bestätigt
 
 ## Arbeitszyklus (S2b)
 
@@ -177,8 +177,8 @@ Keine Migration, keine neue Abhängigkeit, keine Vorlage. Regel: Es wird nie ger
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Satz mit Ort, längste Angaben, Angebot mit bestätigtem Ort gegen die Datenbank
 - [x] 3 · Bauen — Tests grün; ein bestehender Test angepasst (Obergrenze 900 → 1150, geänderte Anforderung: Der Ort kommt dazu)
 - [x] 4 · Prüfen — sechs Prüfer ohne Vorwissen (Code, Datenschutz, Sicherheit, Telefon-KI, verschluckte Fehler, Schemas); ein Blocker behoben: Die Obergrenze war zu knapp bemessen, der Längentest rechnet jetzt mit allen Grenzen des Schemas
-- [ ] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, 80 Datenbank-Testdateien der Telefon-KI, Vorführung; volle Kette und Browser-Lauf am Pull Request offen
-- [ ] 6 · Vorführen und Sichern — mit S1 zusammen
+- [ ] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, 80 Datenbank-Testdateien der Telefon-KI, Vorführung; die volle Kette läuft am Pull Request [Flovu#481](https://github.com/sirat111/Flovu/pull/481) über S1, S2 und S2b zusammen mit dem neuen `main`, Ergebnis dort
+- [ ] 6 · Vorführen und Sichern — mit S1 zusammen, noch nicht bestätigt
 
 ## Plan S2b · Der Gast hört den Ort vor dem Ja
 
@@ -187,7 +187,7 @@ Aus S4 vorgezogen, eigener Pull Request nach S2. Anlass: Der Server trägt den b
 1. **Zusammenfassung:** Hat der Gast die Adresse genannt und steht im Entwurf ein Ortsteil, liest die KI ihn mit Straße, Hausnummer und Postleitzahl vor. Fehlt er, bleibt der Satz wie heute; hergeleitet wird nichts.
 2. **Gemerkte Adresse:** unverändert nur die Straße. Den Ort zu nennen, ginge über E25 hinaus ([ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.md) B5) und wäre eine Frage an den Anwalt (Q10).
 3. **Grenzen:** Der Ort steht nur im Satz, in keiner Logzeile und keinem Ereignis. Die Zusammenfassung darf 1150 statt 900 Zeichen lang sein: Mit den längsten erlaubten Angaben sind es mit Ort rund 1100; schon ohne Ort lagen sie über 900, das Angebot wäre dann gescheitert. Gewöhnliche Bestellungen betrifft das nicht.
-4. **Naht:** `speech/quote-summary.ts` ändert auch AP-230 S8.1, dort nur die Wunschzeit. Am 2026-12-30 abgesprochen: Die Sitzung gibt die Zeilen zur Adresse frei.
+4. **Naht:** `speech/quote-summary.ts` ändert auch AP-230 S8.1, dort nur die Wunschzeit. Am 2026-12-30 abgesprochen: Die Sitzung gibt die Zeilen zur Adresse frei. S8.1 ist seit dem 2026-12-30 in `main` und hier eingemischt; ein gemeinsamer Test belegt Ort und „so schnell wie möglich“ in einem Satz.
 
 **Bleibt offen für S4:** Gehört die Postleitzahl zu einer einzigen Zone und schreibt die KI beim Angebot keinen Ort, steht keiner im Entwurf, auch nach einer bestätigten Adressprüfung. Dann hört der Gast wie bisher Straße, Hausnummer und Postleitzahl. Das Kriterium „immer Straße und Ort“ ist deshalb erst mit S4 ganz erfüllt. Auch offen: Wie die Stimme einen Zonennamen mit Schrägstrich oder Klammer ausspricht, zeigt erst ein echtes Gespräch.
 
@@ -199,4 +199,8 @@ Aus S4 vorgezogen, eigener Pull Request nach S2. Anlass: Der Server trägt den b
 
 ## Ergebnis
 
-Noch offen.
+S1, S2 und S2b sind gebaut und geprüft, aber nicht ausgeliefert. S3 und S4 stehen aus.
+
+- **Adresse:** Eine bestätigte Adresse bleibt bis zur Bestellung bestätigt, auch wenn die KI den Ort danach anders schreibt. Einen unklaren Ort fragt sie einmal nach, statt gleich zu übergeben. Vor dem Ja liest sie den Ort mit vor.
+- **Getränke:** „Cola“ und „Wasser“ findet sie auch, wenn die Karte sie nur als Sorte oder als Teil des Namens führt. Beim zweiten „nicht gefunden“ bietet sie einen Ausweg an.
+- **Nicht geprüft:** kein echtes Gespräch über Retell; das geht erst nach dem Ausliefern.

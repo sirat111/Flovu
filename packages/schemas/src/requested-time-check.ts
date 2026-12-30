@@ -12,6 +12,7 @@ export const RequestedDaySchema = z.enum([
   'none',
   'today',
   'tomorrow',
+  'day_after_tomorrow',
   'montag',
   'dienstag',
   'mittwoch',

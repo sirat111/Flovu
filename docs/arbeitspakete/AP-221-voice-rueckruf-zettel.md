@@ -1,11 +1,11 @@
 # AP-221 · Anrufmanager KI V5: Rückruf-Zettel, Einwilligung, gemerkte Adresse
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-12 · **Zuletzt geändert:** 2026-12-29
+- **Angelegt:** 2026-12-12 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11 und 2026-12-12; B1, B5, B6, B7 und die Routen nach seinem Ja vom 2026-12-14. Anzeige in `apps/web-staff` nach seinem „Ja, so bauen“ vom 2026-12-14 zum Entwurf, ohne Ton und Zähler; Texte im Inhaber-Bereich nach seinem „Ja, bauen“ vom 2026-12-14; V5.6 angesagt am 2026-12-28, Plan mit P1 bis P4 am selben Tag freigegeben („Ja, so bauen“)
-- **Phase:** Vorführen und Sichern — V5.6 ist gemergt und vorgeführt; offen sind vier Abnahmekriterien und V5.7
+- **Phase:** Sichern
 - **Rang:** 2.99594 — Notwendigkeit: ohne Zettel geht ein abgebrochenes Gespräch verloren (ADR 0018)
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-12 · **Fertig am:** —
@@ -177,7 +177,9 @@ Entschieden am 2026-12-14: [ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.
 
 ## Ergebnis
 
-Entsteht mit dem Abschluss. Für das Zusammenführen gilt:
+**Stand 2026-12-30:** V5.1 bis V5.6 sind in `main`; vorgeführt sind V5.5c, V5.5d und V5.6. Die Vorlage 13 ist nicht live. Offen: vier Abnahmekriterien von V5.6, V5.7 (Wortlaut vom Anwalt) und das Live-Schalten (Q121, Q122, Q125).
+
+Für das Zusammenführen gilt:
 
 - **Migration 0063** folgt lückenlos auf 0062 (AP-218), die auf `main` liegt.
 - **Ausrollen:** Programm, Betreiber-Image und Sicherungs-Container gemeinsam ausliefern, bevor der erste Zettel entsteht; danach nicht auf eine Fassung davor zurückrollen (ADR 0074).

@@ -1,7 +1,7 @@
 # AP-111 · Unvollständige Bestellung nur beim Inhaber
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-11
+- **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat (Vorführung Inhaberbereich 2026-11-10)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-10 (Kette, ohne Freigabe je Paket)
@@ -28,7 +28,7 @@ Sirats Entscheidung 2026-11-10: Nur der Inhaber kümmert sich. Die Annahme zeigt
 
 - [x] 1 · Annahme zeigt nur noch „Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.“ ohne Daten (Übersicht, Heute, Suche, Ausfall-Stand; Sirat 2026-11-10, ersetzt „gar kein Hinweis“)
 - [x] 2 · Inhaber sieht jede unvollständige Bestellung sicher in Übersicht und Tagesabschluss; keine geht lautlos verloren (Test)
-- [ ] 3 · Inhaber öffnet das Lesbare und beendet die Bestellung über einen protokollierten Übergang — Beenden ja (Tagesabschluss); Öffnen nein: das Detail solcher Belege scheitert (Q84), Abweichung
+- [ ] 3 · Inhaber öffnet das Lesbare und beendet die Bestellung über einen protokollierten Übergang — Beenden ja (Tagesabschluss); Öffnen fehlt: das Detail solcher Bestellungen antwortet mit einem Fehler, die Hinweise führen nur zum Tagesabschluss; vorgesehen war es (Sirat 2026-11-10); nachbauen oder streichen entscheidet Sirat
 - [x] 4 · ADR 0041 durch `architect` ergänzt
 - [x] 5 · Zwei-Tenant-Test für jede neue Route und Abfrage
 - [x] 6 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; bei der Vorführung 2026-11-11
@@ -63,4 +63,4 @@ Vom `planner` nach der Entscheidung des `architect` und Sirats Freigabe.
 
 ## Ergebnis
 
-Inhaber sieht unvollständige Bestellungen mit Nummer in Übersicht und Tagesabschluss und beendet sie dort; Annahme zeigt nur „Inhaber verständigen“. Bekannte Restrisiken: Vorbestellung für einen späteren Tag erst an diesem Tag beendbar; ein kaputter Wert im Antwortschema kippt die Seite; „Öffnen“ fehlt (Q84, Kriterium 3 offen). Befund der Vorführung: Hinweis soll sich erledigen lassen, [AP-115](AP-115-hinweis-unvollstaendig-erledigen.md).
+Inhaber sieht unvollständige Bestellungen mit Nummer in Übersicht und Tagesabschluss und beendet sie dort; Annahme zeigt nur „Inhaber verständigen“. Bekannte Restrisiken: Vorbestellung für einen späteren Tag erst an diesem Tag beendbar; ein kaputter Wert im Antwortschema kippt die Seite; „Öffnen“ fehlt (Kriterium 3 offen). Befund der Vorführung: Hinweis soll sich erledigen lassen, [AP-115](AP-115-hinweis-unvollstaendig-erledigen.md).

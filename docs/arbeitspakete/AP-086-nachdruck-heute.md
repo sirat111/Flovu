@@ -1,12 +1,12 @@
 # AP-086 · Nachdruck aus „Heute“: Bon einer Bestellung erneut ausdrucken
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-11-30
+- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat (2026-11-04)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-22 (vorgezogen)
-- **Phase:** 6 · Vorführen und Sichern
-- **Rang:** 2.95 — Nutzen: Ein verlorener oder unleserlicher Bon lässt sich ersetzen; hängt am Druck-Modul, das noch fehlt
+- **Phase:** Sichern
+- **Rang:** 2.95 — Nutzen: Ein verlorener oder unleserlicher Bon lässt sich ersetzen
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-11-22 · **Fertig am:** —
 
@@ -22,19 +22,19 @@ Auf „Heute“ bekommt eine Bestellung im Detailblatt einen sichtbaren Knopf zu
 
 - **Berührt:** [STACK] [ADR 0039](../decisions/0039-druckweg-star-tsp143iv-cloudprnt.md) (Star CloudPRNT, Druck am Android-Gerät verworfen), [ADR 0008](../decisions/0008-fahrer-teil-spaeter-zwei-bons.md) (zwei Exemplare bei Lieferung) · Regel 7 (Nachdruck als Ereignis), Regel 8 (Bon-Auftrag ohne Personendaten) · FA-06 4d, Datenwörterbuch `print_jobs` (`bon_type = reprint`) · [OFFEN] Q8
 - **Business Brain:** —
-- **Voraussetzung:** [AP-087](AP-087-druck-modul.md), das Druck-Modul (`packages/modules/printing`, Vorschlag); AP-002 ist nur der Gerätetest und wartet auf den Drucker.
+- **Voraussetzung:** [AP-087](AP-087-druck-modul.md), das Druck-Modul (`packages/modules/printing`), gebaut; AP-002 ist nur der Gerätetest.
 - **Nicht Teil dieses Pakets:** Erstdruck und Notdruck (Druck-Modul), „Fahrer-Bon neu drucken?“ nach einer Adressänderung (FA-11), Knopf in der Übersicht
 
 ## Abnahmekriterien
 
-- [ ] „Heute“ zeigt je Bestellung im Detailblatt einen sichtbaren Knopf zum Ausdrucken, nach Prototyp; bedienbar mit Tastatur und Vorleser
-- [ ] Der Nachdruck legt genau einen Druckauftrag `reprint` an und schreibt ein Ereignis mit Akteur und Zeit, ohne Personendaten; der Verlauf nennt ihn
+- [ ] „Heute“ zeigt je Bestellung im Detailblatt einen sichtbaren Knopf zum Ausdrucken, nach Prototyp; bedienbar mit Tastatur und Vorleser — geprüft: Knopf und Tastatur (`TodaySheet.print.test.tsx`), vorgeführt 2026-11-27; nicht geprüft: Vorleser
+- [ ] Der Nachdruck legt genau einen Druckauftrag `reprint` an und schreibt ein Ereignis mit Akteur und Zeit, ohne Personendaten; der Verlauf nennt ihn — Auftrag und Ereignis geprüft; der Verlauf nennt den Nachdruck noch nicht (S6, wartet auf Q10)
 - [x] Lieferung: Es lässt sich wählen, welches Exemplar; nicht automatisch beide (FA-06-T9)
-- [ ] Doppeltipp erzeugt keinen zweiten Auftrag; Ausfall oder Drucker-Störung nennt den Grund und bleibt sichtbar, auch wenn das Blatt zu ist (FA-06 4a)
+- [x] Doppeltipp erzeugt keinen zweiten Auftrag; Ausfall oder Drucker-Störung nennt den Grund und bleibt sichtbar, auch wenn das Blatt zu ist (FA-06 4a) — `printing-order-reprinted.db.test.ts`, `TodayView.printing.test.tsx`; Störungsanzeige vorgeführt 2026-12-02 (AP-087 Scheibe A)
 - [x] Der Bon trägt „NACHDRUCK” (Sirat 2026-11-04)
 - [x] Gesperrt mit Grund, nie stumm: nicht quittierte KI-Bestellung (FA-06), stornierte Bestellung (ADR 0009), keine Verbindung
-- [ ] Beim Druckstand bleiben Fokus und Rollposition im Blatt stehen; Vorleser-Durchgang von Hand
-- [ ] Zwei-Tenant-Test; `pnpm check` und e2e grün; am echten Star TSP143IV geprüft
+- [ ] Beim Druckstand bleiben Fokus und Rollposition im Blatt stehen; Vorleser-Durchgang von Hand — der Durchgang fehlt
+- [ ] Zwei-Tenant-Test; `pnpm check` und e2e grün; am echten Star TSP143IV geprüft — Zwei-Tenant-Test und Ketten grün; die Probe am Drucker fehlt (S7)
 
 ## Team
 
@@ -66,12 +66,14 @@ Auf „Heute“ bekommt eine Bestellung im Detailblatt einen sichtbaren Knopf zu
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: je Scheibe S1 bis S4 (siehe „Ergebnis“)
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen (S1 bis S4)
 - [x] 4 · Prüfen — `/review` je Scheibe durch `code-reviewer` und die Wächter aus der Team-Tabelle, S4 dazu `react-reviewer` und `a11y-architect` (ohne Vorwissen), Blocker: keine offen
-- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-11-27 (13117 Tests, 4881 Datenbank-Tests); committet 2026-11-27, Pull Request 269 von Sirat gemergt am 2026-11-30; e2e und Probe am Gerät stehen aus (S7)
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung von S4 am 2026-11-27 bestätigt („Passt so"); S5–S7 bleiben offen; `/handoff`, Doku und Skills noch nicht nachgezogen
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-11-27 (13117 Tests, 4881 Datenbank-Tests); committet 2026-11-27, Pull Request 269 von Sirat gemergt am 2026-11-30; Probe am Gerät steht aus (S7)
+- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung von S4 am 2026-11-27 bestätigt („Passt so"), S5 am 2026-12-02 (AP-087 Scheibe A); offen: S6 und S7
 
 ## Braucht von Sirat
 
-**Stand 2026-11-04, Sirat:** Es soll die Option zum Ausdrucken geben. Der Star TSP143IV ist bestellt und noch nicht da. Kein Browser-Druck als Zwischenlösung ausdrücklich beauftragt; es bleibt beim echten Bon nach ADR 0039.
+**Offen, Stand 2026-12-30:** Probe am echten Star TSP143IV (S7), am besten zusammen mit AP-159 im Restaurant · Durchgang mit einem Vorleser · Name im Verlauf (S6, Q10) · Frage 2 unten.
+
+**Stand 2026-11-04, Sirat:** Es soll die Option zum Ausdrucken geben. Kein Browser-Druck als Zwischenlösung ausdrücklich beauftragt; es bleibt beim echten Bon nach ADR 0039.
 
 **Entschieden, Sirat 2026-11-04:**
 

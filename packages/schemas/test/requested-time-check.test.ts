@@ -47,6 +47,15 @@ describe('the requested time in the arguments of quote_order', () => {
     ).toBe(true);
   });
 
+  // „Uebermorgen“ hat ein eigenes Kennwort, damit die KI kein Datum und keinen Wochentag ausrechnen muss.
+  it('takes the day after tomorrow by its key only, never as said or in another case', () => {
+    expect(RequestedDaySchema.safeParse('day_after_tomorrow').success).toBe(true);
+    expect(accepts({ requested_day: 'day_after_tomorrow', requested_time: '19:00' })).toBe(true);
+    for (const requested_day of ['übermorgen', 'Day_After_Tomorrow']) {
+      expect(accepts({ requested_day }), requested_day).toBe(false);
+    }
+  });
+
   it('rejects any other word for the day and every date', () => {
     for (const requested_day of ['Freitag in drei Wochen', '2026-12-02', 'friday', 5, '']) {
       expect(accepts({ requested_day }), String(requested_day)).toBe(false);

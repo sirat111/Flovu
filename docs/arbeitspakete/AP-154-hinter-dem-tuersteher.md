@@ -1,7 +1,7 @@
 # AP-154 · fluvo hinter dem Türsteher (Reverse-Proxy)
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-16
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
@@ -32,7 +32,7 @@ Heute verweigert der Server ohne eigenes Zertifikat jede Adresse außer dem eige
 - [x] HSTS und die bestehenden Sicherheits-Header kommen beim Browser an — geprüft lokal (`pnpm check:proxy`, `pnpm proxy:serve` mit echtem fluvo-Image); im Browser mit echter Domain nicht geprüft, folgt in AP-156
 - [x] Eine Bremse am Netzrand (Proxy) begrenzt Anfragen, bevor sie fluvo erreichen — geprüft lokal (`pnpm check:proxy`: je Absender, je /64, Drucker getrennt)
 - [x] Keine Adresse eines Absenders im Log — geprüft für fluvo (Tests) und Türsteher (`pnpm check:proxy`, auch nach provozierten Fehlern)
-- [ ] Von außen durch den echten Türsteher geprüft: echte Absender-Adresse kommt für IPv4 und IPv6 an, der Rechnername wird durchgereicht, `/api/*` ohne HTTPS wird abgelehnt; Start im Proxy-Betrieb nur mit eingestellter Türsteher-Adresse; Protokolle des Türstehers ohne Adresse, Adresszeile und Kopfzeilen (ADR 0059) — nicht geprüft, wandert als Kriterium nach [AP-156](AP-156-deploy-befehl.md) (braucht Domain und Server); lokal belegt durch `pnpm check:proxy`
+- [x] Von außen durch den echten Türsteher geprüft: echte Absender-Adresse kommt für IPv4 und IPv6 an, der Rechnername wird durchgereicht, `/api/*` ohne HTTPS wird abgelehnt; Start im Proxy-Betrieb nur mit eingestellter Türsteher-Adresse; Protokolle des Türstehers ohne Adresse, Adresszeile und Kopfzeilen (ADR 0059) — von außen geprüft 2026-11-17 über IPv4 und IPv6 ([AP-156](AP-156-deploy-befehl.md)); Start ohne Türsteher-Adresse bricht ab (`server-env-transport.test.ts`), Ablehnung ohne HTTPS und Protokolle in `pnpm check:proxy`
 - [x] Die Lesewege der Übersicht sind gedrosselt (aus AP-089 übernommen, Q52) — geprüft (`orders-read-throttle.db.test.ts`, `master-data-throttle.db.test.ts`, je mit Zwei-Tenant-Test)
 
 ## Team
@@ -77,7 +77,7 @@ Ein Pull Request mit drei Commits statt drei Pull Requests (ein Prüflauf, eine 
 - **Lesewege:** zwei Töpfe nach ADR 0061 Punkt 8, Startwerte.
 - **Offen:** Prüfung von außen, ACME, `Host()`-Regeln und `sniStrict` mit der Domain (AP-155/156); Portfreigabe ohne Docker-`userland-proxy`, sonst teilen sich alle eine Adresse (AP-155); Restaurants hinter einer gemeinsamen öffentlichen Adresse teilen sich jede Bremse je Quelle (Frage an Sirat); Stammdaten-Topf (60/min) liegt so hoch wie die Pflege-Bremse, die nach jedem Speichern die Karte neu lädt — beim Nachstellen beachten; Tablet-App zeigt 429 nur als allgemeinen Fehler; `proxy.rejected_socket` gehört auf die Liste des Meldewegs (AP-089); Verweis-Sätze in ADR 0035/0036/0059 und Q52 in Phase 6.
 
-**Abschluss 2026-11-16:** Gemergt als #181, lokal vorgeführt und von Sirat bestätigt. Ein Kriterium (Prüfung von außen) ist offen, weil Domain und Server fehlen; es steht wortgleich in AP-156.
+**Abschluss 2026-11-16:** Gemergt als #181, lokal vorgeführt und von Sirat bestätigt. Ein Kriterium (Prüfung von außen) war offen, weil Domain und Server fehlten; nachgeholt am 2026-11-17 in AP-156.
 
 **Rest, wandert weiter:**
 - Prüfung von außen, ACME-Zertifikat, `Host()`-Regeln, `sniStrict`, Ports ohne Docker-`userland-proxy` → [AP-156](AP-156-deploy-befehl.md) (Aufstellung liegt mit AP-155 auf `main`).

@@ -56,7 +56,8 @@ export function spokenMoment({ date, time }: RequestedTime): string {
 
 type TimeQuestion = Extract<SavedOrderQuoteCheck, { readonly next_step: 'ask_time' }>;
 
-const ANOTHER_DAY = 'Möchten Sie einen anderen Tag?';
+// Offen gefragt, nie mit Ja oder Nein: Auf ein blosses „Ja“ kaeme dieselbe Rueckfrage noch einmal.
+const ANOTHER_DAY = 'Welcher Tag passt Ihnen stattdessen?';
 const ANOTHER_TIME = 'Welche Uhrzeit passt Ihnen?';
 
 export function speakTimeQuestion(result: TimeQuestion): string {
@@ -68,7 +69,7 @@ export function speakTimeQuestion(result: TimeQuestion): string {
     case 'time_past':
       return `Diese Uhrzeit ist heute schon vorbei. ${ANOTHER_TIME}`;
     case 'time_too_soon':
-      return 'So kurzfristig geht das nicht als Vorbestellung. Möchten Sie die Bestellung lieber so schnell wie möglich?';
+      return 'So kurzfristig geht das nicht als Vorbestellung. Möchten Sie die Bestellung so schnell wie möglich oder zu einer späteren Uhrzeit?';
     case 'rest_day':
       return `${atStart(spokenDate(result.date))}, haben wir ${CLOSED_FOR[result.reason]}. ${ANOTHER_DAY}`;
     case 'closed_at_time': {
