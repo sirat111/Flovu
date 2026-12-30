@@ -25,7 +25,7 @@ export function speakOrderQuoteCheck(result: OrderQuoteCheck, now: Date): string
     case 'outside_area':
       return 'Die Adresse liegt nicht im Liefergebiet. Haben Sie eine andere Adresse, oder möchten Sie abholen?';
     case 'ambiguous':
-      return speakDistrictChoice(result.candidates);
+      return speakDistrictChoice(result);
     case 'zone_unavailable':
       return 'Diese Adresse kann ich nicht sicher zuordnen. Ich verbinde Sie mit dem Restaurant.';
     case 'below_minimum_order':

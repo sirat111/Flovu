@@ -38,3 +38,18 @@ Das Restaurant denkt in benannten Ortsteilen („Musterstadt/Nord", „Mustersta
 
 - Wenn die KI angebunden ist und mehrdeutige Zuordnungen oft übergeben werden.
 - Wenn Umbenennen von Zonen Ablehnungen (Name nicht mehr gleich Ortsteil) auslöst — dann Zonen-ID in `createOrder` prüfen.
+
+## Nachtrag 2026-12-30 (AP-309 S1) · Am Telefon: bestätigter Ort bleibt, unbekannter Ortsteil wird einmal erfragt
+
+- **Status:** vorgeschlagen. Setzt FA-01 7b um (Sirat, 2026-09-23); Punkt 3 der Entscheidung gilt sonst weiter.
+
+Punkt 3 endete am Telefon bei „mehrdeutig, KI übergibt“. Zwei Testgespräche brachen deshalb ab: Die KI schrieb den Ortsteil anders auf als den Zonennamen.
+
+1. **Bestätigter Ort.** Ergibt die Adressprüfung eine Zone, merkt sich der Server je Restaurant und Anruf deren Kennung und einen Hash der genannten Straße, im Arbeitsspeicher nach [ADR 0036](0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md) D2. Die nächste Prüfung ersetzt oder löscht ihn, das Gesprächsende löscht ihn. PLZ und Name liest er beim Angebot frisch unter dem Restaurant.
+2. **Nutzung beim Angebot.** Die Zuordnung aus Punkt 3 geht vor: Bestimmt die Adresse eine Zone oder keine, gilt das. Nur bei „mehrdeutig“ und gleicher Straße und PLZ gilt die bestätigte Zone, und nur, wenn der genannte Ortsteil ihr nicht widerspricht: Er fehlt, ist ein Teil ihres Namens oder umgekehrt, oder weicht je Wort um höchstens einen Laut ab (Ziffern und Wörter unter drei Buchstaben müssen genau stimmen), und keine andere Zone des Restaurants passt besser. Der Entwurf ([ADR 0070](0070-angebot-mit-nummer.md)) trägt dann ihren Namen, die Bestellung ebenso.
+3. **Rückfrage.** Ein Ortsteil, der auf einer geteilten PLZ zu keiner Zone passt, ergibt einmal die Frage mit den Orten zur Wahl, beim zweiten Mal in Folge die Übergabe. Ein doppelter Name und eine Zone ohne Gebühr oder Mindestwert übergeben sofort.
+4. **Verlust.** Nach Neustart oder in einem zweiten Prozess fehlt der bestätigte Ort: Dann gilt Punkt 3 dieses Nachtrags, nie eine geratene Zone.
+
+**Bekannte Grenze:** Wechselt der Gast nur den Ort bei gleicher Straße und PLZ und gibt die KI das nicht weiter, bleibt der bestätigte Ort. Die Zusammenfassung nennt den Ort noch nicht (AP-309 S4). Wie oft der bestätigte Ort einspringt, zeigt die Logzeile (`confirmed_place_used`).
+
+**Neu bewerten:** sobald mehr als ein Server-Prozess Anrufe bedient (wie ADR 0036 D2).

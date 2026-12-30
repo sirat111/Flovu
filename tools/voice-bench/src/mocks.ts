@@ -4,6 +4,7 @@ import {
   BENCH_CATEGORY,
   COMBO,
   DELIVERY,
+  SHARED_AREA,
   dishOf,
   extraOf,
   ingredientOf,
@@ -185,8 +186,23 @@ const ADDRESS_RULES: readonly Rule[] = [
   ),
   exactly({ postal_code: DELIVERY.postalCode }),
   exactly({ postal_code: DELIVERY.foreignPostalCode }),
+  ...SHARED_AREA.streets.flatMap((street) => [{ street }, {}]).flatMap(sharedAreaRules),
   { match: {}, call: { street: DELIVERY.outside } },
 ];
+
+// Mit und ohne Straße, jeweils mit den Ortsteilen, wie sie gepflegt sind, wie die KI sie auch schreibt, und mit einem, den
+// es dort nicht gibt.
+function sharedAreaRules(street: Args): Rule[] {
+  const districts = SHARED_AREA.districts.flatMap(({ name, heardAs }) => [name, ...heardAs]);
+  const place = { ...street, postal_code: SHARED_AREA.postalCode };
+  return [
+    ...(Object.keys(street).length === 0 ? [] : [exactly(street)]),
+    exactly(place),
+    ...[...districts, SHARED_AREA.unknownDistrict].map((city_district) =>
+      exactly({ ...place, city_district }),
+    ),
+  ];
+}
 
 // Leere Listen schickt die KI mal mit und mal nicht; als Liste verglichen sind das verschiedene Aufrufe.
 const withEmpties = (items: readonly Args[], fields: readonly string[]): Args[] =>

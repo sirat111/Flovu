@@ -352,6 +352,7 @@ describe('the port makes the older quotes invalid in the same transaction as the
       QuoteOrderArgsSchema.parse(pickupArgs(item)),
       ctxOf(callId),
       () => false,
+      undefined,
     );
 
     expect(saved).toEqual({ unavailable: 'not_sealed' });
@@ -370,6 +371,7 @@ describe('the port makes the older quotes invalid in the same transaction as the
         () => {
           throw new SummaryBroke('erfunden');
         },
+        undefined,
       ),
     ).rejects.toBeInstanceOf(SummaryBroke);
     expect(await quotesOf(callId)).toEqual([{ id: first, superseded: true }]);

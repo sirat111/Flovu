@@ -698,7 +698,10 @@ const QUOTE_CASES: readonly QuoteCase[] = [
   },
   {
     label: 'a zone that does not deliver',
-    ...quoteRejected({ outcome: 'zone_unavailable', next_step: 'hand_to_human' }, NODE.ticket),
+    ...quoteRejected(
+      { outcome: 'zone_unavailable', next_step: 'hand_to_human', reason: 'zone_incomplete' },
+      NODE.ticket,
+    ),
   },
   {
     label: 'below the minimum order',

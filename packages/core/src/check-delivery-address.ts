@@ -64,12 +64,13 @@ function addressCheckOf(zone: DeliveryZoneCheck): AddressCheck {
     case 'none':
       return { outcome: 'outside_area', next_step: 'offer_alternative' };
     case 'unavailable':
-      return { outcome: 'zone_unavailable', next_step: 'hand_to_human' };
+      return { outcome: 'zone_unavailable', next_step: 'hand_to_human', reason: zone.reason };
     case 'ambiguous':
       return {
         outcome: 'ambiguous',
         next_step: 'ask_district',
         candidates: zone.places.slice(0, MAX_PLACE_CANDIDATES),
+        ...(zone.reason === undefined ? {} : { reason: zone.reason }),
       };
   }
 }
@@ -136,7 +137,9 @@ async function checkByStreet(
     // PLZ fragt nie wieder nach ihr, es entsteht kein Kreis.
     const [hit, other] = candidates.filter((c) => normalizeDistrict(c.city_district) === wanted);
     if (hit === undefined) return NOT_FOUND;
-    if (other !== undefined) return { outcome: 'zone_unavailable', next_step: 'hand_to_human' };
+    if (other !== undefined) {
+      return { outcome: 'zone_unavailable', next_step: 'hand_to_human', reason: 'name_not_unique' };
+    }
     return addressCheckOf(await checkDeliveryZone(tx, hit));
   }
   const [only, second] = candidates;

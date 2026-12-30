@@ -6,7 +6,7 @@ import {
   type SavedQuoteDraft,
   type ValidateAddressArgs,
 } from '@fluvo/schemas';
-import { checkAddress, checkMenuItem } from './menu-check.js';
+import { checkAddress, checkMenuItem, withConfirmedZone } from './menu-check.js';
 import { idOf } from './menu.js';
 import { priceQuote, type SavedOk } from './quote-pricing.js';
 
@@ -92,9 +92,10 @@ export function createBenchPort(world: World): BenchPort {
     live = quote;
   };
 
-  const saveQuote: SaveQuote = (args, _ctx, seal) => {
+  const saveQuote: SaveQuote = (spoken, _ctx, seal, confirmedZoneId) => {
     live = undefined;
     if (world.quoteFails === true) return Promise.reject(new BenchOutageError('quote'));
+    const args = withConfirmedZone(spoken, confirmedZoneId);
     const priced = priceQuote(args);
     if (priced.outcome !== 'ok' && priced.outcome !== 'combo_hint') return Promise.resolve(priced);
     const draft = draftOf(args, world.callerPhone);

@@ -19,6 +19,7 @@ import {
   supersedeConversationQuotes,
   tenantExpectsContactName,
   tenantIsTest,
+  withConfirmedPlace,
   type ConversationDraft,
   type ConversationQuote,
   type OrderCheckContext,
@@ -150,11 +151,14 @@ export interface OrderCheckPort {
   // Legt ein Angebot unter dem Gespraech des Anrufs ab und macht in derselben Transaktion die aelteren ungueltig, auch
   // wenn das Siegel ablehnt oder wirft. Name und Adresse kommen aus den Argumenten, die Rufnummer aus `ctx`; nur wenn dort
   // keine steht, zaehlt die aus den Argumenten. Mit `use_remembered_address` schlaegt der Port die
-  // Adresse zur Rufnummer aus `ctx` nach.
+  // Adresse zur Rufnummer aus `ctx` nach. `confirmedZoneId`: die Zone, die eine Adresspruefung in diesem Gespraech zur
+  // selben Strasse bestaetigt hat; sie gilt fuer eine genannte Adresse, solange deren Ortsteil ihr nicht widerspricht
+  // (`withConfirmedPlace`).
   readonly saveQuote: (
     args: QuoteOrderArgs,
     ctx: CheckCallContext,
     seal: QuoteSeal,
+    confirmedZoneId: string | undefined,
   ) => Promise<SavedOrderQuoteCheck | QuoteCallUnavailable>;
   // Macht die Angebote des Gespraechs ungueltig, ohne ein neues abzulegen. `undefined`: erledigt.
   readonly supersedeQuotes: (ctx: CheckCallContext) => Promise<CallUnavailable | undefined>;
@@ -315,7 +319,8 @@ export function tenantCheckPort(
     isRestaurantPhone: (phone) => withTenant(tenantId, (tx) => isRestaurantPhone(tx, phone)),
     expectsContactName: (orderType) =>
       withTenant(tenantId, (tx) => tenantExpectsContactName(tx, orderType)),
-    saveQuote: (args, ctx, seal) => saveQuote(tenantId, provider, args, ctx, seal),
+    saveQuote: (args, ctx, seal, confirmedZoneId) =>
+      saveQuote(tenantId, provider, args, ctx, seal, confirmedZoneId),
     createOrder: (quoteId, ctx, seal, consent) =>
       createOrderOfCall(
         tenantId,
@@ -372,6 +377,7 @@ async function saveQuote(
   args: QuoteOrderArgs,
   ctx: CheckCallContext,
   seal: QuoteSeal,
+  confirmedZoneId: string | undefined,
 ): Promise<SavedOrderQuoteCheck | QuoteCallUnavailable> {
   type Saved =
     | { readonly quote: ConversationQuote; readonly addressed: Addressed }
@@ -384,7 +390,7 @@ async function saveQuote(
     if (!(await isIntakeDeviceReachable(tx, ctx.now))) return INTAKE_UNREACHABLE;
     try {
       return await tx.transaction(async (sp) => {
-        const addressed = await addressedOf(sp, args, ctx);
+        const addressed = await addressedOf(sp, args, ctx, confirmedZoneId);
         if (addressed === undefined) return ADDRESS_MISSING;
         const requested = await requestedTimeOf(sp, args, ctx);
         if (requested !== undefined && requested.outcome !== 'ok') return requested;
@@ -481,6 +487,8 @@ const ADDRESS_MISSING = { outcome: 'address_missing', next_step: 'ask_postal_cod
 
 // Die Argumente mit der Adresse, an die geliefert wird; `remembered`: Der Server hat sie zur Nummer des Anrufers
 // nachgeschlagen (`use_remembered_address`), der Anrufer hat sie nicht genannt. `undefined`: Es gibt keine gemerkte.
+// Eine genannte Adresse traegt den bestaetigten Ort, nicht die Abschrift der KI: So rechnen, ablegen und bestellen alle
+// mit demselben.
 interface Addressed {
   readonly args: QuoteOrderArgs;
   readonly remembered: boolean;
@@ -490,9 +498,13 @@ async function addressedOf(
   tx: Tx,
   args: QuoteOrderArgs,
   ctx: CheckCallContext,
+  confirmedZoneId: string | undefined,
 ): Promise<Addressed | undefined> {
-  if (args.order_type !== 'delivery' || args.delivery_address !== undefined) {
-    return { args, remembered: false };
+  if (args.order_type !== 'delivery') return { args, remembered: false };
+  if (args.delivery_address !== undefined) {
+    if (confirmedZoneId === undefined) return { args, remembered: false };
+    const place = await withConfirmedPlace(tx, args.delivery_address, confirmedZoneId);
+    return { args: { ...args, delivery_address: place }, remembered: false };
   }
   const address = await rememberedAddressOf(tx, ctx);
   if (address === undefined) return undefined;

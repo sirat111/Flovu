@@ -86,6 +86,19 @@ const MANY = {
   ],
 } as const;
 
+// Sechs Zonen einer PLZ, von denen eine nach dem Klang dem genannten Ortsteil gleicht; nach dem Namen stuende sie hinten.
+const SOUNDS = {
+  postal: '99177',
+  names: [
+    'Ahornfeld (erfunden)',
+    'Buchenrain (erfunden)',
+    'Eschenhag (erfunden)',
+    'Lindenmoos (erfunden)',
+    'Ulmenbach (erfunden)',
+    'Zederngrund (erfunden)',
+  ],
+} as const;
+
 // Zwei Zonen einer PLZ, deren Namen sich nur in der Unicode-Form unterscheiden: fuer die Zuordnung derselbe Name.
 const TWINS = {
   lonely: { postal: '99174', twin: 'Prüfecke-Eins (erfunden)', other: 'Prüfhof-Eins (erfunden)' },
@@ -111,6 +124,9 @@ beforeAll(async () => {
   // Sechs Zonen einer PLZ, absichtlich nicht nach Namen angelegt.
   for (const name of MANY.names) {
     await seedDeliveryZone(migrator, tenantId, { name, postalCode: MANY.postal });
+  }
+  for (const name of SOUNDS.names) {
+    await seedDeliveryZone(migrator, tenantId, { name, postalCode: SOUNDS.postal });
   }
 });
 
@@ -165,6 +181,8 @@ describe('checkDeliveryAddress with a postal code', () => {
     expect(result.outcome).toBe('ambiguous');
     if (result.outcome !== 'ambiguous') return;
     expect(result.next_step).toBe('ask_district');
+    // Kein Ortsteil genannt: Es gibt nichts, das unbekannt waere.
+    expect(result).not.toHaveProperty('reason');
     expect(new Set(result.candidates)).toEqual(
       new Set([
         { postal_code: POSTAL.shared, city_district: NORTH },
@@ -184,6 +202,7 @@ describe('checkDeliveryAddress with a postal code', () => {
     expect(await check({ postal_code: POSTAL.noFee })).toEqual({
       outcome: 'zone_unavailable',
       next_step: 'hand_to_human',
+      reason: 'zone_incomplete',
     });
   });
 
@@ -274,7 +293,7 @@ describe('checkDeliveryAddress with two zones of the same name', () => {
 
   it('hands over to a person when the named district fits both twins', async () => {
     expect(await check({ postal_code: TWINS.pair.postal, city_district: TWINS.pair.twin })).toEqual(
-      { outcome: 'zone_unavailable', next_step: 'hand_to_human' },
+      { outcome: 'zone_unavailable', next_step: 'hand_to_human', reason: 'name_not_unique' },
     );
   });
 
@@ -282,20 +301,63 @@ describe('checkDeliveryAddress with two zones of the same name', () => {
     expect(await check({ postal_code: TWINS.lonely.postal })).toEqual({
       outcome: 'zone_unavailable',
       next_step: 'hand_to_human',
+      reason: 'name_not_unique',
+    });
+  });
+
+  // Eine Rueckfrage mit nur einem Ort zur Wahl waere keine Wahl.
+  it('hands over to a person for an unknown district when no two places are left to choose', async () => {
+    expect(
+      await check({
+        postal_code: TWINS.lonely.postal,
+        city_district: 'Gibtsnichtviertel (erfunden)',
+      }),
+    ).toEqual({
+      outcome: 'zone_unavailable',
+      next_step: 'hand_to_human',
+      reason: 'name_not_unique',
     });
   });
 });
 
+// FA-01 7b: einmal nachfragen und die Orte nennen. Wie oft schon gefragt wurde, weiss nur das Gespraech; der Kern sagt
+// nur, dass der genannte Ortsteil unbekannt ist.
 describe('checkDeliveryAddress with a district that fits no zone', () => {
-  it('hands over to a person instead of asking for the district again', async () => {
-    for (const args of [
-      { postal_code: POSTAL.shared, city_district: 'Gibtsnichtviertel (erfunden)' },
+  it('asks for the district, names the places of the postal code and says the named one is unknown', async () => {
+    for (const city_district of [
+      'Gibtsnichtviertel (erfunden)',
+      'Prüfviertel Nordd (erfunden)',
+      'Nord',
     ]) {
-      expect(await check(args), JSON.stringify(args)).toEqual({
-        outcome: 'zone_unavailable',
-        next_step: 'hand_to_human',
+      const result = await check({ postal_code: POSTAL.shared, city_district });
+      expect(result, city_district).toMatchObject({
+        outcome: 'ambiguous',
+        next_step: 'ask_district',
+        reason: 'district_unknown',
       });
+      if (result.outcome !== 'ambiguous') return;
+      expect(new Set(result.candidates), city_district).toEqual(
+        new Set([
+          { postal_code: POSTAL.shared, city_district: NORTH },
+          { postal_code: POSTAL.shared, city_district: SOUTH },
+        ]),
+      );
     }
+  });
+
+  it('names a place that sounds like the named district first, even beyond the first five', async () => {
+    const result = await check({ postal_code: SOUNDS.postal, city_district: 'Zedernngrund' });
+    expect(result).toMatchObject({
+      outcome: 'ambiguous',
+      next_step: 'ask_district',
+      reason: 'district_unknown',
+    });
+    if (result.outcome !== 'ambiguous') return;
+    expect(result.candidates).toHaveLength(5);
+    expect(result.candidates[0]).toEqual({
+      postal_code: SOUNDS.postal,
+      city_district: 'Zederngrund (erfunden)',
+    });
   });
 
   it('asks for the postal code when a district named with the street fits none of its places', async () => {
@@ -341,6 +403,7 @@ describe('checkDeliveryAddress without a postal code', () => {
     expect(result.outcome).toBe('ambiguous');
     if (result.outcome !== 'ambiguous') return;
     expect(result.next_step).toBe('ask_district');
+    expect(result).not.toHaveProperty('reason');
     expect(new Set(result.candidates)).toEqual(
       new Set([
         { postal_code: POSTAL.centre, city_district: CENTRE },
@@ -414,7 +477,7 @@ describe('checkDeliveryZone', () => {
 
   it('tells no zone, an ambiguous zone and a zone that does not deliver apart', async () => {
     expect(await zone('99999')).toEqual({ kind: 'none' });
-    expect(await zone(POSTAL.noFee)).toEqual({ kind: 'unavailable' });
+    expect(await zone(POSTAL.noFee)).toEqual({ kind: 'unavailable', reason: 'zone_incomplete' });
     const ambiguous = await zone(POSTAL.shared);
     expect(ambiguous.kind).toBe('ambiguous');
     if (ambiguous.kind === 'ambiguous') {

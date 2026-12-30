@@ -90,7 +90,7 @@ Erst mit der jeweiligen Scheibe anlegen (`architect`). Nummern: die nächste fre
   - Prompt-Regel: Die KI beantwortet Rückfragen mit der Kennung, `retry_call` ist begrenzt — in V3b oder V4 aufnehmen.
   - Antwortzeit der Prüf-Funktionen mit der echten Karte messen (bisher 2–38 ms mit kleiner Karte; Q5).
   - Gemerkte Adresse trotz möglicherweise gefälschter Anrufernummer vorlesen: Studio E25 (Straße ohne Hausnummer) ist entschieden, die Bestätigung durch den Anwalt steht aus.
-  - Ortsteil fällt bei geteilter PLZ heraus: sofort an einen Menschen übergeben (heute) oder nachfragen? Entscheidung Sirat.
+  - ~~Ortsteil fällt bei geteilter PLZ heraus: übergeben oder nachfragen?~~ Entschieden in FA-01 7b (Sirat, 2026-09-23): einmal nachfragen, dann übergeben; umgesetzt in [AP-309](AP-309-telefon-ki-befunde-testgespraeche.md) S1.
 
 ## Ergebnis
 
