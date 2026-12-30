@@ -150,6 +150,7 @@ describe('waiting for a lock while committing', () => {
       },
       ctxOf(callId),
       () => true,
+      undefined,
     );
     if (!('outcome' in saved) || saved.outcome !== 'ok') throw new Error('kein Angebot');
     return saved.quote_id;
