@@ -1,0 +1,144 @@
+# AP-309 · Telefon-KI: Fehler aus den Testgesprächen vom 30.12.
+
+- **Status:** in Arbeit
+- **Angelegt:** 2026-12-30 · **Zuletzt geändert:** 2026-12-30
+- **Herkunft:** Auftrag Sirat (2026-12-30: alle Fehler der Testgespräche in ein Verbesserungspaket)
+- **Roadmap-Schritt:** 2
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-30 („Verbesserungspaket anlegen und direkt loslegen in einer separaten Sitzung“)
+- **Phase:** Planen
+- **Rang:** 2.995961 — Notwendigkeit: Beide Testgespräche mit Lieferung brachen ohne Bestellung ab; so gehen echte Lieferbestellungen verloren
+- **Epic:** AP-192
+- **In Arbeit seit:** 2026-12-30 · **Fertig am:** —
+
+## Ziel
+
+> Als Anrufer will ich Straße, Ort und Getränk so sagen, wie ich rede, damit meine Bestellung ankommt und die KI nicht mitten im Gespräch auflegt.
+
+Danach findet die KI die Adresse von der Straße her, ein einmal geprüfter Ort bleibt geprüft, und „eine Cola“ führt zum Getränk.
+
+**Vorführung:** `pnpm demo:voice` mit erfundener Karte und erfundenem Liefergebiet (Straße in zwei Orten, zwei Ortsteile auf einer Postleitzahl, Getränk nur als Auswahl). Danach dieselben Testgespräche wie am 2026-12-30.
+
+## Fehler
+
+Geführt mit dem Test-Restaurant über „Test Audio“ (Vorlage 12, veröffentlicht). Eine Aufzeichnung gibt es nicht; die Belege sind das Server-Protokoll, der Code und bei F13 bis F16 der Wortlaut, den das Testfenster während des Gesprächs zeigt. Die genannten Stellen sind auf `main` unverändert.
+
+| Nr. | Schwere | Fehler | Beleg | Ursache |
+|---|---|---|---|---|
+| F1 | **Abbruch** | Die Adresse war angenommen, das Angebot verwirft sie, die KI legt auf | 13:26:55 `in_area`, 13:27:25 `quote_order zone_unavailable` | Die KI schreibt die Adresse für das Angebot neu auf. Der Ortsteil muss dabei dem Zonennamen genau gleichen, aber keine Anweisung verlangt, ihn aus der Antwort der Prüfung zu übernehmen (`texts.ts`, `cityDistrict`). Der Server merkt sich die geprüfte Adresse nicht. |
+| F2 | **Abbruch** | Ein Ortsteil, der nicht genau passt, beendet das Gespräch sofort | 13:16:05 `ambiguous`, 13:16:19 `zone_unavailable` | `checkDeliveryZone` gibt nach einem genannten Ortsteil ohne Treffer auf. Ein Buchstabe mehr, ein fehlender Bindestrich oder der halbe Name reichen. Widerspricht FA-01 7b (einmal nachfragen, Kandidaten nennen). |
+| F3 | hoch | Den Ort, den der Gast mit der Straße nennt, verwirft die KI | Code | `cityDistrict`: „nur wenn das System danach gefragt hat; sonst weglassen“. `validate_address` kennt kein Feld für den Ort. |
+| F4 | hoch | Die KI fragt nach der Postleitzahl, obwohl die Straße genügen könnte | 13:15:58 `street_not_found` | Der Prompt fragt nach Straße, Hausnummer und Postleitzahl. Liegt die Straße auf einer geteilten Postleitzahl ohne passenden Ortsteil in der Liste, fragt `checkByStreet` nach der Postleitzahl statt nach dem Ort. |
+| F5 | hoch | Eine verhörte Straße wird nicht gefunden, ohne „Meinen Sie …?“ | Code | Verglichen wird nur der gleiche Name (`streetsNamed`). Straßen fehlen in der Hörhilfe, obwohl R14 sie vorsieht. |
+| F6 | hoch | „Cola“ wird nicht gefunden, erst nach drei Fehlschlägen kommt das Getränk | 13:00:04, 13:00:32 und 13:01:07 `not_found`, 13:01:26 `choice_needed` | `findSpokenItems` durchsucht Name, Nummer und Kategorie, nie die Auswahlmöglichkeiten eines Gerichts. Ebenso findet „Wasser“ kein „Mineralwasser“. |
+| F7 | mittel | Der Ausweg kommt erst beim dritten gleichen Fehlschlag und fragt nach der Nummer auf der Karte | Code | `break-loop.ts`, `WAY_OUT_AT = 3`. Für Getränke passt die Frage nach der Nummer nicht. |
+| F8 | mittel | Das Angebot wurde vor der Adresse angelegt; das kostete eine Runde | 13:26:25 `address_missing` | Vermutlich die falsche Kante aus „Bestellung aufnehmen“ (Abholung statt Lieferung); nicht belegt. |
+| F9 | mittel | Das Protokoll nennt bei `zone_unavailable` nicht den Grund | F1 und F2 ließen sich nur über den Code eingrenzen | Name passt nicht, Name doppelt und Zone ohne Gebühr oder Mindestwert ergeben dieselbe Meldung. |
+| F10 | mittel | Der Prüfstand konnte F1, F2 und F6 nicht finden | `tools/voice-bench` | „Cola“ ist dort ein eigenes Gericht; eine geteilte Postleitzahl und eine Rückfrage nach dem Ortsteil kommen nicht vor. |
+| F11 | beobachten | Die KI antwortet im Mittel nach 1,3 bis 2,2 Sekunden, Ziel ist unter 1 | Dashboard, sechs Gespräche | Größter Anteil in einem Gespräch: die Spracherkennung. Zielkonflikt mit der längeren Pause aus AP-253. |
+| F12 | beobachten | Bei „Pizza“ fragte das System nach dem Gericht | 13:25:44 `kind_only` | Offen, was der Gast bis dahin gesagt hatte. |
+| F13 | hoch | „Klein“, „groß“ und kurze Gerichtsnamen werden verhört; jede Rückfrage kostet Zeit | Gespräch 13:34 mit acht Pizzen: 127 von 262 Sekunden bis zur Bestellung waren Rückfragen | Die Hörhilfe hat 100 Plätze, alle belegt; „klein“ und „groß“ fehlen (Dashboard, Version 3). `hearing-words.ts` stellt Größen ans Ende und lässt Wörter unter vier Buchstaben ganz weg. |
+| F14 | mittel | Bei unklarer Größe liest die KI alle Größen samt Zentimetern vor | 41 Sekunden vom Vorlesen bis zur Antwort | `sizeText` nennt die vollen Namen aller Größen, sobald der Aufruf eine Größe trug. Danach kam die Frage ein zweites Mal, vermutlich die Erinnerung nach 10 Sekunden Stille. |
+| F15 | mittel | Jedes Gericht wird einzeln samt Zentimetern bestätigt und am Ende noch einmal vorgelesen | Gespräch 13:34 | `notedText`; bei einer großen Bestellung summiert sich das. |
+| F16 | beobachten | „In dreißig Minuten“ lehnt die KI als Wunschzeit ab, obwohl die Abholung ohnehin rund 20 Minuten dauert | Gespräch 13:34 | So gebaut; löst AP-230 S8. |
+
+**Zu F1, was sicher ist:** Dieselbe Zone war 30 Sekunden vorher lieferbar. Nach dem Code kann das Angebot dann nur scheitern, wenn die KI Ortsteil oder Postleitzahl anders mitgab als geprüft. Welche Worte es waren, steht aus Datenschutzgründen nirgends.
+
+## Stand der Testgespräche
+
+Von Sirat am 2026-12-30 beendet. Was offen blieb, gehört in die Vorführung dieses Pakets.
+
+| Test | Paket | Ergebnis |
+|---|---|---|
+| T1 Sprechpause im Satz | AP-253 | bestanden (Sirat) |
+| T2 alles in einem Satz | AP-249 | Bestellung angelegt; F6. Inhalt an der Annahme nicht bestätigt |
+| T3 Sonderwunsch und Wunschzeit | AP-284 | Bestellung angelegt; dass die KI eine Wunschzeit ablehnt, belegt der Wortlaut von T10. Notiz an der Bestellung nicht bestätigt |
+| T4 falsche Postleitzahl | AP-284 | abgebrochen (F2), nicht geprüft; der neue Ablauf ersetzt ihn |
+| T5 Rufnummer bei Lieferung | AP-284 | gefragt, dann abgebrochen (F1); keine Bestellung |
+| T6 Abholung ohne Frage nach der Rufnummer | AP-284 | bestanden (Sirat, mit T1) |
+| T10 große Bestellung | AP-284 | Bestellung mit acht Pizzen nach 4:31 Minuten; Vorlesen in Teilen kam nicht vor |
+| T7, T8 Allergie · T9 Doppel-Hinweis · T11 geschlossen | AP-284, AP-299 | nicht geführt |
+
+## Gewünschter Ablauf der Adresse
+
+Vorgabe von Sirat (2026-12-30): die Straße zuerst erkennen; gibt es sie in mehreren Orten, nach dem Ort fragen; nennt der Gast ihn mit, entfällt die Frage. Der Rest der Tabelle ist Vorschlag.
+
+| Der Gast nennt | Die KI |
+|---|---|
+| Straße und Ort | erkennt beides und liest es zur Bestätigung vor |
+| nur die Straße, es gibt sie in einem Ort | nimmt diesen Ort und liest ihn vor |
+| nur die Straße, es gibt sie in mehreren Orten | „Ist das in (Ort) oder in (Ort)?“ |
+| eine undeutliche Straße | „Meinen Sie die (Straße)?“, nie still etwas Ähnliches |
+| einen Ort außerhalb | sagt es und bietet Abholung an |
+| etwas, das nicht zu finden ist | fragt einmal nach der Postleitzahl, dann übergibt sie |
+
+Den Ort liest sie immer vor: Eine gleichnamige Straße außerhalb des Liefergebiets fiele sonst erst dem Fahrer auf.
+
+## Einordnung
+
+- **Berührt:** [FEST] Regeln 3, 5, 8, 10 · [STACK] [ADR 0029](../decisions/0029-strassenliste-ohne-tenant-id.md) (Straßenliste), [ADR 0053](../decisions/0053-lieferzone-benannter-ortsteil.md) (Zone nur über Postleitzahl und Name), [ADR 0068](../decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md) (Vorlage) · FA-01 7b, FA-17 · [OFFEN] Q5 (Hörhilfe), Q6 (Geocoder, wird nicht gebraucht)
+- **Business Brain:** wie [AP-192](AP-192-anrufmanager-ki.md)
+- **Nicht Teil dieses Pakets:** Vorbestellungen ([AP-230](AP-230-voice-vor-echten-gaesten.md) S8), Weiterleiten an einen Menschen ([AP-221](AP-221-voice-rueckruf-zettel.md)), Geocoder, Prüfung der Hausnummer
+
+## Scheiben
+
+| Scheibe | Inhalt | Fehler |
+|---|---|---|
+| S1 | Geprüfte Adresse bleibt geprüft: Das Angebot nutzt den Ort, den der Server im Gespräch bestätigt hat. Unklarer Ortsteil: einmal nachfragen, dann übergeben. Grund im Protokoll, ohne Personendaten | F1, F2, F9 |
+| S2 | Getränk über seine Sorte finden, früherer Ausweg | F6, F7 |
+| S3 | Schneller aufnehmen: Größen und kurze Namen in die Hörhilfe, Größen kurz erfragen, nicht jedes Gericht einzeln bestätigen | F13, F14, F15 |
+| S4 | Adresse von der Straße her, Ort als eigene Angabe, „Meinen Sie …?“, Straßen in der Hörhilfe | F3, F4, F5, F8 |
+
+Der Prüfstand (F10) wächst in jeder Scheibe zuerst: Der neue Fall muss rot sein, bevor gebaut wird. S1 zuerst, weil es die Abbrüche behebt und klein ist.
+
+## Abnahmekriterien
+
+- [ ] Eine vom Server bestätigte Adresse führt im selben Gespräch nie zu `zone_unavailable` beim Angebot, gleich wie die KI den Ortsteil schreibt; ändert der Gast die Adresse, wird neu geprüft
+- [ ] Nach einem unklaren Ortsteil fragt die KI genau einmal nach und nennt die Orte; danach übergibt sie
+- [ ] Das Protokoll unterscheidet „Name passt nicht“ und „Zone nicht gepflegt“, ohne Straße, Ort oder Rufnummer
+- [ ] „Cola“ findet Getränke, die Cola nur als Auswahl führen; bei mehreren fragt die KI nach der Größe
+- [ ] Alle Größen der Karte und auch Namen unter vier Buchstaben stehen in der Hörhilfe, auch bei einer Karte mit mehr als 100 Namen
+- [ ] Die Frage nach der Größe nennt keine Maße, außer der Gast fragt danach
+- [ ] Mehrere Gerichte in einem Satz bestätigt die KI zusammen; nachgefragt wird nur, was unklar ist
+- [ ] Nennt der Gast Straße und Ort in einem Satz, fragt die KI weder nach Ort noch nach Postleitzahl
+- [ ] Liegt die Straße in mehreren Orten des Liefergebiets, fragt die KI nach dem Ort, nicht nach der Postleitzahl
+- [ ] Vor dem Ja hört der Gast immer Straße und Ort
+- [ ] Zwei-Tenant-Test: Keine Straße und kein Ort aus dem Gebiet eines anderen Restaurants
+- [ ] Der Prüfstand enthält je einen Fall zu F1, F2, F5 und F6, vorher rot
+- [ ] Zwei echte Testgespräche mit Lieferung enden mit einer angelegten Bestellung
+
+## Team
+
+| Reihenfolge | Agent / Skill | Wofür |
+|---|---|---|
+| 1 | `planner`, `architect` | Schnitt je Scheibe; wo die geprüfte Adresse je Gespräch liegt (ADR 0053, 0068) |
+| 2 | `tdd-guide` | Tests zuerst für Zonen- und Gerichtssuche |
+| 3 | `voice-integrator`, Skill `fluvo-voice` | Vorlage, Sätze, Hörhilfe, Prüfstand |
+| 4 | `tenant-isolation-guard`, `compliance-guard`, `code-reviewer` | Straßen je Restaurant, Protokoll ohne Personendaten, Diff |
+
+## Schritte
+
+1. Scheiben nacheinander, S1 zuerst; je Scheibe ein kurzer Plan, dann die Phasen 2 bis 5 und ein Pull Request als Entwurf. Rückfrage nur, wo eine offene Frage oder eine [FEST]-Entscheidung berührt ist.
+2. Messen, wie viele Straßen des Liefergebiets eindeutig zu einem Ort gehören; davon hängt S4 ab. Die Messung liefert nur Zahlen und läuft bei Sirat.
+3. Straßen in der Hörhilfe über eine eigene Liste am Knoten „Lieferung“ prüfen (ADR 0068 Punkt 3): Sie nähme der Karte keine Plätze weg.
+4. Die offene Zeile zum Ortsteil in [AP-192](AP-192-anrufmanager-ki.md) schließen: FA-01 7b hat sie am 2026-09-23 entschieden.
+
+Dieses Paket geht vor AP-230 S8: Beide ändern die Vorlage, also nacheinander, nie gleichzeitig. Die nächste freie Vorlagen-Nummer bekommt, wer zuerst baut.
+
+## Arbeitszyklus
+
+- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
+- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
+- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
+- [ ] 5 · Verifizieren — `/verify`: betroffene Tests · Sicherheit · volle Kette grün am Pull Request …
+- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+
+## Braucht von Sirat
+
+- Messung der Straßen im echten Liefergebiet (Befehl kommt mit S4).
+- Ausliefern und Vorlage veröffentlichen, danach Testgespräche: zwei Lieferungen, dazu T5, T7, T8, T9 und T11.
+- Merge: Bereiche der Stufe „hoch“ mergt nur Sirat.
+
+## Ergebnis
+
+Noch offen.
