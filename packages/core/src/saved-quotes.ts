@@ -224,7 +224,7 @@ export async function saveOrderQuote(
 
 // Frueher, als das Restaurant gewoehnlich fertig ist oder liefert, laesst sich nichts zusagen; ohne gepflegte Zeit gibt es
 // keine Grenze.
-function isTooSoon(requestedAt: Date, usualMinutes: number | null, now: Date): boolean {
+export function isTooSoon(requestedAt: Date, usualMinutes: number | null, now: Date): boolean {
   if (usualMinutes === null) return false;
   return requestedAt.getTime() < now.getTime() + usualMinutes * MS_PER_MINUTE;
 }

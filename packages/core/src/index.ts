@@ -327,6 +327,7 @@ export {
   countValidConversationQuotes,
   supersedeConversationQuotes,
   deleteExpiredOrderQuotes,
+  isTooSoon,
 } from './saved-quotes.js';
 export {
   runOrderQuoteCleanup,
@@ -538,8 +539,11 @@ export { checkOpeningState } from './check-opening-state.js';
 export {
   checkRequestedTime,
   requestedDateOf,
+  requestedTimeCheckOf,
   spokenClockOf,
   type DatedDay,
+  type RequestedTimeRules,
+  type SaidTime,
 } from './check-requested-time.js';
 export { findKnownCustomer, rememberedAddressOf } from './find-known-customer.js';
 export { isRestaurantPhone } from './phone-key-rule.js';
@@ -551,3 +555,4 @@ export {
   setLargeOrderSettings,
   type SetLargeOrderSettingsResult,
 } from './large-order-settings.js';
+export { largeOrderVerdict } from './large-order-rule.js';

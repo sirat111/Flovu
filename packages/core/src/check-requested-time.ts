@@ -2,7 +2,7 @@ import type { Tx } from '@fluvo/db';
 import type { BusinessDate, RequestedDay, RequestedTimeCheck } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
 import { weekdayOf } from './opening-hours-rule.js';
-import { readOpeningRules } from './opening-state.js';
+import { readOpeningRules, type OpeningRules } from './opening-state.js';
 import type { OrderCheckContext } from './order-check-context.js';
 import { clockIn, requestedInstantOf, requestedTimeStateOf } from './order-time.js';
 import { readTenantClock, type TenantClock } from './tenant-clock.js';
@@ -72,22 +72,55 @@ export function spokenClockOf(spoken: string): string | undefined {
   return hours < 24 && minutes < 60 ? clockOfMinutes(hours * 60 + minutes) : undefined;
 }
 
+export interface SaidTime {
+  readonly day?: RequestedDay | undefined;
+  readonly time?: string | undefined;
+}
+export interface RequestedTimeRules extends OpeningRules {
+  readonly clock: TenantClock;
+}
+
+const isDated = (day: RequestedDay): day is DatedDay => day !== 'none' && day !== 'later';
+
 // `undefined`: Der Gast hat keine Wunschzeit genannt, es gilt „so bald wie moeglich“. Eine Uhrzeit ohne Tag faellt nie
 // still weg, sonst kaeme die Bestellung sofort.
+function undatedCheck(
+  day: Exclude<RequestedDay, DatedDay>,
+  time: string | undefined,
+): RequestedTimeCheck | undefined {
+  if (day === 'later') return { outcome: 'preorder_too_far', next_step: 'hand_to_human' };
+  return time === undefined ? undefined : { outcome: 'day_missing', next_step: 'ask_time' };
+}
+
 export async function checkRequestedTime(
   tx: Tx,
-  said: { readonly day?: RequestedDay | undefined; readonly time?: string | undefined },
+  { day = 'none', time }: SaidTime,
   { now }: Pick<OrderCheckContext, 'now'>,
 ): Promise<RequestedTimeCheck | undefined> {
-  const { day = 'none' } = said;
-  if (day === 'later') return { outcome: 'preorder_too_far', next_step: 'hand_to_human' };
-  if (day === 'none') {
-    return said.time === undefined ? undefined : { outcome: 'day_missing', next_step: 'ask_time' };
-  }
-  const time = spokenClockOf(said.time ?? '') ?? null;
+  // Ohne Tag zaehlen Uhr und Oeffnungszeiten nicht; gelesen wird dann nichts.
+  if (!isDated(day)) return undatedCheck(day, time);
   const clock = await readTenantClock(tx);
+  const opening = await readOpeningRules(tx, clock.timezone, now);
+  return datedCheck(day, time, { clock, ...opening }, now);
+}
+
+// Dasselbe Urteil ohne Datenbank: Uhr, Oeffnungszeiten und Ausnahmen kommen herein.
+export function requestedTimeCheckOf(
+  { day = 'none', time }: SaidTime,
+  rules: RequestedTimeRules,
+  now: Date,
+): RequestedTimeCheck | undefined {
+  return isDated(day) ? datedCheck(day, time, rules, now) : undatedCheck(day, time);
+}
+
+function datedCheck(
+  day: DatedDay,
+  said: string | undefined,
+  { clock, windows, closures }: RequestedTimeRules,
+  now: Date,
+): RequestedTimeCheck {
+  const time = spokenClockOf(said ?? '') ?? null;
   const date = requestedDateOf(day, time, clock, now);
-  const { windows, closures } = await readOpeningRules(tx, clock.timezone, now);
   const state = requestedTimeStateOf(
     { date, time },
     clock.timezone,
@@ -107,7 +140,7 @@ export async function checkRequestedTime(
     case 'time_missing':
       return { outcome: 'time_missing', next_step };
     case 'ok':
-      if (time === null) throw new Error('checkRequestedTime: geoeffnet ohne Uhrzeit');
+      if (time === null) throw new Error('datedCheck: geoeffnet ohne Uhrzeit');
       return { outcome: 'ok', next_step: 'proceed', requested_time: { date, time } };
   }
 }
