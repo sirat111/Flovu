@@ -16,6 +16,17 @@ import {
   orderPositionsSchema,
 } from './create-order.js';
 import { DeliveryAddressSchema, DeliveryAddressWithGapsSchema } from './delivery-address.js';
+import {
+  AmbiguousItemSchema,
+  ChoiceGroupCandidateSchema,
+  ChoiceNeededSchema,
+  ChosenChoicesShape,
+  hasDoubles,
+  isChoiceNamed,
+  MAX_ITEM_CANDIDATES,
+  SimilarItemSchema,
+  SizeUnknownSchema,
+} from './menu-item-question.js';
 import { NonNegativeCentsSchema, PositiveCentsSchema } from './money.js';
 import { MAX_COMBO_PIECES } from './offer-combo.js';
 import { TimeOfDaySchema } from './opening-hours.js';
@@ -285,31 +296,13 @@ export type GetCustomerByPhoneArgs = z.infer<typeof GetCustomerByPhoneArgsSchema
 const Name = z.string().min(1);
 const ReopensAt = z.iso.datetime().nullable();
 
-export const MAX_ITEM_CANDIDATES = 5;
-// Nach dem Klang nennt eine Rueckfrage weniger: Es sind Vermutungen.
-export const MAX_SIMILAR_CANDIDATES = 3;
 // Mehr Extras oder Zutaten, als die KI am Telefon sinnvoll vorlesen kann, nennt eine Rueckfrage nicht.
 export const MAX_EXTRA_CANDIDATES = 5;
-
-const ItemCandidateSchema = z.object({ item_id: StoredIdSchema, name: Name }).strict();
-const SizeCandidateSchema = z.object({ variant_id: StoredIdSchema, name: Name }).strict();
-const ChoiceGroupCandidateSchema = z
-  .object({
-    group_id: StoredIdSchema,
-    name: Name,
-    choices: z
-      .array(z.object({ choice_id: StoredIdSchema, name: Name }).strict())
-      .min(1)
-      .readonly(),
-  })
-  .strict();
 
 const ExtraCandidateSchema = z.object({ option_id: StoredIdSchema, name: Name }).strict();
 const IngredientCandidateSchema = z.object({ ingredient_id: StoredIdSchema, name: Name }).strict();
 const OptionIdsSchema = z.array(StoredIdSchema).max(MAX_POSITION_OPTIONS).readonly();
 const RemovedIdsSchema = z.array(StoredIdSchema).max(MAX_POSITION_REMOVALS).readonly();
-
-const hasDoubles = (values: readonly string[]): boolean => new Set(values).size !== values.length;
 
 // Eine Rueckfrage zu einem Extra oder einer Zutat nennt das Gericht mit Groesse, Wahlen und, was schon zugeordnet ist: Die KI
 // gibt beim naechsten Aufruf diese IDs und die gewaehlte weiter. Die Kandidaten sind eindeutig, auch im Namen (sonst
@@ -399,12 +392,16 @@ export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
       option_names: z.array(Name).max(MAX_POSITION_OPTIONS).readonly(),
       removed_ingredient_ids: RemovedIdsSchema,
       removed_names: z.array(Name).max(MAX_POSITION_REMOVALS).readonly(),
+      ...ChosenChoicesShape,
       // Der Gast wollte von einem Extra mehr, das er schon hat; es bleibt bei einem.
       once_only: z.literal(true).optional(),
     })
     .strict()
     // Je ID genau ein Name, in derselben Reihenfolge; jedes Teil hoechstens einmal.
     .superRefine((found, ctx) => {
+      if (!isChoiceNamed(found)) {
+        ctx.addIssue({ code: 'custom', path: ['choice_names'], message: 'one name per choice' });
+      }
       if (found.option_ids.length !== found.option_names.length || hasDoubles(found.option_ids)) {
         ctx.addIssue({ code: 'custom', path: ['option_names'], message: 'one name per extra' });
       }
@@ -502,21 +499,8 @@ export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
       name: Name,
     })
     .strict(),
-  z
-    .object({
-      outcome: z.literal('ambiguous'),
-      next_step: z.literal('ask_which_item'),
-      candidates: z.array(ItemCandidateSchema).min(2).max(MAX_ITEM_CANDIDATES).readonly(),
-    })
-    .strict(),
-  // Kein Gericht heisst so, diese klingen aehnlich („Vesufio“): nur zum Nachfragen, auch bei einem einzigen.
-  z
-    .object({
-      outcome: z.literal('similar'),
-      next_step: z.literal('ask_which_item'),
-      candidates: z.array(ItemCandidateSchema).min(1).max(MAX_SIMILAR_CANDIDATES).readonly(),
-    })
-    .strict(),
+  AmbiguousItemSchema,
+  SimilarItemSchema,
   // Der Gast nannte nur die Sorte („Pizza“), und es gibt mehr Gerichte davon, als eine Rueckfrage nennen kann.
   z.object({ outcome: z.literal('kind_only'), next_step: z.literal('ask_which_item') }).strict(),
   z.object({ outcome: z.literal('not_found'), next_step: z.literal('offer_alternative') }).strict(),
@@ -538,25 +522,8 @@ export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
       item_name: Name,
     })
     .strict(),
-  z
-    .object({
-      outcome: z.literal('size_unknown'),
-      next_step: z.literal('ask_size'),
-      item_id: StoredIdSchema,
-      item_name: Name,
-      sizes: z.array(SizeCandidateSchema).min(1).readonly(),
-    })
-    .strict(),
-  z
-    .object({
-      outcome: z.literal('choice_needed'),
-      next_step: z.literal('ask_choice'),
-      item_id: StoredIdSchema,
-      variant_id: StoredIdSchema,
-      item_name: Name,
-      groups: z.array(ChoiceGroupCandidateSchema).min(1).readonly(),
-    })
-    .strict(),
+  SizeUnknownSchema,
+  ChoiceNeededSchema,
 ]);
 export type MenuItemCheck = z.infer<typeof MenuItemCheckSchema>;
 

@@ -470,6 +470,120 @@ describe('check_menu_item result when a name only sounds alike', () => {
   });
 });
 
+// Ein Getraenk, ueber seine Sorte gefunden: Die Antwort traegt die Kennungen der schon gesetzten Wahl, damit die KI sie
+// an `quote_order` weitergibt. Ohne Sorte fehlt das Feld; Antworten ohne es bleiben gueltig.
+describe('check_menu_item results with a choice set by the spoken flavour', () => {
+  const choice = (n: number): string => `${String(n).padStart(8, '0')}-5555-4555-8555-555555555555`;
+  const found = {
+    outcome: 'found',
+    next_step: 'proceed',
+    item_id: ITEM_ID,
+    variant_id: VARIANT_ID,
+    item_name: 'Softdrink Dose',
+    variant_name: null,
+    price_cents: 270,
+    option_ids: [],
+    option_names: [],
+    removed_ingredient_ids: [],
+    removed_names: [],
+  } as const;
+  const sizeUnknown = {
+    outcome: 'size_unknown',
+    next_step: 'ask_size',
+    item_id: ITEM_ID,
+    item_name: 'Fruchtnektar',
+    sizes: [{ variant_id: VARIANT_ID, name: '0,4 l' }],
+  } as const;
+  const choiceNeeded = {
+    outcome: 'choice_needed',
+    next_step: 'ask_choice',
+    item_id: ITEM_ID,
+    variant_id: VARIANT_ID,
+    item_name: 'Schorle',
+    groups: [
+      {
+        group_id: choice(9),
+        name: 'Kühlung',
+        choices: [{ choice_id: choice(8), name: 'mit Eis' }],
+      },
+    ],
+  } as const;
+  const candidate = (n: number) => ({ item_id: choice(n), name: `Softdrink ${String(n)} Cola` });
+  const ambiguous = {
+    outcome: 'ambiguous',
+    next_step: 'ask_which_item',
+    candidates: [candidate(1), candidate(2)],
+  } as const;
+  const similar = {
+    outcome: 'similar',
+    next_step: 'ask_which_item',
+    candidates: [candidate(1)],
+  } as const;
+
+  it('stays valid without the choice, as before', () => {
+    for (const result of [found, sizeUnknown, choiceNeeded, ambiguous, similar]) {
+      expect(MenuItemCheckSchema.safeParse(result).success, result.outcome).toBe(true);
+    }
+  });
+
+  it('names a found drink with its choice, one name per ID', () => {
+    expect(
+      MenuItemCheckSchema.safeParse({ ...found, choice_ids: [choice(1)], choice_names: ['Orange'] })
+        .success,
+    ).toBe(true);
+  });
+
+  it('carries the choice in a question for the size, for another group and for each candidate', () => {
+    for (const result of [
+      { ...sizeUnknown, choice_ids: [choice(1)] },
+      { ...choiceNeeded, choice_ids: [choice(1)] },
+      {
+        ...ambiguous,
+        candidates: [
+          { ...candidate(1), choice_ids: [choice(1)] },
+          { ...candidate(2), choice_ids: [choice(2)] },
+        ],
+      },
+      // Ein Kandidat ohne Sorte (ein Artikel, dessen Name so beginnt) neben einem mit Sorte.
+      { ...ambiguous, candidates: [candidate(1), { ...candidate(2), choice_ids: [choice(2)] }] },
+      { ...similar, candidates: [{ ...candidate(1), choice_ids: [choice(1)] }] },
+    ]) {
+      expect(MenuItemCheckSchema.safeParse(result).success, JSON.stringify(result)).toBe(true);
+    }
+  });
+
+  it('rejects an empty, doubled or too long choice and names without IDs', () => {
+    const tooMany = Array.from({ length: MAX_CHOICE_GROUPS + 1 }, (_, i) => choice(i + 1));
+    for (const broken of [
+      { ...found, choice_ids: [], choice_names: [] },
+      { ...found, choice_ids: [choice(1), choice(1)], choice_names: ['Cola', 'Cola'] },
+      { ...found, choice_ids: tooMany, choice_names: tooMany.map((_, i) => `Sorte ${String(i)}`) },
+      { ...found, choice_names: ['Orange'] },
+      { ...found, choice_ids: [choice(1)] },
+      { ...found, choice_ids: [choice(1)], choice_names: ['Orange', 'Cola'] },
+      { ...sizeUnknown, choice_ids: [] },
+      { ...sizeUnknown, choice_ids: [choice(1), choice(1)] },
+      { ...sizeUnknown, choice_ids: [choice(1)], choice_names: ['Apfel'] },
+      { ...choiceNeeded, choice_ids: tooMany },
+      { ...ambiguous, candidates: [{ ...candidate(1), choice_ids: [] }, candidate(2)] },
+      { ...similar, candidates: [{ ...candidate(1), choice_ids: [choice(1), choice(1)] }] },
+    ]) {
+      expect(MenuItemCheckSchema.safeParse(broken).success, JSON.stringify(broken)).toBe(false);
+    }
+  });
+
+  it('accepts as many choices as an item has groups', () => {
+    const most = Array.from({ length: MAX_CHOICE_GROUPS }, (_, i) => choice(i + 1));
+    expect(
+      MenuItemCheckSchema.safeParse({
+        ...found,
+        choice_ids: most,
+        choice_names: most.map((_, i) => `Sorte ${String(i)}`),
+      }).success,
+    ).toBe(true);
+  });
+});
+
 describe('invalid arguments the AI does not get right', () => {
   const rejected = {
     ok: false,
