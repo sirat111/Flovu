@@ -1,7 +1,7 @@
 # AP-187 · Extras suchen und mehrere auf einmal ankreuzen
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-22 · **Zuletzt geändert:** 2026-11-27
+- **Angelegt:** 2026-11-22 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat (Rückmeldung aus dem Pilot)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-22 („kannst schon anfangen“, eigener Worktree)
@@ -35,7 +35,7 @@ Heute ist die Extra-Auswahl eine Aufklappliste ohne Suche: Nach jeder Wahl schli
 - [x] „Alle“ bei mehreren Stücken: Ein Haken gilt für jedes Stück; ein gemischter Stand ist als solcher erkennbar
 - [x] Gilt gleich beim Anlegen und beim Ändern einer Bestellung sowie für Teile einer Kombi
 - [x] Bedienbar mit Finger und Tastatur; Tipp-Schutz der Blätter bleibt; axe ohne Befund
-- [ ] Die Bildschirmtastatur verdeckt die Treffer nicht — nicht geprüft, nur am Tablet prüfbar
+- [ ] Die Bildschirmtastatur verdeckt die Treffer nicht — nicht geprüft, nur am Tablet prüfbar; braucht Sirat
 - [x] Prototyp `annahme-bestellung/` zeigt denselben Stand; `pnpm check` grün (zweimal, eine benannte Abweichung von Sirat akzeptiert)
 
 ## Team

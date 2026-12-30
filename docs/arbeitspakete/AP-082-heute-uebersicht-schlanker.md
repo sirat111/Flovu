@@ -1,7 +1,7 @@
 # AP-082 · Heute und Übersicht schlanker: weniger Text, Symbole
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-04
+- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Befund Sirat beim Prototyp-Vergleich (2026-11-03) und systematischer Abgleich
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
@@ -29,10 +29,10 @@ Auf „Heute“ ist „11 Bestellungen, neueste zuerst“ am Rand abgeschnitten 
 - [x] Der Text über der Tabelle auf „Heute“ ist vollständig lesbar, mit Test.
 - [x] Zeilen und Kopf tragen weniger Text; Symbole haben einen zugänglichen Namen und ersetzen kein Wort, das nur so erkennbar wäre.
 - [x] Aus dem Abgleich mit erledigt: Spaltenreihenfolge der Übersicht wie im Prototyp, Leerzustand „Alles im Fluss“, Verlauf oben im Blatt auf „Heute“, Ort statt nur PLZ, Stornieren-Blatt nennt Adresse, Name und Summe.
-- [ ] Neu laden gemäß Sirats Entscheidung (siehe „Braucht von Sirat“).
+- [ ] Neu laden gemäß Sirats Entscheidung (siehe „Braucht von Sirat“). — der Knopf steht weiter da; eine Entscheidung ist nicht festgehalten, die Annahme lädt seit AP-067 auch von selbst nach; braucht Sirat
 - [x] Blatt auf „Heute“ zeigt offline kein folgenloses „Erneut versuchen“ (wie die Übersicht).
-- [ ] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt.
-- [ ] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt.
+- [x] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt. — Fotovergleich „Heute“ und Übersicht, Übergabe 2026-11-04; Abweichung im Ergebnis
+- [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt. — siehe Phase 5 und 6
 
 ## Team
 
@@ -63,7 +63,7 @@ Angefragt 2026-11-03: **Neu laden.** Sirat will den Knopf auf der Übersicht ent
 
 ## Ergebnis
 
-Stand 2026-11-03: gebaut und verifiziert, noch nicht vorgeführt, deshalb nicht `fertig (geprüft)`.
+Stand 2026-11-03: gebaut und verifiziert; vorgeführt am 2026-11-04.
 
 **Für die Vorführung, Entscheidung bei Sirat:**
 

@@ -9,6 +9,7 @@ import {
   type OrderCheckAnswer,
   type OrderCheckReport,
   type QuoteOrderArgs,
+  SavedOrderQuoteCheckSchema,
   type RequestedTime,
   type SavedOrderQuoteCheck,
 } from '@fluvo/schemas';
@@ -195,14 +196,31 @@ describe('what the caller hears when the requested time does not work', () => {
   const restDay = (reason: 'ruhetag' | 'urlaub' | 'feiertag') =>
     ({ outcome: 'rest_day', next_step: 'ask_time', date: '2026-10-12', reason }) as const;
 
+  const QUESTIONS: readonly SavedOrderQuoteCheck[] = [
+    { outcome: 'day_missing', next_step: 'ask_time' },
+    { outcome: 'time_missing', next_step: 'ask_time' },
+    { outcome: 'time_past', next_step: 'ask_time' },
+    { outcome: 'time_too_soon', next_step: 'ask_time' },
+    restDay('ruhetag'),
+    restDay('urlaub'),
+    restDay('feiertag'),
+    { outcome: 'closed_at_time', next_step: 'ask_time', date: '2026-10-09', hours: HOURS },
+  ];
+
   it.each<[SavedOrderQuoteCheck, RegExp]>([
     [{ outcome: 'day_missing', next_step: 'ask_time' }, /^An welchem Tag .*\?$/],
     [{ outcome: 'time_missing', next_step: 'ask_time' }, /^Um welche Uhrzeit .*\?$/],
     [{ outcome: 'time_past', next_step: 'ask_time' }, /vorbei.*\?$/],
-    [{ outcome: 'time_too_soon', next_step: 'ask_time' }, /so schnell wie möglich\?$/],
-    [restDay('ruhetag'), /^Am Montag, dem zwölften Oktober, haben wir Ruhetag\. .*anderen Tag\?$/],
-    [restDay('urlaub'), /haben wir Urlaub\. .*anderen Tag\?$/],
-    [restDay('feiertag'), /Feiertag.*geschlossen\. .*anderen Tag\?$/],
+    [
+      { outcome: 'time_too_soon', next_step: 'ask_time' },
+      /^So kurzfristig geht das nicht als Vorbestellung\. Möchten Sie die Bestellung so schnell wie möglich oder zu einer späteren Uhrzeit\?$/,
+    ],
+    [
+      restDay('ruhetag'),
+      /^Am Montag, dem zwölften Oktober, haben wir Ruhetag\. Welcher Tag passt Ihnen stattdessen\?$/,
+    ],
+    [restDay('urlaub'), /haben wir Urlaub\. Welcher Tag passt Ihnen stattdessen\?$/],
+    [restDay('feiertag'), /Feiertag.*geschlossen\. Welcher Tag passt Ihnen stattdessen\?$/],
     [
       { outcome: 'closed_at_time', next_step: 'ask_time', date: '2026-10-09', hours: HOURS },
       /^Am Freitag, dem neunten Oktober, haben wir von 11:00 bis 14:00 Uhr und von 17:00 bis 22:00 Uhr geöffnet\. .*\?$/,
@@ -215,6 +233,28 @@ describe('what the caller hears when the requested time does not work', () => {
     expect(answer.say).toMatch(sentence);
     expect(answer.say.length).toBeLessThanOrEqual(MAX_SPOKEN_LENGTH);
     expect(reports).toMatchObject([{ tool: 'quote_order', outcome: reply.outcome }]);
+  });
+
+  // Auf ein blosses „Ja“ kaeme dieselbe Rueckfrage noch einmal, bis der Server uebergibt. Darum fragt jede Rueckfrage zur
+  // Zeit offen nach Tag oder Uhrzeit, oder sie nennt mindestens zwei Moeglichkeiten.
+  it('never asks about the time in a way a bare yes would answer', async () => {
+    const askingForTime = SavedOrderQuoteCheckSchema.options.flatMap((option) =>
+      'options' in option
+        ? []
+        : option.shape.next_step.value === 'ask_time'
+          ? [option.shape.outcome.value]
+          : [],
+    );
+    expect(new Set(QUESTIONS.map((question) => question.outcome))).toEqual(new Set(askingForTime));
+    const openQuestion = /^(?:\p{L}+\s)?(?:wann|welche\p{L}*|wie|was|wo)\s/iu;
+    for (const reply of QUESTIONS) {
+      const { quote } = conversation(reply);
+      const { say } = await quote({ ...PICKUP, requested_day: 'freitag', requested_time: '15:00' });
+      const question = say.split(/(?<=[.!?])\s+/u).at(-1) ?? '';
+      expect(question, say).toMatch(/\?$/);
+      expect(say).not.toContain('Möchten Sie einen anderen Tag?');
+      expect(openQuestion.test(question) || / oder /u.test(question), say).toBe(true);
+    }
   });
 
   it('stays short on a day with many opening windows', async () => {

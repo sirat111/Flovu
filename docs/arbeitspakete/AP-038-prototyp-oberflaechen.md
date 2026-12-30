@@ -1,12 +1,12 @@
 # AP-038 · Prototyp aller Oberflächen (K10)
 
 - **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-10-18 · **Zuletzt geändert:** 2026-10-18
+- **Angelegt:** 2026-10-18 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** K10
 - **Entsteht Code?** nein (klickbarer Prototyp mit erfundenen Daten, kein Produktionscode)
 - **Phase:** —
-- **Rang:** 4.18 — Notwendigkeit: Sirat will alle Oberflächen fertig gestalten, bevor sie in `apps/web-staff` implementiert werden
+- **Rang:** 4.18 — Notwendigkeit: ohne Entwurf keine Seite in `apps/web-staff`; offen ist Sirats Bestätigung der Inhaber-Seiten
 - **Epic:** —
 - **In Arbeit seit:** 2026-10-18 · **Fertig am:** —
 
@@ -30,7 +30,7 @@ Jede Seite entsteht als Scheibe aus dem Design-System „Fokus“ (ADR 0032): Ba
 - [ ] Nur Felder und Zustände, die es im Backend gibt (fehlende als Lücke markiert, nicht erfunden)
 - [ ] Sirat hat jede Seite gesehen und bestätigt
 
-## Scheiben (Reihenfolge mit Sirat bestätigen)
+## Scheiben
 
 | # | Seite | Fälle | Stand |
 |---|---|---|---|
@@ -48,7 +48,7 @@ Jede Seite entsteht als Scheibe aus dem Design-System „Fokus“ (ADR 0032): Ba
 | 10 | Inhaber · Lieferzonen | FA-17 | gebaut, Durchsicht offen — [AP-079](AP-079-prototyp-inhaber-bereich.md) |
 | 11 | Inhaber · Öffnungszeiten und Urlaub | FA-18 | gebaut, Durchsicht offen — [AP-079](AP-079-prototyp-inhaber-bereich.md) |
 | 12 | Inhaber · Mitarbeiter und Geräte | AP-026, AP-027 | gebaut, Durchsicht offen — [AP-079](AP-079-prototyp-inhaber-bereich.md) |
-| 13 | KI an/aus, Annahmestopp | FA-13, FA-23 | gebaut, Durchsicht offen; Backend fehlt noch ganz — [AP-079](AP-079-prototyp-inhaber-bereich.md) |
+| 13 | KI an/aus, Annahmestopp | FA-13, FA-23 | gebaut, Durchsicht offen; Server für KI an/aus fertig ([AP-236](AP-236-voice-ein-aus.md)), für den Annahmestopp fehlt er — [AP-079](AP-079-prototyp-inhaber-bereich.md) |
 | 13a | Inhaber · Protokoll | FA-12, FA-18 | gebaut, Durchsicht offen; Lese-Route fehlt — [AP-079](AP-079-prototyp-inhaber-bereich.md) |
 | — | Später: Bon-Layout, Betreiber-Zentrale, Fahrer, Website | FA-06, FA-20–22, ADR 0008 | nicht im Piloten-Schnitt |
 
@@ -62,8 +62,7 @@ Jede Seite entsteht als Scheibe aus dem Design-System „Fokus“ (ADR 0032): Ba
 
 ## Braucht von Sirat
 
-- Reihenfolge der Scheiben bestätigen (angefragt 2026-10-18).
-- Je Seite: Durchsicht.
+- Bestätigung der Inhaber-Seiten (AP-046, AP-079). Die Durchsicht läuft seit 2026-11-09 an der echten App statt am Prototyp (AP-079). Offen: Gilt die Abnahme der gebauten Seiten vom 2026-11-11 (AP-098) auch als Bestätigung der Entwürfe? Dann lassen sich AP-046 und AP-079 abschließen und die Kriterien oben einzeln abhaken. Nicht gebaut ist der Annahmestopp (FA-23).
 
 ## Ergebnis
 

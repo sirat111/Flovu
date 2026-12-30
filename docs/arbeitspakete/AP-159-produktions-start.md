@@ -1,7 +1,7 @@
 # AP-159 · Produktions-Server und Pilot-Restaurant
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-21
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** nein
@@ -54,6 +54,8 @@ Der Produktions-Server wird nach der Anleitung aus AP-152 aufgesetzt, mit eigene
 - Bewusst ohne die Warnung „Bon nicht gedruckt“ (Sirat 2026-11-20): Ein Druckerausfall fällt am Tablet nicht auf; gehört in die Prüfliste für den ersten Abend.
 
 ## Ergebnis
+
+**Stand 2026-12-30:** Offen sind die Kriterien oben. Die meisten liegen bei Sirat (Restaurant, Server, Konten); die Prüfliste für den ersten Abend und die Anlage zum AVV kann Jarvis vorbereiten. Im Repo ist seit dem 2026-11-21 nichts davon als erledigt festgehalten. AP-158 ist blockiert. Zu klären: Arbeitet der Pilot schon mit Tablet und Drucker, und kam der erste Bon?
 
 **Stand 2026-11-21 (läuft, Abnahme offen):** Der frühere Testserver ist neu installiert und läuft als Produktion unter `app.flovu.de` (Stand `61f22fb9`, 50 Migrationen). Das Pilot-Restaurant ist über den Betreiber-Container eingerichtet (Karte, Lieferzonen, Öffnungszeiten, Straßenliste), der Inhaber ist eingeladen und angemeldet.
 

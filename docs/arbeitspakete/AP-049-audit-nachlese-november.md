@@ -1,7 +1,7 @@
 # AP-049 · Audit-Nachlese November: unnötige Doku raus, Doppel-Code weg
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-05
+- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Vorschlag Jarvis (Audit 2026-11-02), Auftrag Sirat 2026-11-05
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** teils — von Sirat angesagt am 2026-11-05 („ohne meine Ansage“; Commit, Push und PR eingeschlossen, Mergen bleibt bei ihm)
@@ -41,7 +41,7 @@ Die Aufräumung aus AP-047 hat nicht gehalten: Roadmap und Code-Übersicht sind 
 - [x] `createOrder` und `amendOrder` speichern Bestellung und Positionen über einen gemeinsamen internen Helfer, `options_snapshot` wird an einer Stelle serialisiert; bestehende Tests grün ohne Anpassung (B1-1)
 - [x] `pnpm check` grün nach jedem Schritt; jeder Schritt ein eigener Commit
 - [x] `.github/dependabot.yml` und `pnpm audit --prod --audit-level=high` in der CI (B9-1, B12-3; Sirat 2026-11-05, PR #79; erster echter Lauf steht aus)
-- [ ] Nur wenn Sirat zustimmt: Playwright-E2E als CI-Schritt (B10-1)
+- [x] Nur wenn Sirat zustimmt: Playwright-E2E als CI-Schritt (B10-1) — zugestimmt 2026-12-02 (Q86), gebaut in AP-199 (`e2e.yml`)
 
 ## Team
 
@@ -80,7 +80,7 @@ Gilt für Schritt 9 und die Größenprüfung. Die Doku-Schritte laufen verkürzt
 
 ## Braucht von Sirat
 
-Nichts mehr. E2E in der CI ist offen und als Q86 geführt.
+Nichts mehr.
 
 ## Ergebnis
 
@@ -88,5 +88,5 @@ Nichts mehr. E2E in der CI ist offen und als Q86 geführt.
 - **Code (PR #77):** `order-revision-write.ts` als ein Schreibweg, `vitest` und Abdeckung auf 5.1.0 (Lockfile), Test `amend-order-options.db.test.ts`.
 - **Gegenlesen:** kein Blocker; Q22–Q45, Q47–Q50, Q53–Q56, Q59–Q61, Q63–Q81 nur stichprobenartig, dazu ein maschineller Vergleich aller Verweise.
 - **Dependabot (PR #79):** eingerichtet, die ersten Läufe sind gestartet; Ergebnis noch nicht gesehen.
-- **Nicht erledigt:** E2E in der CI (Kriterium offen, nicht entschieden, Q86).
+- **Später erledigt:** E2E in der CI (Q86, AP-199).
 - **Bewusst belassen:** Das Archiv bleibt im Repo (Verweise aus ADRs). Der Audit-Bericht bleibt lokal. Fertige AP-Dateien außer AP-070 sind nicht gekürzt.

@@ -1,7 +1,7 @@
 # AP-166 · Umbenennung fluvo → flovu
 
 - **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-12-08
+- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** Stufe 3 (vor dem Pilot-Start, AP-159)
 - **Entsteht Code?** ja — je Scheibe (Sirat gibt jeden Scheiben-Plan frei)
@@ -98,6 +98,6 @@ Reihenfolge (Sirat, 2026-11-16): D1 zuerst, zwischen AP-155 und AP-156, damit ke
 
 ## Ergebnis
 
-Wird beim Abschluss ausgefüllt.
+Vier von sechs Scheiben sind fertig. Offen: AP-172 und AP-169, beide ohne Ansage.
 
 **Auftrag an den Vault-Agenten (führt Sirat im Business Brain aus):** „Produktname ab 2026-11-16 ‚flovu‘ (Anwalt hat ihn freigegeben). Offene Frage Q7 ‚Marke & Domain absichern‘ auf flovu umstellen: Kollision ‚fluvo‘ mit eingetragener Marke eines Schwimmbadtechnik-Herstellers (DPMA, EUIPO, Software-Klassen), flovu.de/.eu/.ch/.io/.app frei, .com geparkt, .net belegt; Nähe zu FLOVUE (Philips, Kl. 9) und FLOV (flov technologies) zur Anwaltsprüfung. Seiten mit ‚fluvo‘ im Namen umbenennen.“

@@ -1,7 +1,7 @@
 # AP-168 · Doku und Betriebssystem: CLAUDE.md, Agenten, Skills, Hooks, Cockpit
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-12-08
+- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** Stufe 3 (vor dem Pilot-Start)
 - **Entsteht Code?** ja — Sirat 2026-12-08 (nur Hooks, Cockpit, Konzept-HTML)
@@ -37,7 +37,7 @@ Der Produktname in Fließtext und in den Namen der Skills wird „flovu“. Tech
 
 ## Abnahmekriterien
 
-- [ ] (teilweise) `git grep -i fluvo -- CLAUDE.md .claude tools/cockpit docs ':!docs/archiv' ':!docs/handoffs' ':!docs/decisions' ':!docs/briefing.md'` findet nur technische Namen aus Teil C/D, Vault-Seitennamen und fertige APs.
+- [ ] (teilweise) `git grep -i fluvo -- CLAUDE.md .claude tools/cockpit docs ':!docs/archiv' ':!docs/handoffs' ':!docs/decisions' ':!docs/briefing.md'` findet nur technische Namen aus Teil C/D, Vault-Seitennamen und fertige APs. — offen: Der alte Name steht noch im Fließtext, vor allem in `open-questions.md` und `code-uebersicht.md`; kann Jarvis nachziehen, spätestens mit AP-169
 - [ ] (verschoben zu AP-169, Sirat 2026-12-08) Die 9 Skills heißen `flovu-*` (Ordner und `name:`); jeder Verweis in `CLAUDE.md`, `.claude/` und `docs/` ohne Teil E zeigt auf einen existierenden Skill (Prüfskript, kein toter Name).
 - [x] `.claude/hooks/test/pilot-guards.test.mjs` ist **unverändert** und grün; die übrigen Hook-Tests sind grün.
 - [x] Cockpit startet und zeigt die APs wie vorher.

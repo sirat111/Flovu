@@ -1,7 +1,7 @@
 # AP-152 · Testserver und Adresse bereitstellen
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-17
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** nein
@@ -29,7 +29,7 @@ Am Ende steht ein Linux-Server mit Docker, erreichbar unter einer Test-Adresse, 
 ## Abnahmekriterien
 
 - [x] Anmeldung am Server nur mit Schlüssel, nicht mit Passwort — geprüft (`sshd -T`)
-- [ ] Von außen offen sind nur die Ports für Web (80, 443) und der Verwaltungszugang; geprüft von außen, auch für von Docker veröffentlichte Ports — teilweise: über IPv4 nur 22 offen, auf dem Server wartet nur SSH; IPv6 und Docker-Ports erst nach dem ersten Ausliefern, in AP-156
+- [ ] Von außen offen sind nur die Ports für Web (80, 443) und der Verwaltungszugang; geprüft von außen, auch für von Docker veröffentlichte Ports — geprüft 2026-11-17: über IPv4 nur 22, 80 und 443, Docker veröffentlicht nur 80 und 443 (AP-155); in der Produktion ebenso (AP-159); nicht geprüft: alle Ports über IPv6 von außen; braucht einen Anschluss mit IPv6 (Sirat)
 - [x] Sicherheits-Updates laufen automatisch — geprüft
 - [x] Die Test-Adresse zeigt auf den Server — geprüft (test.flovu.de, A und AAAA)
 - [x] Die Einrichtung steht als wiederholbare Anleitung in `docs/entwicklung.md` oder einer Betriebsseite, ohne Geheimnisse — `docs/entwicklung.md` „Einmalig auf einem neuen Server“, dazu `deploy/server/host/setup-host.sh` und `sshd-flovu.conf`

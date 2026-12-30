@@ -1,7 +1,7 @@
 # AP-083 · Übersicht: Knöpfe bei Internetausfall sperren
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-04
+- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Systematischer Abgleich mit dem Prototyp (2026-11-03), Vorschlag Jarvis
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: nach E-f ohne weitere Freigabe bauen, committen, PR
@@ -26,10 +26,10 @@ Im Prototyp sind „Geliefert“, „Quittieren“ und „Stornieren“ offline 
 
 ## Abnahmekriterien
 
-- [ ] Offline und gestört sind Statuswechsel, Quittieren und Stornieren in Liste, Jetzt-Leiste und Blatt gesperrt, der Grund steht da und wird angesagt.
-- [ ] Nach der Rückkehr sind sie wieder bedienbar; eine schon offene Rückfrage geht nicht ins Leere.
-- [ ] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt.
-- [ ] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt.
+- [x] Offline und gestört sind Statuswechsel, Quittieren und Stornieren in Liste, Jetzt-Leiste und Blatt gesperrt, der Grund steht da und wird angesagt. — `OrdersView.outage.test.tsx` (offline und gestört), `e2e/offline-knoepfe.spec.ts`
+- [x] Nach der Rückkehr sind sie wieder bedienbar; eine schon offene Rückfrage geht nicht ins Leere. — `e2e/offline-knoepfe.spec.ts`
+- [x] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt. — Fotovergleich der Übersicht, Übergabe 2026-11-04; anderer Wortlaut in Phase 3 benannt
+- [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt. — siehe Phase 5 und 6
 
 ## Team
 
@@ -60,7 +60,7 @@ Ansage liegt vor (2026-11-03). Vorführung gesammelt mit den anderen Abgleich-Pa
 
 ## Ergebnis
 
-Stand 2026-11-03: gebaut und verifiziert, noch nicht vorgeführt, deshalb nicht `fertig (geprüft)`.
+Stand 2026-11-03: gebaut und verifiziert; vorgeführt am 2026-11-04.
 
 **Offen, Folgepunkte:**
 
