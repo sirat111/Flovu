@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (2026-12-30: alle Fehler der Testgespräche in ein Verbesserungspaket)
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-30 („Verbesserungspaket anlegen und direkt loslegen in einer separaten Sitzung“)
-- **Phase:** Planen
+- **Phase:** Verifizieren (S1)
 - **Rang:** 2.995961 — Notwendigkeit: Beide Testgespräche mit Lieferung brachen ohne Bestellung ab; so gehen echte Lieferbestellungen verloren
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-30 · **Fertig am:** —
@@ -128,13 +128,25 @@ Der Prüfstand (F10) wächst in jeder Scheibe zuerst: Der neue Fall muss rot sei
 - S3 und S4 ändern die Vorlage und kommen nach S8.3 und S8.4, die Version 14 und 15 belegen.
 - `tools/voice-bench` ändern beide (dort S8.2): nacheinander, vorher bei der anderen Sitzung nachfragen.
 
-## Arbeitszyklus
+## Plan S1 · Geprüfte Adresse bleibt geprüft
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: betroffene Tests · Sicherheit · volle Kette grün am Pull Request …
+Mit `architect` geklärt am 2026-12-30; Regeln im Nachtrag zu [ADR 0053](../decisions/0053-lieferzone-benannter-ortsteil.md). Keine Migration, keine neue Abhängigkeit, keine Vorlage.
+
+1. **Merken:** Sagt `validate_address` „Liefergebiet“, merkt sich der Server je Restaurant und Anruf die Zone und einen Hash der Straße, im Arbeitsspeicher neben dem Zähler der Rückfragen. Jede neue Prüfung ersetzt oder löscht den Stand, das Gesprächsende löscht ihn. Geht er verloren, fragt die KI nach; ein falscher Ort entsteht nie.
+2. **Nutzen:** Bestimmen die Angaben beim Angebot selbst eine Zone, gelten sie. Sonst gilt die bestätigte Zone, wenn Straße und Postleitzahl gleich sind und der Ortsteil fehlt, gleich klingt oder nur ein Teil des Namens ist. Jeder andere unbekannte Ortsteil führt zur Rückfrage, nie still an den alten Ort. Der gespeicherte Entwurf trägt den bestätigten Ort, damit auch die Bestellung.
+3. **Nachfragen:** Ein unbekannter Ortsteil auf einer geteilten Postleitzahl ergibt einmal die Frage mit den Orten, beim zweiten Mal die Übergabe. Prüfung und Angebot zählen gemeinsam. Ein doppelter Name und eine nicht gepflegte Zone übergeben weiter sofort.
+4. **Protokoll:** `reason` mit `district_unknown`, `name_not_unique` oder `zone_incomplete`, in der Antwort und in der Logzeile. Springt der bestätigte Ort ein, trägt sie `confirmed_place_used`.
+5. **Prüfstand:** Postleitzahl mit zwei Ortsteilen, Fälle G21 (F1) und G22 (F2). Im Trockenlauf zeigen sie nur, dass die Fälle lösbar sind. Dass der bestätigte Ort hält und nach einer Rückfrage übergeben wird, belegen die Tests mit Datenbank; im Gespräch erst ein Lauf gegen Retell.
+
+**Bleibt offen für S4:** Ändert der Gast nur den Ort, Straße und Postleitzahl bleiben gleich und die KI gibt den neuen Ort nicht weiter, kann der Server das nicht merken. Erst wenn die Zusammenfassung den Ort nennt, hört der Gast es vor dem Ja.
+
+## Arbeitszyklus (S1)
+
+- [x] 1 · Planen — Plan liegt vor; Freigabe von Sirat am 2026-12-30 mit dem Auftrag (siehe „Entsteht Code?“)
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Antworten und Protokoll, Zuordnung mit Datenbank, Merker je Gespräch, Gesprächsablauf über die Schnittstelle, Prüfstand G21 und G22
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — acht Prüfer ohne Vorwissen (Code, Mandantentrennung, Datenschutz, Sicherheit, Datenbank, Typen, verschluckte Fehler, Telefon-KI), Blocker: keine; daraus ergänzt: `confirmed_place_used`
+- [ ] 5 · Verifizieren — auf dem PC grün: Kurzprüfung, betroffene Tests, alle 51 Datenbank-Testdateien der Telefon-KI, Sicherheit; volle Kette läuft am Pull Request
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
