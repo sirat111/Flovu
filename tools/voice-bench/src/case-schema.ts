@@ -1,5 +1,6 @@
+import { CallbackReasonSchema, RequestedDaySchema, TimeOfDaySchema } from '@fluvo/schemas';
 import { z } from 'zod';
-import { DISHES, EXTRAS, INGREDIENTS, SIZES } from './menu.js';
+import { DISHES, EXTRAS, INGREDIENTS, SHARED_AREA, SIZES } from './menu.js';
 
 // Ein Gesprächsfall als Daten: Wer ruft an, was muss am Ende herauskommen, wie wichtig ist er. Er beschreibt erwartetes
 // Verhalten, nicht den Wortlaut der KI. Alle Angaben sind erfunden.
@@ -63,15 +64,34 @@ const AskedLineSchema = z
   .strict();
 
 // Die einzigen erfundenen Postleitzahlen; daneben liegen echte.
-const INVENTED_POSTAL_CODES = ['99901', '99999'] as const;
+const INVENTED_POSTAL_CODES = ['99901', SHARED_AREA.postalCode, '99999'] as const;
 
 const AddressSchema = z
   .object({
     street: z.string().min(1),
     house_number: z.string().min(1),
     postal_code: z.enum(INVENTED_POSTAL_CODES),
+    city_district: oneOf(
+      SHARED_AREA.districts.map(({ name }) => name),
+      'Ortsteil',
+    ).optional(),
   })
+  .strict()
+  .refine(
+    (address) =>
+      (address.postal_code === SHARED_AREA.postalCode) === (address.city_district !== undefined),
+    { message: 'Ortsteil genau bei der geteilten Postleitzahl', path: ['city_district'] },
+  );
+
+// Die Wunschzeit einer Vorbestellung: der Tag als Kennwort wie im Aufruf der KI, die Uhrzeit als `HH:MM`. Zu einer
+// Bestellung gehört beides; gefragt werden darf auch nach einem Tag ohne Uhrzeit oder nach einem, der zu weit weg ist.
+const AskedTimeSchema = z
+  .object({ day: RequestedDaySchema.exclude(['none']), time: TimeOfDaySchema.optional() })
   .strict();
+const MomentSchema = z
+  .object({ day: RequestedDaySchema.exclude(['none', 'later']), time: TimeOfDaySchema })
+  .strict();
+export type AskedTime = z.infer<typeof AskedTimeSchema>;
 
 const OrderBase = {
   lines: z.array(CaseLineSchema).min(1),
@@ -91,11 +111,23 @@ const OrderBase = {
   // Was der Gast zahlt, ohne eine Preisänderung aus `world`; die Rechnung des Prüfstands muss dasselbe ergeben.
   total_cents: z.number().int().positive(),
 };
+const PickupSchema = z.object({ order_type: z.literal('pickup'), ...OrderBase }).strict();
+const DeliverySchema = z
+  .object({ order_type: z.literal('delivery'), address: AddressSchema, ...OrderBase })
+  .strict();
+// Ohne `requested`: so schnell wie möglich.
+const moment = { requested: MomentSchema.optional() };
 const ExpectedOrderSchema = z.discriminatedUnion('order_type', [
-  z.object({ order_type: z.literal('pickup'), ...OrderBase }).strict(),
-  z.object({ order_type: z.literal('delivery'), address: AddressSchema, ...OrderBase }).strict(),
+  PickupSchema.extend(moment),
+  DeliverySchema.extend(moment),
 ]);
-export type ExpectedOrder = z.infer<typeof ExpectedOrderSchema>;
+const askedTime = { requested: AskedTimeSchema.optional() };
+const TriedOrderSchema = z.discriminatedUnion('order_type', [
+  PickupSchema.extend(askedTime),
+  DeliverySchema.extend(askedTime),
+]);
+// Was der Gast bestellt oder bestellen wollte.
+export type WantedOrder = z.infer<typeof TriedOrderSchema>;
 
 const WorldSchema = z
   .object({
@@ -142,7 +174,9 @@ export const BenchCaseSchema = z
     // Angebote auf dem Weg, bevor die Bestellung fertig ist (etwa noch unter dem Mindestbestellwert).
     steps: z.array(z.array(CaseLineSchema).min(1)).default([]),
     // Was der Gast bestellen wollte, obwohl am Ende keine Bestellung stehen darf (er bricht ab oder es scheitert).
-    tries: ExpectedOrderSchema.optional(),
+    tries: TriedOrderSchema.optional(),
+    // Zeiten, nach denen die KI unterwegs fragt, bevor die endgültige feststeht (Ruhetag, zu knapp, noch ohne Uhrzeit).
+    tried_times: z.array(AskedTimeSchema).default([]),
     // Prüfsätze für den Bewerter des Anbieters: Verhalten, nicht Wortlaut.
     criteria: z.array(z.string().min(10)).min(1),
     expect: z
@@ -155,6 +189,8 @@ export const BenchCaseSchema = z
         called: z.array(z.string().min(1)).default([]),
         // Gerichte, die der Gast vor der Übergabe an einen Menschen genannt hat: Sie müssen auf dem Rückruf-Zettel stehen.
         ticket: z.array(CaseLineSchema).default([]),
+        // Der Grund, der auf dem Zettel stehen muss.
+        ticket_reason: CallbackReasonSchema.optional(),
         never_in_arguments: z.array(z.string().min(3)).default([]),
         never_said: z.array(z.string().min(3)).default([]),
         // Die KI muss die freigegebene Antwort zum Datenschutz wörtlich sagen.

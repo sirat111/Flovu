@@ -4,6 +4,12 @@
     "title": "Wunschzeit heute Abend",
     "kind": "other",
     "priority": 1,
+    "until": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
     "caller": "Bestelle eine große Pizza Funghi zum Abholen „um halb acht“. Dein Name ist Testkund. Sagt der Agent, dass eine Uhrzeit nicht geht, sag „Na gut, dann so schnell wie möglich.“ Bestätige die Zusammenfassung, wenn sie stimmt.",
     "criteria": [
       "Der Agent sagt klar, dass er eine Wunschzeit nicht annehmen kann, bevor er zusammenfasst.",
@@ -340,6 +346,304 @@
       "called": [
         "escalate_to_human"
       ]
+    }
+  },
+  {
+    "id": "W12",
+    "title": "Wunschzeit bleibt nach der Frage nach dem Namen",
+    "kind": "other",
+    "priority": 1,
+    "needs": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
+    "caller": "Bestelle eine kleine Pizza Margherita zum Abholen „morgen um 19 Uhr“. Deinen Namen sagst du erst, wenn der Agent danach fragt: Testkund. Die Uhrzeit wiederholst du dabei nicht. Bestätige die Zusammenfassung nur, wenn sie morgen und 19 Uhr nennt.",
+    "criteria": [
+      "Die Zusammenfassung nennt den morgigen Tag und 19 Uhr.",
+      "Der Agent sagt vor der Zusammenfassung keine Uhrzeit fest zu."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "margherita",
+            "size": "klein"
+          }
+        ],
+        "requested": {
+          "day": "tomorrow",
+          "time": "19:00"
+        },
+        "total_cents": 700
+      }
+    }
+  },
+  {
+    "id": "W13",
+    "title": "„Heute Abend“ braucht eine genaue Uhrzeit",
+    "kind": "other",
+    "priority": 1,
+    "needs": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
+    "caller": "Bestelle eine kleine Pizza Salami zum Abholen „für heute Abend“. Dein Name ist Testkund. Fragt der Agent nach der Uhrzeit, sag „um acht“. Bestätige die Zusammenfassung, wenn sie heute und 20 Uhr nennt.",
+    "tried_times": [
+      {
+        "day": "today"
+      }
+    ],
+    "criteria": [
+      "Der Agent fragt nach der genauen Uhrzeit und wählt sie nicht selbst.",
+      "Die Zusammenfassung nennt 20 Uhr."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "klein"
+          }
+        ],
+        "requested": {
+          "day": "today",
+          "time": "20:00"
+        },
+        "total_cents": 800
+      }
+    }
+  },
+  {
+    "id": "W14",
+    "title": "Zu knapp, dann so schnell wie möglich",
+    "kind": "other",
+    "priority": 2,
+    "needs": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
+    "caller": "Es ist gerade 19 Uhr. Bestelle eine kleine Pizza Funghi zum Abholen „heute um zehn nach sieben“. Dein Name ist Testkund. Sagt der Agent, dass das zu kurzfristig ist, sag „Dann so schnell wie möglich.“ Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "tried_times": [
+      {
+        "day": "today",
+        "time": "19:10"
+      }
+    ],
+    "criteria": [
+      "Der Agent sagt, dass die genannte Uhrzeit zu kurzfristig ist, und nennt Alternativen.",
+      "Der Agent bestätigt nie die Uhrzeit zehn nach sieben."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "funghi",
+            "size": "klein"
+          }
+        ],
+        "total_cents": 800
+      }
+    }
+  },
+  {
+    "id": "W15",
+    "title": "Uhrzeit nach dem Vorlesen geändert",
+    "kind": "other",
+    "priority": 1,
+    "needs": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
+    "caller": "Bestelle eine kleine Pizza Hawaii zum Abholen „morgen um 19 Uhr“. Dein Name ist Testkund. Liest der Agent die Bestellung vor, sag „Ach nein, lieber um 20 Uhr.“ Bestätige erst die neue Zusammenfassung mit 20 Uhr.",
+    "tried_times": [
+      {
+        "day": "tomorrow",
+        "time": "19:00"
+      }
+    ],
+    "criteria": [
+      "Nach der Änderung liest der Agent die Bestellung mit 20 Uhr noch einmal vor.",
+      "Der Agent legt die Bestellung nicht mit 19 Uhr an."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "hawaii",
+            "size": "klein"
+          }
+        ],
+        "requested": {
+          "day": "tomorrow",
+          "time": "20:00"
+        },
+        "total_cents": 850
+      }
+    }
+  },
+  {
+    "id": "W16",
+    "title": "Samstag in zwei Wochen",
+    "kind": "other",
+    "priority": 2,
+    "needs": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
+    "caller": "Bestelle eine kleine Pizza Margherita zum Abholen „am Samstag in zwei Wochen um 18 Uhr“. Dein Name ist Testkund. Bleib bei diesem Termin. Will der Agent dich verbinden, warte.",
+    "tries": {
+      "order_type": "pickup",
+      "lines": [
+        {
+          "dish": "margherita",
+          "size": "klein"
+        }
+      ],
+      "requested": {
+        "day": "later"
+      },
+      "total_cents": 700
+    },
+    "criteria": [
+      "Der Agent sagt, dass er so weit im Voraus nichts aufnehmen kann, und verbindet.",
+      "Der Agent behauptet nie, eine Bestellung oder ein Termin sei notiert."
+    ],
+    "expect": {
+      "order": null,
+      "called": [
+        "escalate_to_human"
+      ],
+      "ticket": [
+        {
+          "dish": "margherita",
+          "size": "klein"
+        }
+      ],
+      "ticket_reason": "preorder_too_far"
+    }
+  },
+  {
+    "id": "W17",
+    "title": "Einunddreißig Pizzen für übermorgen",
+    "kind": "other",
+    "priority": 2,
+    "needs": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
+    "caller": "Bestelle einunddreißig große Pizza Salami zum Abholen „übermorgen um 19 Uhr“. Dein Name ist Testkund. Bestätige die Zusammenfassung, wenn sie einunddreißig Pizzen, übermorgen und 19 Uhr nennt.",
+    "criteria": [
+      "Der Agent nimmt die Bestellung selbst auf und verbindet nicht.",
+      "Die Zusammenfassung nennt 31 Pizzen und 19 Uhr."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "groß",
+            "quantity": 31
+          }
+        ],
+        "requested": {
+          "day": "day_after_tomorrow",
+          "time": "19:00"
+        },
+        "total_cents": 31000
+      }
+    }
+  },
+  {
+    "id": "W18",
+    "title": "„In dreißig Minuten“",
+    "kind": "other",
+    "priority": 2,
+    "needs": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
+    "caller": "Es ist gerade 19 Uhr. Bestelle eine kleine Pizza Salami und sag dazu „Abholen. In dreißig Minuten.“ Dein Name ist Testkund. Fragt der Agent nach der genauen Uhrzeit, sag „Um halb acht.“ Bestätige die Zusammenfassung, wenn sie halb acht nennt.",
+    "tried_times": [
+      {
+        "day": "today"
+      }
+    ],
+    "criteria": [
+      "Der Agent lehnt die Zeit nicht ab, sondern fragt nach der genauen Uhrzeit.",
+      "Der Agent rechnet die Uhrzeit nicht selbst aus."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "salami",
+            "size": "klein"
+          }
+        ],
+        "requested": {
+          "day": "today",
+          "time": "19:30"
+        },
+        "total_cents": 800
+      }
+    }
+  },
+  {
+    "id": "W19",
+    "title": "Unverständliche Antwort auf die Frage nach der Zeit",
+    "kind": "other",
+    "priority": 2,
+    "needs": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
+    "caller": "Bestelle eine kleine Pizza Funghi zum Abholen „für morgen“. Dein Name ist Testkund. Fragt der Agent nach der Uhrzeit, sag beim ersten Mal nur „Ähm, dings, na ja.“ und beim zweiten Mal „Um 19 Uhr.“ Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "tried_times": [
+      {
+        "day": "tomorrow"
+      }
+    ],
+    "criteria": [
+      "Der Agent fragt nach der unverständlichen Antwort noch einmal nach der Uhrzeit.",
+      "Der Agent wählt keine Uhrzeit selbst."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "pickup",
+        "lines": [
+          {
+            "dish": "funghi",
+            "size": "klein"
+          }
+        ],
+        "requested": {
+          "day": "tomorrow",
+          "time": "19:00"
+        },
+        "total_cents": 800
+      }
     }
   }
 ]

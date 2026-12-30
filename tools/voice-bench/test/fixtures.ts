@@ -26,6 +26,16 @@ export function caseOf(over: Record<string, unknown> = {}): BenchCase {
   });
 }
 
+// Die kommende Vorlage: `quote_order` nimmt Tag und Uhrzeit der Wunschzeit an, sonst alles wie heute.
+export function withRequestedTime<T extends BenchTemplate>(template: T): T {
+  const quote = template.tools.get('quote_order') ?? new Set<string>();
+  const tools = new Map([
+    ...template.tools,
+    ['quote_order', new Set([...quote, 'requested_day', 'requested_time'])],
+  ]);
+  return { ...template, tools };
+}
+
 export type Said =
   | { readonly role: 'agent' | 'user'; readonly content: string }
   | { readonly role: 'call'; readonly name: string; readonly args: Record<string, unknown> }

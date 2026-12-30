@@ -1,4 +1,11 @@
-import { requestedDateOf, requestedInstantOf, spokenClockOf } from '@fluvo/core';
+import {
+  requestedDateOf,
+  requestedInstantOf,
+  requestedTimeCheckOf,
+  spokenClockOf,
+  type DatedClosure,
+  type OpeningWindow,
+} from '@fluvo/core';
 import { describe, expect, it } from 'vitest';
 
 // Welcher Kalendertag gemeint ist, wenn ein Gast „heute“, „morgen“ oder einen Wochentag sagt, und welche Uhrzeit er
@@ -189,4 +196,98 @@ describe('the time a guest means', () => {
       expect(spokenClockOf(spoken)).toBeUndefined();
     },
   );
+});
+
+// Dasselbe Urteil wie in der Annahme, nur ohne Datenbank: Uhr, Oeffnungszeiten und Ausnahmen kommen herein. Geoeffnet
+// Dienstag bis Sonntag 17 bis 22 Uhr, Montag ist Ruhetag.
+describe('the requested time, judged without the database', () => {
+  const EVENINGS: readonly OpeningWindow[] = [2, 3, 4, 5, 6, 0].map((weekday) => ({
+    weekday,
+    open_time: '17:00',
+    close_time: '22:00',
+  }));
+  const rules = (closures: readonly DatedClosure[] = []) => ({
+    clock: { timezone: BERLIN, business_day_cutoff: CUTOFF },
+    windows: EVENINGS,
+    closures,
+  });
+  const judge = (
+    said: Parameters<typeof requestedTimeCheckOf>[0],
+    closures: readonly DatedClosure[] = [],
+  ) => requestedTimeCheckOf(said, rules(closures), TUESDAY_NOON);
+  const askTime = { next_step: 'ask_time' } as const;
+
+  it('has nothing to say when the guest names no time', () => {
+    expect(judge({})).toBeUndefined();
+    expect(judge({ day: 'none' })).toBeUndefined();
+  });
+
+  it('asks for the day when only a time is named, never dropping it silently', () => {
+    expect(judge({ time: '19:00' })).toEqual({ outcome: 'day_missing', ...askTime });
+    expect(judge({ day: 'none', time: '19:00' })).toEqual({ outcome: 'day_missing', ...askTime });
+  });
+
+  it('hands a day too far ahead to a person', () => {
+    expect(judge({ day: 'later' })).toEqual({
+      outcome: 'preorder_too_far',
+      next_step: 'hand_to_human',
+    });
+    expect(judge({ day: 'later', time: '18:00' })).toMatchObject({ outcome: 'preorder_too_far' });
+  });
+
+  it('names the rest day and why it is closed', () => {
+    expect(judge({ day: 'montag', time: '19:00' })).toEqual({
+      outcome: 'rest_day',
+      ...askTime,
+      date: '2026-10-12',
+      reason: 'ruhetag',
+    });
+    const holiday: DatedClosure = {
+      kind: 'urlaub',
+      date_from: '2026-10-09',
+      date_to: '2026-10-09',
+      special_open: null,
+      special_close: null,
+    };
+    expect(judge({ day: 'freitag', time: '19:00' }, [holiday])).toEqual({
+      outcome: 'rest_day',
+      ...askTime,
+      date: '2026-10-09',
+      reason: 'urlaub',
+    });
+  });
+
+  it('names the hours of a day that is closed at the time named', () => {
+    expect(judge({ day: 'tomorrow', time: '15:00' })).toEqual({
+      outcome: 'closed_at_time',
+      ...askTime,
+      date: '2026-10-07',
+      hours: [{ open: '17:00', close: '22:00' }],
+    });
+  });
+
+  it('says when the time has passed today', () => {
+    expect(judge({ day: 'today', time: '11:00' })).toEqual({ outcome: 'time_past', ...askTime });
+  });
+
+  it('asks for the time when it is missing or cannot be read', () => {
+    expect(judge({ day: 'tomorrow' })).toEqual({ outcome: 'time_missing', ...askTime });
+    expect(judge({ day: 'tomorrow', time: 'halb acht' })).toEqual({
+      outcome: 'time_missing',
+      ...askTime,
+    });
+  });
+
+  it('accepts an open time with the date of the restaurant', () => {
+    expect(judge({ day: 'tomorrow', time: '19 Uhr' })).toEqual({
+      outcome: 'ok',
+      next_step: 'proceed',
+      requested_time: { date: '2026-10-07', time: '19:00' },
+    });
+    expect(judge({ day: 'dienstag', time: '19:30' })).toEqual({
+      outcome: 'ok',
+      next_step: 'proceed',
+      requested_time: { date: '2026-10-06', time: '19:30' },
+    });
+  });
 });

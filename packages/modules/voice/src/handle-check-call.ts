@@ -28,6 +28,7 @@ import {
   type SavedQuoteDraft,
   type ValidateAddressArgs,
   type VoiceFunctionName,
+  type ZoneProblem,
 } from '@fluvo/schemas';
 import type {
   CallbackTicketOpened,
@@ -72,7 +73,8 @@ export interface CheckCall {
 // Bestellung festgeschrieben wird (`QuoteSeal`, `OrderSeal`). Tests reichen hier eine scheiternde herein.
 // `expired`: ob die Frist des Aufrufs um ist; danach schreibt `quote_order` kein Angebot mehr fest, die Antwort erreicht
 // ohnehin niemanden mehr.
-// `repeats`: wie oft dieser Anruf dieses Restaurants schon an derselben Stelle war (`breakLoop`).
+// `repeats`: was sich der Server zu diesem Anruf dieses Restaurants merkt: wie oft er schon an derselben Stelle war
+// (`breakLoop`) und welche Zone die Adresspruefung bestaetigt hat.
 export interface CheckCallDeps {
   readonly checks: OrderCheckPort;
   readonly report: (entry: OrderCheckReport, error?: unknown) => void;
@@ -110,6 +112,7 @@ interface Handled {
   readonly error?: unknown;
   readonly flag?: CheckFlag;
   readonly invalidFields?: readonly string[];
+  readonly reason?: ZoneProblem;
   readonly answer: OrderCheckAnswer | OrderCallPending;
 }
 
@@ -133,6 +136,7 @@ export async function handleFunctionCall(
       ...(handled.errorClass === undefined ? {} : { error_class: handled.errorClass }),
       ...(handled.flag === undefined ? {} : { flag: handled.flag }),
       ...(handled.invalidFields === undefined ? {} : { invalid_fields: handled.invalidFields }),
+      ...(handled.reason === undefined ? {} : { reason: handled.reason }),
     },
     handled.error,
   );
@@ -166,7 +170,9 @@ async function handle(
   try {
     const answered =
       tool === 'quote_order'
-        ? await answerQuoteOrder(call.args, callCtx, deps, checkAnswer)
+        ? await answerQuoteOrder(call.args, callCtx, deps, checkAnswer, () => {
+            flag = 'confirmed_place_used';
+          })
         : tool === 'create_order'
           ? await answerCreateOrder(call.args, callCtx, deps, checkAnswer, () => {
               flag = 'consent_ignored';
@@ -204,15 +210,23 @@ async function handle(
     // Erwartbar: Der Code des Kerns steht als Klasse in der Meldezeile.
     return { tool, outcome: 'order_rejected', errorClass: answer.result.reason, answer };
   }
+  const reason = answer.ok ? zoneProblemOf(answer.result) : undefined;
   return {
     tool,
     outcome: answer.ok ? answer.result.outcome : answer.error,
     ...(flag === undefined ? {} : { flag }),
+    ...(reason === undefined ? {} : { reason }),
     ...(!answer.ok && answer.error === 'invalid_arguments'
       ? { invalidFields: answer.issues.map((issue) => `${issue.path}:${issue.code}`) }
       : {}),
     answer,
   };
+}
+
+// Warum sich ein Ort nicht zuordnen liess, nur als Code.
+function zoneProblemOf(result: Answered['result']): ZoneProblem | undefined {
+  if (result.outcome === 'zone_unavailable') return result.reason;
+  return result.outcome === 'ambiguous' && 'reason' in result ? result.reason : undefined;
 }
 
 // `escalate_to_human` (ADR 0074): Vor der Uebergabe entsteht der Rueckruf-Zettel. Kein Argument ist ungueltig: Was nicht
@@ -348,6 +362,7 @@ async function answerQuoteOrder(
   callCtx: CheckCallContext,
   deps: CheckCallDeps,
   checkAnswer: (answer: OrderCheckAnswer) => OrderCheckAnswer | undefined,
+  onConfirmedPlace: () => void,
 ): Promise<OrderCheckAnswer | Failure> {
   const tool = 'quote_order';
   const { checks } = deps;
@@ -376,6 +391,9 @@ async function answerQuoteOrder(
   }
   let sealedAnswer: OrderCheckAnswer | undefined;
   let refusal: string | undefined;
+  const named = args.order_type === 'delivery' ? args.delivery_address : undefined;
+  const confirmedZoneId =
+    named?.street === undefined ? undefined : deps.repeats.confirmedZone.of(named.street);
   const seal: QuoteSeal = (saved, draft) => {
     if (deps.expired()) {
       refusal = 'deadline_passed';
@@ -394,13 +412,19 @@ async function answerQuoteOrder(
       sealedAnswer = checkAnswer({ ...said, result: saved });
     }
     if (sealedAnswer === undefined) refusal = 'invalid_answer';
+    // Dass der bestaetigte Ort die Angabe der KI ersetzt hat, soll im Betrieb sichtbar sein, ohne den Ort zu nennen.
+    const placed = draft.order_type === 'delivery' ? draft.delivery_address : undefined;
+    if (confirmedZoneId !== undefined && placed?.city_district !== named?.city_district) {
+      onConfirmedPlace();
+    }
     return sealedAnswer !== undefined;
   };
-  const saved = await checks.saveQuote(args, ctx, seal);
-  if ('unavailable' in saved) {
-    if (saved.unavailable !== 'not_sealed') return { failedAs: saved.unavailable };
+  const quoted = await checks.saveQuote(args, ctx, seal, confirmedZoneId);
+  if ('unavailable' in quoted) {
+    if (quoted.unavailable !== 'not_sealed') return { failedAs: quoted.unavailable };
     return { failedAs: refusal ?? 'not_sealed' };
   }
+  const saved = askedForDistrictOnce(quoted, deps.repeats);
   const say = speakSavedQuoteCheck(saved, ctx.now);
   if (saved.outcome === 'ok' || saved.outcome === 'combo_hint') {
     // Ein Angebot oder ein Hinweis ohne Siegel ist festgeschrieben, ohne dass seine Antwort geprueft war: ein Fehler des Ports.
@@ -757,14 +781,50 @@ async function checkedAddress(
   return checks.checkDeliveryAddress(args, { postalCodeConfirmed: true });
 }
 
+// Kennt die PLZ den genannten Ortsteil nicht, fragt das Gespraech einmal nach und nennt die Orte; danach uebernimmt ein
+// Mensch (FA-01 7b). Pruefung und Angebot zaehlen gemeinsam, je PLZ; ist die Adresse dort einmal zugeordnet, beginnt es
+// von vorn. Die PLZ stammt aus den Zonen, nie aus den Worten des Gastes.
+const districtKey = (postalCode: string): string => `district_unknown|${postalCode}`;
+
+const DISTRICT_STILL_UNKNOWN = {
+  outcome: 'zone_unavailable',
+  next_step: 'hand_to_human',
+  reason: 'district_unknown',
+} as const;
+
+function askedForDistrictOnce<R extends AddressCheck | SavedOrderQuoteCheck>(
+  result: R,
+  repeats: CallRepeats,
+): R | typeof DISTRICT_STILL_UNKNOWN {
+  if (result.outcome !== 'ambiguous' || result.reason === undefined) return result;
+  const [place] = result.candidates;
+  if (place === undefined) return result;
+  return repeats.count(districtKey(place.postal_code)) === 1 ? result : DISTRICT_STILL_UNKNOWN;
+}
+
+// Merkt sich die Zone, die eine Pruefung zu einer genannten Strasse bestaetigt. Nach Ablauf der Frist hat der Gast die
+// Antwort nicht mehr gehoert.
+function keepConfirmed(
+  args: ValidateAddressArgs,
+  result: AddressCheck,
+  { repeats, expired }: Pick<CheckCallDeps, 'repeats' | 'expired'>,
+): void {
+  if (result.outcome !== 'in_area') return;
+  repeats.forget(districtKey(result.postal_code));
+  if (args.street !== undefined && !expired()) {
+    repeats.confirmedZone.keep(args.street, result.zone_id);
+  }
+}
+
 const NOT_AVAILABLE_YET = { outcome: 'not_available_yet', next_step: 'proceed' } as const;
 
 async function answerOf(
   tool: Exclude<OrderCheckName, 'quote_order'>,
   raw: unknown,
   ctx: OrderCheckContext,
-  { checks, repeats }: Pick<CheckCallDeps, 'checks' | 'repeats'>,
+  deps: Pick<CheckCallDeps, 'checks' | 'repeats' | 'expired'>,
 ): Promise<Answered | Rejected> {
+  const { checks, repeats } = deps;
   switch (tool) {
     case 'check_menu_item': {
       const args = CheckMenuItemArgsSchema.safeParse(withMenuArgsSettled(raw));
@@ -777,9 +837,14 @@ async function answerOf(
       return { ok: true, tool, result, say: speakMenuItemCheck(result, call) };
     }
     case 'validate_address': {
+      // Eine neue Pruefung heisst, der Gast nennt die Adresse neu: Was vorher bestaetigt war, gilt nicht mehr, auch wenn
+      // diese scheitert.
+      repeats.confirmedZone.drop();
       const args = ValidateAddressArgsSchema.safeParse(withoutUnspoken(raw));
       if (!args.success) return rejected(tool, args.error);
-      const result = await checkedAddress(args.data, checks, repeats);
+      const checked = await checkedAddress(args.data, checks, repeats);
+      keepConfirmed(args.data, checked, deps);
+      const result = askedForDistrictOnce(checked, repeats);
       return { ok: true, tool, result, say: speakAddressCheck(result) };
     }
     case 'get_opening_state': {

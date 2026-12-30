@@ -418,6 +418,9 @@ importers:
 
   tools/voice-bench:
     dependencies:
+      '@fluvo/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@fluvo/module-voice':
         specifier: workspace:*
         version: link:../../packages/modules/voice

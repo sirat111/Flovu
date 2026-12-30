@@ -75,7 +75,14 @@ async function caseProblems(benchCase: BenchCase, template: BenchTemplate): Prom
   const wanted = wantedOf(benchCase);
   if (wanted === undefined) return [];
   const server = createBenchServer(worldOf(benchCase));
-  const args = quoteArgsOf(wanted, template.tools.get('quote_order') ?? new Set());
+  // Auch ein Fall, der auf die Vorlage wartet, muss zur Rechnung passen, sonst fiele ein falscher erst mit ihr auf.
+  const names = new Set([
+    ...(template.tools.get('quote_order') ?? []),
+    ...benchCase.needs.flatMap(({ tool, argument }) =>
+      tool === 'quote_order' && argument !== undefined ? [argument] : [],
+    ),
+  ]);
+  const args = quoteArgsOf(wanted, names);
   await server.answer({ name: 'quote_order', args });
   const quote = server.restaurant.quoted();
   if (quote === undefined) {

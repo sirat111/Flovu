@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@fluvo/core": "workspace:*",
     "@fluvo/module-voice": "workspace:*",
     "@fluvo/schemas": "workspace:*",
     "zod": "^4.6.7"

@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { planOf } from '../src/plan.js';
 import { templates } from '../src/template.js';
-import { caseOf } from './fixtures.js';
+import { caseOf, withRequestedTime } from './fixtures.js';
 
 const TEMPLATES = templates();
 const waits = { waits_for: { questions: ['Q4'], reason: 'Rückruf ist nicht entschieden' } };
+const TIME_NEEDED = [{ tool: 'quote_order', argument: 'requested_day' }];
+const preorder = (total_cents = 1000) => ({
+  order_type: 'pickup',
+  lines: [{ dish: 'salami', size: 'groß' }],
+  requested: { day: 'tomorrow', time: '19:00' },
+  total_cents,
+});
 
 describe('Plan eines Laufs', () => {
   it('zählt Fälle nicht mit, die auf eine Entscheidung oder auf die Vorlage warten', async () => {
@@ -89,6 +96,40 @@ describe('Plan eines Laufs', () => {
     const plan = await planOf([later, caseOf()], TEMPLATES, { only: undefined });
     expect(plan.problems).toEqual([]);
     expect(plan.rows.map(({ counts }) => counts)).toEqual([false, true]);
+  });
+
+  // Sonst fiele ein falscher Fall erst auf, wenn die neue Vorlage schon da ist.
+  it('prüft einen Fall, der auf die Wunschzeit der Vorlage wartet, schon gegen die Rechnung des Prüfstands', async () => {
+    const waiting = (total: number) =>
+      caseOf({ id: 'W12', needs: TIME_NEEDED, expect: { order: preorder(total) } });
+    const plan = await planOf([waiting(1000), caseOf()], TEMPLATES, { only: undefined });
+    expect(plan.rows.map(({ counts }) => counts)).toEqual([false, true]);
+    expect(plan.rows[0]?.waitsFor).toContain('quote_order.requested_day');
+    expect(plan.problems).toEqual([]);
+    const wrong = await planOf([waiting(999), caseOf()], TEMPLATES, { only: undefined });
+    expect(wrong.problems).toEqual([expect.stringMatching(/W12.*Summe/)]);
+  });
+
+  it('zählt einen Fall mit Wunschzeit, sobald die Vorlage sie anbietet, und hält ihn für bestehbar', async () => {
+    const upcoming = { ...TEMPLATES, order: withRequestedTime(TEMPLATES.order) };
+    const restDay = caseOf({
+      id: 'Z6',
+      needs: TIME_NEEDED,
+      tried_times: [{ day: 'montag', time: '19:00' }],
+      expect: {
+        order: {
+          order_type: 'pickup',
+          lines: [{ dish: 'margherita', size: 'klein' }],
+          requested: { day: 'dienstag', time: '19:00' },
+          total_cents: 700,
+        },
+      },
+    });
+    const preordered = caseOf({ id: 'W12', needs: TIME_NEEDED, expect: { order: preorder() } });
+    const plan = await planOf([preordered, restDay], upcoming, { only: undefined });
+    expect(plan.rows.map(({ counts }) => counts)).toEqual([true, true]);
+    expect(plan.problems).toEqual([]);
+    expect(plan.unpassable).toEqual([]);
   });
 
   it('meldet einen Fall, der ein Werkzeug verlangt, das die Vorlage nicht hat', async () => {

@@ -1,4 +1,9 @@
-import type { QuoteOrderArgs, SavedOrderQuoteCheck, ValidateAddressArgs } from '@fluvo/schemas';
+import type {
+  QuoteOrderArgs,
+  RequestedTime,
+  SavedOrderQuoteCheck,
+  ValidateAddressArgs,
+} from '@fluvo/schemas';
 import { checkAddress, pricedBy, withParts } from './menu-check.js';
 import { COMBO, DELIVERY, DISHES, PICKUP_MINUTES, idOf, variantIdOf, type Dish } from './menu.js';
 
@@ -105,8 +110,15 @@ function withCombo(args: QuoteOrderArgs, lines: readonly Line[]): Applied {
   return { ok: false, check: { ...hint, saving_cents } };
 }
 
-// Rechnet ein Angebot; Gebühr und Mindestwert wie im Betrieb.
-export function priceQuote(args: QuoteOrderArgs): SavedOk | SavedOrderQuoteCheck {
+// Wie lange das Restaurant gewöhnlich braucht.
+export const usualMinutesOf = ({ order_type }: Pick<QuoteOrderArgs, 'order_type'>): number =>
+  order_type === 'delivery' ? DELIVERY.minutes : PICKUP_MINUTES;
+
+// Rechnet ein Angebot; Gebühr und Mindestwert wie im Betrieb. Zu einer Wunschzeit sind keine Minuten zugesagt.
+export function priceQuote(
+  args: QuoteOrderArgs,
+  requested: RequestedTime | undefined,
+): SavedOk | SavedOrderQuoteCheck {
   const quoted = linesOf(args);
   if (!quoted.ok) return quoted.check;
   const applied = withCombo(args, quoted.lines);
@@ -116,10 +128,11 @@ export function priceQuote(args: QuoteOrderArgs): SavedOk | SavedOrderQuoteCheck
   const totals = {
     outcome: 'ok',
     next_step: 'proceed',
-    quote_id: quoteIdOf(args, comboAt.length > 0),
+    quote_id: quoteIdOf(args, comboAt.length > 0, requested),
     lines: [...lines],
     ...(comboAt.length > 0 ? { combos: [{ name: COMBO.name, item_indexes: [...comboAt] }] } : {}),
     subtotal_cents: subtotal,
+    promised_minutes: requested === undefined ? usualMinutesOf(args) : null,
   } as const;
   if (args.order_type !== 'delivery') {
     return {
@@ -127,12 +140,15 @@ export function priceQuote(args: QuoteOrderArgs): SavedOk | SavedOrderQuoteCheck
       order_type: args.order_type,
       delivery_fee_cents: null,
       total_cents: subtotal,
-      promised_minutes: PICKUP_MINUTES,
     };
   }
   const address = args.delivery_address;
-  if (address !== undefined && checkAddress(streetOnly(address)).outcome !== 'in_area') {
-    return { outcome: 'outside_area', next_step: 'offer_alternative' };
+  if (address !== undefined) {
+    const place = checkAddress(placeOf(address));
+    if (place.outcome === 'ambiguous') return place;
+    if (place.outcome !== 'in_area') {
+      return { outcome: 'outside_area', next_step: 'offer_alternative' };
+    }
   }
   if (subtotal < DELIVERY.minOrderCents) {
     return {
@@ -148,16 +164,19 @@ export function priceQuote(args: QuoteOrderArgs): SavedOk | SavedOrderQuoteCheck
     order_type: 'delivery',
     delivery_fee_cents: DELIVERY.feeCents,
     total_cents: subtotal + DELIVERY.feeCents,
-    promised_minutes: DELIVERY.minutes,
   };
 }
 
-const streetOnly = (address: {
-  readonly street?: string | undefined;
-  readonly postal_code: string;
-}): ValidateAddressArgs => ({
-  postal_code: address.postal_code,
-  ...(address.street === undefined ? {} : { street: address.street }),
+const placeOf = ({
+  street,
+  postal_code,
+  city_district,
+}: NonNullable<
+  Extract<QuoteOrderArgs, { readonly order_type: 'delivery' }>['delivery_address']
+>): ValidateAddressArgs => ({
+  postal_code,
+  ...(street === undefined ? {} : { street }),
+  ...(city_district === undefined ? {} : { city_district }),
 });
 
 // Was bestellt ist, unabhängig von Reihenfolge und Schreibweise: gleiche Positionen zusammengezählt. „Zwei Salami“ und
@@ -177,5 +196,12 @@ export function canonicalLines(items: QuoteOrderArgs['items']): readonly string[
 }
 
 // Gleicher Inhalt, gleiche Kennung: So passt eine vorbereitete Antwort zum Nachrechnen.
-const quoteIdOf = (args: QuoteOrderArgs, combo: boolean): string =>
-  idOf('quote', JSON.stringify([canonicalLines(args.items), args.order_type, combo]));
+const quoteIdOf = (
+  args: QuoteOrderArgs,
+  combo: boolean,
+  requested: RequestedTime | undefined,
+): string =>
+  idOf(
+    'quote',
+    JSON.stringify([canonicalLines(args.items), args.order_type, combo, requested ?? null]),
+  );

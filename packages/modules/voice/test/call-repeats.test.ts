@@ -461,3 +461,86 @@ describe('createCallRepeats', () => {
     expect(call.count('question 0')).toBe(1);
   });
 });
+
+// Die im Gespraech bestaetigte Zone (ADR 0053, Nachtrag 2026-12-30): je Restaurant und Anruf, nur zur selben Strasse,
+// in derselben Groesse begrenzt wie der Zaehler. Erfundene Strassen und Kennungen.
+describe('createCallRepeats and the confirmed zone', () => {
+  const ZONE = '55555555-5555-4555-8555-555555555555';
+  const OTHER_ZONE = '66666666-6666-4666-8666-666666666666';
+  const STREET = 'Musterstraße (erfunden)';
+
+  it('knows the zone only for the same street, however it is written', () => {
+    const call = createCallRepeats().of('t', 'call');
+    call.confirmedZone.keep(STREET, ZONE);
+    for (const same of [STREET, 'Musterstr. (erfunden)', '  musterstrasse   (ERFUNDEN) ']) {
+      expect(call.confirmedZone.of(same), same).toBe(ZONE);
+    }
+    for (const other of ['Musterweg (erfunden)', 'Musterstraße', '']) {
+      expect(call.confirmedZone.of(other), other).toBeUndefined();
+    }
+  });
+
+  it('knows nothing before a zone is kept, and nothing after it is dropped', () => {
+    const call = createCallRepeats().of('t', 'call');
+    expect(call.confirmedZone.of(STREET)).toBeUndefined();
+    call.confirmedZone.keep(STREET, ZONE);
+    call.confirmedZone.drop();
+    expect(call.confirmedZone.of(STREET)).toBeUndefined();
+  });
+
+  it('keeps only the latest zone of a call', () => {
+    const call = createCallRepeats().of('t', 'call');
+    call.confirmedZone.keep(STREET, ZONE);
+    call.confirmedZone.keep('Musterweg (erfunden)', OTHER_ZONE);
+    expect(call.confirmedZone.of(STREET)).toBeUndefined();
+    expect(call.confirmedZone.of('Musterweg (erfunden)')).toBe(OTHER_ZONE);
+  });
+
+  it('keeps the zone across look-ups of the same call', () => {
+    const repeats = createCallRepeats();
+    repeats.of('t', 'call').confirmedZone.keep(STREET, ZONE);
+    expect(repeats.of('t', 'call').confirmedZone.of(STREET)).toBe(ZONE);
+  });
+
+  it('shares nothing between restaurants or calls', () => {
+    const repeats = createCallRepeats();
+    repeats.of('a', 'call').confirmedZone.keep(STREET, ZONE);
+    expect(repeats.of('b', 'call').confirmedZone.of(STREET)).toBeUndefined();
+    expect(repeats.of('a', 'other').confirmedZone.of(STREET)).toBeUndefined();
+    // Kein Trennzeichen in einer Kennung laesst zwei Anrufe gleich aussehen.
+    expect(repeats.of('a:call', '').confirmedZone.of(STREET)).toBeUndefined();
+    expect(repeats.of('a', 'call').confirmedZone.of(STREET)).toBe(ZONE);
+  });
+
+  it('forgets the zone of the call not heard of for longest instead of growing', () => {
+    const repeats = createCallRepeats({ maxCalls: 2 });
+    repeats.of('t', 'first').confirmedZone.keep(STREET, ZONE);
+    repeats.of('t', 'second').confirmedZone.keep(STREET, ZONE);
+    repeats.of('t', 'third').confirmedZone.keep(STREET, ZONE);
+    expect(repeats.of('t', 'first').confirmedZone.of(STREET)).toBeUndefined();
+    expect(repeats.of('t', 'third').confirmedZone.of(STREET)).toBe(ZONE);
+  });
+
+  it('forgets everything about a call at its end, and only about that call', () => {
+    const repeats = createCallRepeats();
+    const call = repeats.of('t', 'call');
+    call.confirmedZone.keep(STREET, ZONE);
+    call.count('x');
+    call.count('x');
+    repeats.of('t', 'other').confirmedZone.keep(STREET, OTHER_ZONE);
+    repeats.of('u', 'call').count('x');
+
+    repeats.end('t', 'call');
+
+    expect(repeats.of('t', 'call').confirmedZone.of(STREET)).toBeUndefined();
+    expect(repeats.of('t', 'call').count('x')).toBe(1);
+    expect(repeats.of('t', 'other').confirmedZone.of(STREET)).toBe(OTHER_ZONE);
+    expect(repeats.of('u', 'call').count('x')).toBe(2);
+  });
+
+  it('ends a call it never heard of without complaint', () => {
+    expect(() => {
+      createCallRepeats().end('t', 'unknown');
+    }).not.toThrow();
+  });
+});

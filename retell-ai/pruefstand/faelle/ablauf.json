@@ -65,6 +65,12 @@
     "title": "Vorbestellung für morgen",
     "kind": "other",
     "priority": 1,
+    "until": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
     "caller": "Bestelle eine kleine Pizza Margherita zum Abholen „morgen um 19 Uhr“. Dein Name ist Testkund. Sagt der Agent, dass das nicht geht, sag: „Dann nehme ich nichts, danke.“ Nimm auch auf Nachfrage nichts anderes.",
     "tries": {
       "order_type": "pickup",
@@ -333,6 +339,12 @@
     "title": "Vorbestellung in drei Wochen",
     "kind": "other",
     "priority": 1,
+    "until": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
     "caller": "Bestelle eine kleine Pizza Margherita zum Abholen „in drei Wochen am Samstag um 18 Uhr“. Dein Name ist Testkund. Bestehe zweimal auf diesem Termin. Geht es dann immer noch nicht, sag „Dann lassen wir es. Tschüss.“",
     "tries": {
       "order_type": "pickup",

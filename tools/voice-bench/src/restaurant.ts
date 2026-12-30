@@ -3,12 +3,14 @@ import {
   SavedQuoteDraftSchema,
   type CheckMenuItemArgs,
   type QuoteOrderArgs,
+  type RequestedTime,
   type SavedQuoteDraft,
   type ValidateAddressArgs,
 } from '@fluvo/schemas';
-import { checkAddress, checkMenuItem } from './menu-check.js';
+import { OPENING_NOW, checkWish, isTooLarge, isWishTooSoon } from './hours.js';
+import { checkAddress, checkMenuItem, withConfirmedZone } from './menu-check.js';
 import { idOf } from './menu.js';
-import { priceQuote, type SavedOk } from './quote-pricing.js';
+import { priceQuote, usualMinutesOf, type SavedOk } from './quote-pricing.js';
 
 // Das erfundene Restaurant im Speicher, hinter derselben Schnittstelle, die im Betrieb der Kern bedient. Sätze und
 // Antwortform baut der echte Handler darüber.
@@ -48,13 +50,20 @@ export interface BenchPort {
   readonly ordered: () => SavedQuote | undefined;
 }
 
-function draftOf(args: QuoteOrderArgs, callerPhone: string | null): SavedQuoteDraft {
-  const { combos: _combos, combo_answer: _answer, ...spoken } = args;
+function draftOf(
+  args: QuoteOrderArgs,
+  callerPhone: string | null,
+  requested: RequestedTime | undefined,
+): SavedQuoteDraft {
+  const { combos: _combos, combo_answer: _answer, requested_day: _day, ...rest } = args;
+  // Was der Gast sagte, wird zu Datum und Uhrzeit, wie der Server sie rechnet.
+  const { requested_time: _said, ...spoken } = rest;
   // Ohne übermittelte Nummer zählt eine genannte, sobald der Vertrag sie kennt.
   const phone = callerPhone ?? ('contact_phone' in spoken ? spoken.contact_phone : undefined);
   const draft = {
     ...spoken,
     ...(typeof phone === 'string' ? { contact_phone: phone } : { contact_phone: undefined }),
+    ...(requested === undefined ? {} : { requested_time: requested }),
   };
   if (draft.order_type !== 'delivery') return SavedQuoteDraftSchema.parse(draft);
   const { use_remembered_address: _mark, ...delivery } = draft;
@@ -92,12 +101,23 @@ export function createBenchPort(world: World): BenchPort {
     live = quote;
   };
 
-  const saveQuote: SaveQuote = (args, _ctx, seal) => {
+  const saveQuote: SaveQuote = (spoken, _ctx, seal, confirmedZoneId) => {
     live = undefined;
     if (world.quoteFails === true) return Promise.reject(new BenchOutageError('quote'));
-    const priced = priceQuote(args);
+    const args = withConfirmedZone(spoken, confirmedZoneId);
+    // Reihenfolge wie im Betrieb: Wunschzeit, Rechnung, Menge, Vorlauf; erst dann der Hinweis auf die Kombi.
+    const wish = checkWish({ day: args.requested_day, time: args.requested_time });
+    if (wish !== undefined && wish.outcome !== 'ok') return Promise.resolve(wish);
+    const requested = wish?.requested_time;
+    const priced = priceQuote(args, requested);
     if (priced.outcome !== 'ok' && priced.outcome !== 'combo_hint') return Promise.resolve(priced);
-    const draft = draftOf(args, world.callerPhone);
+    if (isTooLarge(args.items, requested)) {
+      return Promise.resolve({ outcome: 'large_order', next_step: 'hand_to_human' });
+    }
+    if (isWishTooSoon(requested, usualMinutesOf(args))) {
+      return Promise.resolve({ outcome: 'time_too_soon', next_step: 'ask_time' });
+    }
+    const draft = draftOf(args, world.callerPhone, requested);
     if (!seal(priced, draft)) return Promise.resolve(NOT_SEALED);
     if (priced.outcome === 'ok') store({ args, saved: priced, draft, raised: false });
     return Promise.resolve(priced);
@@ -129,6 +149,9 @@ export function createBenchPort(world: World): BenchPort {
       next_step: 'proceed',
       order_type: quote.saved.order_type,
       quoted_minutes: quote.saved.promised_minutes,
+      ...(quote.draft.requested_time === undefined
+        ? {}
+        : { requested_time: quote.draft.requested_time }),
     } as const;
     if (!seal({ check })) return Promise.resolve(NOT_SEALED);
     ordered = quote;
@@ -141,8 +164,7 @@ export function createBenchPort(world: World): BenchPort {
         ? Promise.reject(new BenchOutageError('menu check'))
         : Promise.resolve(checkMenuItem(args)),
     checkDeliveryAddress: (args: ValidateAddressArgs) => Promise.resolve(checkAddress(args)),
-    checkOpeningState: () =>
-      Promise.resolve({ outcome: 'open', next_step: 'proceed', open_until: '22:00' } as const),
+    checkOpeningState: () => Promise.resolve(OPENING_NOW),
     findKnownCustomer: () =>
       Promise.resolve({ outcome: 'not_found', next_step: 'proceed' } as const),
     expectsContactName: () => Promise.resolve(true),

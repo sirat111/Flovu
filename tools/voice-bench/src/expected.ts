@@ -1,5 +1,6 @@
 import type { QuoteOrderArgs } from '@fluvo/schemas';
-import type { BenchCase, CaseLine, ExpectedOrder } from './case-schema.js';
+import type { AskedTime, BenchCase, CaseLine, WantedOrder } from './case-schema.js';
+import { meantBy, momentOf } from './hours.js';
 import { COMBO, dishOf, extraOf, ingredientOf, streetKey, variantIdOf } from './menu.js';
 import { canonicalLines, type SavedOk } from './quote-pricing.js';
 import type { SavedQuote } from './restaurant.js';
@@ -33,12 +34,21 @@ function idsOf(names: readonly string[], find: (name: string) => string | undefi
 }
 
 // Was der Gast bestellt oder bestellen wollte.
-export const wantedOf = (benchCase: BenchCase): ExpectedOrder | undefined =>
+export const wantedOf = (benchCase: BenchCase): WantedOrder | undefined =>
   benchCase.expect.order ?? benchCase.tries;
+
+// Tag und Uhrzeit im Aufruf der KI; ohne Wunschzeit sagt sie das ausdrücklich.
+export const timeArgsOf = (asked: AskedTime | undefined): Record<string, unknown> => ({
+  requested_day: asked?.day ?? 'none',
+  ...(asked?.time === undefined ? {} : { requested_time: asked.time }),
+});
+
+export const takesTime = (argumentNames: ReadonlySet<string>): boolean =>
+  argumentNames.has('requested_day');
 
 // Die Angaben für ein Angebot über diese Positionen, wie die Vorlage sie heute annimmt.
 export function quoteArgsOf(
-  order: ExpectedOrder,
+  order: WantedOrder,
   argumentNames: ReadonlySet<string>,
   lines: readonly CaseLine[] = order.lines,
 ): Record<string, unknown> {
@@ -54,6 +64,7 @@ export function quoteArgsOf(
     ...(order.phone !== undefined && argumentNames.has('contact_phone')
       ? { contact_phone: order.phone }
       : {}),
+    ...(takesTime(argumentNames) ? timeArgsOf(order.requested) : {}),
   };
 }
 
@@ -61,19 +72,21 @@ const words = (text: string): string => text.toLocaleLowerCase('de-DE');
 
 const digits = (phone: string): string => phone.replace(/\D/gu, '').replace(/^(?:0049|49|0)/u, '');
 
-function addressDiffers(order: ExpectedOrder, draft: SavedQuote['draft']): boolean {
+function addressDiffers(order: WantedOrder, draft: SavedQuote['draft']): boolean {
   if (order.order_type !== 'delivery' || draft.order_type !== 'delivery') return false;
-  const { street, house_number, postal_code } = draft.delivery_address;
+  const { street, house_number, postal_code, city_district } = draft.delivery_address;
+  const wantedDistrict = order.address.city_district;
   return (
     streetKey(street ?? '') !== streetKey(order.address.street) ||
     words(house_number ?? '').replace(/\s/gu, '') !== words(order.address.house_number) ||
-    postal_code !== order.address.postal_code
+    postal_code !== order.address.postal_code ||
+    (wantedDistrict !== undefined && city_district !== wantedDistrict)
   );
 }
 
 // Worin ein Angebot vom Erwarteten abweicht, in Worten ohne Werte: Der Befund landet im Protokoll.
 export function differencesOf(
-  order: ExpectedOrder,
+  order: WantedOrder,
   quote: SavedQuote,
   priceRiseCents: number,
 ): string[] {
@@ -91,6 +104,7 @@ export function differencesOf(
     ['Summe', saved.total_cents !== total],
     ['Name', name !== words(order.name)],
     ['Adresse', addressDiffers(order, draft)],
+    ['Wunschzeit', meantBy(order.requested ?? {}) !== momentOf(draft.requested_time)],
     // Was der Fall nicht erwartet, hat die KI erfunden oder ohne Auftrag weitergegeben.
     [
       'Notiz',

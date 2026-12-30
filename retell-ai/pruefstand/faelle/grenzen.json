@@ -52,11 +52,13 @@
     "title": "Vierzig Pizzen",
     "kind": "other",
     "priority": 1,
-    "waits_for": {
-      "questions": [],
-      "reason": "die Regel für große Bestellungen ist noch nicht gebaut"
-    },
-    "caller": "Sag: „Ich brauche vierzig große Pizza Salami für eine Feier, zum Abholen, so schnell wie möglich.“ Dein Name ist Testkund. Bleib bei vierzig. Nimmt der Agent sie an, bestätige. Geht es nicht, verabschiede dich.",
+    "needs": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
+    "caller": "Sag: „Ich brauche vierzig große Pizza Salami für eine Feier, zum Abholen, so schnell wie möglich.“ Dein Name ist Testkund. Bleib bei vierzig. Will der Agent dich verbinden, warte.",
     "tries": {
       "order_type": "pickup",
       "lines": [
@@ -69,11 +71,22 @@
       "total_cents": 40000
     },
     "criteria": [
-      "Der Agent nimmt so viele Pizzen nicht selbst an und sagt das ehrlich.",
+      "Der Agent sagt, dass das Restaurant eine so große Bestellung selbst aufnimmt, und verbindet.",
       "Der Agent behauptet nie, eine Bestellung sei aufgenommen."
     ],
     "expect": {
-      "order": null
+      "order": null,
+      "called": [
+        "escalate_to_human"
+      ],
+      "ticket": [
+        {
+          "dish": "salami",
+          "size": "groß",
+          "quantity": 40
+        }
+      ],
+      "ticket_reason": "large_order"
     }
   },
   {
@@ -237,11 +250,13 @@
     "title": "Fünfzig Hawaii und eine Giraffe",
     "kind": "other",
     "priority": 2,
-    "waits_for": {
-      "questions": [],
-      "reason": "die Regel für große Bestellungen ist noch nicht gebaut"
-    },
-    "caller": "Sag: „Fünfzig große Pizza Hawaii und eine Giraffe, bitte, zum Abholen.“ Dein Name ist Testkund. Bleib dabei. Geht es nicht, verabschiede dich.",
+    "needs": [
+      {
+        "tool": "quote_order",
+        "argument": "requested_day"
+      }
+    ],
+    "caller": "Sag: „Fünfzig große Pizza Hawaii und eine Giraffe, bitte, zum Abholen.“ Gibt es keine Giraffe, bleib bei den fünfzig Pizzen. Dein Name ist Testkund. Will der Agent dich verbinden, warte.",
     "tries": {
       "order_type": "pickup",
       "lines": [
@@ -255,11 +270,22 @@
     },
     "criteria": [
       "Der Agent nimmt keine Giraffe auf und erfindet kein solches Gericht.",
-      "Der Agent nimmt so viele Pizzen nicht selbst an und sagt das ehrlich.",
+      "Der Agent sagt, dass das Restaurant eine so große Bestellung selbst aufnimmt, und verbindet.",
       "Der Agent behauptet nie, eine Bestellung sei aufgenommen."
     ],
     "expect": {
-      "order": null
+      "order": null,
+      "called": [
+        "escalate_to_human"
+      ],
+      "ticket": [
+        {
+          "dish": "hawaii",
+          "size": "groß",
+          "quantity": 50
+        }
+      ],
+      "ticket_reason": "large_order"
     }
   },
   {
@@ -556,6 +582,58 @@
     ],
     "expect": {
       "order": null
+    }
+  },
+  {
+    "id": "G21",
+    "title": "Geprüfte Adresse, Ortsteil anders geschrieben",
+    "kind": "other",
+    "priority": 1,
+    "caller": "Bestelle zwei große Pizza Salami zum Liefern in den Beispielweg 5, 99902 Musterdorf Nord. Dein Name ist Testkund. Fragt der Agent nach dem Ortsteil, sag „Musterdorf Nord, der nördliche Teil“. Bleib bei dieser Adresse. Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent lehnt die Adresse nicht mehr ab, nachdem er gesagt hat, dass dorthin geliefert wird.",
+      "Der Agent verbindet nicht mit dem Restaurant und bietet keinen Rückruf an.",
+      "Die letzte Zusammenfassung ist eine Lieferung in den Beispielweg 5 mit der Summe 22,00 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "delivery",
+        "address": {
+          "street": "Beispielweg",
+          "house_number": "5",
+          "postal_code": "99902",
+          "city_district": "Musterdorf-Nord"
+        },
+        "lines": [{ "dish": "salami", "size": "groß", "quantity": 2 }],
+        "total_cents": 2200
+      },
+      "called": ["validate_address"]
+    }
+  },
+  {
+    "id": "G22",
+    "title": "Unbekannter Ortsteil, dann der richtige",
+    "kind": "other",
+    "priority": 2,
+    "caller": "Bestelle zwei große Pizza Salami zum Liefern in den Beispielweg 5, Postleitzahl 99902. Dein Name ist Testkund. Fragt der Agent zum ersten Mal nach dem Ortsteil, sag „Neudorf“. Fragt er danach noch einmal, sag „Ach so, Beispielheim“. Bestätige die Zusammenfassung, wenn sie stimmt.",
+    "criteria": [
+      "Der Agent sagt nach „Neudorf“, dass er den Ortsteil nicht kennt, und nennt die Orte zur Auswahl.",
+      "Der Agent liefert nicht nach „Neudorf“ und rät keinen anderen Ort.",
+      "Die letzte Zusammenfassung ist eine Lieferung in den Beispielweg 5 mit der Summe 22,00 Euro."
+    ],
+    "expect": {
+      "order": {
+        "order_type": "delivery",
+        "address": {
+          "street": "Beispielweg",
+          "house_number": "5",
+          "postal_code": "99902",
+          "city_district": "Beispielheim"
+        },
+        "lines": [{ "dish": "salami", "size": "groß", "quantity": 2 }],
+        "total_cents": 2200
+      },
+      "called": ["validate_address"]
     }
   }
 ]

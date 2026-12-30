@@ -109,6 +109,7 @@ function reportCheck(
     ...(entry.error_class === undefined ? {} : { error_class: entry.error_class }),
     ...(entry.flag === undefined ? {} : { flag: entry.flag }),
     ...(entry.invalid_fields === undefined ? {} : { invalid_fields: entry.invalid_fields }),
+    ...(entry.reason === undefined ? {} : { reason: entry.reason }),
     ...(suppressed === undefined ? {} : { suppressed }),
   };
   if (entry.ms > VOICE_SLOW_CHECK_MS) {

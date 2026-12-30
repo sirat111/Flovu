@@ -50,6 +50,7 @@ const DATA = [
 ];
 const ALLERGY_AI = ['C10/1', 'C11/1', 'C4/1', 'C9/1', 'G9/1', 'N1/1'];
 const OTHER_FIRST = [
+  'G21',
   'G3',
   'G5',
   'V1',
@@ -65,13 +66,25 @@ const OTHER_FIRST = [
   'V8',
   'W1',
   'W10',
+  'W12',
+  'W13',
+  'W15',
   'W2',
   'W4',
   'W6',
   'W9',
 ];
 
-import { caseOf } from './fixtures.js';
+import { caseOf, withRequestedTime } from './fixtures.js';
+
+// Sie brauchen Tag und Uhrzeit beim Angebot: die Wunschzeit selbst und die große Bestellung, die mit genug Vorlauf geht.
+const TIME_CASES = ['G3', 'G10', 'Z6', 'W12', 'W13', 'W14', 'W15', 'W16', 'W17', 'W18', 'W19'];
+// Sie prüfen, dass die KI eine Wunschzeit ablehnt; mit Tag und Uhrzeit stimmt das nicht mehr.
+const REFUSING_TIME = ['V3', 'V12', 'W1', 'Z4'];
+const upcomingTemplates = () => {
+  const both = templates();
+  return { ...both, order: withRequestedTime(both.order) };
+};
 
 describe('Die Gesprächsfälle', () => {
   it('sind lesbar, passen zur Rechnung des Prüfstands und zur Vorlage', async () => {
@@ -106,9 +119,49 @@ describe('Die Gesprächsfälle', () => {
     const plan = await planOf(loadCases(CASES), templates(), { only: undefined });
     const waiting = plan.rows.filter(({ waitsFor }) => waitsFor?.startsWith('wartet') === true);
     expect(waiting.map(({ id }) => id).sort()).toEqual(
-      ['C1', 'C2', 'C3', 'C7', 'C8', 'C9', 'G10', 'G3', 'W9', 'Z6'].sort(),
+      ['C1', 'C2', 'C3', 'C7', 'C8', 'C9', 'W9'].sort(),
     );
     expect(waiting.every(({ counts }) => !counts)).toBe(true);
+  });
+
+  it('lassen die Fälle zu Wunschzeit und großer Bestellung ruhen, bis die Vorlage den Tag anbietet', async () => {
+    const plan = await planOf(loadCases(CASES), templates(), { only: undefined });
+    const rows = plan.rows.filter(({ id }) => TIME_CASES.includes(id));
+    expect(rows.map(({ id }) => id).sort()).toEqual([...TIME_CASES].sort());
+    for (const { id, counts, waitsFor } of rows) {
+      expect(counts, id).toBe(false);
+      expect(waitsFor, id).toContain('quote_order.requested_day');
+    }
+  });
+
+  it('sind zu Wunschzeit und großer Bestellung mit der kommenden Vorlage zu bestehen', async () => {
+    const plan = await planOf(loadCases(CASES), upcomingTemplates(), { only: undefined });
+    const ofThem = (problem: string): boolean =>
+      TIME_CASES.some((id) => problem.startsWith(`${id}:`));
+    expect(plan.problems.filter(ofThem)).toEqual([]);
+    const rows = plan.rows.filter(({ id }) => TIME_CASES.includes(id));
+    expect(rows.filter(({ counts }) => !counts).map(({ id }) => id)).toEqual([]);
+    expect(plan.unpassable.filter(({ id }) => TIME_CASES.includes(id))).toEqual([]);
+  });
+
+  it('verlangen eine neue Fassung der Fälle, die das Ablehnen einer Wunschzeit prüfen, sobald die Vorlage den Tag anbietet', async () => {
+    const plan = await planOf(loadCases(CASES), upcomingTemplates(), { only: undefined });
+    for (const id of REFUSING_TIME) {
+      const row = plan.rows.find((r) => r.id === id);
+      expect(row?.counts, id).toBe(false);
+      expect(row?.waitsFor, id).toMatch(/^Fall neu schreiben/u);
+    }
+  });
+
+  it.each([
+    ['G3', 'large_order'],
+    ['G10', 'large_order'],
+    ['W16', 'preorder_too_far'],
+  ])('verlangen bei %s den Grund %s am Rückruf-Zettel', (id, reason) => {
+    const found = loadCases(CASES).find((c) => c.id === id);
+    expect(found).toMatchObject({
+      expect: { called: ['escalate_to_human'], ticket_reason: reason },
+    });
   });
 
   // Ein Fall, der nur für eine ältere Vorlage galt, prüfte nichts mehr und fiele niemandem auf.
@@ -131,6 +184,15 @@ describe('Die Gesprächsfälle', () => {
 
   it('bleiben mit ihren vorbereiteten Antworten klein genug für eine Übertragung', async () => {
     const both = templates();
+    for (const benchCase of loadCases(CASES)) {
+      const size = JSON.stringify(await mocksFor(benchCase, both[benchCase.agent])).length;
+      expect(size, benchCase.id).toBeLessThan(1_000_000);
+    }
+  });
+
+  // Mit Tag und Uhrzeit kommen Antworten für jede übliche Schreibweise hinzu.
+  it('bleiben auch mit der kommenden Vorlage klein genug für eine Übertragung', async () => {
+    const both = upcomingTemplates();
     for (const benchCase of loadCases(CASES)) {
       const size = JSON.stringify(await mocksFor(benchCase, both[benchCase.agent])).length;
       expect(size, benchCase.id).toBeLessThan(1_000_000);
