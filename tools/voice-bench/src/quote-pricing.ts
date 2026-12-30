@@ -131,8 +131,12 @@ export function priceQuote(args: QuoteOrderArgs): SavedOk | SavedOrderQuoteCheck
     };
   }
   const address = args.delivery_address;
-  if (address !== undefined && checkAddress(streetOnly(address)).outcome !== 'in_area') {
-    return { outcome: 'outside_area', next_step: 'offer_alternative' };
+  if (address !== undefined) {
+    const place = checkAddress(placeOf(address));
+    if (place.outcome === 'ambiguous') return place;
+    if (place.outcome !== 'in_area') {
+      return { outcome: 'outside_area', next_step: 'offer_alternative' };
+    }
   }
   if (subtotal < DELIVERY.minOrderCents) {
     return {
@@ -152,12 +156,16 @@ export function priceQuote(args: QuoteOrderArgs): SavedOk | SavedOrderQuoteCheck
   };
 }
 
-const streetOnly = (address: {
-  readonly street?: string | undefined;
-  readonly postal_code: string;
-}): ValidateAddressArgs => ({
-  postal_code: address.postal_code,
-  ...(address.street === undefined ? {} : { street: address.street }),
+const placeOf = ({
+  street,
+  postal_code,
+  city_district,
+}: NonNullable<
+  Extract<QuoteOrderArgs, { readonly order_type: 'delivery' }>['delivery_address']
+>): ValidateAddressArgs => ({
+  postal_code,
+  ...(street === undefined ? {} : { street }),
+  ...(city_district === undefined ? {} : { city_district }),
 });
 
 // Was bestellt ist, unabhängig von Reihenfolge und Schreibweise: gleiche Positionen zusammengezählt. „Zwei Salami“ und

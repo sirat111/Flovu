@@ -50,6 +50,7 @@ const DATA = [
 ];
 const ALLERGY_AI = ['C10/1', 'C11/1', 'C4/1', 'C9/1', 'G9/1', 'N1/1'];
 const OTHER_FIRST = [
+  'G21',
   'G3',
   'G5',
   'V1',

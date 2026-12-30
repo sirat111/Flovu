@@ -1,11 +1,11 @@
 import {
-  AddressCheckSchema,
   MenuItemCheckSchema,
   MAX_ITEM_CANDIDATES,
   normalizeSearchText,
   type AddressCheck,
   type CheckMenuItemArgs,
   type MenuItemCheck,
+  type QuoteOrderArgs,
   type ValidateAddressArgs,
 } from '@fluvo/schemas';
 import type { z } from 'zod';
@@ -15,6 +15,7 @@ import {
   DISHES,
   EXTRAS,
   INGREDIENTS,
+  SHARED_AREA,
   SIZES,
   dishOf,
   extraOf,
@@ -194,34 +195,92 @@ function comboFound(): MenuItemCheck {
   };
 }
 
-const inArea = (): AddressCheck => ({
+const TERMS = {
   outcome: 'in_area',
   next_step: 'proceed',
-  zone_id: idOf('zone', 'eins'),
-  zone_name: 'Zone 1',
   delivery_fee_cents: DELIVERY.feeCents,
   min_order_cents: DELIVERY.minOrderCents,
   delivery_time_minutes: DELIVERY.minutes,
+} as const;
+const inArea = (): AddressCheck => ({
+  ...TERMS,
+  zone_id: idOf('zone', 'eins'),
+  zone_name: 'Zone 1',
   postal_code: DELIVERY.postalCode,
   city_district: DELIVERY.district,
 });
 
-const servesStreet = (street: string): boolean =>
-  DELIVERY.streets.some((s) => streetKey(s) === streetKey(street));
+const sharedZoneId = (district: string): string => idOf('zone', district);
+const inDistrict = (name: string): AddressCheck => ({
+  ...TERMS,
+  zone_id: sharedZoneId(name),
+  zone_name: name,
+  postal_code: SHARED_AREA.postalCode,
+  city_district: name,
+});
+const sameName = (a: string, b: string): boolean =>
+  normalizeSearchText(a) === normalizeSearchText(b);
 
-// Das Liefergebiet des Prüfstands ist eine Postleitzahl mit bekannten Straßen. Wie im Kern entscheidet die Postleitzahl;
-// eine unbekannte Straße allein führt zur Frage danach, denn die Straßenliste kann Lücken haben.
-export function checkAddress(args: ValidateAddressArgs): AddressCheck {
-  const known = args.street !== undefined && servesStreet(args.street);
-  if (args.postal_code === undefined) {
-    return known ? inArea() : { outcome: 'street_not_found', next_step: 'ask_postal_code' };
+// Auf der geteilten Postleitzahl entscheidet der Name des Ortsteils, genau wie er gepflegt ist.
+function checkDistrict(said: string | undefined): AddressCheck {
+  const hit = SHARED_AREA.districts.find(({ name }) => said !== undefined && sameName(name, said));
+  if (hit !== undefined) return inDistrict(hit.name);
+  return {
+    outcome: 'ambiguous',
+    next_step: 'ask_district',
+    ...(said === undefined ? {} : { reason: 'district_unknown' }),
+    candidates: SHARED_AREA.districts.map(({ name }) => ({
+      postal_code: SHARED_AREA.postalCode,
+      city_district: name,
+    })),
+  };
+}
+
+// Der schon geprüfte Ort gilt weiter, wenn die KI den Ortsteil weglässt oder nur anders schreibt.
+export function withConfirmedZone(
+  args: QuoteOrderArgs,
+  confirmedZoneId: string | undefined,
+): QuoteOrderArgs {
+  const address = args.order_type === 'delivery' ? args.delivery_address : undefined;
+  if (args.order_type !== 'delivery' || address?.postal_code !== SHARED_AREA.postalCode) {
+    return args;
   }
-  if (args.postal_code === DELIVERY.postalCode) return inArea();
-  const outside: AddressCheck = { outcome: 'outside_area', next_step: 'offer_alternative' };
-  if (!known) return outside;
-  return orNewer(outside, AddressCheckSchema, {
-    outcome: 'street_elsewhere',
-    next_step: 'ask_postal_code',
-    postal_codes: [DELIVERY.postalCode],
-  });
+  const said = address.city_district;
+  if (checkDistrict(said).outcome !== 'ambiguous') return args;
+  const zone = SHARED_AREA.districts.find(({ name }) => sharedZoneId(name) === confirmedZoneId);
+  const fits = said === undefined || zone?.heardAs.some((heard) => sameName(heard, said)) === true;
+  return zone !== undefined && fits
+    ? { ...args, delivery_address: { ...address, city_district: zone.name } }
+    : args;
+}
+
+const NOT_FOUND = { outcome: 'street_not_found', next_step: 'ask_postal_code' } as const;
+const isIn = (streets: readonly string[], street: string | undefined): boolean =>
+  street !== undefined && streets.some((s) => streetKey(s) === streetKey(street));
+
+// Das Liefergebiet des Prüfstands ist eine Postleitzahl mit bekannten Straßen und eine zweite mit zwei Ortsteilen. Wie im
+// Kern entscheidet die Postleitzahl; eine unbekannte Straße allein führt zur Frage danach, denn die Straßenliste kann
+// Lücken haben.
+export function checkAddress(args: ValidateAddressArgs): AddressCheck {
+  const home = [SHARED_AREA, DELIVERY].find(({ streets }) =>
+    isIn(streets, args.street),
+  )?.postalCode;
+  const postalCode = args.postal_code ?? home;
+  if (home !== undefined && home !== postalCode) {
+    return { outcome: 'street_elsewhere', next_step: 'ask_postal_code', postal_codes: [home] };
+  }
+  switch (postalCode) {
+    case undefined:
+      return NOT_FOUND;
+    case DELIVERY.postalCode:
+      return inArea();
+    case SHARED_AREA.postalCode: {
+      const place = checkDistrict(args.city_district);
+      // Nur aus der Straße erschlossen, zählt ein unbekannter Ortsteil gegen sie.
+      const unsure = args.postal_code === undefined && 'reason' in place;
+      return unsure ? NOT_FOUND : place;
+    }
+    default:
+      return { outcome: 'outside_area', next_step: 'offer_alternative' };
+  }
 }
