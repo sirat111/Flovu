@@ -1,7 +1,7 @@
 # AP-116 · Ereignis-Weg zu den Modulen (Druck-Modul S1)
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-12
+- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat (Druck bei „Bestellung anlegen“), Scheibe S1 aus AP-087
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-11
@@ -26,14 +26,14 @@ Danach schreibt der Kern zu jedem Ereignis einen Outbox-Eintrag, ein Verteiler i
 
 ## Abnahmekriterien
 
-- [ ] Jedes neu aufgezeichnete Ereignis bekommt in derselben Transaktion genau eine Outbox-Zeile; Wiederholungen (`already_recorded`) keine
-- [ ] Der Verteiler stellt mindestens einmal zu, nach `seq` je Tenant; ein offenes älteres Ereignis derselben Bestellung hält jüngere zurück
-- [ ] Neustart stellt offene Zeilen erneut zu, ohne doppelte Wirkung beim idempotenten Testmodul
-- [ ] Zwei Verteiler gleichzeitig verarbeiten keine Zeile doppelt (`SKIP LOCKED`)
-- [ ] Handler-Fehler: Zeile bleibt offen, `attempts` und Fehlercode werden in eigener Transaktion gezählt, nach der Grenze `failed` und sichtbar
-- [ ] Zwei-Tenant-Test: Scan zeigt nur Schlüssel, Verarbeitung je Tenant unter RLS; kein `BYPASSRLS`
-- [ ] Keine Personendaten in Outbox, Logs und Fehlercodes
-- [ ] Modulgrenze hält (`pnpm depcruise`), Verdrahtung nur in `apps/api`; `pnpm check` grün
+- [x] Jedes neu aufgezeichnete Ereignis bekommt in derselben Transaktion genau eine Outbox-Zeile; Wiederholungen (`already_recorded`) keine — `append-order-event-outbox.db.test.ts`
+- [x] Der Verteiler stellt mindestens einmal zu, nach `seq` je Tenant; ein offenes älteres Ereignis derselben Bestellung hält jüngere zurück — Reihenfolge je Bestellung geprüft (ADR 0056): `dispatch-pass-order.db.test.ts`, `dispatch-pass-failure.db.test.ts`
+- [x] Neustart stellt offene Zeilen erneut zu, ohne doppelte Wirkung beim idempotenten Testmodul — `dispatch-wiring.db.test.ts`, `dispatch-pass-failure.db.test.ts`; geprüft als neuer Durchlauf, nicht als Neustart des Programms
+- [x] Zwei Verteiler gleichzeitig verarbeiten keine Zeile doppelt (`SKIP LOCKED`) — `dispatch-pass-skip-locked.db.test.ts`; geprüft mit einer gesperrten Zeile, nicht mit zwei laufenden Verteilern
+- [x] Handler-Fehler: Zeile bleibt offen, `attempts` und Fehlercode werden in eigener Transaktion gezählt, nach der Grenze `failed` und sichtbar — `dispatch-pass-failure.db.test.ts`
+- [x] Zwei-Tenant-Test: Scan zeigt nur Schlüssel, Verarbeitung je Tenant unter RLS; kein `BYPASSRLS` — `event-dispatch-scan.db.test.ts`, `dispatch-pass-tenant-isolation.db.test.ts`
+- [x] Keine Personendaten in Outbox, Logs und Fehlercodes — `dispatch-pass-failure.db.test.ts`, `dispatch-loop.test.ts`
+- [x] Modulgrenze hält (`pnpm depcruise`), Verdrahtung nur in `apps/api`; `pnpm check` grün — `dispatch-wiring.test.ts`; CI grün (#129 bis #132)
 
 ## Team
 

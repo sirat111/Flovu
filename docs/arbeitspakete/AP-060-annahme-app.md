@@ -1,7 +1,7 @@
 # AP-060 · Annahme als echte App (apps/web-staff)
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-12-08
+- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (Durchstich-Stufe 3, Bauschritt 2 „Manuelle Annahme")
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (je Scheibe erst nach Sirats Freigabe des Plans, Phase 1)
@@ -35,13 +35,13 @@ Danach gibt es `apps/web-staff` als React-+-Vite-PWA, die vom echten Fastify-Ser
 
 ## Abnahmekriterien
 
-- [ ] `apps/web-staff` läuft in `pnpm check` grün mit, inklusive `.tsx`, DOM-Typen, Lint für React und Barrierefreiheit sowie einem Ende-zu-Ende- und axe-Lauf gegen den echten Server.
-- [ ] `apps/web-staff` importiert nur `@fluvo/schemas`, nie `@fluvo/core` oder `@fluvo/db` — von dependency-cruiser erzwungen und mit Negativtest belegt.
-- [ ] Jede neue Route, jeder neue Live-Kanal und jede neue Abfrage hat einen Zwei-Tenant-Test gegen echtes Postgres als Rolle `fluvo_app`.
-- [ ] Kein Personendatum (Name, Rufnummer, Adresse, Freitext) steht in Logs, Fehlermeldungen, URLs oder Live-Meldungen; Beträge, Summen, Status, Liefergebiet und Zeiten kommen nur vom Server.
-- [ ] `tokens.css` und `bausteine.css` sind die einzige Quelle für Farben und Bausteine im Code, nicht abgeschrieben; Nunito lädt ohne fremden Server.
-- [ ] Das Tablet erreicht den Server über HTTPS: Sitzungs-Cookie wird gesetzt, Service Worker registriert.
-- [ ] Sirat hat die Epic-Vorführung auf dem Tablet gegen den echten Server mit Testdaten bestätigt.
+- [x] `apps/web-staff` läuft in `pnpm check` grün mit, inklusive `.tsx`, DOM-Typen, Lint für React und Barrierefreiheit sowie einem Ende-zu-Ende- und axe-Lauf gegen den echten Server. — in jeder GitHub-Kette (`ci.yml`); Ende-zu-Ende und axe in `e2e.yml`, wöchentlich und bei passenden Pull Requests
+- [x] `apps/web-staff` importiert nur `@fluvo/schemas`, nie `@fluvo/core` oder `@fluvo/db` — von dependency-cruiser erzwungen und mit Negativtest belegt. — `module-boundary.test.ts`; der Negativtest nennt nur `@fluvo/core`, für `@fluvo/db` greift dieselbe Regel
+- [x] Jede neue Route, jeder neue Live-Kanal und jede neue Abfrage hat einen Zwei-Tenant-Test gegen echtes Postgres als Rolle `fluvo_app`. — je Scheibe, z. B. `orders-reads`, `menu-routes`, `delivery-routes` und `live-stream-routes` (`.db.test.ts`)
+- [x] Kein Personendatum (Name, Rufnummer, Adresse, Freitext) steht in Logs, Fehlermeldungen, URLs oder Live-Meldungen; Beträge, Summen, Status, Liefergebiet und Zeiten kommen nur vom Server. — `logger-no-pii.db.test.ts`, `live-stream-routes.db.test.ts`, `orders-preview.db.test.ts`
+- [x] `tokens.css` und `bausteine.css` sind die einzige Quelle für Farben und Bausteine im Code, nicht abgeschrieben; Nunito lädt ohne fremden Server. — `design-system.test.ts`, `fonts.test.ts`
+- [x] Das Tablet erreicht den Server über HTTPS: Sitzungs-Cookie wird gesetzt, Service Worker registriert. — am Tablet angemeldet und bestellt 2026-11-17 (AP-156); Service Worker in `e2e/shell.spec.ts`
+- [ ] Sirat hat die Epic-Vorführung auf dem Tablet gegen den echten Server mit Testdaten bestätigt. — nicht festgehalten: nur die einzelnen Scheiben sind bestätigt, nicht der ganze Ablauf am Tablet samt KI-Bestellung ohne Neuladen; braucht Sirat
 
 ## Scheiben
 
@@ -262,6 +262,6 @@ Später, je Scheibe (mit Empfehlung, keine Antwort jetzt nötig):
 
 ## Ergebnis
 
-Von Sirat am 2026-12-08 als fertig abgeschlossen. Die Annahme läuft produktiv unter app.flovu.de; alle gebauten Scheiben sind einzeln vorgeführt und gemergt. Die Abnahmekriterien oben wurden beim Abschluss nicht einzeln neu geprüft.
+Von Sirat am 2026-12-08 als fertig abgeschlossen. Die Annahme läuft produktiv unter app.flovu.de; alle gebauten Scheiben sind einzeln vorgeführt und gemergt. Die Abnahmekriterien oben wurden beim Abschluss nicht einzeln neu geprüft; das ist am 2026-12-30 nachgeholt.
 
-**Offene Reste, als eigene Pakete weitergeführt:** AP-067 (Live-Meldung, kommt mit der Telefon-KI), AP-096 (Zurück-Taste), AP-097 (doppelte Helfer).
+**Offene Reste, als eigene Pakete weitergeführt:** AP-067 (Live-Meldung, inzwischen fertig), AP-096 (Zurück-Taste), AP-097 (doppelte Helfer).

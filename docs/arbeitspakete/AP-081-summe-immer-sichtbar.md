@@ -1,7 +1,7 @@
 # AP-081 · Summe immer sichtbar
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-04
+- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Befund Sirat beim Prototyp-Vergleich (2026-11-03)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
@@ -30,8 +30,8 @@ Heute fragt die App bei Lieferung ohne Ort den Server nicht und zeigt „Summe n
 - [x] Der Zettel zeigt ihn als Warenwert und nennt, dass die Liefergebühr noch fehlt; keine Zahl wird als Endsumme ausgegeben, die sich noch ändert.
 - [x] Unter dem Mindestwert bleiben Warenwert, Zeilenbeträge und Fehlbetrag sichtbar.
 - [x] Offline und ohne aktuelle Vorschau steht weiterhin kein Betrag da.
-- [ ] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt.
-- [ ] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt.
+- [x] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt. — Abweichungen im Ergebnis; Abgleich „Neue Bestellung“ in AP-070 (E-f, 2026-11-05)
+- [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt. — siehe Phase 5 und 6
 
 ## Team
 
@@ -62,7 +62,7 @@ Sirat hat „Summe immer“ am 2026-11-03 gefordert und den Bau ohne weitere Fre
 
 ## Ergebnis
 
-Stand 2026-11-03: gebaut und verifiziert, noch nicht vorgeführt, deshalb nicht `fertig (geprüft)`.
+Stand 2026-11-03: gebaut und verifiziert; vorgeführt am 2026-11-04.
 
 **Regel jetzt:** Steht eine aktuelle Antwort des Servers da, zeigt der Zettel alle Beträge, die der Server gerechnet hat, und der Grund steht daneben.
 

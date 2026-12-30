@@ -1,7 +1,7 @@
 # AP-127 · Bon als StarPRNT-Druckbefehle (Druck-Modul S3b)
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-19
+- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Plan `planner` 2026-11-12 für das Druck-Modul, Scheiben aus AP-087
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-12: Code für die Druck-Kette freigegeben, ohne Ansage je Paket
@@ -21,9 +21,9 @@
 
 ## Abnahmekriterien
 
-- [ ] Kodierung in StarPRNT mit Codepage 1252, Umschreibung fremder Zeichen (E6), Größen, fett, weiß auf schwarz, Logo als Raster, Teilschnitt
-- [ ] Byte-Schnappschuss-Tests
-- [ ] `pnpm check` grün, Prüfung ohne Vorwissen ohne Blocker
+- [x] Kodierung in StarPRNT mit Codepage 1252, Umschreibung fremder Zeichen (E6), Größen, fett, weiß auf schwarz, Logo als Raster, Teilschnitt — `starprnt.test.ts`, `cp1252.test.ts`
+- [x] Byte-Schnappschuss-Tests — `starprnt.test.ts`
+- [x] `pnpm check` grün, Prüfung ohne Vorwissen ohne Blocker — siehe Phase 4 und 5
 
 ## Team
 

@@ -1,7 +1,7 @@
 # AP-075 · Positionsblatt wie im Prototyp: Größe, Stückzahl, Extras, „ohne“, Preis
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-10-28 · **Zuletzt geändert:** 2026-11-06
+- **Angelegt:** 2026-10-28 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat (aus AP-070 Teil C herausgelöst, 2026-10-28)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
@@ -31,7 +31,7 @@ Erweitert das Positionsblatt aus AP-070 Teil C. Beträge bleiben ausschließlich
 - [x] Das Blatt zeigt den Preis der Position vom Server (Prototyp `render.js`, Blatt „Extras und Notiz“).
 - [x] „Ohne“-Zutaten als Auswahlliste, gezeigt als „− Champignons, + Zwiebeln“; Zutatenliste und Ausgleich je Gericht und Zutat kommen vom Inhaber (Sirat 2026-11-05) und liegen auf dem Server; Weglassen allein macht nicht billiger (Q62); Tests zuerst.
 - [x] Summen nur vom Server; nach jeder Änderung eine neue Vorschau, alte Summe sofort weg.
-- [ ] Prototyp-Abgleich (ADR 0044) erfüllt, axe hell und dunkel und Tastatur erfüllt; Vorleser von Hand offen.
+- [ ] Prototyp-Abgleich (ADR 0044) erfüllt, axe hell und dunkel und Tastatur erfüllt; Vorleser von Hand offen; braucht Sirat am Tablet.
 - [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt (2026-11-06).
 
 ## Team

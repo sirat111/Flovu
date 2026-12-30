@@ -1,7 +1,7 @@
 # AP-080 · „Adresse merken?“ und Kundeneintrag
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-20
+- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Befund Sirat beim Prototyp-Vergleich (2026-11-03)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-19 (zusammen mit AP-088: „von vorne bis hinten, Frontend und Backend, alles getestet“; Bau je Scheibe nach Planfreigabe)
@@ -32,7 +32,7 @@ Im Prototyp und in FA-05 (Weg B, ADR 0007) vorhanden, in der App und auf dem Ser
 - [x] Löschfrist und Löschen auf Anfrage sind umgesetzt, keine Personendaten in Logs, URLs, Fehlermeldungen. — geprüft in AP-088 (#240/#243/#244/#250)
 - [x] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt. — geprüft bei der Vorführung
 - [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt (2026-11-19). — geprüft
-- [ ] Durchgang mit Vorleser und 200 % Zoom am echten Tablet. — **nicht geprüft**
+- [ ] Durchgang mit Vorleser und 200 % Zoom am echten Tablet. — **nicht geprüft**; braucht Sirat am Tablet
 
 ## Team
 

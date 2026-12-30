@@ -1,7 +1,7 @@
 # AP-160 · Prüfkette in jedem Arbeitsordner: Wegwerf-Datenbank je Worktree
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-15 · **Zuletzt geändert:** 2026-11-19
+- **Angelegt:** 2026-11-15 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Vorschlag Jarvis (aus AP-153), Auftrag Sirat 2026-11-15 („parallel bauen“)
 - **Roadmap-Schritt:** — (Werkzeug)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
@@ -26,13 +26,13 @@ Heute teilen sich alle Arbeitsordner eine Datenbank, und die Datenbank-Tests bau
 
 ## Abnahmekriterien
 
-- [ ] Ein Befehl fährt in einem Arbeitsordner ohne Umgebungsdatei die vollständige Prüfkette samt Datenbank-Tests gegen eine eigene Wegwerf-Datenbank
-- [ ] Zwei Läufe in zwei Arbeitsordnern gleichzeitig stören sich nicht (eigener Container, eigener Port oder eigenes Netz, eigene Zugangsdaten je Lauf)
-- [ ] Sirats Entwicklungs-Datenbank und die Pilot-Kopie werden nie berührt; der Lösch-Schutz der Datenbank-Tests bleibt wirksam
-- [ ] Zugangsdaten werden je Lauf erzeugt, stehen in keiner Datei im Repo und in keiner Ausgabe
-- [ ] Nach dem Lauf, auch nach Abbruch, bleiben kein Container, kein Netz und kein Volume zurück
-- [ ] Der heutige Weg mit Umgebungsdatei im Hauptordner funktioniert unverändert; die CI bleibt unverändert grün
-- [ ] Die Anleitung in `docs/entwicklung.md` beschreibt den Befehl kurz
+- [x] Ein Befehl fährt in einem Arbeitsordner ohne Umgebungsdatei die vollständige Prüfkette samt Datenbank-Tests gegen eine eigene Wegwerf-Datenbank — `pnpm check:throwaway`, Lauf siehe Phase 5
+- [x] Zwei Läufe in zwei Arbeitsordnern gleichzeitig stören sich nicht (eigener Container, eigener Port oder eigenes Netz, eigene Zugangsdaten je Lauf) — vorgeführt 2026-11-15
+- [x] Sirats Entwicklungs-Datenbank und die Pilot-Kopie werden nie berührt; der Lösch-Schutz der Datenbank-Tests bleibt wirksam — `tools/throwaway-db/workflow.test.mjs`, `assert-local-db.test.ts`
+- [x] Zugangsdaten werden je Lauf erzeugt, stehen in keiner Datei im Repo und in keiner Ausgabe — `throwaway-db.test.mjs`, `workflow.test.mjs`
+- [x] Nach dem Lauf, auch nach Abbruch, bleiben kein Container, kein Netz und kein Volume zurück — `tools/throwaway-db/workflow.test.mjs`; Docker-Bestand vorher und nachher gleich; nach einem harten Abbruch räumt der nächste Lauf auf
+- [ ] Der heutige Weg mit Umgebungsdatei im Hauptordner funktioniert unverändert; die CI bleibt unverändert grün — geprüft: CI grün (#176), Auswahl der Quelle (`test-env-source.test.ts`); nicht festgehalten: ein Lauf von `pnpm check` im Hauptordner mit Umgebungsdatei; braucht Sirat
+- [x] Die Anleitung in `docs/entwicklung.md` beschreibt den Befehl kurz — steht dort in der Befehlsübersicht
 
 ## Team
 

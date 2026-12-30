@@ -1,7 +1,7 @@
 # AP-213 · Betreiber-Bereich S3-0: Gerüst der Betreiber-App
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-12-10 · **Zuletzt geändert:** 2026-12-10
+- **Angelegt:** 2026-12-10 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-10
@@ -26,12 +26,12 @@ Kleiner Vorab-Schritt: Seitenleiste, Wechsel zwischen Seiten und ein leerer Plat
 
 ## Abnahmekriterien
 
-- [ ] Seitenleiste und Seitenwechsel über eigene Pfade; Neuladen und Zurück funktionieren
-- [ ] Je Bereich (Kunden, Preisliste, Rechnungsdaten) gibt es eine eigene Datei in der App und einen eigenen Platz in der Bereichsliste des Servers; ein neuer Bereich ändert sonst keine geteilte Datei
-- [ ] Bereiche ohne Inhalt erscheinen nicht in der Seitenleiste; ohne sichtbaren Bereich gibt es keine Seitenleiste, „Abmelden“ bleibt im Kopf
-- [ ] Der Anmelde-Test im Browser läuft unverändert; axe hell und dunkel ohne Befund
-- [ ] Kein Browser-Speicher, kein Service Worker, keine neue Abhängigkeit
-- [ ] `pnpm check:throwaway` grün
+- [x] Seitenleiste und Seitenwechsel über eigene Pfade; Neuladen und Zurück funktionieren — `router.test.tsx`, `Shell.navigation.test.tsx`
+- [ ] Je Bereich (Kunden, Preisliste, Rechnungsdaten) gibt es eine eigene Datei in der App und einen eigenen Platz in der Bereichsliste des Servers; ein neuer Bereich ändert sonst keine geteilte Datei — geprüft: Kunden und Preisliste in der App, alle drei auf dem Server (`areas.test.tsx`, `operator-areas.test.ts`); nicht gebaut: Rechnungsdaten in der App, laut AP-215 als Block auf der Kundenseite vorgesehen (S4b, braucht Sirats Ansage)
+- [x] Bereiche ohne Inhalt erscheinen nicht in der Seitenleiste; ohne sichtbaren Bereich gibt es keine Seitenleiste, „Abmelden“ bleibt im Kopf — `Shell.navigation.test.tsx`
+- [x] Der Anmelde-Test im Browser läuft unverändert; axe hell und dunkel ohne Befund — `e2e/betreiber-anmeldung.spec.ts`; grün auf GitHub (#312)
+- [x] Kein Browser-Speicher, kein Service Worker, keine neue Abhängigkeit — `Shell.navigation.test.tsx`, `no-service-worker.test.ts`; nur React und `@fluvo/schemas` als Abhängigkeit
+- [x] `pnpm check:throwaway` grün — siehe Phase 5
 
 ## Team
 
@@ -66,4 +66,4 @@ Kleiner Vorab-Schritt: Seitenleiste, Wechsel zwischen Seiten und ein leerer Plat
 
 ## Ergebnis
 
-Offen.
+Gerüst der Betreiber-App mit Seitenleiste, eigenen Adressen je Seite und Bereichsliste auf `main` (#312). Offen: Kriterium 2 für die Rechnungsdaten.

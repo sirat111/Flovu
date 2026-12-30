@@ -1,7 +1,7 @@
 # AP-067 · Live-Meldung: Bestellungen und Rückruf-Zettel
 
 - **Status:** fertig (geprüft)
-- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-12-18
+- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-12-30
 - **Herkunft:** Auftrag Sirat (Scheibe 7 aus Epic AP-060, Datei angelegt 2026-11-05)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-16
@@ -30,7 +30,7 @@ Bisher gibt es keinen Live-Kanal: Die App lädt beim Öffnen und bei eigenen Akt
 
 - [x] Neue und geänderte Bestellungen erscheinen ohne Neuladen; nach Verbindungsverlust holt die App den Stand nach. Geprüft im Browser-Test mit zwei Tablets.
 - [x] Ein neuer Rückruf-Zettel erscheint ebenso; das Signal trägt nur „neu laden“ und hängt nicht allein am Event-Log (ADR 0074). Geprüft.
-- [ ] Am echten Tablet geprüft: Ton bei gesperrtem Bildschirm, nach Neustart der App und nach längerer Ruhe. Nicht einzeln belegt: Sirat hat das Paket am 2026-12-18 als erledigt gemeldet, die Tablet-Probe nicht eigens genannt.
+- [ ] Am echten Tablet geprüft: Ton bei gesperrtem Bildschirm, nach Neustart der App und nach längerer Ruhe. Nicht einzeln belegt: Sirat hat das Paket am 2026-12-18 als erledigt gemeldet, die Tablet-Probe nicht eigens genannt; braucht Sirat am Tablet.
 - [x] Ein neuer Rückruf gibt einen kurzen, anderen Ton; die Leiste unten zählt offene Rückrufe, beides in jeder Ansicht. Geprüft für die Annahme; Bereichswahl, Anmeldung und Inhaber-Bereich bleiben stumm.
 - [x] Live-Meldungen tragen keine Personendaten; Zwei-Tenant-Test für den Kanal. Geprüft.
 - [x] `pnpm check` grün, `pnpm test:e2e` grün: geprüft. Sirat hat das Paket am 2026-12-18 als erledigt abgenommen.
