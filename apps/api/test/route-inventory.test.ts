@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyServerOptions, RouteOptions } from 'fastif
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp, type BuildAppOptions, type OperatorCustomerAccessOptions } from '../src/app.js';
 import { defaultDeps } from '../src/deps.js';
+import { GUEST_ADDRESS_HEADER, SITE_KEY_HEADER } from '../src/site-key.js';
 import { createStaffAccessStore } from '../src/staff-access/session-store.js';
 import { manualTicker } from './helpers/manual-ticker.js';
 
@@ -91,6 +92,7 @@ vi.mock('@fluvo/db', async (importOriginal) => ({
 
 const OPERATOR_HOST = 'betrieb.flovu.test';
 const RETELL_IP = '192.0.2.10';
+const SITE_KEY = 'erfundener-dienst-schluessel-der-website';
 const HANDLER_REACHED = 299;
 const REDEEM_URL = '/api/staff-access/redeem';
 
@@ -127,6 +129,7 @@ function optionsWith(
         isIntakeDeviceReachable: async () => false,
       },
     },
+    site: { keys: [SITE_KEY] },
     ...throttles,
   };
 }
@@ -187,7 +190,11 @@ function methodOf(route: Route): (typeof METHODS)[number] {
 function originOf(route: Route): Record<string, string> {
   const origin = { origin: `https://${OPERATOR_HOST}` };
   if (route.url.startsWith('/api/operator')) return { ...origin, host: OPERATOR_HOST };
-  return { ...(route.url === REDEEM_URL ? origin : {}), host: 'app.flovu.test' };
+  // Der Bereich der Website oeffnet sich nur ihrem Dienst-Schluessel samt Anschluss des Gastes.
+  const site = route.url.startsWith('/api/public/site')
+    ? { [SITE_KEY_HEADER]: SITE_KEY, [GUEST_ADDRESS_HEADER]: '203.0.113.7' }
+    : {};
+  return { ...(route.url === REDEEM_URL ? origin : {}), ...site, host: 'app.flovu.test' };
 }
 
 async function request(
@@ -255,6 +262,8 @@ const POTS = [
   'aiIntakeOffThrottle',
   'healthThrottle',
   'publicMenuIpThrottle',
+  'siteRejectedKeyThrottle',
+  'sitePreviewGuestThrottle',
   'cloudPrntIpThrottle',
   'cloudPrntConfirmIpThrottle',
   'cloudPrntRejectedPairThrottle',
@@ -327,6 +336,7 @@ const EXPECTED: readonly string[] = [
   'GET /api/owner/large-order | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | liest',
   'GET /api/owner/retention | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | liest',
   'GET /api/owner/transfer-phone | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | liest',
+  'GET /api/owner/website-limits | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | liest',
   'GET /api/printing/status | 401 | Sitzung > orderReadThrottle | std | liest',
   'GET /api/public/menu | frei | publicMenuIpThrottle | std | liest',
   'GET /api/session | 401 | Sitzung | std | liest',
@@ -418,6 +428,7 @@ const EXPECTED: readonly string[] = [
   'POST /api/pickup-time | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | delivery_zones',
   'POST /api/privacy/erase | 401 | Sitzung > Inhaber > privacyThrottle | std | -',
   'POST /api/privacy/search | 401 | Sitzung > Inhaber > privacyThrottle | std | -',
+  'POST /api/public/site/preview | frei | sitePreviewGuestThrottle | 65536 | -',
   'POST /api/staff-access/end | frei | endIpThrottle | std | -',
   'POST /api/staff-access/redeem | frei | redeemIpThrottle | std | -',
   'POST /api/streets/search | 401 | Sitzung > streetSearchThrottle | std | orders',
@@ -433,6 +444,7 @@ const EXPECTED: readonly string[] = [
   'PUT /api/owner/large-order | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | -',
   'PUT /api/owner/retention | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | -',
   'PUT /api/owner/transfer-phone | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | -',
+  'PUT /api/owner/website-limits | 401 | Sitzung > Inhaber > ownerMenuThrottle | std | -',
 ];
 
 // Drossel | je Schluessel | je Restaurant | gesamt | Fenster in Sekunden
@@ -469,6 +481,8 @@ const EXPECTED_SIZES: readonly string[] = [
   'searchThrottle | 30 | 300 | 6000 | 60',
   'signInIpThrottle | 120 | - | - | 60',
   'signOfLifeThrottle | 20 | 200 | 6000 | 60',
+  'sitePreviewGuestThrottle | 120 | - | - | 600',
+  'siteRejectedKeyThrottle | 10 | - | - | 60',
   'streetSearchThrottle | 60 | 600 | 6000 | 60',
   'throttle | 60 | - | 6000 | 60',
   'voiceEscalationThrottle | 6 | 120 | 6000 | 60',

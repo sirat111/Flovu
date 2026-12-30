@@ -22,29 +22,6 @@ import { multiLineText, singleLineText } from './street.js';
 // Zeichen an; mit geratenen Schluesseln liessen sich sonst Nummer und Stand fremder Bestellungen auslesen.
 export const WebsiteOrderKeySchema = z.string().regex(/^[0-9a-f]{32}$/);
 
-const PositiveCountSchema = z.number().int().positive();
-
-// Grenzen fuer unbezahlte Bestellungen der Website, je Restaurant. Genau der Wert ist noch erlaubt:
-//  - max_total_cents: hoechster zahlbarer Betrag einer Bestellung, mit Liefergebuehr,
-//  - max_open_per_phone: so viele offene Bestellungen darf eine Rufnummer haben,
-//  - max_waiting: so viele Bestellungen duerfen zugleich auf das Quittieren warten.
-export const WebsiteOrderLimitsSchema = z
-  .object({
-    max_total_cents: PositiveCentsSchema,
-    max_open_per_phone: PositiveCountSchema,
-    max_waiting: PositiveCountSchema,
-  })
-  .strict()
-  .readonly();
-export type WebsiteOrderLimits = z.infer<typeof WebsiteOrderLimitsSchema>;
-
-// Startwerte, nicht gemessen (ADR 0081 Punkt 6).
-export const DEFAULT_WEBSITE_ORDER_LIMITS: WebsiteOrderLimits = {
-  max_total_cents: 10_000,
-  max_open_per_phone: 3,
-  max_waiting: 10,
-};
-
 const CreateWebsiteOrderBaseShape = {
   idempotency_key: WebsiteOrderKeySchema,
   // Die Website bietet kein „ohne Zutat“ an; den Wunsch traegt die Notiz.
@@ -87,7 +64,7 @@ const CreatedWebsiteOrderSchema = z
 
 //  - intake_unreachable: kein Annahme-Tablet meldet sich, niemand saehe die Bestellung,
 //  - phone_unusable: aus der Rufnummer entsteht kein Suchschluessel,
-//  - phone_limit_reached / waiting_limit_reached: die Grenzen oben sind erreicht,
+//  - phone_limit_reached / waiting_limit_reached: eine Grenze des Restaurants ist erreicht (`website-limits.ts`),
 //  - large_order: mehr Artikel als die Grenze „Grossbestellung“ des Restaurants.
 const WebsiteIntakeRefusalSchema = z
   .object({

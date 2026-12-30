@@ -254,6 +254,10 @@ const COLUMN_UPDATE: Record<
       // Grossbestellung am Telefon (FA-01 9b, Migration 0078): Grenze und Vorlauf, nur der Inhaber ueber den Kern.
       'large_order_threshold_items',
       'large_order_lead_hours',
+      // Grenzen fuer Website-Bestellungen (ADR 0081, Migration 0081): nur der Inhaber ueber den Kern.
+      'website_max_total_cents',
+      'website_max_open_per_guest',
+      'website_max_waiting',
     ],
     notUpdatable: [
       'id',

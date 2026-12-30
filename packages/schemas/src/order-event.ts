@@ -112,6 +112,9 @@ export const OrderEventTypeSchema = z.enum([
   // Grossbestellung am Telefon: Grenze oder Vorlauf geaendert (FA-01 9b); Payload `TenantLargeOrderChangedPayloadSchema`,
   // nur alte und neue Werte.
   'tenant.large_order_changed',
+  // Grenzen fuer unbezahlte Website-Bestellungen geaendert (ADR 0081 Punkt 6); Payload
+  // `TenantWebsiteLimitsChangedPayloadSchema`, nur alte und neue Werte.
+  'tenant.website_limits_changed',
   // Sammel-Eintrag eines Speisekarten-Imports (ADR 0057), nur Anzahlen; die Einzelereignisse stehen daneben.
   'menu.imported',
   // Tagespreis-Angebot angelegt (ADR 0065); Payload `OfferCreatedPayloadSchema`, nur IDs und Preis.

@@ -11,6 +11,9 @@ import {
 import { withTenant } from '@fluvo/db';
 import {
   DEFAULT_WEBSITE_ORDER_LIMITS,
+  MAX_ORDER_TOTAL_CENTS,
+  MAX_WEBSITE_OPEN_PER_PHONE,
+  MAX_WEBSITE_WAITING,
   type Channel,
   type CreateOrderResult,
   type CreateWebsiteOrderInput,
@@ -55,9 +58,9 @@ export function limitsWith(values: Partial<WebsiteOrderLimits> = {}): WebsiteOrd
 
 // Grenzen, die nicht im Weg stehen: fuer Faelle, die eine andere Pruefung zeigen.
 export const WIDE_LIMITS: WebsiteOrderLimits = {
-  max_total_cents: 1_000_000,
-  max_open_per_phone: 1_000,
-  max_waiting: 1_000,
+  max_total_cents: MAX_ORDER_TOTAL_CENTS,
+  max_open_per_phone: MAX_WEBSITE_OPEN_PER_PHONE,
+  max_waiting: MAX_WEBSITE_WAITING,
 };
 
 export interface WebsiteShop extends QuoteFixture {
