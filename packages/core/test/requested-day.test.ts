@@ -106,6 +106,69 @@ describe('the calendar day a guest means', () => {
   });
 });
 
+// „Uebermorgen“ ist der uebernaechste Kalendertag des Restaurants, gleich welche Uhrzeit der Gast nennt.
+describe('the day after tomorrow', () => {
+  // Der Kalendertag an der Wanduhr des Restaurants, unabhaengig von der Rechnung im Kern.
+  const wallDate = (now: Date, timezone: string = BERLIN): string =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(now);
+  const daysBetween = (from: string, to: string): number =>
+    (Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / 86_400_000;
+
+  it('is two calendar days after today, whatever time the guest names', () => {
+    expect(on('day_after_tomorrow', '19:00')).toBe('2026-10-08');
+    expect(on('day_after_tomorrow', null)).toBe('2026-10-08');
+    // Heute schon vorbei aendert nichts: Uebermorgen liegt immer vor ihm.
+    expect(on('day_after_tomorrow', '11:00')).toBe('2026-10-08');
+    expect(on('day_after_tomorrow', '00:30', berlin('2026-10-06', '23:00'))).toBe('2026-10-08');
+  });
+
+  it('counts from the calendar day of the restaurant shortly after midnight, not from UTC', () => {
+    // 00:10 am Mittwoch in Berlin ist noch Dienstag in UTC.
+    const afterMidnight = berlin('2026-10-07', '00:10');
+    expect(on('day_after_tomorrow', '19:00', afterMidnight)).toBe('2026-10-09');
+    expect(on('day_after_tomorrow', '19:00', afterMidnight, 'UTC')).toBe('2026-10-08');
+  });
+
+  it('crosses the end of the month and of the year', () => {
+    expect(on('day_after_tomorrow', '19:00', new Date('2026-10-30T12:00:00.000+01:00'))).toBe(
+      '2026-11-01',
+    );
+    expect(on('day_after_tomorrow', '19:00', new Date('2026-12-30T12:00:00.000+01:00'))).toBe(
+      '2027-01-01',
+    );
+    expect(on('day_after_tomorrow', '19:00', new Date('2026-12-31T23:30:00.000+01:00'))).toBe(
+      '2027-01-02',
+    );
+  });
+
+  it('keeps the wall clock across the change to winter time on 25 October', () => {
+    // Freitag vor der Umstellung: Uebermorgen ist der Tag mit 25 Stunden.
+    expect(on('day_after_tomorrow', '19:00', berlin('2026-10-23', '12:00'))).toBe('2026-10-25');
+    const saturdayNight = berlin('2026-10-24', '23:30');
+    const date = on('day_after_tomorrow', '19:00', saturdayNight);
+    expect(date).toBe('2026-10-26');
+    expect(requestedInstantOf({ date, time: '19:00' }, BERLIN).toISOString()).toBe(
+      '2026-10-26T18:00:00.000Z',
+    );
+    // In der doppelten Stunde, schon nach der Umstellung.
+    expect(on('day_after_tomorrow', '19:00', new Date('2026-10-25T02:30:00.000+01:00'))).toBe(
+      '2026-10-27',
+    );
+  });
+
+  it('never lies further ahead than seven days, at every hour around the change of time', () => {
+    const start = Date.parse('2026-10-22T00:00:00.000Z');
+    for (let hour = 0; hour < 7 * 24; hour += 1) {
+      const now = new Date(start + hour * 3_600_000);
+      for (const time of ['00:30', '03:59', '04:00', '12:00', '23:59', null]) {
+        const ahead = daysBetween(wallDate(now), on('day_after_tomorrow', time, now));
+        expect(ahead, `${now.toISOString()} ${String(time)}`).toBe(2);
+        expect(ahead).toBeLessThanOrEqual(7);
+      }
+    }
+  });
+});
+
 describe('the time a guest means', () => {
   it.each([
     ['19:00', '19:00'],
